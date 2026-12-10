@@ -1,0 +1,78 @@
+# Dependencias
+node_modules/
+
+# Build
+dist/
+.next/
+out/
+*.tsbuildinfo
+
+# Build del SDK de tracking (sdk/tracking-sdk.js y sdk/tracker-qa.js son las
+# fuentes de verdad; `npm run sdk:build` escribe el artefacto minificado en
+# sdk/dist/ y `npm run dev:cloudflare` lo copia a apps/cloudflare/public/sdk/.
+# apps/cloudflare/public/_headers SÍ se versiona)
+sdk/dist/
+apps/cloudflare/public/sdk/
+
+# Llave privada de firma del SDK (nunca se versiona; ver docs/SECURITY.md §29)
+*.sdk-signing-key
+sdk-signing-key.*
+
+# Runtime y datos de prueba que arma el escritorio (`out/` ya cubre el empaquetado de Forge)
+apps/desktop/build/
+
+# Cobertura de pruebas
+coverage/
+
+# Entorno — nunca commitear credenciales reales
+.env
+.env.local
+.env.*
+!.env.example
+!.env.sample
+
+# Base de datos local
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.db-shm
+*.db-wal
+
+# Playwright
+test-results/
+playwright-report/
+playwright/.cache/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor/OS
+.DS_Store
+.vscode/
+.idea/
+
+# Inngest local
+.inngest/
+
+# Exportaciones puntuales del catálogo (gtm_export_catalog) — snapshots, no se versionan
+/exports/
+apps/backend/exports/
+
+# Snapshots de `npm audit --json` — reportes transitorios, se regeneran en cada corrida
+audits/
+backups/
+
+# Credenciales de servicios / nubes y estado local de Wrangler
+.dev.vars*
+!.dev.vars.example
+.wrangler/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Ajustes personales de Claude Code (pueden incluir permisos o rutas locales)
+.claude/settings.local.json

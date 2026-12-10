@@ -1,0 +1,1 @@
+ALTER TABLE `gtm_properties` ADD `container_public_id` text;

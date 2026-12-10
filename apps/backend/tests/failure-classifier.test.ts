@@ -1,0 +1,119 @@
+/**
+ * Tabla de
+ * clasificación de fallos y el límite de 3 intentos por item.
+ */
+import { describe, it, expect } from 'vitest';
+import { classifyFailure, MAX_RETRIES_PER_ITEM } from '../src/qa/failure-classifier.js';
+import type { QASuiteResult } from '../src/browser/types.js';
+
+function result(overrides: Partial<QASuiteResult>): QASuiteResult {
+  return {
+    itemId: 'item-1',
+    sessionId: 'session-1',
+    passed: false,
+    expectedEvent: 'generate_lead',
+    observedDataLayer: [],
+    ...overrides,
+  };
+}
+
+describe('classifyFailure', () => {
+  it('un request abortado o un recurso de Cloudflare en el detalle de la página no es un bloqueo externo', () => {
+    const clasificacion = classifyFailure(
+      result({
+        error:
+          'locator.click: Timeout 5000ms exceeded waiting for locator("#cta") Además: 2 request(s) quedaron abortados (https://cdnjs.cloudflare.com/x.js): GET https://cdnjs.cloudflare.com/x.js (net::ERR_ABORTED).',
+      }),
+      1
+    );
+    expect(clasificacion.category).toBe('selector_not_found');
+    expect(clasificacion.action).not.toBe('needs_review');
+  });
+
+  it('reconoce el parámetro "sin valor" del runner como empty_parameter (auditoría)', () => {
+    // El runner emite "El evento llegó sin valor en estos parámetros…"; sin este
+    // caso, la categoría empty_parameter era inalcanzable y el motivo real se
+    // perdía en `unknown` (auditoría 2026-09-19).
+    const clasificacion = classifyFailure(
+      result({ passed: false, error: 'El evento llegó sin valor en estos parámetros declarados: monto.' }),
+      1
+    );
+    expect(clasificacion.category).toBe('empty_parameter');
+  });
+
+  it('devuelve pass si el item pasó, sin importar el intento', () => {
+    expect(classifyFailure(result({ passed: true }), 1)).toMatchObject({ action: 'approved', category: null });
+  });
+
+  it('reintenta un selector no encontrado mientras queden intentos', () => {
+    const r = result({ error: 'waiting for selector "#btn-demo" failed: timeout' });
+    expect(classifyFailure(r, 1)).toMatchObject({ action: 'retry', category: 'selector_not_found' });
+    expect(classifyFailure(r, MAX_RETRIES_PER_ITEM - 1)).toMatchObject({
+      action: 'retry',
+      category: 'selector_not_found',
+    });
+  });
+
+  it('pasa a needs_review cuando el selector agota los 3 intentos', () => {
+    const r = result({ error: 'waiting for selector "#btn-demo" failed: timeout' });
+    expect(classifyFailure(r, MAX_RETRIES_PER_ITEM)).toMatchObject({
+      action: 'in_review',
+      category: 'selector_not_found',
+    });
+  });
+
+  it('reintenta un timeout de evento antes de agotar intentos, luego needs_review', () => {
+    const r = result({ error: 'Timeout 5000ms exceeded while waiting for function to return true (dataLayer)' });
+    expect(classifyFailure(r, 1)).toMatchObject({
+      action: 'retry',
+      category: 'misconfigured_trigger_or_dynamic_render',
+    });
+    expect(classifyFailure(r, MAX_RETRIES_PER_ITEM)).toMatchObject({
+      action: 'in_review',
+      category: 'misconfigured_trigger_or_dynamic_render',
+    });
+  });
+
+  it('nunca reintenta un parámetro vacío/undefined — va directo a needs_review', () => {
+    const r = result({ error: 'El parámetro "monto" llegó undefined' });
+    expect(classifyFailure(r, 1)).toMatchObject({ action: 'in_review', category: 'empty_parameter' });
+  });
+
+  it('clasifica cualquier otro error como unknown -> needs_review', () => {
+    const r = result({ error: 'Network error: ECONNRESET' });
+    expect(classifyFailure(r, 1)).toMatchObject({ action: 'in_review', category: 'unknown' });
+  });
+
+  describe('external_block — bloqueo externo (CAPTCHA/bot), nunca se reintenta', () => {
+    const blockedMessages = [
+      'Please complete the CAPTCHA to continue',
+      'Verify you are human before proceeding',
+      'Our systems have detected unusual traffic from your computer network',
+      'Access Denied - you don\'t have permission to access this resource',
+      'Checking your browser before accessing the site (Cloudflare)',
+      'net::ERR_CONNECTION_REFUSED at https://sitio-cliente.com/',
+      'page.goto: Timeout 30000ms exceeded.',
+    ];
+
+    it.each(blockedMessages)('detecta "%s" como external_block, va directo a in_review incluso en el primer intento', (message) => {
+      const r = result({ error: message });
+      expect(classifyFailure(r, 1)).toMatchObject({ action: 'in_review', category: 'external_block' });
+    });
+
+    it('nunca reintenta un bloqueo externo, ni siquiera en el primer intento (a diferencia de selector_not_found)', () => {
+      const r = result({ error: 'captcha challenge detected' });
+      const first = classifyFailure(r, 1);
+      const second = classifyFailure(r, 2);
+      expect(first.action).toBe('in_review');
+      expect(second.action).toBe('in_review');
+    });
+
+    it('un timeout de waitForDataLayerEvent (no de navegación) sigue clasificando como misconfigured_trigger_or_dynamic_render, no external_block', () => {
+      const r = result({ error: 'Timeout 5000ms exceeded while waiting for function to return true (dataLayer)' });
+      expect(classifyFailure(r, 1)).toMatchObject({
+        action: 'retry',
+        category: 'misconfigured_trigger_or_dynamic_render',
+      });
+    });
+  });
+});

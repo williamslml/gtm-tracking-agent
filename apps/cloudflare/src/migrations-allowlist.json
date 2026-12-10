@@ -1,0 +1,14 @@
+{
+  "0001_space_schema.sql": {
+    "reason": "Disparadores de `shared_documents`: reemplazan la fila de `sync_changes` de ese mismo registro para mantener un único cursor por registro. Es parte del diseño de la sincronización y no borra datos del usuario.",
+    "allow": [
+      "DELETE FROM sync_changes WHERE collection = NEW.collection AND record_id = NEW.record_id"
+    ]
+  },
+  "0004_login_throttle_and_notices.sql": {
+    "reason": "`login_attempts` solo guarda contadores de intentos por minuto, con la IP en claro. Se vacía para que, desde esta versión, solo existan contadores con la IP como HMAC. No son datos del usuario y se regeneran solos con el próximo intento.",
+    "allow": [
+      "DELETE FROM login_attempts"
+    ]
+  }
+}

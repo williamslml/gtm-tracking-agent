@@ -1,0 +1,23 @@
+{
+  "name": "@gtm-agent/cloudflare",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Servicio compartido de GTM Tracking Agent desplegado en la cuenta Cloudflare de cada equipo.",
+  "type": "module",
+  "scripts": {
+    "predev": "node ../../sdk/build.cjs --out public/sdk/v1",
+    "dev": "wrangler dev --local",
+    "types": "wrangler types",
+    "check": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "hono": "^4.13.7",
+    "jose": "^6.2.18"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.11",
+    "wrangler": "^4.166.0"
+  }
+}

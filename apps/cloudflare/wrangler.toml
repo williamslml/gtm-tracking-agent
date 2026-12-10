@@ -1,0 +1,21 @@
+name = "gtm-agent-space-service"
+main = "src/index.ts"
+compatibility_date = "2026-11-21"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gtm-agent-space"
+database_id = "00000000-0000-4000-8000-000000000001"
+migrations_dir = "migrations"
+
+# SDK de tracking (`window.tracker`): cada espacio lo sirve desde su propio Worker, bajo
+# /sdk/v1/. Con `run_worker_first = false` una petición a un archivo de `public/` la atiende
+# la plataforma sin ejecutar el Worker (no cuenta como invocación). `public/sdk/` lo escribe
+# `npm run sdk:build` o la creación y actualización de espacios (apps/desktop/src/sdk-assets.cjs);
+# `public/_headers` sí se versiona.
+[assets]
+directory = "./public"
+run_worker_first = false
+
+[observability]
+enabled = true

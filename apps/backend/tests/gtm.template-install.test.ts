@@ -1,0 +1,146 @@
+/**
+ * Plantillas oficiales de GTM (galería): detección e instalación idempotente.
+ *
+ * Regla del proyecto (SECURITY.md §24): se usan plantillas **oficiales** de la
+ * galería, nunca se escriben plantillas propias. Y la detección es por
+ * `galleryReference.owner` + `galleryReference.repository`, no por nombre.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('../src/gtm/client.js', async () => {
+  const actual = await vi.importActual<typeof import('../src/gtm/client.js')>('../src/gtm/client.js');
+  return { ...actual, getGtmClientForCredential: vi.fn(), getProperty: vi.fn() };
+});
+
+import { getGtmClientForCredential, getProperty } from '../src/gtm/client.js';
+import {
+  detectTemplate,
+  findInstalledTemplate,
+  installGalleryTemplate,
+  toContainerTemplateInfo,
+} from '../src/gtm/template-install.js';
+
+const property = { alias: 'demo', accountId: 'acc1', containerId: 'cont1' } as never;
+const META_REF = { owner: 'facebookincubator', repository: 'facebook-pixel' };
+
+const META_TEMPLATE = {
+  templateId: '5',
+  name: 'Facebook Pixel',
+  galleryReference: {
+    owner: 'facebookincubator',
+    repository: 'facebook-pixel',
+    version: 'abc123',
+    host: 'tagmanager.google.com',
+  },
+};
+
+function fakeClient(overrides: Record<string, unknown> = {}) {
+  return {
+    listTemplates: vi.fn().mockResolvedValue([]),
+    importTemplateFromGallery: vi.fn().mockResolvedValue(META_TEMPLATE),
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getProperty).mockResolvedValue(property as never);
+});
+
+describe('toContainerTemplateInfo / findInstalledTemplate', () => {
+  it('mapea la referencia de galería (owner, repository, sha, host)', () => {
+      expect(toContainerTemplateInfo(META_TEMPLATE)).toEqual({
+        templateId: '5',
+        name: 'Facebook Pixel',
+        galleryOwner: 'facebookincubator',
+        galleryRepository: 'facebook-pixel',
+        gallerySha: 'abc123',
+        galleryHost: 'tagmanager.google.com',
+        // El id EN LA GALERÍA es el que define el type del tag (`cvt_<id>`) —
+        // no confundir con `templateId`, que es el id dentro del contenedor.
+        galleryTemplateId: null,
+      });
+  });
+
+  it('encuentra la plantilla por owner+repository, sin importar mayúsculas ni el nombre visible', () => {
+    const installed = [toContainerTemplateInfo({ ...META_TEMPLATE, name: 'Un nombre que le puso alguien' })];
+    expect(findInstalledTemplate(installed, { owner: 'FacebookIncubator', repository: 'FACEBOOK-PIXEL' })).toMatchObject(
+      { templateId: '5' }
+    );
+  });
+
+  it('no confunde una plantilla de otra plataforma', () => {
+    const installed = [toContainerTemplateInfo(META_TEMPLATE)];
+    expect(findInstalledTemplate(installed, { owner: 'tiktok', repository: 'tiktok-pixel' })).toBeNull();
+  });
+});
+
+describe('detectTemplate', () => {
+  it('devuelve la plantilla instalada o null, leyendo el workspace', async () => {
+    const client = fakeClient({ listTemplates: vi.fn().mockResolvedValue([META_TEMPLATE]) });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    expect(await detectTemplate('demo', 'ws1', META_REF)).toMatchObject({ templateId: '5', gallerySha: 'abc123' });
+    expect(await detectTemplate('demo', 'ws1', { owner: 'tiktok', repository: 'tiktok-pixel' })).toBeNull();
+  });
+});
+
+describe('installGalleryTemplate', () => {
+  it('no toca la galería si la plantilla ya está instalada (idempotente)', async () => {
+    const client = fakeClient({ listTemplates: vi.fn().mockResolvedValue([META_TEMPLATE]) });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    const result = await installGalleryTemplate('demo', 'ws1', META_REF);
+
+    expect(result).toMatchObject({ installed: true, alreadyExisted: true });
+    expect(client.importTemplateFromGallery).not.toHaveBeenCalled();
+  });
+
+  it('instala la plantilla si falta y devuelve el sha que quedó registrado', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    const result = await installGalleryTemplate('demo', 'ws1', META_REF);
+
+    expect(client.importTemplateFromGallery).toHaveBeenCalledWith(property, 'ws1', {
+      owner: 'facebookincubator',
+      repository: 'facebook-pixel',
+    });
+    expect(result).toMatchObject({ installed: true, alreadyExisted: false });
+    expect(result.template.gallerySha).toBe('abc123');
+  });
+
+  it('pasa el sha cuando se fija una revisión exacta', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await installGalleryTemplate('demo', 'ws1', { ...META_REF, sha: 'sha-fijo' });
+
+    expect(client.importTemplateFromGallery).toHaveBeenCalledWith(
+      property,
+      'ws1',
+      expect.objectContaining({ sha: 'sha-fijo' })
+    );
+  });
+
+  it('falla cerrado sin owner/repository (nunca adivina una plantilla de la galería)', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await expect(installGalleryTemplate('demo', 'ws1', { owner: '', repository: 'x' })).rejects.toMatchObject({
+      name: 'AppError',
+      code: 'VALIDATION_ERROR',
+    });
+    expect(client.importTemplateFromGallery).not.toHaveBeenCalled();
+  });
+
+  it('falla cerrado (GTM_API_ERROR) si GTM no devuelve templateId', async () => {
+    const client = fakeClient({ importTemplateFromGallery: vi.fn().mockResolvedValue({ name: 'sin id' }) });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await expect(installGalleryTemplate('demo', 'ws1', META_REF)).rejects.toMatchObject({
+      name: 'AppError',
+      code: 'GTM_API_ERROR',
+    });
+  });
+});

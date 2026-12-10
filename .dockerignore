@@ -1,0 +1,30 @@
+# El contexto de build es la raíz del repo: nada local ni secreto entra a la imagen.
+.git
+**/node_modules
+**/dist
+**/.next
+**/out
+**/.env
+**/.env.*
+!**/.env.example
+**/*.db
+**/*.db-*
+**/*.log
+**/coverage
+**/test-results
+**/playwright-report
+backups
+**/.dev.vars*
+**/.wrangler
+**/*.sqlite
+**/*.sqlite-*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+audits
+exports
+apps/backend/exports
+# Runtime y datos de prueba que arma el escritorio: no forman parte del servidor.
+apps/desktop/build
+.claude/settings.local.json

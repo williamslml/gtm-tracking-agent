@@ -1,0 +1,161 @@
+/**
+ * Guarda de tráfico de la validación en vivo del Catálogo (`runLiveCheck`).
+ *
+ * La validación hace acciones reales en el sitio PUBLICADO del cliente. Sin
+ * esta guarda, cada validación mandaría hits reales a sus plataformas (GA4,
+ * Google Ads, Floodlight, Meta, TikTok, LinkedIn, X, Bing, Clarity) y podría
+ * enviar formularios o compras de verdad. Con ella:
+ *
+ * 1. **Hits de plataforma**: se capturan (URL, método, cuerpo y tipo) para
+ *    verificarlos y se ABORTAN antes de salir, así que nunca llegan a la
+ *    plataforma. Las librerías (`gtag/js`, `fbevents.js`, `bat.js`…) sí cargan:
+ *    sin ellas no habría hit que verificar.
+ * 2. **Efectos en el propio sitio**: todo request que no sea GET/HEAD/OPTIONS
+ *    (envío de formulario, `fetch` POST al backend del sitio, carrito, pago)
+ *    se aborta y queda registrado. Si el evento dependía de esa respuesta, la
+ *    validación no puede concluir y lo informa en vez de marcarlo «Fallido».
+ * 3. **`navigator.sendBeacon`**: se reemplaza por un `fetch` con `keepalive`
+ *    para que pase por la misma intercepción (Playwright no siempre ve los
+ *    beacons). Los service workers se bloquean al crear el contexto: podrían
+ *    reenviar requests por fuera de la intercepción.
+ *
+ * Lo que sigue pudiendo tener efecto en el sitio: requests GET con efectos
+ * (por ejemplo, un enlace «agregar al carrito» por GET) y lo que el propio
+ * servidor registre al servir la página (visitas en sus logs). Las
+ * WebSockets no pasan por esta intercepción. Ver ARCHITECTURE.md 7.14.
+ */
+import type { BrowserContext, Route } from 'playwright';
+import { TRACKING_PROVIDERS } from '../tracking/providers/index.js';
+import { hostnameOf, pathnameOf } from '../tracking/providers/shared.js';
+import type { NetworkCall } from './types.js';
+
+/** Hosts de las plataformas: los de la detección por red más los de conversión de Google que no tienen provider propio. */
+const PLATFORM_HOSTS = [
+  ...new Set([
+    ...TRACKING_PROVIDERS.flatMap((provider) => provider.hosts),
+    'doubleclick.net',
+    'googlesyndication.com',
+    'googletagmanager.com',
+    'ads.linkedin.com',
+    'ads-twitter.com',
+  ]),
+].map((host) => host.toLowerCase());
+
+/** `google.com` sirve de todo: solo se cortan sus rutas de medición y conversión. */
+const GOOGLE_HIT_PATHS = ['/ccm/', '/pagead/', '/measurement/', '/rmkt/', '/ads/'];
+
+/** Recursos que son la librería de la plataforma, no un envío de datos. */
+const LIBRARY_RESOURCE_TYPES = new Set(['script', 'stylesheet', 'font']);
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function hostMatches(hostname: string, host: string): boolean {
+  return hostname === host || hostname.endsWith(`.${host}`);
+}
+
+/**
+ * ¿Es un envío de datos a una plataforma? Incluye los endpoints de GA4 servidos
+ * desde otro dominio (`/g/collect`, `/j/collect`, `/mp/collect`).
+ */
+export function isPlatformHitRequest(url: string, resourceType: string): boolean {
+  if (LIBRARY_RESOURCE_TYPES.has(resourceType)) return false;
+  const hostname = hostnameOf(url);
+  if (!hostname) return false;
+  const path = pathnameOf(url);
+  if (/\/(g|j|mp)\/collect$/.test(path)) return true;
+  if (hostMatches(hostname, 'google.com') || /^(www\.)?google\.[a-z.]+$/.test(hostname)) {
+    return GOOGLE_HIT_PATHS.some((prefix) => path.startsWith(prefix));
+  }
+  return PLATFORM_HOSTS.some((host) => hostMatches(hostname, host));
+}
+
+/** ¿Puede tener efectos en el sitio (o en otro servicio)? Todo lo que no sea una lectura. */
+export function isSideEffectRequest(method: string): boolean {
+  return !SAFE_METHODS.has(method.toUpperCase());
+}
+
+export interface LiveTrafficLog {
+  /** Hits de plataforma capturados y abortados. */
+  blockedPlatformHits: Array<{ method: string; url: string }>;
+  /** Requests con posibles efectos en el sitio, abortados. Solo origen y ruta: sin query ni cuerpo. */
+  blockedSiteRequests: Array<{ method: string; url: string }>;
+}
+
+function withoutQuery(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return url.split('?')[0] ?? url;
+  }
+}
+
+/**
+ * Reemplaza `sendBeacon` por un `fetch` con `keepalive` (misma semántica de
+ * «enviar aunque la página se descargue»), para que la intercepción lo vea.
+ * Autocontenida: Playwright la serializa a la página.
+ */
+function routeBeaconsThroughFetch(): void {
+  const nav = navigator as Navigator & { sendBeacon?: (url: string, data?: BodyInit | null) => boolean };
+  if (typeof nav.sendBeacon !== 'function') return;
+  nav.sendBeacon = (url: string, data?: BodyInit | null) => {
+    try {
+      void fetch(url, { method: 'POST', body: data ?? null, keepalive: true, mode: 'no-cors', credentials: 'include' }).catch(() => {});
+    } catch {
+      // Igual se informa como enviado: la página no debe cambiar de comportamiento.
+    }
+    return true;
+  };
+}
+
+/**
+ * Instala la guarda en el contexto. Registrarla DESPUÉS de las demás rutas
+ * (`installNavigationDelay`): en Playwright gana la última registrada, y lo
+ * que esta deja pasar sigue hacia las anteriores con `route.fallback()`.
+ */
+export async function installLiveTrafficGuard(context: BrowserContext, networkCalls: NetworkCall[]): Promise<LiveTrafficLog> {
+  const log: LiveTrafficLog = { blockedPlatformHits: [], blockedSiteRequests: [] };
+  await context.addInitScript(routeBeaconsThroughFetch);
+
+  await context.route('**/*', async (route: Route) => {
+    const request = route.request();
+    const url = request.url();
+    const method = request.method();
+    const resourceType = request.resourceType();
+
+    if (isPlatformHitRequest(url, resourceType)) {
+      // Se guarda tal cual para el análisis (`tracking/`): el cuerpo es donde
+      // viajan el evento y los parámetros de GA4, TikTok, etc.
+      const body = request.postData() ?? undefined;
+      const existing = networkCalls.find((call) => call.url === url && !call.body && Date.now() - call.timestamp < 2000);
+      if (existing) {
+        existing.body ??= body;
+        existing.resourceType ??= resourceType;
+      } else {
+        networkCalls.push({ url, method, timestamp: Date.now(), body, resourceType });
+      }
+      log.blockedPlatformHits.push({ method, url: withoutQuery(url) });
+      await route.abort('blockedbyclient');
+      return;
+    }
+
+    if (isSideEffectRequest(method)) {
+      log.blockedSiteRequests.push({ method, url: withoutQuery(url) });
+      await route.abort('blockedbyclient');
+      return;
+    }
+
+    await route.fallback();
+  });
+
+  return log;
+}
+
+/**
+ * Quita del resultado los «requests fallidos» que la propia guarda abortó: no
+ * son un problema de la página y confundirían el motivo del fallo.
+ */
+export function withoutGuardFailures(failedRequests: string[] | undefined): string[] | undefined {
+  if (!failedRequests) return failedRequests;
+  return failedRequests.filter((entry) => !/blockedbyclient|ERR_BLOCKED_BY_CLIENT/i.test(entry));
+}

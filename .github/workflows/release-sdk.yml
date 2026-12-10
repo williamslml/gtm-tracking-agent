@@ -1,0 +1,76 @@
+# Lanzamiento firmado del SDK de tracking (`window.tracker`).
+#
+# NO publica nada en Cloudflare: cada espacio de GTM Tracking Agent sirve el SDK desde su propio Worker, en la cuenta de su
+# organizador. Este flujo solo construye el paquete, firma su manifiesto con Ed25519 y lo sube como assets de un
+# GitHub Release, para que «Actualizar SDK» en la app lo descargue y lo verifique (docs/SECURITY.md §29).
+#
+# - El único secreto es `SDK_SIGNING_KEY` (llave de firma, ver scripts/sdk-signing-keygen.cjs). No hay tokens de
+#   Cloudflare en CI, y la llave solo está disponible en el paso que firma.
+# - Un lanzamiento es inmutable: `gh release create` falla si la etiqueta ya tiene uno. Para corregir algo se
+#   publica una versión nueva (sdk-vX.Y.(Z+1)); un lanzamiento publicado no se edita ni se reemplaza.
+# - La etiqueta tiene que ser `sdk-v<versión de sdk/tracking-sdk.js>`; nunca se construye desde `main` sin etiqueta.
+name: Lanzamiento del SDK
+
+on:
+  push:
+    tags:
+      - 'sdk-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Etiqueta existente a lanzar (sdk-vX.Y.Z)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-sdk-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - name: Validar la etiqueta
+        run: |
+          if ! [[ "$TAG" =~ ^sdk-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "La etiqueta debe ser sdk-vX.Y.Z (recibida: $TAG)"; exit 1
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      # Solo se necesita esbuild: sin scripts de instalación y con el lockfile exacto.
+      - name: Instalar dependencias
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Construir el paquete
+        run: node sdk/build.cjs --out release
+
+      # La llave de firma llega solo a este paso, por variable de entorno.
+      - name: Firmar el manifiesto
+        env:
+          SDK_SIGNING_KEY: ${{ secrets.SDK_SIGNING_KEY }}
+        run: node scripts/sdk-sign.cjs --manifest release/sdk-manifest.json --out release/sdk-manifest.sig.json --tag "$TAG"
+
+      - name: Publicar el lanzamiento
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node -e "const m=require('./release/sdk-manifest.json');console.log('Notas de la versión '+m.version+'\n\n'+m.notes.map(n=>'- '+n).join('\n'))" > release/notes.md
+          gh release create "$TAG" \
+            release/tracking-sdk.js release/tracker-qa.js release/sdk-manifest.json release/sdk-manifest.sig.json \
+            --title "SDK ${TAG#sdk-v}" --notes-file release/notes.md --verify-tag

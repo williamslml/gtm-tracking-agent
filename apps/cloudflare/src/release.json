@@ -1,0 +1,21 @@
+{
+  "workerVersion": 7,
+  "schemaVersion": 10,
+  "manifest": {
+    "bindings": {
+      "d1": ["DB"],
+      "kv": [],
+      "r2": [],
+      "queues": [],
+      "vars": {}
+    },
+    "assets": {
+      "directory": "./public",
+      "runWorkerFirst": false
+    },
+    "secrets": [
+      { "name": "PASSWORD_PEPPER", "since": 1, "lifecycle": "permanent", "neverRegenerate": true },
+      { "name": "SETUP_SECRET", "since": 1, "lifecycle": "setup" }
+    ]
+  }
+}

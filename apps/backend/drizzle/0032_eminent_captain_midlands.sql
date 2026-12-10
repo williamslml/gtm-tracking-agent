@@ -1,0 +1,1 @@
+ALTER TABLE `gtm_properties` ADD `base_url` text;

@@ -1,0 +1,172 @@
+/**
+ * Único punto de salida hacia Stape. Toda llamada pasa por la lista permitida
+ * antes de salir; el transporte no se exporta para que nadie pueda saltarla.
+ */
+import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { AppError, type AppErrorCode } from '../lib/errors.js';
+import { childLogger } from '../lib/logger.js';
+import { canSend } from './account.js';
+import { StoredOAuthProvider } from './oauth-provider.js';
+import { assertAllowed, type StapePath } from './policy.js';
+import { ensureFresh } from './refresh.js';
+import { stapeRedirectUrl } from './redirect.js';
+import { backoffDelay, DEFAULT_RETRY_POLICY, isReadOnly, isRetrySafe, parseRetryAfter, QuotaError, quotaGiveUpError, type RetryPolicy } from './retry.js';
+import { createScheduler, type Scheduler } from './scheduler.js';
+import { stapeServerUrl, type StapeServer } from './servers.js';
+import { readRecord, updateRecord } from './store.js';
+
+const log = childLogger('stape');
+
+export interface ToolResult {
+  isError?: boolean;
+  content?: Array<{ type: string; text?: string }>;
+}
+
+export type Transport = (userId: string, server: StapeServer, tool: string, args: Record<string, unknown>) => Promise<ToolResult>;
+
+export type StapeCall = (
+  path: StapePath,
+  userId: string,
+  server: StapeServer,
+  tool: string,
+  args?: Record<string, unknown>
+) => Promise<unknown>;
+
+export function reconnectError(server: StapeServer): AppError {
+  return new AppError(
+    server === 'gtm' ? 'GTM_PERMISSION_DENIED' : 'GA4_PERMISSION_DENIED',
+    `La conexión con ${server === 'gtm' ? 'Tag Manager' : 'Analytics'} venció o no existe. Vuelve a conectar tu cuenta de Google.`
+  );
+}
+
+const sendToStape: Transport = async (userId, server, tool, args) => {
+  // Un fallo al renovar por adelantado no corta la consulta: el cliente lo reintenta.
+  await ensureFresh(userId, server).catch(() => undefined);
+  const credentials = (await readRecord(userId))[server];
+  if (!canSend(credentials, tool)) throw reconnectError(server);
+
+  const provider = new StoredOAuthProvider(userId, server, stapeRedirectUrl());
+  const client = new Client({ name: 'gtm-tracking-agent', version: '1.0.0' });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(stapeServerUrl(server), { authProvider: provider }));
+    return (await client.callTool({ name: tool, arguments: args })) as ToolResult;
+  } catch (error) {
+    // El SDK pide autorizar de nuevo cuando ni renovando consigue acceso.
+    // Si el acceso cambió mientras tanto, otro lo renovó: la conexión sigue viva.
+    const renewedElsewhere = (await readRecord(userId))[server]?.tokens?.access_token !== credentials!.tokens!.access_token;
+    if ((error instanceof UnauthorizedError || provider.authorizationUrl) && !renewedElsewhere) {
+      await updateRecord(userId, (record) => {
+        record[server] = { ...record[server], needsReconnect: true };
+      });
+      throw reconnectError(server);
+    }
+    throw error;
+  } finally {
+    await client.close().catch(() => undefined);
+  }
+};
+
+function toolError(server: StapeServer, text: string): AppError {
+  const prefix = server === 'gtm' ? 'GTM' : 'GA4';
+  if (/\b429\b|quota|rate limit/i.test(text)) {
+    return new QuotaError(
+      `${prefix}_QUOTA_EXCEEDED` as 'GTM_QUOTA_EXCEEDED' | 'GA4_QUOTA_EXCEEDED',
+      'Se alcanzó el límite de consultas. Espera un momento e inténtalo nuevamente.',
+      text.slice(0, 500),
+      parseRetryAfter(text)
+    );
+  }
+  const [suffix, message] =
+    server === 'gtm' && /\b409\b|conflict|fingerprint/i.test(text)
+      ? (['CONFLICT', 'Alguien cambió este elemento en GTM. Actualiza la página e inténtalo nuevamente.'] as const)
+      : /\b40[13]\b|permission|forbidden|unauthori[sz]ed|insufficient/i.test(text)
+        ? (['PERMISSION_DENIED', 'Tu cuenta de Google no tiene permiso para esta operación.'] as const)
+        : /\b404\b|not found/i.test(text)
+          ? (['NOT_FOUND', 'No se encontró el elemento en Google.'] as const)
+          : (['API_ERROR', 'Google no pudo completar la operación. Inténtalo nuevamente.'] as const);
+  return new AppError(`${prefix}_${suffix}` as AppErrorCode, message, { retryable: false, cause: text.slice(0, 500) });
+}
+
+function parse(server: StapeServer, result: ToolResult): unknown {
+  const text = (result.content ?? []).filter((part) => part.type === 'text').map((part) => part.text ?? '').join('');
+  if (result.isError) throw toolError(server, text);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new AppError(server === 'gtm' ? 'GTM_API_ERROR' : 'GA4_API_ERROR', 'Stape devolvió una respuesta que no se pudo leer.');
+  }
+}
+
+export interface GatewayOptions {
+  /** Concurrencia y cuota compartidas por las llamadas de este gateway. */
+  scheduler?: Scheduler;
+  retry?: RetryPolicy;
+  /** Pausa entre intentos; las pruebas la sustituyen. */
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
+}
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Cada llamada: lista permitida, cola con concurrencia acotada y, ante un error de
+ * cuota, espera y reintento solo si repetirla es seguro (`isRetrySafe`). Un error de
+ * cuota también baja la concurrencia a 1 para todas las llamadas en curso.
+ * Las lecturas idénticas simultáneas comparten una sola llamada (nunca se guarda el
+ * resultado: al terminar, la siguiente vuelve a leer).
+ */
+export function createGateway(transport: Transport = sendToStape, options: GatewayOptions = {}): StapeCall {
+  const scheduler = options.scheduler ?? createScheduler();
+  const policy = options.retry ?? DEFAULT_RETRY_POLICY;
+  const sleep = options.sleep ?? wait;
+  const random = options.random ?? Math.random;
+  const reads = new Map<string, Promise<unknown>>();
+
+  async function attempt(path: StapePath, userId: string, server: StapeServer, tool: string, args: Record<string, unknown>): Promise<unknown> {
+    const retryable = isRetrySafe(server, args);
+    let waited = 0;
+    for (let tries = 1; ; tries++) {
+      try {
+        return await scheduler.run(async () => {
+          const result = await transport(userId, server, tool, args);
+          log.info({ path, server, tool, action: args.action, ok: !result.isError }, 'Llamada a Stape');
+          try {
+            return parse(server, result);
+          } catch (error) {
+            // Se avisa antes de soltar el lugar: así la siguiente llamada en cola ya ve el límite bajo.
+            if (error instanceof QuotaError) scheduler.reportQuota();
+            throw error;
+          }
+        });
+      } catch (error) {
+        if (!(error instanceof QuotaError)) throw error;
+        if (!retryable) throw quotaGiveUpError(server, error, false);
+        const delay = backoffDelay(tries, error.retryAfterMs, policy, random);
+        if (tries >= policy.maxAttempts || waited + delay > policy.maxTotalWaitMs) {
+          log.warn({ path, server, tool, action: args.action, tries, waited }, 'Cuota de Google: se agotaron los reintentos');
+          throw quotaGiveUpError(server, error, true);
+        }
+        log.warn({ path, server, tool, action: args.action, tries, delay }, 'Cuota de Google: se espera y se reintenta');
+        waited += delay;
+        await sleep(delay);
+      }
+    }
+  }
+
+  return async (path, userId, server, tool, args = {}) => {
+    assertAllowed(path, server, tool, args);
+    if (!isReadOnly(args)) return attempt(path, userId, server, tool, args);
+    const key = JSON.stringify([path, userId, server, tool, args]);
+    let shared = reads.get(key);
+    if (!shared) {
+      shared = attempt(path, userId, server, tool, args).finally(() => reads.delete(key));
+      reads.set(key, shared);
+    }
+    // Copia: quien la recibe puede modificarla sin afectar a los demás.
+    return structuredClone(await shared);
+  };
+}
+
+export const callStape: StapeCall = createGateway();

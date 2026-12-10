@@ -1,0 +1,1 @@
+ALTER TABLE `knowledge_parameters` ADD `type` text;

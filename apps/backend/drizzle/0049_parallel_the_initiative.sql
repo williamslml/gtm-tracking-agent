@@ -1,0 +1,1 @@
+ALTER TABLE `gtm_properties` ADD `qa_notified_signature` text;

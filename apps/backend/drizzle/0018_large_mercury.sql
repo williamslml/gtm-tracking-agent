@@ -1,0 +1,1 @@
+DROP TABLE `gtm_property_credentials`;

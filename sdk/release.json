@@ -1,0 +1,6 @@
+{
+  "minAppVersion": "0.1.0",
+  "notes": [
+    "Los enlaces de QA manual y de selección visual funcionan en la aplicación de escritorio: el Worker del espacio los verifica."
+  ]
+}

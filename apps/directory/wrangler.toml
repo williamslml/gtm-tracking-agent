@@ -1,0 +1,13 @@
+name = "gtm-agent-directory"
+main = "src/index.ts"
+compatibility_date = "2026-11-21"
+
+# Reemplazar database_id por el que devuelve `wrangler d1 create gtm-agent-directory`.
+[[d1_databases]]
+binding = "DB"
+database_name = "gtm-agent-directory"
+database_id = "52f7362c-572b-4504-b578-0bf384dd1f34"
+migrations_dir = "migrations"
+
+[observability]
+enabled = true

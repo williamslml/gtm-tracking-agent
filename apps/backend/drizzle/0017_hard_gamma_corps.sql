@@ -1,0 +1,1 @@
+ALTER TABLE `gtm_properties` ADD `granted_via_account_id` text REFERENCES account(id);

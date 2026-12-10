@@ -1,0 +1,1 @@
+ALTER TABLE `gtm_properties` ADD `tagging_styles` text DEFAULT '["sdk"]' NOT NULL;

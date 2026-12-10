@@ -1,0 +1,1 @@
+CREATE INDEX `element_picks_property_alias_idx` ON `element_picks` (`property_alias`);

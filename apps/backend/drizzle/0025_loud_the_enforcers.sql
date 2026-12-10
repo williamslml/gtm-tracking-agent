@@ -1,0 +1,1 @@
+ALTER TABLE `publish_history` ADD `deleted_at` integer;

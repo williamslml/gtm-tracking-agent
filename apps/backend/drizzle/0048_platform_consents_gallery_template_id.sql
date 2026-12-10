@@ -1,0 +1,1 @@
+ALTER TABLE `platform_consents` ADD `gallery_template_id` text;

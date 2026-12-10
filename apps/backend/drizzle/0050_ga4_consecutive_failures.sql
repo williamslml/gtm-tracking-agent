@@ -1,0 +1,1 @@
+ALTER TABLE `ga4_property_mappings` ADD `consecutive_failures` integer DEFAULT 0 NOT NULL;

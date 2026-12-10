@@ -1,0 +1,1 @@
+ALTER TABLE `knowledge_events` ADD `protection_level` text DEFAULT 'custom' NOT NULL;

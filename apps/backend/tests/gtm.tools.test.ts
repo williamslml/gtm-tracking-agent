@@ -1,0 +1,548 @@
+/**
+ * gtm_create_tag / gtm_update_tag / gtm_create_version — los 3 gates
+ * técnicos nuevos que cierran gaps reales encontrados en la auditoría del
+ * sweep "no dejarle nada al criterio del modelo": Custom HTML validado
+ * internamente (nunca a discreción del modelo llamar gtm_validate_custom_html
+ * antes) y conflictos de workspace chequeados antes de versionar (antes
+ * era solo un comentario en ARCHITECTURE.md 9.2, ver src/mcp/tools/gtm.tools.ts).
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { eq } from 'drizzle-orm';
+
+vi.mock('../src/gtm/client.js', async () => {
+  const actual = await vi.importActual<typeof import('../src/gtm/client.js')>('../src/gtm/client.js');
+  return { ...actual, getGtmClientForCredential: vi.fn(), getProperty: vi.fn() };
+});
+
+import { getGtmClientForCredential, getProperty } from '../src/gtm/client.js';
+import { db } from '../src/db/client.js';
+import { gtmProperties, pendingItems, platformConsents } from '../src/db/schema.js';
+import { grantPlatformConsent } from '../src/gtm/platform-consents.js';
+import { registerPendingItem } from '../src/gtm/pending-items.js';
+import {
+  gtm_create_tag,
+  gtm_update_tag,
+  gtm_delete_tag,
+  gtm_delete_trigger,
+  gtm_delete_variable,
+  gtm_adopt_entity,
+  gtm_create_version,
+} from '../src/mcp/tools/gtm.tools.js';
+
+const property = {
+  alias: 'demo',
+  accountId: 'acc1',
+  containerId: 'cont1',
+  credentialsRef: 'ref',
+  activeWorkspaceId: 'ws1',
+  qaEnvironmentId: null,
+  organizationId: null,
+};
+
+const SAFE_HTML = {
+  type: 'html',
+  parameter: [{ type: 'template', key: 'html', value: '<script>console.log("ok")</script>' }],
+};
+const DANGEROUS_HTML = {
+  type: 'html',
+  parameter: [{ type: 'template', key: 'html', value: '<script>eval("x")</script>' }],
+};
+
+function fakeClient(overrides: Record<string, unknown> = {}) {
+  return {
+    createTag: vi.fn().mockResolvedValue({ tagId: 't1', name: '[Agent] tag' }),
+    updateTag: vi.fn().mockResolvedValue({ tagId: 't1', name: '[Agent] tag' }),
+    getTag: vi.fn().mockResolvedValue({ tagId: 't1', type: 'gaawe', parameter: [] }),
+    getTrigger: vi.fn().mockResolvedValue({ triggerId: 'trg-1', type: 'CLICK' }),
+    getVariable: vi.fn().mockResolvedValue({ variableId: 'var-1', type: 'c' }),
+    updateTrigger: vi.fn().mockResolvedValue({ triggerId: 'trg-1', name: '[Agent] trigger' }),
+    updateVariable: vi.fn().mockResolvedValue({ variableId: 'var-1', name: '[Agent] variable' }),
+    createVersion: vi.fn().mockResolvedValue({ containerVersion: { containerVersionId: 'v1' } }),
+    getWorkspaceStatus: vi.fn().mockResolvedValue({ mergeConflict: [] }),
+    // GTM BORRA la workspace al crear la version y deja una default nueva:
+    listWorkspaces: vi.fn().mockResolvedValue([{ workspaceId: 'ws-rotada', name: 'Default Workspace' }]),
+    getOrCreateDefaultWorkspace: vi.fn().mockResolvedValue('ws-rotada'),
+    deleteTag: vi.fn().mockResolvedValue(undefined),
+    deleteTrigger: vi.fn().mockResolvedValue(undefined),
+    deleteVariable: vi.fn().mockResolvedValue(undefined),
+    listTags: vi.fn().mockResolvedValue([]),
+    listTriggers: vi.fn().mockResolvedValue([]),
+    listVariables: vi.fn().mockResolvedValue([]),
+    listBuiltInVariables: vi.fn().mockResolvedValue([]),
+    // Plantillas de galería (ver gtm/gallery-tag-type.ts): por defecto no hay
+    // ninguna instalada y el import devuelve la de Meta del contenedor real.
+    listTemplates: vi.fn().mockResolvedValue([]),
+    importTemplateFromGallery: vi.fn().mockResolvedValue({
+      templateId: '99',
+      name: 'Plantilla importada',
+      galleryReference: { owner: 'luratic', repository: 'TikTok', galleryTemplateId: '5TN5N' },
+    }),
+    listFolders: vi.fn().mockResolvedValue([{ folderId: 'folder-1', name: 'GTM Tracking Agent' }]),
+    createFolder: vi.fn().mockResolvedValue({ folderId: 'folder-1', name: 'GTM Tracking Agent' }),
+    moveEntityToFolder: vi.fn().mockResolvedValue(undefined),
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getProperty).mockResolvedValue(property as never);
+});
+
+describe('gtm_create_tag — validación de Custom HTML', () => {
+  it('crea un tag html normalmente cuando el HTML pasa el validador', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_create_tag('demo', 'ws1', { name: 'ok', ...SAFE_HTML });
+
+    expect(client.createTag).toHaveBeenCalled();
+  });
+
+  it('rechaza crear un tag html con un patrón peligroso, sin llamar a client.createTag', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await expect(gtm_create_tag('demo', 'ws1', { name: 'malo', ...DANGEROUS_HTML })).rejects.toMatchObject({
+      name: 'AppError',
+      code: 'VALIDATION_ERROR',
+    });
+    expect(client.createTag).not.toHaveBeenCalled();
+  });
+
+  it('no valida nada para un tag que no es de tipo html (ej. gaawe)', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_create_tag('demo', 'ws1', { name: 'ga4', type: 'gaawe' });
+
+    expect(client.createTag).toHaveBeenCalled();
+  });
+});
+
+describe('gtm_create_tag — type de plantilla de galería', () => {
+  // El type real de una plantilla de galería es `cvt_<galleryTemplateId>`, un
+  // id que solo conoce GTM: el modelo manda el sentinel `type: 'gallery'` +
+  // `platform` y el backend lo resuelve (src/gtm/gallery-tag-type.ts).
+  const GALLERY_ALIAS = `demo-gallery-${Math.random()}`;
+  const META_TEMPLATE = {
+    templateId: '36',
+    name: 'Meta Pixel',
+    galleryReference: {
+      owner: 'facebook',
+      repository: 'GoogleTagManager-WebTemplate-For-FacebookPixel',
+      galleryTemplateId: '5RM3Q',
+    },
+  };
+
+  beforeEach(async () => {
+    await db.delete(platformConsents).where(eq(platformConsents.propertyAlias, GALLERY_ALIAS));
+  });
+
+  it('resuelve el sentinel al type real y el tag se crea con `cvt_<galleryTemplateId>`', async () => {
+    await grantPlatformConsent({
+      propertyAlias: GALLERY_ALIAS,
+      platform: 'meta',
+      galleryOwner: 'facebook',
+      galleryRepository: 'GoogleTagManager-WebTemplate-For-FacebookPixel',
+      userId: 'user-1',
+    });
+    const client = fakeClient({ listTemplates: vi.fn().mockResolvedValue([META_TEMPLATE]) });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_create_tag(GALLERY_ALIAS, 'ws1', {
+      name: 'Meta - Compra',
+      type: 'gallery',
+      platform: 'meta',
+      parameter: [],
+    });
+
+    expect(client.createTag).toHaveBeenCalledWith(
+      property,
+      'ws1',
+      expect.objectContaining({ type: 'cvt_5RM3Q', name: 'Meta - Compra' })
+    );
+    // Ya estaba instalada: no se toca la galería.
+    expect(client.importTemplateFromGallery).not.toHaveBeenCalled();
+  });
+
+  it('un type "gallery" sin platform falla cerrado, sin llamar a GTM', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await expect(
+      gtm_create_tag(GALLERY_ALIAS, 'ws1', { name: 'Mal', type: 'gallery', parameter: [] })
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(client.createTag).not.toHaveBeenCalled();
+  });
+
+  it('un `cvt_` explícito que no corresponde a ninguna plantilla instalada falla cerrado', async () => {
+    const client = fakeClient({ listTemplates: vi.fn().mockResolvedValue([]) });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await expect(
+      gtm_create_tag(GALLERY_ALIAS, 'ws1', { name: 'Inventado', type: 'cvt_ZZZZZ', parameter: [] })
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(client.createTag).not.toHaveBeenCalled();
+  });
+
+  it('un tag nativo (la base de TikTok, Custom HTML) no pasa por plantillas', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_create_tag(GALLERY_ALIAS, 'ws1', { name: 'TikTok - Base', type: 'html', parameter: [] });
+
+    expect(client.createTag).toHaveBeenCalledWith(property, 'ws1', expect.objectContaining({ type: 'html' }));
+    expect(client.listTemplates).not.toHaveBeenCalled();
+  });
+
+  it('gtm_update_tag con patch de type resuelve el sentinel igual que el create', async () => {
+    await grantPlatformConsent({
+      propertyAlias: GALLERY_ALIAS,
+      platform: 'meta',
+      galleryOwner: 'facebook',
+      galleryRepository: 'GoogleTagManager-WebTemplate-For-FacebookPixel',
+      userId: 'user-1',
+    });
+    const client = fakeClient({ listTemplates: vi.fn().mockResolvedValue([META_TEMPLATE]) });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_update_tag(GALLERY_ALIAS, 'ws1', 't1', { type: 'gallery', platform: 'meta' });
+
+    expect(client.updateTag).toHaveBeenCalledWith(
+      property,
+      'ws1',
+      't1',
+      expect.objectContaining({ type: 'cvt_5RM3Q' })
+    );
+  });
+});
+
+describe('gtm_create_tag — referencias {{variable}} en parámetros', () => {
+  const REF_ALIAS = `demo-refs-${Math.random()}`;
+  const params = (value: string) => ({ parameter: [{ type: 'template', key: 'event', value }] });
+
+  it('rechaza una referencia a una variable que no existe (GTM no falla: manda el texto literal)', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await expect(
+      gtm_create_tag(REF_ALIAS, 'ws1', { name: 'TikTok - Compra', type: 'gaawe', ...params('{{TikTok - Compra}}') })
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(client.createTag).not.toHaveBeenCalled();
+  });
+
+  it('acepta la referencia cuando la variable existe', async () => {
+    const client = fakeClient({
+      listVariables: vi.fn().mockResolvedValue([{ variableId: 'v1', name: 'TikTok - Compra', type: 'c' }]),
+    });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_create_tag(REF_ALIAS, 'ws1', {
+      name: 'TikTok - Compra',
+      type: 'gaawe',
+      ...params('{{TikTok - Compra}}'),
+    });
+
+    expect(client.createTag).toHaveBeenCalled();
+  });
+
+  it('acepta una variable integrada habilitada (ej. Page URL) sin exigir una definida', async () => {
+    const client = fakeClient({
+      listBuiltInVariables: vi.fn().mockResolvedValue([{ name: 'Page URL', type: 'PAGE_URL' }]),
+    });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_create_tag(REF_ALIAS, 'ws1', { name: 'ok', type: 'gaawe', ...params('{{Page URL}}') });
+
+    expect(client.createTag).toHaveBeenCalled();
+  });
+
+  it('busca las referencias también en parámetros anidados (list/map)', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await expect(
+      gtm_create_tag(REF_ALIAS, 'ws1', {
+        name: 'anidado',
+        type: 'gaawe',
+        parameter: [
+          {
+            type: 'list',
+            key: 'eventParameters',
+            list: [{ type: 'template', key: 'value', value: '{{Falta - Algo}}' }],
+          },
+        ],
+      })
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(client.createTag).not.toHaveBeenCalled();
+  });
+});
+
+describe('gtm_update_tag — validación de Custom HTML sobre el resultado del merge', () => {
+  it('rechaza si el patch deja el tag (ya existente + patch) con HTML peligroso', async () => {
+    const client = fakeClient({
+      getTag: vi
+        .fn()
+        .mockResolvedValue({
+          tagId: 't1',
+          type: 'html',
+          parameter: [{ type: 'template', key: 'html', value: '<script>ok</script>' }],
+        }),
+    });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await expect(
+      gtm_update_tag('demo', 'ws1', 't1', {
+        parameter: [{ type: 'template', key: 'html', value: '<script>eval("x")</script>' }],
+      })
+    ).rejects.toMatchObject({ name: 'AppError', code: 'VALIDATION_ERROR' });
+    expect(client.updateTag).not.toHaveBeenCalled();
+  });
+
+  it('permite el update cuando el tag ya existente es html pero el resultado final sigue siendo válido', async () => {
+    const client = fakeClient({
+      getTag: vi
+        .fn()
+        .mockResolvedValue({
+          tagId: 't1',
+          type: 'html',
+          parameter: [{ type: 'template', key: 'html', value: '<script>ok</script>' }],
+        }),
+    });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_update_tag('demo', 'ws1', 't1', { paused: true });
+
+    expect(client.updateTag).toHaveBeenCalled();
+  });
+});
+
+describe('gtm_delete_tag / gtm_delete_trigger / gtm_delete_variable', () => {
+  it('gtm_delete_tag borra el tag y su registro de atribución', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_delete_tag('demo', 'ws1', 't1');
+
+    expect(client.deleteTag).toHaveBeenCalledWith(property, 'ws1', 't1');
+  });
+
+  it('gtm_delete_tag descarta los pending items del tag (no quedan huérfanos apuntando a la nada)', async () => {
+    // Gap real 2026-09-18: el tag se borraba pero su pending item quedaba en el
+    // Panel de Pendientes para siempre, apuntando a una entidad inexistente.
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+    const { id } = await registerPendingItem(
+      'demo',
+      'ws1',
+      { entityType: 'tag', entityId: 't9', entityName: '[Agent] evento' },
+      { baseUrl: 'https://ejemplo.com', interactions: [], expectedEvent: 'generate_lead' }
+    );
+
+    await gtm_delete_tag('demo', 'ws1', 't9');
+
+    const [row] = await db.select().from(pendingItems).where(eq(pendingItems.id, id));
+    expect(row).toBeUndefined();
+  });
+
+  it('gtm_delete_trigger borra el trigger cuando ningún tag lo referencia', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_delete_trigger('demo', 'ws1', 'trg-1');
+
+    expect(client.listTags).toHaveBeenCalled();
+    expect(client.deleteTrigger).toHaveBeenCalledWith(property, 'ws1', 'trg-1');
+  });
+
+  it('gtm_delete_trigger falla cerrado si algún tag todavía lo referencia (firingTriggerId), sin borrar nada', async () => {
+    const client = fakeClient({
+      listTags: vi.fn().mockResolvedValue([
+        {
+          tagId: 't1',
+          name: '[Agent] tag usa trigger',
+          firingTriggerId: ['trg-1'],
+        },
+      ]),
+    });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await expect(gtm_delete_trigger('demo', 'ws1', 'trg-1')).rejects.toMatchObject({
+      name: 'AppError',
+      code: 'VALIDATION_ERROR',
+      message: 'no se puede eliminar: todavía lo usa el tag "tag usa trigger"',
+    });
+    expect(client.deleteTrigger).not.toHaveBeenCalled();
+  });
+
+  it('gtm_delete_variable borra la variable cuando ningún tag la referencia', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_delete_variable('demo', 'ws1', 'var-1');
+
+    expect(client.deleteVariable).toHaveBeenCalledWith(property, 'ws1', 'var-1');
+  });
+
+  it('gtm_delete_variable falla cerrado si algún tag todavía la referencia ({{nombre}}), sin borrar nada', async () => {
+    const client = fakeClient({
+      listTags: vi.fn().mockResolvedValue([
+        {
+          tagId: 't1',
+          name: '[Agent] tag usa variable',
+          parameter: [{ type: 'template', key: 'html', value: '{{var-1}}' }],
+        },
+      ]),
+      listVariables: vi.fn().mockResolvedValue([
+        {
+          variableId: 'var-1',
+          name: 'var-1',
+        },
+      ]),
+    });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await expect(gtm_delete_variable('demo', 'ws1', 'var-1')).rejects.toMatchObject({
+      name: 'AppError',
+      code: 'VALIDATION_ERROR',
+      message: 'no se puede eliminar: todavía la usa el tag "tag usa variable"',
+    });
+    expect(client.deleteVariable).not.toHaveBeenCalled();
+  });
+});
+
+describe('gtm_adopt_entity — renombra, mueve a la carpeta del agente y registra (PLAN carpeta GTM Tracking Agent + Sincronizar, Cambio 0)', () => {
+  it('adopta un tag: NO lo renombra (ya no se prefija [Agent]), lo mueve a la carpeta del agente y lo registra', async () => {
+    const client = fakeClient({ getTag: vi.fn().mockResolvedValue({ tagId: 't1', name: 'tag sin prefijo' }) });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_adopt_entity('demo', 'ws1', 'tag', 't1');
+
+    expect(client.updateTag).toHaveBeenCalledWith(
+      property,
+      'ws1',
+      't1',
+      expect.objectContaining({ name: 'tag sin prefijo' })
+    );
+    expect(client.moveEntityToFolder).toHaveBeenCalledWith(property, 'ws1', 'folder-1', { tagId: ['t1'] });
+  });
+
+  it('adopta un tag que ya venía con el prefijo legado [Agent]: tampoco lo renombra', async () => {
+    const client = fakeClient({ getTag: vi.fn().mockResolvedValue({ tagId: 't1', name: '[Agent] ya prefijado' }) });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_adopt_entity('demo', 'ws1', 'tag', 't1');
+
+    expect(client.updateTag).not.toHaveBeenCalled();
+    expect(client.moveEntityToFolder).toHaveBeenCalledWith(property, 'ws1', 'folder-1', { tagId: ['t1'] });
+  });
+
+  it('adopta un trigger: usa getTrigger/updateTrigger, nunca los de tag', async () => {
+    const client = fakeClient({ getTrigger: vi.fn().mockResolvedValue({ triggerId: 'trg-1', name: 'trigger suelto' }) });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_adopt_entity('demo', 'ws1', 'trigger', 'trg-1');
+
+    expect(client.updateTrigger).toHaveBeenCalledWith(
+      property,
+      'ws1',
+      'trg-1',
+      expect.objectContaining({ name: 'trigger suelto' })
+    );
+    expect(client.updateTag).not.toHaveBeenCalled();
+    expect(client.moveEntityToFolder).toHaveBeenCalledWith(property, 'ws1', 'folder-1', { triggerId: ['trg-1'] });
+  });
+
+  it('adopta una variable: usa getVariable/updateVariable', async () => {
+    const client = fakeClient({ getVariable: vi.fn().mockResolvedValue({ variableId: 'var-1', name: 'variable suelta' }) });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_adopt_entity('demo', 'ws1', 'variable', 'var-1');
+
+    expect(client.updateVariable).toHaveBeenCalledWith(
+      property,
+      'ws1',
+      'var-1',
+      expect.objectContaining({ name: 'variable suelta' })
+    );
+    expect(client.moveEntityToFolder).toHaveBeenCalledWith(property, 'ws1', 'folder-1', { variableId: ['var-1'] });
+  });
+});
+
+describe('gtm_create_version — chequeo de conflictos de workspace', () => {
+  it('crea la versión normalmente cuando el workspace está sincronizado (sin conflictos)', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    const result = await gtm_create_version('demo', 'ws1', 'v-nueva');
+
+    expect(client.getWorkspaceStatus).toHaveBeenCalledWith(property, 'ws1');
+    expect(client.createVersion).toHaveBeenCalledWith(property, 'ws1', 'v-nueva');
+    expect(result).toEqual({ containerVersionId: 'v1' });
+  });
+
+  it('rechaza crear la versión si el workspace tiene conflictos de merge sin resolver, sin llamar a createVersion', async () => {
+    const client = fakeClient({
+      getWorkspaceStatus: vi.fn().mockResolvedValue({
+        mergeConflict: [{ entityInWorkspace: { tag: { tagId: 't1', name: 'x' } } }],
+      }),
+    });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await expect(gtm_create_version('demo', 'ws1', 'v-nueva')).rejects.toMatchObject({
+      name: 'AppError',
+      code: 'VALIDATION_ERROR',
+    });
+    expect(client.createVersion).not.toHaveBeenCalled();
+  });
+});
+
+describe('gtm_create_version — reapunta el workspace que GTM borra', () => {
+  // `workspaces.create_version` de la API de GTM borra el workspace de origen y
+  // el contenedor queda con una default NUEVA (verificado contra GTM el
+  // 2026-09-18: cada corrida de QA rotaba 48 → 49 → 50). Si la referencia
+  // guardada no se actualiza, la próxima operación del chat apunta a un
+  // workspace inexistente y el Panel de Pendientes filtra por un id muerto.
+  it('deja activeWorkspaceId en la default NUEVA cuando el workspace versionado era el activo', async () => {
+    const alias = `create-version-activo-${Math.random()}`;
+    await db.insert(gtmProperties).values({
+      alias,
+      accountId: `acc-${alias}`,
+      containerId: `cont-${alias}`,
+      credentialsRef: 'ref',
+      activeWorkspaceId: 'ws1',
+      qaEnvironmentId: null,
+    });
+    vi.mocked(getProperty).mockResolvedValue({ ...property, alias, activeWorkspaceId: 'ws1' } as never);
+    const client = fakeClient();
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_create_version(alias, 'ws1', 'v-nueva');
+
+    const [row] = await db.select().from(gtmProperties).where(eq(gtmProperties.alias, alias));
+    expect(row?.activeWorkspaceId).toBe('ws-rotada');
+  });
+
+  it('si no se puede resolver la default nueva, limpia el activo en vez de dejarlo apuntando a la nada', async () => {
+    const alias = `create-version-sin-default-${Math.random()}`;
+    await db.insert(gtmProperties).values({
+      alias,
+      accountId: `acc-${alias}`,
+      containerId: `cont-${alias}`,
+      credentialsRef: 'ref',
+      activeWorkspaceId: 'ws1',
+      qaEnvironmentId: null,
+    });
+    vi.mocked(getProperty).mockResolvedValue({ ...property, alias, activeWorkspaceId: 'ws1' } as never);
+    const client = fakeClient({
+      listWorkspaces: vi.fn().mockRejectedValue(new Error('GTM no respondió')),
+    });
+    vi.mocked(getGtmClientForCredential).mockReturnValue(client as never);
+
+    await gtm_create_version(alias, 'ws1', 'v-nueva');
+
+    const [row] = await db.select().from(gtmProperties).where(eq(gtmProperties.alias, alias));
+    expect(row?.activeWorkspaceId).toBeNull();
+  });
+});

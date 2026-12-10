@@ -1,0 +1,1 @@
+ALTER TABLE `pending_items` ADD `parameter_descriptions` text;

@@ -1,0 +1,22 @@
+{
+  "name": "@gtm-agent/directory",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Directorio mínimo de GTM Tracking Agent: indica en qué espacios está una cuenta sin guardar el correo.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "types": "wrangler types",
+    "check": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "^4.13.7"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.11",
+    "wrangler": "^4.166.0"
+  }
+}

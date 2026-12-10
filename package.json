@@ -1,0 +1,57 @@
+{
+  "name": "gtm-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agente conversacional que crea, prueba y publica tracking en Google Tag Manager, con aprobación humana obligatoria antes de publicar.",
+  "workspaces": [
+    "apps/backend",
+    "apps/frontend",
+    "apps/desktop",
+    "apps/cloudflare",
+    "apps/directory"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/backend",
+    "dev:backend": "npm run dev:backend --workspace=apps/backend",
+    "dev:mcp": "npm run dev:mcp --workspace=apps/backend",
+    "dev:ui": "npm run dev --workspace=apps/frontend",
+    "dev:desktop": "npm run dev --workspace=apps/desktop",
+    "dev:cloudflare": "npm run dev --workspace=apps/cloudflare",
+    "build": "npm run build --workspace=apps/backend && npm run build --workspace=apps/frontend",
+    "start": "npm run start --workspace=apps/backend",
+    "start:mcp": "npm run start:mcp --workspace=apps/backend",
+    "db:generate": "npm run db:generate --workspace=apps/backend",
+    "db:migrate": "npm run db:migrate --workspace=apps/backend",
+    "db:studio": "npm run db:studio --workspace=apps/backend",
+    "mcp:inspect": "npm run mcp:inspect --workspace=apps/backend",
+    "test": "npm run test --workspace=apps/backend",
+    "test:watch": "npm run test:watch --workspace=apps/backend",
+    "test:ui": "npm run test --workspace=apps/frontend",
+    "test:ui:watch": "npm run test:watch --workspace=apps/frontend",
+    "test:cloudflare": "npm run test --workspace=apps/cloudflare",
+    "test:directory": "npm run test --workspace=apps/directory",
+    "sync:account-rules": "node scripts/sync-account-rules.cjs",
+    "check:account-rules": "node scripts/sync-account-rules.cjs --check",
+    "lint": "npm run lint --workspace=apps/backend",
+    "audit:report": "node -e \"require('node:fs').mkdirSync('audits',{recursive:true})\" && npm audit --json > audits/audit-report.json",
+    "format": "prettier --write .",
+    "sdk:build": "node sdk/build.cjs",
+    "sdk:keygen": "node scripts/sdk-signing-keygen.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12",
+    "prettier": "^3.3.0",
+    "typescript": "^5.6.0",
+    "wrangler": "^4.166.0"
+  },
+  "overrides": {
+    "qs": "^6.16.0",
+    "vite": "^6.4.3",
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.12"
+    },
+    "exceljs": {
+      "uuid": "^11.1.1"
+    }
+  }
+}

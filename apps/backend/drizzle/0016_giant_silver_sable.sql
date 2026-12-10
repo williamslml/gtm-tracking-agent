@@ -1,0 +1,1 @@
+ALTER TABLE `gtm_properties` ADD `disconnected_at` integer;

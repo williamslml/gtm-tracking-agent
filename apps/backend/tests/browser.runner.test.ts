@@ -1,0 +1,1088 @@
+/**
+ * Ver ARCHITECTURE.md secciones 7 y 8 — orquestación del QA de navegador.
+ * `launchBrowser` se inyecta (mismo patrón que GtmClient recibiendo el
+ * `tagmanager_v2.Tagmanager` por constructor) para no depender de un
+ * Chromium real en los tests unitarios — eso es trabajo de Playwright Test
+ * (ver TESTING.md).
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../src/browser/datalayer.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/browser/datalayer.js')>()),
+  waitForDataLayerEvent: vi.fn().mockResolvedValue(undefined),
+  readDataLayer: vi.fn().mockResolvedValue([{ event: 'generate_lead' }]),
+}));
+// Sin DNS real: la guarda SSRF tiene sus propias pruebas.
+vi.mock('../src/lib/ssrf-guard.js', () => ({ assertPublicHttpUrl: vi.fn().mockResolvedValue(undefined) }));
+
+import { readDataLayer, waitForDataLayerEvent } from '../src/browser/datalayer.js';
+import {
+  closeAllQaSessions,
+  findElement,
+  getSessionDataLayer,
+  getSessionDiscoveryScreenshot,
+  getSessionNetworkCalls,
+  resetSessionsForTests,
+  runLiveCheck,
+  runPairedQaSuite,
+  runQaSuite,
+  takeSessionScreenshot,
+} from '../src/browser/runner.js';
+
+function fakePage() {
+  const requestHandlers: Array<(req: { url: () => string; method: () => string }) => void> = [];
+  return {
+    on: vi.fn((event: string, cb: (req: { url: () => string; method: () => string }) => void) => {
+      if (event === 'request') requestHandlers.push(cb);
+    }),
+    goto: vi.fn().mockResolvedValue(undefined),
+  // Lectura de los hooks de JS de la página al cerrar el item (ver finalize en
+  // runner.ts y tracking/js-hooks.ts): sin hooks capturados devuelve lista vacía.
+  evaluate: vi.fn().mockResolvedValue([]),
+    click: vi.fn().mockResolvedValue(undefined),
+    fill: vi.fn().mockResolvedValue(undefined),
+    waitForTimeout: vi.fn().mockResolvedValue(undefined),
+    // Usado por la espera de registro del SDK previa a interactuar (ver
+    // waitForTrackerRegistration en runner.ts).
+    waitForFunction: vi.fn().mockResolvedValue(undefined),
+    screenshot: vi.fn().mockResolvedValue(undefined),
+    // Solo usados por findElement (ver describe('findElement') más abajo) —
+    // el resto de los tests de este archivo no los necesita.
+    getByRole: vi.fn().mockReturnValue({ all: vi.fn().mockResolvedValue([]) }),
+    viewportSize: vi.fn().mockReturnValue({ width: 1280, height: 720 }),
+    // Default sin boundingBox: captureDiscoveryScreenshot lo trata como "no
+    // hay nada que capturar" y devuelve undefined — la foto de evidencia
+    // queda simplemente ausente, nunca rompe findElement. Los tests que la
+    // necesitan sobreescriben page.locator con un mock real.
+    locator: vi.fn().mockReturnValue({ boundingBox: vi.fn().mockResolvedValue(null) }),
+    addStyleTag: vi.fn().mockResolvedValue(undefined),
+    // Inyecta @medv/finder una vez por página, ver finder-injection.ts —
+    // findElement lo llama después de page.goto, antes del loop de candidatos.
+    addScriptTag: vi.fn().mockResolvedValue(undefined),
+    emitRequest: (url: string, method = 'GET') =>
+      requestHandlers.forEach((cb) => cb({ url: () => url, method: () => method })),
+  };
+}
+
+/** Locator fake para `findElement` — `evaluate` se llama UNA vez por candidato, con `analyzeElement` (ver runner.ts), y devuelve el `ElementAnalysis` completo. */
+function fakeLocator(options: {
+  visible?: boolean;
+  text?: string | null;
+  ariaLabel?: string | null;
+  boundingBox?: { x: number; y: number; width: number; height: number } | null;
+  tagName?: string;
+  selector?: string;
+  componentSignature?: string | null;
+  relativeSelector?: string;
+  section?: { selector: string; description: string } | null;
+}) {
+  return {
+    isVisible: vi.fn().mockResolvedValue(options.visible ?? true),
+    textContent: vi.fn().mockResolvedValue(options.text ?? null),
+    getAttribute: vi.fn().mockResolvedValue(options.ariaLabel ?? null),
+    boundingBox: vi.fn().mockResolvedValue(options.boundingBox ?? { x: 10, y: 10, width: 50, height: 20 }),
+    evaluate: vi.fn().mockResolvedValue({
+      tagName: options.tagName ?? 'button',
+      individualSelector: options.selector ?? '#candidate',
+      componentSignature: options.componentSignature ?? null,
+      relativeSelector: options.relativeSelector ?? (options.tagName ?? 'button'),
+      section: options.section ?? null,
+    }),
+  };
+}
+
+function fakeLauncher(page: ReturnType<typeof fakePage>) {
+  const context = {
+    newPage: vi.fn().mockResolvedValue(page),
+    addInitScript: vi.fn().mockResolvedValue(undefined),
+    route: vi.fn().mockResolvedValue(undefined),
+  };
+  const browser = { newContext: vi.fn().mockResolvedValue(context), close: vi.fn().mockResolvedValue(undefined) };
+  return { launcher: vi.fn().mockResolvedValue(browser), context, browser };
+}
+
+afterEach(() => {
+  resetSessionsForTests();
+  vi.clearAllMocks();
+  // El default del mock de dataLayer (el test de validatePayload lo sobreescribe).
+  vi.mocked(readDataLayer).mockResolvedValue([{ event: 'generate_lead' }]);
+});
+
+describe('runQaSuite', () => {
+  it('modo smoke con networkMatchAll: exige TODOS los fragmentos y tolera la codificación del cuerpo', async () => {
+    // Sirve para probar que un tag de plataforma disparó CON su evento y sus
+    // parámetros, no sólo que hubo un request al dominio (eso lo satisfaría la
+    // base). GA4 los manda en el cuerpo del POST con `%20`, así que un spec
+    // escrito con el valor "humano" tiene que matchear igual.
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+    page.click = vi.fn(async () => {
+      page.emitRequest('https://www.google-analytics.com/g/collect?v=2&en=button_click&ep.section=home');
+    }) as unknown as typeof page.click;
+    const item = {
+      itemId: 'ga4-and',
+      interactions: [{ type: 'click' as const, selector: '#cta' }],
+      expectedEvent: '',
+      networkMatchAll: ['en=button_click', 'ep.section=home'],
+    };
+
+    const ok = await runQaSuite(
+      { baseUrl: 'https://ejemplo.com', authorizationCode: 'a', environmentId: 'e', items: [item] },
+      launcher
+    );
+    expect(ok[0].passed).toBe(true);
+
+    // Un fragmento que no está en el request => el item queda fallado (nunca un
+    // falso positivo). Ojo: el runner no tira - devuelve el resultado con error.
+    const page2 = fakePage();
+    const { launcher: launcher2 } = fakeLauncher(page2);
+    page2.click = vi.fn(async () => {
+      page2.emitRequest('https://www.google-analytics.com/g/collect?v=2&en=button_click&ep.section=OTRA');
+    }) as unknown as typeof page2.click;
+    const fallado = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'a',
+        environmentId: 'e',
+        items: [{ ...item, itemId: 'ga4-and-falla' }],
+      },
+      launcher2
+    );
+    expect(fallado[0].passed).toBe(false);
+    expect(fallado[0].error).toMatch(/no disparó/i);
+  });
+
+  it('expectHits: cuenta los hits y falla si llegan de más o de menos (duplicados)', async () => {
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+    // Dos requests, un hit cada uno (el caso de un tag que dispara dos veces).
+    // El agrupado de GA4 (varios hits en un mismo POST, separados por \r\n en el
+    // cuerpo) se verifica contra el sitio real — el cuerpo solo lo ve el CDP,
+    // que un contexto falso no tiene.
+    page.click = vi.fn(async () => {
+      page.emitRequest('https://www.google-analytics.com/g/collect?v=2&en=button_click');
+      page.emitRequest('https://www.google-analytics.com/g/collect?v=2&en=button_click');
+    }) as unknown as typeof page.click;
+
+    const dos = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'a',
+        environmentId: 'e',
+        items: [
+          {
+            itemId: 'dup',
+            interactions: [{ type: 'click', selector: '#cta' }],
+            expectedEvent: '',
+            networkMatch: ['en=button_click'],
+            expectHits: 2,
+          },
+        ],
+      },
+      launcher
+    );
+    expect(dos[0].passed).toBe(true);
+    expect(dos[0].hitCount).toBe(2);
+    expect(dos[0].matchedNetworkFragments).toEqual(['en=button_click']);
+
+    const page2 = fakePage();
+    const { launcher: launcher2 } = fakeLauncher(page2);
+    page2.click = vi.fn(async () => {
+      page2.emitRequest('https://www.google-analytics.com/g/collect?v=2&en=button_click');
+      page2.emitRequest('https://www.google-analytics.com/g/collect?v=2&en=button_click');
+    }) as unknown as typeof page2.click;
+    const unoEsperado = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'a',
+        environmentId: 'e',
+        items: [
+          {
+            itemId: 'dup-malo',
+            interactions: [{ type: 'click', selector: '#cta' }],
+            expectedEvent: '',
+            networkMatch: ['en=button_click'],
+            expectHits: 1,
+          },
+        ],
+      },
+      launcher2
+    );
+    expect(unoEsperado[0].passed).toBe(false);
+    expect(unoEsperado[0].error).toMatch(/Se esperaban 1 hit/);
+  });
+
+  it('falla cerrado si el item no tiene nada que validar (sin expectedEvent ni fragmentos de red)', async () => {
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+
+    const r = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'a',
+        environmentId: 'e',
+        items: [{ itemId: 'vacio', interactions: [], expectedEvent: '' }],
+      },
+      launcher
+    );
+
+    expect(r[0].passed).toBe(false);
+    expect(r[0].error).toMatch(/no tiene nada que validar/);
+  });
+
+  it('explica un hit abortado en vez de decir "la etiqueta no disparó"', async () => {
+    const previo = process.env.QA_NETWORK_MATCH_TIMEOUT_MS;
+    process.env.QA_NETWORK_MATCH_TIMEOUT_MS = '300';
+    try {
+      const page = fakePage();
+      const { launcher } = fakeLauncher(page);
+      const handlers: Record<string, Array<(arg: unknown) => void>> = {};
+      page.on = vi.fn((event: string, cb: (arg: unknown) => void) => {
+        (handlers[event] ??= []).push(cb);
+      }) as unknown as typeof page.on;
+      // El item se valida por `en=` (que viaja en el CUERPO del POST, no en la
+      // URL): si la request queda abortada, el cuerpo no se puede leer y el
+      // evento no aparece. El mensaje tiene que decir eso, no que el tag no
+      // disparó.
+      page.click = vi.fn(async () => {
+        handlers.requestfailed?.forEach((cb) =>
+          cb({
+            method: () => 'POST',
+            url: () => 'https://www.google-analytics.com/g/collect?v=2&tid=G-TEST',
+            failure: () => ({ errorText: 'net::ERR_ABORTED' }),
+          })
+        );
+      }) as unknown as typeof page.click;
+
+      const r = await runQaSuite(
+        {
+          baseUrl: 'https://ejemplo.com',
+          authorizationCode: 'a',
+          environmentId: 'e',
+          items: [
+            {
+              itemId: 'abortado',
+              interactions: [{ type: 'click', selector: '#cta' }],
+              expectedEvent: '',
+              networkMatchAll: ['en=button_click'],
+            },
+          ],
+        },
+        launcher
+      );
+
+      expect(r[0].passed).toBe(false);
+      expect(r[0].error).toMatch(/se cortaron antes de terminar/);
+      expect(r[0].error).toMatch(/no significa que el tag no se haya disparado/);
+      expect(r[0].error).toMatch(/google-analytics\.com/);
+    } finally {
+      if (previo === undefined) delete process.env.QA_NETWORK_MATCH_TIMEOUT_MS;
+      else process.env.QA_NETWORK_MATCH_TIMEOUT_MS = previo;
+    }
+  });
+
+  it('captura errores de JS y requests fallidos y los usa para explicar un fallo', async () => {
+    const previo = process.env.QA_NETWORK_MATCH_TIMEOUT_MS;
+    process.env.QA_NETWORK_MATCH_TIMEOUT_MS = '300'; // no esperar 10s en el test
+    try {
+      const page = fakePage();
+      const { launcher } = fakeLauncher(page);
+      const handlers: Record<string, Array<(arg: unknown) => void>> = {};
+      page.on = vi.fn((event: string, cb: (arg: unknown) => void) => {
+        (handlers[event] ??= []).push(cb);
+      }) as unknown as typeof page.on;
+      // Durante la corrida (el click): la página tira un TypeError y el request a
+      // la plataforma queda bloqueado. No hay hit → falla, y el motivo tiene que
+      // decir las dos cosas en vez de un timeout genérico.
+      page.click = vi.fn(async () => {
+        handlers.pageerror?.forEach((cb) => cb(new Error('TypeError: tracker is undefined')));
+        handlers.requestfailed?.forEach((cb) =>
+          cb({
+            method: () => 'POST',
+            url: () => 'https://www.google-analytics.com/g/collect',
+            failure: () => ({ errorText: 'net::ERR_BLOCKED_BY_CLIENT' }),
+          })
+        );
+      }) as unknown as typeof page.click;
+
+      const r = await runQaSuite(
+        {
+          baseUrl: 'https://ejemplo.com',
+          authorizationCode: 'a',
+          environmentId: 'e',
+          items: [
+            {
+              itemId: 'roto',
+              interactions: [{ type: 'click', selector: '#cta' }],
+              expectedEvent: '',
+              networkMatch: ['google-analytics.com'],
+            },
+          ],
+        },
+        launcher
+      );
+
+      expect(r[0].passed).toBe(false);
+      expect(r[0].error).toMatch(/request a la plataforma falló/);
+      expect(r[0].error).toMatch(/TypeError: tracker is undefined/);
+      expect(r[0].failedRequests).toHaveLength(1);
+      expect(r[0].pageErrors).toHaveLength(1);
+    } finally {
+      if (previo === undefined) delete process.env.QA_NETWORK_MATCH_TIMEOUT_MS;
+      else process.env.QA_NETWORK_MATCH_TIMEOUT_MS = previo;
+    }
+  });
+
+  it('runs: corre el item N veces y falla si el resultado no se repite (intermitencia)', async () => {
+    const resultados = [true, false];
+    let corrida = 0;
+    const launcher = vi.fn(async () => {
+      const page = fakePage();
+      const contexto = {
+        newPage: vi.fn().mockResolvedValue(page),
+    addInitScript: vi.fn().mockResolvedValue(undefined),
+        route: vi.fn().mockResolvedValue(undefined),
+      };
+      const browser = { newContext: vi.fn().mockResolvedValue(contexto), close: vi.fn().mockResolvedValue(undefined) };
+      const ok = resultados[corrida++];
+      page.click = vi.fn(async () => {
+        if (ok) page.emitRequest('https://www.google-analytics.com/g/collect?v=2&en=button_click');
+      }) as unknown as typeof page.click;
+      return browser;
+    });
+
+    const r = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'a',
+        environmentId: 'e',
+        items: [
+          {
+            itemId: 'intermitente',
+            interactions: [{ type: 'click', selector: '#cta' }],
+            expectedEvent: '',
+            networkMatch: ['en=button_click'],
+            runs: 2,
+          },
+        ],
+      },
+      launcher as never
+    );
+
+    expect(r).toHaveLength(1);
+    expect(r[0].passed).toBe(false);
+    expect(r[0].error).toMatch(/INTERMITENTE: 1 de 2/);
+  });
+
+  it('validatePayload: falla si falta un parámetro declarado y avisa por claves extra', async () => {
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+    vi.mocked(readDataLayer).mockResolvedValue([
+      { event: 'custom.track', event_name: 'button_click', event_data: { section: 'home', otro: 'x' } },
+    ]);
+
+    const r = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'a',
+        environmentId: 'e',
+        items: [
+          {
+            itemId: 'payload',
+            interactions: [],
+            expectedEvent: 'button_click',
+            eventConfig: {
+              name: 'button_click',
+              eventType: 'custom',
+              parameters: [
+                { name: 'section', paramType: 'event_data' },
+                { name: 'sub_section', paramType: 'event_data' },
+              ],
+            },
+            validatePayload: true,
+          },
+        ],
+      },
+      launcher
+    );
+
+    expect(r[0].passed).toBe(false);
+    expect(r[0].error).toMatch(/sin valor en estos parámetros declarados en el EventConfig: sub_section/);
+
+    vi.mocked(readDataLayer).mockResolvedValue([
+      { event: 'custom.track', event_name: 'button_click', event_data: { section: 'home', sub_section: 'hero', otro: 'x' } },
+    ]);
+    const ok = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'a',
+        environmentId: 'e',
+        items: [
+          {
+            itemId: 'payload-ok',
+            interactions: [],
+            expectedEvent: 'button_click',
+            eventConfig: {
+              name: 'button_click',
+              eventType: 'custom',
+              parameters: [
+                { name: 'section', paramType: 'event_data' },
+                { name: 'sub_section', paramType: 'event_data' },
+              ],
+            },
+            validatePayload: true,
+          },
+        ],
+      },
+      launcher
+    );
+    expect(ok[0].passed).toBe(true);
+    expect(ok[0].payloadWarnings).toEqual(['otro']);
+    vi.mocked(readDataLayer).mockResolvedValue([{ event: 'generate_lead' }]);
+  });
+
+  it('modo smoke por red: corre las interacciones antes de esperar el request (tag de EVENTO validado por red)', async () => {
+    // Hallazgo real 2026-09-18: el modo smoke solo hacía `goto` y esperaba el
+    // request, sin correr las interacciones — un tag de evento (GA4) disparado
+    // por un click del SDK nunca se lanzaba y el QA decía "la etiqueta base no
+    // disparó" con el tag perfectamente bien.
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+    page.click = vi.fn(async () => {
+      page.emitRequest('https://www.google-analytics.com/g/collect?v=2&tid=G-XXXXXXXXXX');
+    }) as unknown as typeof page.click;
+
+    const results = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'auth-1',
+        environmentId: 'env-1',
+        items: [
+          {
+            itemId: 'ga4-evento',
+            interactions: [{ type: 'click', selector: '#cta' }],
+            expectedEvent: '',
+            networkMatch: ['google-analytics.com'],
+          },
+        ],
+      },
+      launcher
+    );
+
+    expect(page.click).toHaveBeenCalledWith('#cta');
+    expect(results[0].passed).toBe(true);
+  });
+
+  it('reproduce las interacciones en orden y marca el item como aprobado si llega el evento', async () => {
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+
+    const results = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'auth-1',
+        environmentId: 'env-1',
+        items: [
+          {
+            itemId: 'item-1',
+            interactions: [{ type: 'click', selector: '#btn-demo' }],
+            expectedEvent: 'generate_lead',
+          },
+        ],
+      },
+      launcher
+    );
+
+    expect(page.goto).toHaveBeenCalledWith('https://ejemplo.com');
+    expect(page.click).toHaveBeenCalledWith('#btn-demo');
+    expect(waitForDataLayerEvent).toHaveBeenCalledWith(page, 'generate_lead', expect.any(Number));
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ itemId: 'item-1', passed: true, expectedEvent: 'generate_lead' });
+    expect(results[0].sessionId).toBeTruthy();
+  });
+
+  it('con eventConfig, espera a que el tag quede registrado en el SDK ANTES de interactuar (hallazgo real 2026-09-16: el <script src> del SDK es asíncrono, un click anterior al registro se pierde)', async () => {
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+
+    await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'auth-1',
+        environmentId: 'env-1',
+        items: [
+          {
+            itemId: 'item-sdk',
+            interactions: [{ type: 'click', selector: '#btn-demo' }],
+            expectedEvent: 'button_click - Hero Comenzar a estudiar',
+            eventConfig: {
+              id: 'button_click_hero_comenzar_estudiar',
+              name: 'button_click - Hero Comenzar a estudiar',
+              eventType: 'custom',
+            },
+          },
+        ],
+      },
+      launcher
+    );
+
+    const [predicate, key] = page.waitForFunction.mock.calls[0];
+    // La clave es el `id` del eventConfig, no el snake_case del `name`: el SDK
+    // registra con `this._events[config.id]` (sdk/tracking-sdk.js) — el
+    // snake_case del name es sólo el `event_name` que se empuja al dataLayer.
+    expect(key).toBe('button_click_hero_comenzar_estudiar');
+    expect(predicate).toBeTypeOf('function');
+    expect(page.waitForFunction.mock.invocationCallOrder[0]).toBeLessThan(page.click.mock.invocationCallOrder[0]);
+  });
+
+  it('evento nativo: se valida por el hit de la plataforma con su evento y parámetros, sin esperar al SDK', async () => {
+    const nativeItem = (itemId: string) => ({
+      itemId,
+      taggingStyle: 'native' as const,
+      interactions: [{ type: 'click' as const, selector: '#cta-comprar' }],
+      expectedEvent: '',
+      // Aunque llegara un eventConfig, un evento nativo nunca espera el motor del SDK.
+      eventConfig: { id: 'no-aplica', name: 'no aplica', eventType: 'custom' },
+      platformExpectations: [{ platform: 'ga4', event: 'cta_click', params: { section: 'home' } }],
+    });
+    const run = async (hitUrl: string, itemId: string) => {
+      const page = fakePage();
+      const { launcher } = fakeLauncher(page);
+      page.click = vi.fn(async () => {
+        page.emitRequest(hitUrl);
+      }) as unknown as typeof page.click;
+      const [result] = await runQaSuite(
+        { baseUrl: 'https://ejemplo.com', authorizationCode: 'a', environmentId: 'e', items: [nativeItem(itemId)] },
+        launcher
+      );
+      return { result, page };
+    };
+
+    const ok = await run('https://www.google-analytics.com/g/collect?v=2&tid=G-ABC123&en=cta_click&ep.section=home', 'nativo-ok');
+    expect(ok.result.passed).toBe(true);
+    expect(ok.page.waitForFunction).not.toHaveBeenCalled();
+    expect(waitForDataLayerEvent).not.toHaveBeenCalled();
+
+    const otroEvento = await run('https://www.google-analytics.com/g/collect?v=2&tid=G-ABC123&en=page_view', 'nativo-falla');
+    expect(otroEvento.result.passed).toBe(false);
+    expect(otroEvento.result.error).toMatch(/Contrato por plataforma/);
+  });
+
+  it('sin eventConfig (tag que no pasa por el SDK, ej. GA4) no espera ningún registro', async () => {
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+
+    await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'auth-1',
+        environmentId: 'env-1',
+        items: [{ itemId: 'item-ga4', interactions: [{ type: 'click', selector: '#btn-demo' }], expectedEvent: 'purchase' }],
+      },
+      launcher
+    );
+
+    expect(page.waitForFunction).not.toHaveBeenCalled();
+  });
+
+  it('re-espera el registro después de cada recarga: el tag vuelve a dispararse en la página nueva', async () => {
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+
+    await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'auth-1',
+        environmentId: 'env-1',
+        items: [
+          {
+            itemId: 'item-reload',
+            interactions: [
+              { type: 'goto', url: 'https://ejemplo.com/paso-2' },
+              { type: 'click', selector: '#btn-final' },
+            ],
+            expectedEvent: 'button_click - Hero Comenzar a estudiar',
+            eventConfig: {
+              id: 'button_click_hero_comenzar_estudiar',
+              name: 'button_click - Hero Comenzar a estudiar',
+              eventType: 'custom',
+            },
+          },
+        ],
+      },
+      launcher
+    );
+
+    expect(page.waitForFunction).toHaveBeenCalledTimes(1);
+    expect(page.waitForFunction.mock.invocationCallOrder[0]).toBeGreaterThan(page.goto.mock.invocationCallOrder[1]);
+    expect(page.waitForFunction.mock.invocationCallOrder[0]).toBeLessThan(page.click.mock.invocationCallOrder[0]);
+  });
+
+  it('marca el item como fallido si waitForDataLayerEvent rechaza, sin tirar abajo el lote', async () => {
+    vi.mocked(waitForDataLayerEvent).mockRejectedValueOnce(new Error('timeout esperando el evento'));
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+
+    const results = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'auth-1',
+        environmentId: 'env-1',
+        items: [{ itemId: 'item-fallido', interactions: [], expectedEvent: 'purchase' }],
+      },
+      launcher
+    );
+
+    expect(results[0]).toMatchObject({ itemId: 'item-fallido', passed: false, error: 'timeout esperando el evento' });
+  });
+
+  it('permite consultar dataLayer y network calls de una sesión después del run', async () => {
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+
+    const [result] = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'auth-1',
+        environmentId: 'env-1',
+        items: [{ itemId: 'item-1', interactions: [], expectedEvent: 'generate_lead' }],
+      },
+      launcher
+    );
+
+    page.emitRequest('https://www.googletagmanager.com/gtm.js?id=GTM-XXXX');
+    page.emitRequest('https://analytics.example.com/collect');
+
+    const dataLayer = await getSessionDataLayer(result.sessionId);
+    expect(dataLayer).toEqual([{ event: 'generate_lead' }]);
+
+    const gtmCalls = getSessionNetworkCalls(result.sessionId, 'googletagmanager');
+    expect(gtmCalls).toHaveLength(1);
+    expect(getSessionNetworkCalls(result.sessionId, '')).toHaveLength(2);
+
+    const screenshot = await takeSessionScreenshot(result.sessionId);
+    expect(page.screenshot).toHaveBeenCalledWith({ path: screenshot.path });
+    expect(screenshot.path).toContain(result.sessionId);
+  });
+
+  it('lanza AppError si se consulta una sessionId inexistente', async () => {
+    await expect(getSessionDataLayer('no-existe')).rejects.toThrow(/sessionId de QA desconocida/);
+  });
+
+  it('limpia sesiones vencidas de forma activa vía un intervalo, sin depender de una corrida nueva (fuga de Chromium cerrada en auditoría)', async () => {
+    vi.useFakeTimers();
+    try {
+      const page = fakePage();
+      const { launcher, browser } = fakeLauncher(page);
+
+      await runQaSuite(
+        {
+          baseUrl: 'https://ejemplo.com',
+          authorizationCode: 'auth-1',
+          environmentId: 'env-1',
+          items: [{ itemId: 'item-1', interactions: [], expectedEvent: 'generate_lead' }],
+        },
+        launcher
+      );
+
+      expect(browser.close).not.toHaveBeenCalled();
+      // TTL de sesión (10 min) + al menos un ciclo del intervalo de limpieza
+      // (5 min) — sin ninguna corrida nueva de QA en el medio.
+      await vi.advanceTimersByTimeAsync(16 * 60 * 1000);
+
+      expect(browser.close).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('runPairedQaSuite (QA cruzado entre 2 contenedores, ARCHITECTURE.md 12.3/12.5)', () => {
+  it('corre emisor y receptor en UNA sola sesión/página compartida y devuelve 2 resultados con el mismo sessionId', async () => {
+    const page = fakePage();
+    const { launcher, context } = fakeLauncher(page);
+
+    const [emitterResult, receiverResult] = await runPairedQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        containerConfigs: {
+          'GTM-EMITTER': { authorizationCode: 'auth-emitter', environmentId: 'env-emitter' },
+          'GTM-RECEIVER': { authorizationCode: 'auth-receiver', environmentId: 'env-receiver' },
+        },
+        emitter: {
+          itemId: 'item-emisor',
+          interactions: [{ type: 'click', selector: '#btn-demo' }],
+          expectedEvent: 'generate_lead',
+        },
+        receiver: { itemId: 'item-receptor', interactions: [], expectedEvent: 'generate_lead' },
+      },
+      launcher
+    );
+
+    // Una sola sesión de navegador para los 2 items: un solo newContext/newPage/goto.
+    expect(launcher).toHaveBeenCalledTimes(1);
+    expect(context.newPage).toHaveBeenCalledTimes(1);
+    expect(page.goto).toHaveBeenCalledTimes(1);
+    expect(page.click).toHaveBeenCalledWith('#btn-demo');
+
+    // El evento esperado se chequea sobre EL MISMO page, una vez por item.
+    expect(waitForDataLayerEvent).toHaveBeenCalledTimes(2);
+    expect(waitForDataLayerEvent).toHaveBeenNthCalledWith(1, page, 'generate_lead', expect.any(Number));
+    expect(waitForDataLayerEvent).toHaveBeenNthCalledWith(2, page, 'generate_lead', expect.any(Number));
+
+    expect(emitterResult).toMatchObject({ itemId: 'item-emisor', passed: true, expectedEvent: 'generate_lead' });
+    expect(receiverResult).toMatchObject({ itemId: 'item-receptor', passed: true, expectedEvent: 'generate_lead' });
+    expect(emitterResult.sessionId).toBe(receiverResult.sessionId);
+  });
+
+  it('si el emisor nunca dispara su evento, marca los 2 lados como fallidos sin intentar esperar el del receptor', async () => {
+    vi.mocked(waitForDataLayerEvent).mockRejectedValueOnce(new Error('timeout esperando el evento del emisor'));
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+
+    const [emitterResult, receiverResult] = await runPairedQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        containerConfigs: {
+          'GTM-EMITTER': { authorizationCode: 'auth-emitter', environmentId: 'env-emitter' },
+          'GTM-RECEIVER': { authorizationCode: 'auth-receiver', environmentId: 'env-receiver' },
+        },
+        emitter: { itemId: 'item-emisor', interactions: [], expectedEvent: 'generate_lead' },
+        receiver: { itemId: 'item-receptor', interactions: [], expectedEvent: 'generate_lead' },
+      },
+      launcher
+    );
+
+    expect(waitForDataLayerEvent).toHaveBeenCalledTimes(1);
+    expect(emitterResult).toMatchObject({
+      itemId: 'item-emisor',
+      passed: false,
+      error: 'timeout esperando el evento del emisor',
+    });
+    expect(receiverResult).toMatchObject({ itemId: 'item-receptor', passed: false });
+    expect(emitterResult.sessionId).toBe(receiverResult.sessionId);
+  });
+
+  it('si solo falla el lado receptor, el emisor queda aprobado y el receptor fallido, sobre la misma sesión', async () => {
+    vi.mocked(waitForDataLayerEvent)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('el receptor nunca reaccionó'));
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+
+    const [emitterResult, receiverResult] = await runPairedQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        containerConfigs: {
+          'GTM-EMITTER': { authorizationCode: 'auth-emitter', environmentId: 'env-emitter' },
+          'GTM-RECEIVER': { authorizationCode: 'auth-receiver', environmentId: 'env-receiver' },
+        },
+        emitter: { itemId: 'item-emisor', interactions: [], expectedEvent: 'generate_lead' },
+        receiver: { itemId: 'item-receptor', interactions: [], expectedEvent: 'generate_lead' },
+      },
+      launcher
+    );
+
+    expect(emitterResult).toMatchObject({ itemId: 'item-emisor', passed: true });
+    expect(receiverResult).toMatchObject({
+      itemId: 'item-receptor',
+      passed: false,
+      error: 'el receptor nunca reaccionó',
+    });
+    expect(emitterResult.sessionId).toBe(receiverResult.sessionId);
+  });
+});
+
+describe('findElement (ver ARCHITECTURE.md 7.6 — "trackea el botón de Cotizar" sin CSS/ID)', () => {
+  it('arma candidatos a partir de page.getByRole(button/link) y deja el matching a element-finder.ts', async () => {
+    const page = fakePage();
+    const cotizarButton = fakeLocator({ text: 'Cotizar', selector: '#cta-cotizar' });
+    const contactoLink = fakeLocator({ text: 'Contacto', tagName: 'a', selector: '#nav-contacto' });
+    page.getByRole = vi.fn((role: string) => ({
+      all: vi.fn().mockResolvedValue(role === 'button' ? [cotizarButton] : [contactoLink]),
+    })) as unknown as typeof page.getByRole;
+    const { launcher } = fakeLauncher(page);
+
+    const result = await findElement('https://ejemplo.com', 'el botón de Cotizar', 'single', launcher);
+
+    expect(result.exactMatch).toMatchObject({ selector: '#cta-cotizar', visibleText: 'Cotizar', tagName: 'button' });
+    expect(result.similarMatches).toHaveLength(0);
+    expect(result.sessionId).toBeTruthy();
+  });
+
+  it('inyecta @medv/finder (page.addScriptTag) DESPUÉS de page.goto y ANTES de analizar cualquier candidato (ver finder-injection.ts)', async () => {
+    const page = fakePage();
+    const calls: string[] = [];
+    page.goto = vi.fn(async () => {
+      calls.push('goto');
+    }) as unknown as typeof page.goto;
+    page.addScriptTag = vi.fn(async () => {
+      calls.push('addScriptTag');
+    }) as unknown as typeof page.addScriptTag;
+    const cotizarButton = fakeLocator({ text: 'Cotizar', selector: '#cta-cotizar' });
+    page.getByRole = vi.fn((role: string) => ({
+      all: vi.fn().mockImplementation(async () => {
+        calls.push('getByRole');
+        return role === 'button' ? [cotizarButton] : [];
+      }),
+    })) as unknown as typeof page.getByRole;
+    const { launcher } = fakeLauncher(page);
+
+    await findElement('https://ejemplo.com', 'el botón de Cotizar', 'single', launcher);
+
+    expect(calls).toEqual(['goto', 'addScriptTag', 'getByRole', 'getByRole']);
+  });
+
+  it('pedido explícito del usuario ("REGLAS PARA DESCUBRIMIENTO..."): el contexto de sección de cada candidato llega intacto hasta exactMatch/similarMatches (antes se descartaba en element-finder.ts)', async () => {
+    const page = fakePage();
+    const section = { selector: '.hero', description: 'section.hero → [a.cta "Comenzar a estudiar"]' };
+    const cotizarButton = fakeLocator({ text: 'Cotizar', selector: '#cta-cotizar', section });
+    const contactoLink = fakeLocator({ text: 'Contacto', tagName: 'a', selector: '#nav-contacto', section: null });
+    page.getByRole = vi.fn((role: string) => ({
+      all: vi.fn().mockResolvedValue(role === 'button' ? [cotizarButton] : [contactoLink]),
+    })) as unknown as typeof page.getByRole;
+    const { launcher } = fakeLauncher(page);
+
+    const result = await findElement('https://ejemplo.com', 'el botón de Cotizar', 'single', launcher);
+
+    expect(result.exactMatch?.section).toEqual(section);
+  });
+
+  it('un bloqueo externo (CAPTCHA/bot) en page.goto devuelve blocked:true en vez de tirar o devolver candidatos de la página de bloqueo', async () => {
+    const page = fakePage();
+    page.goto = vi.fn().mockRejectedValue(new Error('page.goto: Timeout 30000ms exceeded'));
+    const { launcher } = fakeLauncher(page);
+
+    const result = await findElement('https://ejemplo.com', 'el botón de Cotizar', 'single', launcher);
+
+    expect(result.blocked).toMatchObject({ reason: expect.stringContaining('bloqueo externo') });
+    expect(result.exactMatch).toBeNull();
+    expect(result.similarMatches).toHaveLength(0);
+    expect(result.patternMatches).toHaveLength(0);
+  });
+
+  it('la sesión sigue registrada aunque el bloqueo frene la búsqueda — browser_screenshot(sessionId) puede mostrarle al humano la página de bloqueo', async () => {
+    const page = fakePage();
+    page.goto = vi.fn().mockRejectedValue(new Error('Attention Required! | Cloudflare'));
+    const { launcher } = fakeLauncher(page);
+
+    const result = await findElement('https://ejemplo.com', 'el botón de Cotizar', 'single', launcher);
+
+    await expect(takeSessionScreenshot(result.sessionId)).resolves.toBeDefined();
+  });
+
+  it('un error que NO pinta bloqueo externo se sigue propagando tal cual (nunca se lo traga en silencio)', async () => {
+    const page = fakePage();
+    page.goto = vi.fn().mockRejectedValue(new Error('Target page, context or browser has been closed'));
+    const { launcher } = fakeLauncher(page);
+
+    await expect(findElement('https://ejemplo.com', 'el botón de Cotizar', 'single', launcher)).rejects.toThrow(
+      'Target page, context or browser has been closed'
+    );
+  });
+
+  it('deja la sesión registrada — browser_screenshot(sessionId) sirve después para desambiguar', async () => {
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+
+    const result = await findElement('https://ejemplo.com', 'algo que no existe', 'single', launcher);
+
+    await expect(takeSessionScreenshot(result.sessionId)).resolves.toBeDefined();
+  });
+
+  it('ignora candidatos no visibles', async () => {
+    const page = fakePage();
+    const hidden = fakeLocator({ visible: false, text: 'Cotizar' });
+    page.getByRole = vi.fn((role: string) => ({
+      all: vi.fn().mockResolvedValue(role === 'button' ? [hidden] : []),
+    })) as unknown as typeof page.getByRole;
+    const { launcher } = fakeLauncher(page);
+
+    const result = await findElement('https://ejemplo.com', 'el botón de Cotizar', 'single', launcher);
+
+    expect(result.exactMatch).toBeNull();
+    expect(result.similarMatches).toHaveLength(0);
+  });
+
+  it('usa el aria-label como texto visible cuando no hay textContent (ícono sin texto)', async () => {
+    const page = fakePage();
+    const iconButton = fakeLocator({ text: null, ariaLabel: 'Cotizar', selector: '#icon-cta' });
+    page.getByRole = vi.fn((role: string) => ({
+      all: vi.fn().mockResolvedValue(role === 'button' ? [iconButton] : []),
+    })) as unknown as typeof page.getByRole;
+    const { launcher } = fakeLauncher(page);
+
+    const result = await findElement('https://ejemplo.com', 'el botón de Cotizar', 'single', launcher);
+
+    expect(result.exactMatch?.selector).toBe('#icon-cta');
+  });
+
+  it('un exactMatch dispara una foto de evidencia (outline temporal + screenshot recortado), guardada en la sesión — nunca en QA (ver plan de evidencia visual)', async () => {
+    const page = fakePage();
+    const cotizarButton = fakeLocator({ text: 'Cotizar', selector: '#cta-cotizar' });
+    page.getByRole = vi.fn((role: string) => ({
+      all: vi.fn().mockResolvedValue(role === 'button' ? [cotizarButton] : []),
+    })) as unknown as typeof page.getByRole;
+
+    const discoveryLocator = {
+      boundingBox: vi.fn().mockResolvedValue({ x: 100, y: 100, width: 50, height: 20 }),
+      evaluate: vi.fn().mockResolvedValue(undefined),
+    };
+    (discoveryLocator as unknown as { first: () => typeof discoveryLocator }).first = () => discoveryLocator;
+    page.locator = vi.fn().mockReturnValue(discoveryLocator) as unknown as typeof page.locator;
+    page.screenshot = vi.fn().mockResolvedValue(Buffer.from('foto-de-evidencia')) as unknown as typeof page.screenshot;
+    const { launcher } = fakeLauncher(page);
+
+    const result = await findElement('https://ejemplo.com', 'el botón de Cotizar', 'single', launcher);
+
+    expect(result.exactMatch).toMatchObject({ selector: '#cta-cotizar' });
+    expect(page.locator).toHaveBeenCalledWith('#cta-cotizar');
+    expect(page.screenshot).toHaveBeenCalledWith({ clip: expect.objectContaining({ x: 0, y: 0 }) }); // 100-120 clamp a 0
+    expect(getSessionDiscoveryScreenshot(result.sessionId)).toBe(Buffer.from('foto-de-evidencia').toString('base64'));
+  });
+
+  it('sin exactMatch (ambiguo o sin resultados), no captura ninguna foto de evidencia', async () => {
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+
+    const result = await findElement('https://ejemplo.com', 'algo que no existe', 'single', launcher);
+
+    expect(result.exactMatch).toBeNull();
+    expect(getSessionDiscoveryScreenshot(result.sessionId)).toBeUndefined();
+  });
+
+  describe('mode: pattern (ver ARCHITECTURE.md 7.6 — "trackea todos los productos", componente repetido)', () => {
+    it('agrupa candidatos que comparten componentSignature y arma un selector generalizado', async () => {
+      const page = fakePage();
+      const productos = [
+        fakeLocator({
+          text: 'Agregar al carrito',
+          selector: '#p1',
+          componentSignature: 'product-card',
+          relativeSelector: 'button.cta-comprar',
+        }),
+        fakeLocator({
+          text: 'Agregar al carrito',
+          selector: '#p2',
+          componentSignature: 'product-card',
+          relativeSelector: 'button.cta-comprar',
+        }),
+        fakeLocator({
+          text: 'Agregar al carrito',
+          selector: '#p3',
+          componentSignature: 'product-card',
+          relativeSelector: 'button.cta-comprar',
+        }),
+      ];
+      page.getByRole = vi.fn((role: string) => ({
+        all: vi.fn().mockResolvedValue(role === 'button' ? productos : []),
+      })) as unknown as typeof page.getByRole;
+      const { launcher } = fakeLauncher(page);
+
+      const result = await findElement('https://ejemplo.com', 'todos los productos', 'pattern', launcher);
+
+      expect(result.exactMatch).toBeNull();
+      expect(result.similarMatches).toHaveLength(0);
+      expect(result.patternMatches).toHaveLength(1);
+      expect(result.patternMatches[0]).toMatchObject({
+        selector: '.product-card button.cta-comprar',
+        instanceCount: 3,
+      });
+      expect(result.patternMatches[0].sampleTexts).toEqual([
+        'Agregar al carrito',
+        'Agregar al carrito',
+        'Agregar al carrito',
+      ]);
+    });
+
+    it('descarta grupos de una sola instancia — eso no es un patrón real', async () => {
+      const page = fakePage();
+      const unico = fakeLocator({ text: 'Cotizar', componentSignature: 'hero-cta', relativeSelector: 'button' });
+      page.getByRole = vi.fn((role: string) => ({
+        all: vi.fn().mockResolvedValue(role === 'button' ? [unico] : []),
+      })) as unknown as typeof page.getByRole;
+      const { launcher } = fakeLauncher(page);
+
+      const result = await findElement('https://ejemplo.com', 'todos los cotizar', 'pattern', launcher);
+
+      expect(result.patternMatches).toHaveLength(0);
+    });
+  });
+});
+
+describe('closeAllQaSessions', () => {
+  it('cierra los navegadores de TODAS las sesiones vivas y las da de baja (apagado ordenado del proceso)', async () => {
+    // Antes, un SIGINT/SIGTERM del backend dejaba los Chromium de la última
+    // tanda corriendo hasta que el sistema operativo los reapeara (hallazgo de
+    // auditoría 2026-09-18): el timer de evicción los limpia recién a los 10
+    // minutos, así que el apagado tiene que cerrarlos él.
+    const pageA = fakePage();
+    const { launcher: launcherA, browser: browserA } = fakeLauncher(pageA);
+    const [resultA] = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'auth-1',
+        environmentId: 'env-1',
+        items: [{ itemId: 'item-a', interactions: [], expectedEvent: 'generate_lead' }],
+      },
+      launcherA
+    );
+
+    const pageB = fakePage();
+    const { launcher: launcherB, browser: browserB } = fakeLauncher(pageB);
+    const [resultB] = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'auth-1',
+        environmentId: 'env-1',
+        items: [{ itemId: 'item-b', interactions: [], expectedEvent: 'generate_lead' }],
+      },
+      launcherB
+    );
+
+    await closeAllQaSessions();
+
+    expect(browserA.close).toHaveBeenCalled();
+    expect(browserB.close).toHaveBeenCalled();
+    // Sesiones dadas de baja: ya no se puede inspeccionar nada de ellas.
+    await expect(getSessionDataLayer(resultA.sessionId)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(getSessionDataLayer(resultB.sessionId)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+});
+
+describe('runLiveCheck (validación en vivo del Catálogo)', () => {
+  it('carga el contenedor publicado: no intercepta gtm.js ni usa environment, y cierra el navegador al terminar', async () => {
+    const page = fakePage();
+    const { launcher, context, browser } = fakeLauncher(page);
+    const result = await runLiveCheck(
+      {
+        baseUrl: 'https://ejemplo.com',
+        item: { itemId: 'item-live', interactions: [{ type: 'click', selector: '#comprar' }], expectedEvent: 'generate_lead' },
+      },
+      launcher
+    );
+    expect(result.passed).toBe(true);
+    expect(page.goto).toHaveBeenCalledWith('https://ejemplo.com');
+    expect(page.click).toHaveBeenCalledWith('#comprar');
+    // Ninguna ruta sobre gtm.js: sin gtm_auth ni gtm_preview.
+    expect(context.route).not.toHaveBeenCalledWith(expect.stringContaining('gtm.js'), expect.anything());
+    expect(browser.close).toHaveBeenCalled();
+    await expect(getSessionDataLayer(result.sessionId)).rejects.toThrow('desconocida o expirada');
+  });
+
+  it('el elemento que ya no existe se informa como fallo, con el navegador cerrado igual', async () => {
+    const page = fakePage();
+    page.click = vi.fn().mockRejectedValue(new Error("page.click: Timeout 5000ms exceeded. waiting for locator('#comprar')")) as unknown as typeof page.click;
+    const { launcher, browser } = fakeLauncher(page);
+    const result = await runLiveCheck(
+      {
+        baseUrl: 'https://ejemplo.com',
+        item: { itemId: 'item-live', interactions: [{ type: 'click', selector: '#comprar' }], expectedEvent: 'generate_lead' },
+      },
+      launcher
+    );
+    expect(result.passed).toBe(false);
+    expect(result.error).toContain("waiting for locator('#comprar')");
+    expect(browser.close).toHaveBeenCalled();
+  });
+});

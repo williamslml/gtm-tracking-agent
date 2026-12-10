@@ -1,0 +1,158 @@
+/**
+ * Guarda de tráfico de la validación en vivo con Chromium REAL
+ * (browser/live-traffic-guard.ts): el hit de la plataforma se captura y se
+ * verifica, pero NUNCA llega a la plataforma; y el envío del formulario nunca
+ * llega al sitio. Sin salida a internet: `public.test` es el sitio y
+ * `www.google-analytics.com` se resuelve a un servidor local que cuenta lo que
+ * le llega (tiene que quedar en cero).
+ */
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { chromium } from 'playwright';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const LOCAL_HOSTS = new Set(['public.test', 'www.google-analytics.com', 'www.facebook.com']);
+
+vi.mock('../src/lib/ssrf-guard.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/lib/ssrf-guard.js')>();
+  const isLocal = (url: string) => {
+    try {
+      return LOCAL_HOSTS.has(new URL(url).hostname);
+    } catch {
+      return false;
+    }
+  };
+  return {
+    ...real,
+    assertPublicHttpUrl: async (url: string) => {
+      if (isLocal(url)) return;
+      await real.assertPublicHttpUrl(url);
+    },
+    resolvePublicAddresses: async (hostname: string) =>
+      LOCAL_HOSTS.has(hostname) ? [{ address: '127.0.0.1', family: 4 }] : real.resolvePublicAddresses(hostname),
+  };
+});
+
+import { closeAllQaSessions, runLiveCheck, type BrowserLauncher } from '../src/browser/runner.js';
+
+const launcher: BrowserLauncher = () =>
+  chromium.launch({
+    headless: true,
+    args: ['--host-resolver-rules=MAP public.test 127.0.0.1, MAP www.google-analytics.com 127.0.0.1, MAP www.facebook.com 127.0.0.1'],
+  });
+
+let siteServer: Server;
+let platformServer: Server;
+let siteOrigin: string;
+let platformPort: number;
+let platformHits: string[] = [];
+let sitePosts: string[] = [];
+
+function listen(server: Server): Promise<number> {
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)));
+}
+
+beforeAll(async () => {
+  platformServer = createServer((req, res) => {
+    platformHits.push(`${req.method} ${req.url}`);
+    res.writeHead(204);
+    res.end();
+  });
+  platformPort = await listen(platformServer);
+  siteServer = createServer((req, res) => {
+    if (req.method !== 'GET') {
+      sitePosts.push(`${req.method} ${req.url}`);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{}');
+      return;
+    }
+    const ga = `http://www.google-analytics.com:${platformPort}`;
+    const meta = `http://www.facebook.com:${platformPort}`;
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end(`
+      <form id="pedido" method="post" action="/api/pedido"><input name="email"><button id="enviar">Enviar</button></form>
+      <button id="comprar">Comprar</button>
+      <script>
+        // Hit de GA4 al cargar (page_view) y uno de Meta por imagen.
+        navigator.sendBeacon('${ga}/g/collect?v=2&tid=G-TEST123&en=page_view', '');
+        new Image().src = '${meta}/tr?id=123&ev=PageView';
+        document.getElementById('comprar').addEventListener('click', () => {
+          navigator.sendBeacon('${ga}/g/collect?v=2&tid=G-TEST123', 'en=purchase&ep.metodo=tarjeta');
+          fetch('/api/carrito', { method: 'POST', body: '{"sku":1}' }).catch(() => {});
+        });
+      </script>`);
+  });
+  siteOrigin = `http://public.test:${await listen(siteServer)}`;
+});
+
+beforeEach(() => {
+  platformHits = [];
+  sitePosts = [];
+  vi.stubEnv('QA_NAV_DELAY_MS', '0');
+  vi.stubEnv('QA_TRACKING_GRACE_MS', '300');
+  vi.stubEnv('QA_TARGET_TIMEOUT_MS', '3000');
+});
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await closeAllQaSessions();
+});
+
+afterAll(() => {
+  for (const server of [siteServer, platformServer]) {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+describe('validación en vivo con Chromium real', () => {
+  it('verifica el hit de GA4 con su evento sin que llegue a la plataforma, ni el POST al sitio', async () => {
+    const result = await runLiveCheck(
+      {
+        baseUrl: `${siteOrigin}/`,
+        item: {
+          itemId: 'live-1',
+          interactions: [{ type: 'click', selector: '#comprar' }],
+          expectedEvent: '',
+          platformExpectations: [{ platform: 'ga4', event: 'purchase' }],
+        },
+      },
+      launcher
+    );
+
+    expect(result.error).toBeUndefined();
+    expect(result.passed).toBe(true);
+    expect(result.tracking?.hits.some((hit) => hit.platform === 'ga4' && hit.event === 'purchase')).toBe(true);
+    expect(result.liveTraffic?.blockedPlatformHits.length).toBeGreaterThanOrEqual(2);
+    expect(result.liveTraffic?.blockedSiteRequests).toEqual([{ method: 'POST', url: `${siteOrigin}/api/carrito` }]);
+    // Los abortos de la guarda no aparecen como problemas de la página.
+    expect((result.failedRequests ?? []).some((entry) => /blocked/i.test(entry))).toBe(false);
+
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(platformHits).toEqual([]);
+    expect(sitePosts).toEqual([]);
+  });
+
+  it('un formulario que se envía de verdad tampoco llega al sitio', async () => {
+    const result = await runLiveCheck(
+      {
+        baseUrl: `${siteOrigin}/`,
+        item: {
+          itemId: 'live-2',
+          interactions: [
+            { type: 'fill', selector: 'input[name=email]', value: 'prueba@ejemplo.com' },
+            { type: 'click', selector: '#enviar' },
+          ],
+          expectedEvent: '',
+          networkMatch: ['google-analytics.com'],
+        },
+      },
+      launcher
+    );
+    expect(result.passed).toBe(true);
+    expect(result.liveTraffic?.blockedSiteRequests).toContainEqual({ method: 'POST', url: `${siteOrigin}/api/pedido` });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(sitePosts).toEqual([]);
+    expect(platformHits).toEqual([]);
+  });
+});

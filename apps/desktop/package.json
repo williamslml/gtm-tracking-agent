@@ -1,0 +1,25 @@
+{
+  "name": "@gtm-agent/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "productName": "GTM Tracking Agent",
+  "description": "Aplicación de escritorio de GTM Tracking Agent para Windows",
+  "main": "src/main.cjs",
+  "scripts": {
+    "predev": "install-electron --no",
+    "dev": "node scripts/dev.cjs",
+    "dev:electron": "electron-forge start",
+    "prepackage": "install-electron --no",
+    "package": "electron-forge package",
+    "premake": "install-electron --no",
+    "make": "electron-forge make"
+  },
+  "devDependencies": {
+    "@electron-forge/cli": "^8.0.1",
+    "@electron-forge/maker-squirrel": "^8.0.1",
+    "electron": "^45.4.1"
+  },
+  "dependencies": {
+    "@noble/hashes": "^1.8.0"
+  }
+}

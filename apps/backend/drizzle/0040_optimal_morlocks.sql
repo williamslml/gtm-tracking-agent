@@ -1,0 +1,1 @@
+ALTER TABLE `knowledge_event_parameters` ADD `is_optional` integer DEFAULT false NOT NULL;

@@ -1,0 +1,1 @@
+ALTER TABLE `gtm_properties` ADD `sdk_origin` text;
