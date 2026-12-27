@@ -74,7 +74,10 @@ function pageHtml(port: number): string {
         script.src = src;
         document.head.append(script);
       }
-      new Worker(URL.createObjectURL(new Blob(["fetch('${url('e.clarity.ms', '/collect')}', { method: 'POST', body: 'x', mode: 'no-cors' }).catch(() => {})"])));
+      // El worker tarda en arrancar: avisa cuando ya intentó su envío, para que una prueba pueda esperarlo.
+      new Worker(URL.createObjectURL(new Blob(["fetch('${url('e.clarity.ms', '/collect')}', { method: 'POST', body: 'x', mode: 'no-cors' }).catch(() => {}).then(() => postMessage('listo'))"]))).onmessage = () => {
+        document.body.insertAdjacentHTML('beforeend', '<button id="worker-listo">Listo</button>');
+      };
       document.getElementById('meta').submit();
       fetch('/api/al-cargar', { method: 'POST', body: '{}' }).catch(() => {});
       document.getElementById('cta').addEventListener('click', () => {
@@ -158,7 +161,8 @@ async function expectNothingSent(): Promise<void> {
 
 describe('ningún envío llega a las plataformas', () => {
   it('QA de un pendiente: corta los envíos y los deja como evidencia; el sitio funciona normal', async () => {
-    const [result] = await runQaSuite({ baseUrl, ...environment, items: [{ itemId: 'a', expectedEvent: 'clic_cta', interactions: click }] }, launcher);
+    const interactions = [{ type: 'click' as const, selector: '#worker-listo' }, ...click];
+    const [result] = await runQaSuite({ baseUrl, ...environment, items: [{ itemId: 'a', expectedEvent: 'clic_cta', interactions }] }, launcher);
     expect(result!.passed).toBe(true);
     expect(result!.liveTraffic!.blockedPlatformHits.map((hit) => new URL(hit.url).hostname)).toEqual(expect.arrayContaining(PLATFORMS));
     expect(result!.liveTraffic!.blockedSiteRequests).toEqual([]);

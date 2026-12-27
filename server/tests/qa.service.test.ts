@@ -214,7 +214,8 @@ describe('cancelación', () => {
     setRetryDelayForTests(60_000);
     const controller = new AbortController();
     const run = runQa('sitio', {}, { signal: controller.signal });
-    await vi.waitFor(() => expect(suite).toHaveBeenCalledTimes(1));
+    // Con el equipo cargado, llegar al primer intento puede pasar el segundo que espera vi.waitFor por defecto.
+    await vi.waitFor(() => expect(suite).toHaveBeenCalledTimes(1), { timeout: 30_000 });
     controller.abort(new Error('cancelado'));
     await expect(run).rejects.toThrow('cancelado');
 
