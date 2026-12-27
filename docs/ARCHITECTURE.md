@@ -163,22 +163,25 @@ Una corrección se cierra cuando lo publicado de *ese* evento cambió y volvió 
 
 ## 11. Auditoría
 
-Tiene dos alcances: los eventos elegidos en `monitoreo.md` o todo el contenedor. Las reglas siempre leen el contenedor completo y el alcance filtra los hallazgos (`audit/scope.ts`): así se ve también un duplicado entre un evento elegido y otro que no lo está.
+Tiene dos alcances: los eventos elegidos en `monitoring.md` o todo el contenedor. Las reglas siempre leen el contenedor completo y el alcance filtra los hallazgos (`audit/scope.ts`): así se ve también un duplicado entre un evento elegido y otro que no lo está.
 
 Reglas puras sobre lo publicado (`audit/rules.ts`), más comprobaciones opcionales en el sitio y en GA4. Los cambios sin publicar se informan aparte. Cada hallazgo indica su gravedad y si está comprobado o por revisar. Lo que no se pudo revisar aparece en `notReviewed`: nunca se da por bueno.
 
 ## 12. Monitoreo
 
-Revisa solo los eventos que la persona eligió en `monitoreo.md`. Un catálogo completo mezcla eventos sin importancia con los que sostienen el negocio, y una caída real se pierde entre avisos. Para un evento suelto está la tendencia.
+Revisa solo los eventos que la persona eligió en `monitoring.md`. Un catálogo completo mezcla eventos sin importancia con los que sostienen el negocio, y una caída real se pierde entre avisos. Para un evento suelto está la tendencia.
 
 Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4 terminó de procesar. Usa la mediana y su desviación, que resisten mejor los picos que un promedio. Ayer y hoy no cuentan como caída, porque GA4 puede tardar 48 horas; una baja reciente se muestra como señal temprana.
 
 ## 13. Lo que se aprende de cada cliente
 
-Cada cliente etiqueta distinto y cada sitio tiene sus límites. Para no descubrirlo ni preguntarlo en cada conversación, se guarda en dos notas de su carpeta:
+Cada cliente etiqueta distinto y cada sitio tiene sus límites. Para no descubrirlo ni preguntarlo en cada conversación, se guarda en tres notas de su carpeta:
 
-- **`convenciones.md`.** `gtm_analyze_conventions` lee lo publicado en GTM y lo que llega a GA4 y resume el estilo de nombres, los eventos con sus parámetros, el estilo de etiquetado y las fuentes de los datos. La persona confirma unas pocas reglas y `gtm_save_conventions` las guarda. Sirve sobre todo cuando el cliente no usa el SDK del plugin.
-- **`decisiones.md`.** Limitaciones del sitio y decisiones de la persona, con fecha y motivo. Las skills la leen antes de crear, corregir o publicar, y agregan una fila cuando aparece algo que va a repetirse.
+- **`conventions.md`.** `gtm_analyze_conventions` lee lo publicado en GTM y lo que llega a GA4 y resume el estilo de nombres, los eventos con sus parámetros, el estilo de etiquetado y las fuentes de los datos. La persona confirma unas pocas reglas y `gtm_save_conventions` las guarda. Sirve sobre todo cuando el cliente no usa el SDK del plugin.
+- **`limitations.md`.** Lo que el sitio o el contenedor impiden o complican.
+- **`decisions.md`.** Lo que la persona decidió, con fecha y motivo.
+
+Las skills leen las dos antes de crear, corregir o publicar, y agregan una fila cuando aparece algo que va a repetirse.
 
 Un evento nuevo se nombra con este orden: lo que pide la persona, las convenciones del cliente, Knowledge y la convención por defecto. La convención por defecto (55 eventos y 32 parámetros) vive en el código, en `gtm/default-vocabulary.ts`, y no en las notas: se actualiza con el plugin y nadie la cambia por error. Knowledge empieza vacío y guarda solo lo propio.
 

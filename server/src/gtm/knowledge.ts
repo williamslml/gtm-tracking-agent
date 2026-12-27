@@ -1,13 +1,12 @@
 /**
- * Knowledge: el vocabulario propio de eventos y parámetros, en `knowledge.md` de la
+ * Knowledge: el vocabulario propio de eventos y parámetros, en `glossary.md` de la
  * carpeta de notas. La persona puede editarlo ahí o pedírselo a Claude. Lo que no
  * tiene nombre propio usa la convención por defecto del plugin, que no se guarda en
  * las notas. Los eventos del estándar de ecommerce no se cambian desde el plugin.
  */
-import { join } from 'node:path';
 import { AppError } from '../lib/errors.js';
 import { parseTable, readSection, writeSectionTable } from '../store/markdown.js';
-import { noteHeader, notesRoot, readNote, updateNote } from '../store/notes.js';
+import { glossaryPath, noteHeader, readNote, updateNote } from '../store/notes.js';
 import { isOptionalParameter, DEFAULT_EVENTS, DEFAULT_PARAMETERS, parameterName } from './default-vocabulary.js';
 
 export const MAX_KNOWLEDGE_EVENTS = 150;
@@ -102,7 +101,7 @@ const initialNote = () =>
 
 const DEFAULT_PARAMETER_NAMES = new Set(DEFAULT_PARAMETERS.map((parameter) => parameter.name));
 
-const noteFile = () => join(notesRoot(), 'knowledge.md');
+const noteFile = () => glossaryPath();
 
 function parse(text: string): Knowledge {
   const warnings: string[] = [];
@@ -110,8 +109,8 @@ function parse(text: string): Knowledge {
   const parameters: KnowledgeParameterEntry[] = [];
   const parameterTable = parseTable(readSection(text, 'Parámetros') ?? '');
   const eventTable = parseTable(readSection(text, 'Eventos') ?? '');
-  if (!eventTable) warnings.push('Falta la tabla «Eventos» en knowledge.md.');
-  if (!parameterTable) warnings.push('Falta la tabla «Parámetros» en knowledge.md.');
+  if (!eventTable) warnings.push('Falta la tabla «Eventos» en glossary.md.');
+  if (!parameterTable) warnings.push('Falta la tabla «Parámetros» en glossary.md.');
 
   for (const [rawName = '', description = '', rawType = ''] of parameterTable?.rows ?? []) {
     const name = bare(rawName);

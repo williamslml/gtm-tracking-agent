@@ -157,7 +157,7 @@ describe('descripciones', () => {
     container.publishWorkspace();
     expect(await names({ missingDescription: true })).toEqual(['compra']);
     saveDescription('Cliente', ALIAS, 'compra', 'value', 'Total | con IGV');
-    const file = clientPath('Cliente', 'knowledge', 'eventos.md');
+    const file = clientPath('Cliente', 'parameters.md');
     writeFileSync(file, `${readFileSync(file, 'utf8')}\n## Apuntes\n\nNo borrar\n`);
     saveDescription('Cliente', ALIAS, 'compra', 'currency', 'Moneda');
     saveDescription('Cliente', ALIAS, 'compra', 'value', 'Total final');
@@ -169,7 +169,7 @@ describe('descripciones', () => {
 });
 
 describe('catálogo completo y exportación', () => {
-  const inventory = () => readFileSync(clientPath('Cliente', 'knowledge', 'catalogo.md'), 'utf8');
+  const inventory = () => readFileSync(clientPath('Cliente', 'catalog.md'), 'utf8');
   beforeEach(async () => {
     await addEvent(container, 'compra', { parameters: { currency: 'PEN' } });
     container.addTag({ ...ga4Event('registro'), name: 'Aviso a ana@example.com | x\n## Otra' });
@@ -178,7 +178,7 @@ describe('catálogo completo y exportación', () => {
 
   it('guarda todos los eventos con lo que miden, cuándo se activan y sus datos', async () => {
     saveDescription('Cliente', ALIAS, 'compra', 'currency', 'Moneda del pedido');
-    expect(await saveCatalog(ALIAS)).toEqual({ files: [clientPath('Cliente', 'knowledge', 'catalogo.md')], events: 2, notUpdated: [] });
+    expect(await saveCatalog(ALIAS)).toEqual({ files: [clientPath('Cliente', 'catalog.md')], events: 2, notUpdated: [] });
     const text = inventory();
     expect(text).toMatch(/\| compra \|.*\| GA4.*Evento es «compra».*currency: Moneda del pedido.*\| Publicado \| \d+ \|/);
     expect(text).toContain('| registro |');
@@ -189,7 +189,7 @@ describe('catálogo completo y exportación', () => {
 
   it('al actualizar reescribe la tabla, conserva lo que escribió la persona y marca lo retirado', async () => {
     await saveCatalog();
-    appendFileSync(clientPath('Cliente', 'knowledge', 'catalogo.md'), '\nNota de Ana.\n');
+    appendFileSync(clientPath('Cliente', 'catalog.md'), '\nNota de Ana.\n');
     container.workspace().tag.splice(1, 1);
     container.addTag(ga4Event('contacto'));
     container.publishWorkspace();

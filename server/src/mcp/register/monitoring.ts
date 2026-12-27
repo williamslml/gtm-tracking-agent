@@ -14,7 +14,7 @@ import { aliasParam, pageParams, paginate, type Registrar, type ToolContext } fr
 const eventParam = z.string().trim().min(1).max(100);
 const daysParam = z.union([z.literal(7), z.literal(14), z.literal(28)]).describe('Días del período: 7 (por defecto), 14 o 28.');
 
-const NOTHING_WATCHED = 'No hay eventos elegidos en monitoreo.md. La persona elige cuáles vigilar y se agregan con gtm_set_monitored_events.';
+const NOTHING_WATCHED = 'No hay eventos elegidos en monitoring.md. La persona elige cuáles vigilar y se agregan con gtm_set_monitored_events.';
 
 /** Resumen de todas las propiedades. Lo que no se pudo revisar se dice, no se omite. */
 async function monitorAll(days: MonitorPeriod | undefined, { operation }: ToolContext) {
@@ -56,7 +56,7 @@ export function registerMonitoringTools(tool: Registrar): void {
   tool('gtm_audit_container', {
     title: 'Auditar un contenedor',
     description:
-      'Audita lo publicado y, aparte, los cambios del workspace: duplicados, referencias rotas, SDK, HTML personalizado, datos personales, consentimiento, nombres, elementos sin uso y eventos que no llegan. scope monitored muestra solo lo que afecta a los eventos elegidos en monitoreo.md; all, todo el contenedor. Lo decide la persona. No modifica nada. notReviewed dice lo que no se pudo revisar: nunca lo presentes como correcto. checkSite false omite la visita al sitio. saveReport guarda además el informe en .md.',
+      'Audita lo publicado y, aparte, los cambios del workspace: duplicados, referencias rotas, SDK, HTML personalizado, datos personales, consentimiento, nombres, elementos sin uso y eventos que no llegan. scope monitored muestra solo lo que afecta a los eventos elegidos en monitoring.md; all, todo el contenedor. Lo decide la persona. No modifica nada. notReviewed dice lo que no se pudo revisar: nunca lo presentes como correcto. checkSite false omite la visita al sitio. saveReport guarda además el informe en .md.',
     input: { propertyAlias: aliasParam, scope: z.enum(['monitored', 'all']), checkSite: z.boolean().optional(), saveReport: z.boolean().optional(), ...pageParams },
     access: 'read',
     run: async ({ propertyAlias, scope, checkSite, saveReport, ...page }, { operation }) => {
@@ -107,7 +107,7 @@ export function registerMonitoringTools(tool: Registrar): void {
   tool('gtm_set_monitored_events', {
     title: 'Elegir qué vigilar',
     description:
-      'Agrega o quita eventos de monitoreo.md, la lista que revisa gtm_monitor_events, y la devuelve completa. Sin cambios, solo la muestra. Los elige la persona: no agregues todo el catálogo por tu cuenta. notInGa4 son los que GA4 no puede confirmar.',
+      'Agrega o quita eventos de monitoring.md, la lista que revisa gtm_monitor_events, y la devuelve completa. Sin cambios, solo la muestra. Los elige la persona: no agregues todo el catálogo por tu cuenta. notInGa4 son los que GA4 no puede confirmar.',
     input: {
       propertyAlias: aliasParam,
       add: z.array(z.object({ eventName: eventParam, reason: z.string().trim().min(1).max(300).optional().describe('Por qué importa.') })).max(50).default([]),
@@ -132,7 +132,7 @@ export function registerMonitoringTools(tool: Registrar): void {
   tool('gtm_monitor_events', {
     title: 'Revisar los datos',
     description:
-      'Compara en GA4 los eventos elegidos en monitoreo.md con el período anterior y dice cuáles van bien, bajaron, cayeron o nunca llegaron, ordenados por urgencia. No revisa el resto del catálogo. notPublished son los elegidos que ya no están publicados. Incluye usuarios, sesiones, ingresos y eventos clave. Sin propertyAlias resume todas las propiedades. dataUntil es el último día que GA4 terminó de procesar: un día sin terminar no es una caída.',
+      'Compara en GA4 los eventos elegidos en monitoring.md con el período anterior y dice cuáles van bien, bajaron, cayeron o nunca llegaron, ordenados por urgencia. No revisa el resto del catálogo. notPublished son los elegidos que ya no están publicados. Incluye usuarios, sesiones, ingresos y eventos clave. Sin propertyAlias resume todas las propiedades. dataUntil es el último día que GA4 terminó de procesar: un día sin terminar no es una caída.',
     input: { propertyAlias: aliasParam.optional(), days: daysParam.optional() },
     access: 'read',
     run: async ({ propertyAlias, days }, context) => {

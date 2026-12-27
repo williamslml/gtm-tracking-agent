@@ -1,11 +1,11 @@
-/** Descripciones de los parámetros de cada evento, en `<Cliente>/knowledge/eventos.md`. */
+/** Descripciones de los parámetros de cada evento, en `<Cliente>/parameters.md`. */
 import { parseTable, readSection, writeSectionTable } from '../store/markdown.js';
-import { clientPath, noteHeader, readNote, updateNote } from '../store/notes.js';
+import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes.js';
 
 const HEADERS = ['Evento', 'Parámetro', 'Descripción'];
 const INTRO = 'Qué significa cada parámetro de los eventos publicados. Hay una tabla por propiedad y puedes corregir las descripciones.';
 
-const file = (client: string) => clientPath(client, 'knowledge', 'eventos.md');
+const file = (client: string) => clientNotePath(client, 'parameters');
 const bare = (value = '') => value.replace(/`/g, '').trim();
 
 function rowsOf(text: string, alias: string): string[][] {

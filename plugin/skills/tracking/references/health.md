@@ -27,7 +27,7 @@ Si nada necesita atención, dilo primero y da el total revisado.
 - **Una variación necesita volumen.** Pasar de 2 a 1 es −50 % y no dice nada.
 - **Una subida fuerte también se revisa.** `anomalousRise` puede ser una campaña, bots o un evento duplicado.
 - **Mira primero la propiedad entera.** Si todo bajó a la vez, revisa el tráfico, el consentimiento y el tag base antes que cada evento.
-- **Solo cubre los eventos de `monitoreo.md`.** Dilo al dar el total, para que nadie lea «todo bien» como todo el catálogo.
+- **Solo cubre los eventos de `monitoring.md`.** Dilo al dar el total, para que nadie lea «todo bien» como todo el catálogo.
 - **Un evento en `notInGa4` no es una falla.** Va a otra plataforma o su nombre sale de una variable, así que GA4 no puede confirmarlo. Los que nunca llegaron están en `events`, con `count` 0.
 - **`possibleFalseAlarm`** quiere decir que bajó en GA4 y que después pasó la prueba en el sitio.
 - `totals` trae usuarios, sesiones, ingresos y eventos clave del período y del anterior: úsalos para saber si bajó el evento o el tráfico.

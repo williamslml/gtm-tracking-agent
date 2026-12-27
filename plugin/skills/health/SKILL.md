@@ -11,7 +11,7 @@ Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`
 
 Pedido de la persona: $ARGUMENTS
 
-El monitoreo revisa solo los eventos de `monitoreo.md`, no todo el catálogo. Si no hay ninguno, muestra los publicados con `gtm_query_catalog`, propón los pocos que sostienen el negocio, como compras, contactos o registros, y deja elegir. Agrégalos con `gtm_set_monitored_events`. No agregues todo el catálogo por tu cuenta: una caída importante se perdería entre avisos.
+El monitoreo revisa solo los eventos de `monitoring.md`, no todo el catálogo. Si no hay ninguno, muestra los publicados con `gtm_query_catalog`, propón los pocos que sostienen el negocio, como compras, contactos o registros, y deja elegir. Agrégalos con `gtm_set_monitored_events`. No agregues todo el catálogo por tu cuenta: una caída importante se perdería entre avisos.
 
 1. Llama a `gtm_monitor_events`. Sin propiedad, resume todas. El período es de 7 días; admite también 14 y 28. Si piden otro, usa el más cercano y dilo.
 2. Si preguntó por un evento, usa `gtm_get_event_trend`, esté o no en la lista. Si no está, ofrece agregarlo.

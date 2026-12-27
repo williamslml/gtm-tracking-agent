@@ -17,7 +17,7 @@ export function registerContextTools(tool: Registrar): void {
   tool('gtm_save_conventions', {
     title: 'Guardar las convenciones del cliente',
     description:
-      'Vuelve a analizar la propiedad y deja al día convenciones.md en la carpeta del cliente. rules son reglas cortas que la persona confirmó, por ejemplo «Los eventos se nombran en inglés y en snake_case». Guárdalas solo después de mostrarle el análisis. No cambia nada en GTM.',
+      'Vuelve a analizar la propiedad y deja al día conventions.md en la carpeta del cliente. rules son reglas cortas que la persona confirmó, por ejemplo «Los eventos se nombran en inglés y en snake_case». Guárdalas solo después de mostrarle el análisis. No cambia nada en GTM.',
     input: { propertyAlias: aliasParam, rules: z.array(noteText).max(20).optional() },
     access: 'local',
     idempotent: true,
@@ -36,7 +36,7 @@ export function registerContextTools(tool: Registrar): void {
   tool('gtm_record_client_note', {
     title: 'Anotar una limitación o una decisión',
     description:
-      "Anota en decisiones.md algo propio de este cliente que conviene recordar. kind 'limitation' es algo que el sitio o el contenedor impiden, por ejemplo «El sitio bloquea la prueba automática con CAPTCHA». kind 'decision' es algo que la persona decidió, con su motivo en reason. No anotes datos personales ni secretos. Repetir la misma no la duplica.",
+      "Anota algo propio de este cliente que conviene recordar. kind 'limitation' va a limitations.md: es algo que el sitio o el contenedor impiden, por ejemplo «El sitio bloquea la prueba automática con CAPTCHA». kind 'decision' va a decisions.md: es algo que la persona decidió, con su motivo en reason. No anotes datos personales ni secretos. Repetir la misma no la duplica.",
     input: { propertyAlias: aliasParam, kind: z.enum(['limitation', 'decision']), text: noteText, reason: noteText.optional() },
     access: 'local',
     idempotent: true,

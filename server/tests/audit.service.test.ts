@@ -136,7 +136,7 @@ describe('solo los eventos elegidos', () => {
   const found = (report: AuditReport) => report.published!.findings.map((item) => [item.rule, item.entity.name]);
 
   it('sin eventos elegidos no audita', async () => {
-    await expect(audit()).rejects.toThrow('monitoreo.md');
+    await expect(audit()).rejects.toThrow('monitoring.md');
   });
 
   it('muestra los problemas de sus tags y variables, y deja fuera los del resto', async () => {

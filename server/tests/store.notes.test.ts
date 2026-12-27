@@ -1,17 +1,17 @@
 /** Notas `.md`: se conserva lo que escribió la persona y nunca se sale de la carpeta. */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getProperty, registerProperty } from '../src/gtm/client.js';
 import { dataPath } from '../src/lib/data-dir.js';
 import { listSections, parseTable, readSection, removeSection, renderTable, writeSectionTable } from '../src/store/markdown.js';
-import { assertClientName, clientPath, listClients, notesRoot, setNotesFolder, updateNote } from '../src/store/notes.js';
+import { assertClientName, clientNotePath, clientPath, glossaryPath, listClients, notesRoot, reportsFolder, setNotesFolder, updateNote } from '../src/store/notes.js';
 import { assertAlias, deletePropertyNote, findPropertyNote, listPropertyNotes, savePropertyNote } from '../src/store/properties.js';
 import { reportPath } from '../src/store/reports.js';
 import { updateState } from '../src/store/state.js';
 
 const register = (alias = 'sitio', client = 'Cliente', containerId = '20') => registerProperty({ alias, client, accountId: '10', containerId, containerPublicId: 'GTM-AAA' });
-const containersFile = (client = 'Cliente') => clientPath(client, 'knowledge', 'containers.md');
+const containersFile = (client = 'Cliente') => clientPath(client, 'containers.md');
 const write = (file: string, text: string) => {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
@@ -89,7 +89,7 @@ describe('notas de contenedores', () => {
 });
 
 describe('nombres peligrosos', () => {
-  it.each(['..', '.', '../fuera', 'a/b', 'a\\b', 'C:', 'CON', 'nul.txt', 'com1', 'LPT9', 'fin.', '.oculto', '_informes', 'a\0b', 'a\nb', '', '   ', 'x'.repeat(81), 'que?', '<b>', 'a|b'])(
+  it.each(['..', '.', '../fuera', 'a/b', 'a\\b', 'C:', 'CON', 'nul.txt', 'com1', 'LPT9', 'fin.', '.oculto', '_reports', 'a\0b', 'a\nb', '', '   ', 'x'.repeat(81), 'que?', '<b>', 'a|b'])(
     'no acepta %j como cliente',
     async (name) => {
       expect(() => assertClientName(name)).toThrow(/no sirve/);
@@ -109,11 +109,11 @@ describe('nombres peligrosos', () => {
   it('un informe queda dentro del cliente, y no reemplaza al del mismo día', async () => {
     await register('..');
     const first = await reportPath('auditoria', '..');
-    expect(dirname(first)).toBe(join(notesRoot(), 'Cliente', 'work', 'informes'));
+    expect(dirname(first)).toBe(join(notesRoot(), 'Cliente', 'reports'));
     write(first, 'uno');
     const second = await reportPath('auditoria', '..');
     expect(second).not.toBe(first);
-    expect(dirname(await reportPath('catalogo'))).toBe(join(notesRoot(), '_informes'));
+    expect(dirname(await reportPath('catalogo'))).toBe(join(notesRoot(), '_reports'));
     expect(listClients()).toEqual(['Cliente']);
   });
 });
@@ -131,5 +131,55 @@ describe('carpeta de notas', () => {
     expect(() => notesRoot()).toThrow(/No se encuentra la carpeta/);
     await expect(register()).rejects.toThrow(/No se encuentra la carpeta/);
     expect(existsSync(dataPath('drive-cerrado'))).toBe(false);
+  });
+});
+
+describe('nombres anteriores de las notas', () => {
+  const old = (...parts: string[]) => join(notesRoot(), ...parts);
+
+  it('una carpeta con los nombres anteriores se renombra sola al usarla, sin tocar el contenido', () => {
+    write(old('knowledge.md'), 'vocabulario');
+    write(old('Cliente', 'knowledge', 'containers.md'), 'contenedores');
+    write(old('Cliente', 'knowledge', 'catalogo.md'), 'catálogo');
+    write(old('Cliente', 'knowledge', 'eventos.md'), 'parámetros');
+    write(old('Cliente', 'knowledge', 'monitoreo.md'), 'vigilados');
+    write(old('Cliente', 'knowledge', 'convenciones.md'), 'convenciones');
+    write(old('Cliente', 'work', 'informes', 'auditoria.md'), 'informe');
+    write(old('_informes', 'catalogo.md'), 'general');
+
+    expect(readFileSync(glossaryPath(), 'utf8')).toBe('vocabulario');
+    const read = (note: Parameters<typeof clientNotePath>[1]) => readFileSync(clientNotePath('Cliente', note), 'utf8');
+    expect([read('containers'), read('catalog'), read('parameters'), read('monitoring'), read('conventions')]).toEqual(['contenedores', 'catálogo', 'parámetros', 'vigilados', 'convenciones']);
+    expect(readdirSync(reportsFolder('Cliente'))).toEqual(['auditoria.md']);
+    expect(readdirSync(reportsFolder())).toEqual(['catalogo.md']);
+
+    expect(readdirSync(notesRoot()).sort()).toEqual(['Cliente', '_reports', 'glossary.md']);
+    expect(readdirSync(old('Cliente')).sort()).toEqual(['catalog.md', 'containers.md', 'conventions.md', 'monitoring.md', 'parameters.md', 'reports']);
+    expect(listClients()).toEqual(['Cliente']);
+  });
+
+  it('con la nota anterior y la nueva a la vez se detiene, y no pierde ninguna', () => {
+    write(old('Cliente', 'knowledge', 'catalogo.md'), 'vieja');
+    write(old('Cliente', 'catalog.md'), 'nueva');
+    expect(() => clientNotePath('Cliente', 'catalog')).toThrow(/Hay dos notas para lo mismo/);
+    expect(readFileSync(old('Cliente', 'knowledge', 'catalogo.md'), 'utf8')).toBe('vieja');
+    expect(readFileSync(old('Cliente', 'catalog.md'), 'utf8')).toBe('nueva');
+  });
+
+  it('no renombra lo que la persona guardó junto a las notas', () => {
+    write(old('Cliente', 'knowledge', 'catalogo.md'), 'catálogo');
+    write(old('Cliente', 'knowledge', 'apuntes.md'), 'míos');
+    clientNotePath('Cliente', 'catalog');
+    expect(readFileSync(old('Cliente', 'knowledge', 'apuntes.md'), 'utf8')).toBe('míos');
+  });
+
+  it('las propiedades de una carpeta anterior se siguen encontrando', async () => {
+    await register('tienda');
+    const current = clientNotePath('Cliente', 'containers');
+    mkdirSync(old('Cliente', 'knowledge'), { recursive: true });
+    writeFileSync(old('Cliente', 'knowledge', 'containers.md'), readFileSync(current, 'utf8'));
+    rmSync(current);
+    expect(listPropertyNotes().map((note) => note.alias)).toEqual(['tienda']);
+    expect(existsSync(current)).toBe(true);
   });
 });

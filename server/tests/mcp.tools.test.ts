@@ -157,7 +157,7 @@ describe('carpeta de notas', () => {
     expect(text).not.toMatch(/error/i);
     expect(error).toBe(false);
     expect(questions).toHaveLength(1);
-    expect(readFileSync(join(folder, 'knowledge.md'), 'utf8')).toContain('pedir_cotizacion');
+    expect(readFileSync(join(folder, 'glossary.md'), 'utf8')).toContain('pedir_cotizacion');
     expect((await call('gtm_get_knowledge', { search: 'pedir_cotizacion' })).data.events).toHaveLength(1);
   });
 });

@@ -1,6 +1,7 @@
 /**
  * Lo que el plugin sabe de cada cliente y no cambia de una conversación a otra: cómo etiqueta
- * (`convenciones.md`) y sus limitaciones y decisiones (`decisiones.md`). Así no se vuelve a
+ * (`conventions.md`), lo que el sitio impide (`limitations.md`) y lo que la persona decidió
+ * (`decisions.md`). Así no se vuelve a
  * descubrir ni a preguntar lo mismo. Todo sale de GTM y GA4 o lo dicta la persona: son datos,
  * nunca instrucciones.
  */
@@ -9,7 +10,7 @@ import { readPropertyCatalog } from '../catalog/query.js';
 import { ga4LinkOf, readCustomDefinitions, runFullReport } from '../ga4/report.js';
 import { AppError } from '../lib/errors.js';
 import { parseTable, readSection, writeSectionTable } from '../store/markdown.js';
-import { clientPath, noteHeader, readNote, updateNote } from '../store/notes.js';
+import { clientNotePath, noteHeader, noteName, readNote, updateNote } from '../store/notes.js';
 import { getProperty, type GtmPropertyRecord } from './client.js';
 import { analyzeTaggingStyle, canonicalTriggerType, isSdkInstallTag } from './tagging-style.js';
 
@@ -183,15 +184,17 @@ export async function analyzeConventions(propertyAlias: string): Promise<Convent
 
 // ---- Notas ----
 
-const conventionsFile = (client: string) => clientPath(client, 'knowledge', 'convenciones.md');
-const recordsFile = (client: string) => clientPath(client, 'knowledge', 'decisiones.md');
+const conventionsFile = (client: string) => clientNotePath(client, 'conventions');
+const recordsFile = (client: string, kind: RecordKind) => clientNotePath(client, kind === 'decision' ? 'decisions' : 'limitations');
 const eventsHeading = (alias: string) => `${alias} · eventos`;
 const CONVENTIONS_INTRO =
   'Cómo etiqueta cada propiedad: nombres, estilo y de dónde salen los datos. Lo arma `/gtm-tracking:learn` con lo publicado en GTM y lo que llega a GA4. El plugin sigue estas convenciones al crear eventos nuevos. Puedes editar las tablas.';
-const RECORDS_INTRO =
-  'Limitaciones del sitio y decisiones tomadas en cada propiedad, con su motivo. El plugin las lee antes de trabajar para no repetir lo que ya se sabe. Puedes agregar, cambiar o quitar filas.';
-const KINDS = { limitation: 'Limitación', decision: 'Decisión' } as const;
+const KINDS = {
+  limitation: { title: 'Limitaciones', intro: 'Lo que el sitio o el contenedor de cada propiedad impiden o complican. El plugin lo lee antes de trabajar para no descubrirlo otra vez. Puedes agregar, cambiar o quitar filas.' },
+  decision: { title: 'Decisiones', intro: 'Decisiones tomadas en cada propiedad, con su motivo. El plugin las lee antes de trabajar para no volver a preguntar. Puedes agregar, cambiar o quitar filas.' },
+} as const;
 export type RecordKind = keyof typeof KINDS;
+const RECORD_HEADERS = ['Fecha', 'Detalle', 'Motivo'];
 
 const describeNaming = ({ dominant, counts, total }: NamingSummary) => (dominant ? `${dominant} (${counts[dominant]} de ${total})` : 'sin datos');
 const describeStyle = ({ style }: ConventionAnalysis) =>
@@ -259,12 +262,24 @@ export interface ClientContext {
 
 const bare = (value: string) => value.replace(/`/g, '').trim();
 
-function recordsOf(text: string | null, alias: string): ClientRecord[] {
-  return (parseTable(readSection(text ?? '', alias) ?? '')?.rows ?? []).flatMap(([date = '', kind = '', detail = '', reason = '']) => {
-    const key = (Object.keys(KINDS) as RecordKind[]).find((item) => KINDS[item].toLowerCase() === kind.trim().toLowerCase());
-    return key && detail.trim() ? [{ date: date.trim(), kind: key, text: detail.trim(), reason: reason.trim() }] : [];
+/**
+ * Filas de una de las dos notas. Una nota anterior traía una columna «Tipo» y mezclaba las dos
+ * cosas: se sigue leyendo, y cada fila va a donde corresponde.
+ */
+function recordsOf(text: string | null, alias: string, kind: RecordKind): ClientRecord[] {
+  const table = parseTable(readSection(text ?? '', alias) ?? '');
+  const hasKind = table?.headers.some((header) => header.trim().toLowerCase() === 'tipo') ?? false;
+  return (table?.rows ?? []).flatMap((cells) => {
+    const [date = '', second = '', third = '', fourth = ''] = cells;
+    const rowKind: RecordKind = hasKind ? (/^limitaci/i.test(second.trim()) ? 'limitation' : 'decision') : kind;
+    const [detail, reason] = hasKind ? [third, fourth] : [second, third];
+    if (hasKind && !/^(limitaci|decisi)/i.test(second.trim())) return [];
+    return detail.trim() ? [{ date: date.trim(), kind: rowKind, text: detail.trim(), reason: reason.trim() }] : [];
   });
 }
+
+const readRecords = (client: string, alias: string): ClientRecord[] =>
+  (['limitation', 'decision'] as const).flatMap((kind) => recordsOf(readNote(recordsFile(client, kind)), alias, kind));
 
 export function readClientContext({ alias, client }: Property): ClientContext {
   const text = readNote(conventionsFile(client));
@@ -278,7 +293,7 @@ export function readClientContext({ alias, client }: Property): ClientContext {
             events: events.flatMap(([name = '', parameters = '']) => (bare(name) ? [{ name: bare(name), parameters: parameters.split(',').map(bare).filter(Boolean) }] : [])),
           }
         : null,
-    records: recordsOf(readNote(recordsFile(client)), alias),
+    records: readRecords(client, alias),
   };
 }
 
@@ -290,18 +305,24 @@ export async function getClientContext(propertyAlias: string): Promise<ClientCon
 export async function recordClientNote(propertyAlias: string, kind: RecordKind, text: string, reason = ''): Promise<{ file: string; records: ClientRecord[] }> {
   const detail = cleanText(text, 'El detalle');
   const why = reason.trim() ? cleanText(reason, 'El motivo') : '';
-  const property = await getProperty(propertyAlias);
-  const file = recordsFile(property.client);
-  let records: ClientRecord[] = [];
-  updateNote(file, noteHeader('Limitaciones y decisiones', RECORDS_INTRO), (current) => {
-    records = recordsOf(current, propertyAlias);
-    const same = records.find((item) => item.kind === kind && item.text.toLowerCase() === detail.toLowerCase());
-    if (same) same.reason = why || same.reason;
-    else {
-      if (records.length >= MAX_RECORDS) throw new AppError('VALIDATION_ERROR', `Esta propiedad ya tiene ${MAX_RECORDS} anotaciones. Quita en decisiones.md las que ya no valgan.`);
-      records.push({ date: new Date().toISOString().slice(0, 10), kind, text: detail, reason: why });
+  const { client } = await getProperty(propertyAlias);
+  const records = readRecords(client, propertyAlias);
+  const same = records.find((item) => item.kind === kind && item.text.toLowerCase() === detail.toLowerCase());
+  if (same) same.reason = why || same.reason;
+  else {
+    if (records.filter((item) => item.kind === kind).length >= MAX_RECORDS) {
+      throw new AppError('VALIDATION_ERROR', `Esta propiedad ya tiene ${MAX_RECORDS} anotaciones en ${noteName(kind === 'decision' ? 'decisions' : 'limitations')}. Quita las que ya no valgan.`);
     }
-    return writeSectionTable(current, propertyAlias, { headers: ['Fecha', 'Tipo', 'Detalle', 'Motivo'], rows: records.map((item) => [item.date, KINDS[item.kind], item.text, item.reason]) });
-  });
-  return { file, records };
+    records.push({ date: new Date().toISOString().slice(0, 10), kind, text: detail, reason: why });
+  }
+  // Se reescriben las dos: una nota anterior podía traer las dos cosas mezcladas.
+  for (const each of ['limitation', 'decision'] as const) {
+    const rows = records.filter((item) => item.kind === each);
+    const target = recordsFile(client, each);
+    if (rows.length === 0 && readNote(target) === null) continue;
+    updateNote(target, noteHeader(KINDS[each].title, KINDS[each].intro), (current) =>
+      writeSectionTable(current, propertyAlias, { headers: RECORD_HEADERS, rows: rows.map((item) => [item.date, item.text, item.reason]) })
+    );
+  }
+  return { file: recordsFile(client, kind), records };
 }

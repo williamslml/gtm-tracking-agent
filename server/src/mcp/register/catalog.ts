@@ -60,7 +60,7 @@ export function registerCatalogTools(tool: Registrar): void {
   tool('gtm_save_catalog', {
     title: 'Actualizar el catálogo',
     description:
-      'Deja al día catalogo.md, con todos los eventos publicados de un cliente: qué miden, plataforma, tag, cuándo se activan, datos y estado. Con propertyAlias actualiza el cliente de esa propiedad; sin él, todos. notUpdated son las propiedades que no se pudieron leer: su tabla sigue con los datos anteriores.',
+      'Deja al día catalog.md, con todos los eventos publicados de un cliente: qué miden, plataforma, tag, cuándo se activan, datos y estado. Con propertyAlias actualiza el cliente de esa propiedad; sin él, todos. notUpdated son las propiedades que no se pudieron leer: su tabla sigue con los datos anteriores.',
     input: { propertyAlias: aliasParam.optional() },
     access: 'local',
     idempotent: true,

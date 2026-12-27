@@ -1,7 +1,7 @@
-/** Eventos que la persona eligió vigilar, en `<Cliente>/knowledge/monitoreo.md`. El monitoreo revisa solo estos. */
+/** Eventos que la persona eligió vigilar, en `<Cliente>/monitoring.md`. El monitoreo revisa solo estos. */
 import type { GtmPropertyRecord } from '../gtm/client.js';
 import { parseTable, readSection, writeSectionTable } from '../store/markdown.js';
-import { clientPath, noteHeader, readNote, updateNote } from '../store/notes.js';
+import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes.js';
 
 export interface WatchedEvent {
   eventName: string;
@@ -11,9 +11,9 @@ export interface WatchedEvent {
 type Property = Pick<GtmPropertyRecord, 'alias' | 'client'>;
 
 const HEADERS = ['Evento', 'Por qué importa'];
-const INTRO = 'Los eventos que quieres vigilar, con una tabla por propiedad. El monitoreo revisa solo estos. Puedes agregar o quitar filas; el nombre va igual que en catalogo.md.';
+const INTRO = 'Los eventos que quieres vigilar, con una tabla por propiedad. El monitoreo revisa solo estos. Puedes agregar o quitar filas; el nombre va igual que en catalog.md.';
 
-const file = (client: string) => clientPath(client, 'knowledge', 'monitoreo.md');
+const file = (client: string) => clientNotePath(client, 'monitoring');
 
 function rowsOf(text: string, alias: string): WatchedEvent[] {
   const events = new Map<string, WatchedEvent>();

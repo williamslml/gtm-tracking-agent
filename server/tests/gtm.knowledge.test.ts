@@ -1,4 +1,4 @@
-/** Knowledge en `knowledge.md`: vocabulario común de eventos y parámetros. */
+/** Knowledge en `glossary.md`: vocabulario común de eventos y parámetros. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,7 +20,7 @@ const findEvent = async (name: string) => (await listKnowledge()).events.find((e
 const findParameter = async (name: string) => (await listKnowledge()).parameters.find((parameter) => parameter.name === name);
 
 async function writeNote(events: string[], parameters: string[]): Promise<string> {
-  const file = join(notesRoot(), 'knowledge.md');
+  const file = join(notesRoot(), 'glossary.md');
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
     file,
@@ -158,7 +158,7 @@ describe('convención por defecto', () => {
     const { events, parameters } = defaultVocabulary();
     expect([events.length, parameters.length]).toEqual([55, 32]);
     await saveKnowledgeEvent({ name: 'recarga_saldo', description: 'recarga', parameters: [{ name: 'section' }] });
-    const text = readFileSync(join(notesRoot(), 'knowledge.md'), 'utf8');
+    const text = readFileSync(join(notesRoot(), 'glossary.md'), 'utf8');
     expect(text).toContain('recarga_saldo');
     expect(text).not.toContain('button_click');
     expect((await listKnowledge()).warnings).toEqual([]);

@@ -6,7 +6,7 @@ import { cleanForReport } from '../lib/redact.js';
 import { readState } from '../store/state.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
 import { renderTable, writeSectionTable, type MarkdownTable } from '../store/markdown.js';
-import { clientPath, noteHeader, updateNote } from '../store/notes.js';
+import { clientNotePath, noteHeader, updateNote } from '../store/notes.js';
 import { reportPath } from '../store/reports.js';
 import { queryFilteredCatalog, readPropertyCatalog, type CatalogFilters, type CatalogRow } from './query.js';
 
@@ -83,7 +83,7 @@ export async function gtm_export_catalog(filters: CatalogFilters): Promise<{ fil
 }
 
 const CATALOG_INTRO =
-  'Todos los eventos publicados en Google Tag Manager, con una tabla por propiedad. El plugin reescribe las tablas: para cambiar qué significa un dato, edita eventos.md; para describir un evento, knowledge.md.';
+  'Todos los eventos publicados en Google Tag Manager, con una tabla por propiedad. El plugin reescribe las tablas: para cambiar qué significa un dato, edita parameters.md; para describir un evento, glossary.md.';
 
 export interface SavedCatalog {
   files: string[];
@@ -92,7 +92,7 @@ export interface SavedCatalog {
   notUpdated: Array<{ propertyAlias: string; reason: string }>;
 }
 
-/** Deja al día `<Cliente>/knowledge/catalogo.md`. La fecha de la nota vale para todo el cliente: se actualiza completo. */
+/** Deja al día `<Cliente>/catalog.md`. La fecha de la nota vale para todo el cliente: se actualiza completo. */
 export async function saveCatalog(propertyAlias?: string): Promise<SavedCatalog> {
   const all = await listProperties();
   const client = propertyAlias ? (await getProperty(propertyAlias)).client : null;
@@ -113,7 +113,7 @@ export async function saveCatalog(propertyAlias?: string): Promise<SavedCatalog>
       }
     }
     if (tables.length === 0) continue;
-    const file = clientPath(name, 'knowledge', 'catalogo.md');
+    const file = clientNotePath(name, 'catalog');
     updateNote(
       file,
       noteHeader('Catálogo de eventos', CATALOG_INTRO),

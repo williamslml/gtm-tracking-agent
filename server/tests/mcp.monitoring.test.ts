@@ -47,12 +47,12 @@ const watch = () => call('gtm_set_monitored_events', { propertyAlias: 'con-ga4',
 
 it('sin eventos elegidos no revisa el catálogo entero: pide elegirlos', async () => {
   await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100200' });
-  await expect(call('gtm_monitor_events', { propertyAlias: 'con-ga4' })).rejects.toThrow('monitoreo.md');
-  expect((await call('gtm_monitor_events')).notReviewed[0]).toMatchObject({ propertyAlias: 'con-ga4', reason: expect.stringContaining('monitoreo.md') });
+  await expect(call('gtm_monitor_events', { propertyAlias: 'con-ga4' })).rejects.toThrow('monitoring.md');
+  expect((await call('gtm_monitor_events')).notReviewed[0]).toMatchObject({ propertyAlias: 'con-ga4', reason: expect.stringContaining('monitoring.md') });
 });
 
 it('la lista solo admite eventos publicados y respeta lo que la persona edita a mano', async () => {
-  const file = clientPath((await getProperty('con-ga4')).client, 'knowledge', 'monitoreo.md');
+  const file = clientPath((await getProperty('con-ga4')).client, 'monitoring.md');
   await expect(call('gtm_set_monitored_events', { propertyAlias: 'con-ga4', add: [{ eventName: 'inventado' }] })).rejects.toThrow('inventado');
   expect((await watch()).events).toEqual([{ eventName: 'compra', reason: 'Ventas' }]);
   // Una fila escrita a mano, sin comillas invertidas.

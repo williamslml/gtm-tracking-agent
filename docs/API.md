@@ -189,7 +189,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 |---|---|---|
 | `gtm_query_catalog(filters, offset?, limit?)` | L | Eventos publicados, leídos de GTM, con su estado. |
 | `gtm_export_catalog(filters)` | P | Guarda en un informe `.md` los eventos que cumplen un filtro. |
-| `gtm_save_catalog(propertyAlias?)` | P | Deja al día `catalogo.md` con todos los eventos publicados del cliente, o de todos. |
+| `gtm_save_catalog(propertyAlias?)` | P | Deja al día `catalog.md` con todos los eventos publicados del cliente, o de todos. |
 | `gtm_update_catalog_description(propertyAlias, eventName, parameterName, description)` | P | Describe un parámetro de un evento. |
 | `gtm_validate_catalog_events(propertyAlias, tagIds?)` | P | Prueba en el sitio los eventos ya publicados. `withoutTest` son los que no tienen una prueba que repetir. |
 | `gtm_start_correction(propertyAlias, tagIds)` | P | Abre una corrección y devuelve lo que hay que revisar. |
@@ -206,24 +206,24 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
 | `gtm_analyze_conventions(propertyAlias)` | L | Resume cómo etiqueta la propiedad, con lo publicado en GTM y lo que llega a GA4. |
-| `gtm_save_conventions(propertyAlias, rules?)` | P | Deja al día `convenciones.md` con el análisis y las reglas que la persona confirmó. |
+| `gtm_save_conventions(propertyAlias, rules?)` | P | Deja al día `conventions.md` con el análisis y las reglas que la persona confirmó. |
 | `gtm_get_client_context(propertyAlias)` | L | Convenciones guardadas, limitaciones y decisiones de la propiedad. |
-| `gtm_record_client_note(propertyAlias, kind, text, reason?)` | P | Anota una limitación (`limitation`) o una decisión (`decision`) en `decisiones.md`. |
+| `gtm_record_client_note(propertyAlias, kind, text, reason?)` | P | Anota una limitación (`limitation`) en `limitations.md` o una decisión (`decision`) en `decisions.md`. |
 
 - El análisis devuelve el estilo de nombres (`snake_case`, `camelCase`…), hasta 100 eventos con sus parámetros, plataformas y triggers, los parámetros y triggers más usados, de dónde salen los datos y, con GA4 vinculado, los eventos recibidos en 28 días, los que no salen del contenedor y las dimensiones personalizadas. `notReviewed` dice lo que no se pudo mirar.
 - Orden para nombrar un evento nuevo: lo que pide la persona, las convenciones del cliente, Knowledge y, por último, la convención por defecto.
-- Las anotaciones tienen entre 3 y 300 caracteres y hasta 100 por propiedad. No llevan datos personales ni secretos.
+- Las anotaciones tienen entre 3 y 300 caracteres y hasta 100 de cada tipo por propiedad. No llevan datos personales ni secretos.
 
 ## Auditoría y monitoreo
 
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
-| `gtm_audit_container(propertyAlias, scope, checkSite?, saveReport?, offset?, limit?)` | L | Audita lo publicado y los cambios del workspace. `scope`: `monitored` (los eventos elegidos en `monitoreo.md`) o `all` (todo el contenedor). Con `saveReport` guarda el informe. |
+| `gtm_audit_container(propertyAlias, scope, checkSite?, saveReport?, offset?, limit?)` | L | Audita lo publicado y los cambios del workspace. `scope`: `monitored` (los eventos elegidos en `monitoring.md`) o `all` (todo el contenedor). Con `saveReport` guarda el informe. |
 | `gtm_link_ga4(propertyAlias, ga4PropertyId, measurementId?)` | P | Vincula la propiedad de GA4 y su zona horaria. Avisa si el contenedor publicado envía a otro ID de medición. |
 | `gtm_unlink_ga4(propertyAlias)` | P | Quita el vínculo. |
-| `gtm_set_monitored_events(propertyAlias, add?, remove?)` | P | Agrega o quita eventos de `monitoreo.md`. Sin cambios, muestra la lista. |
-| `gtm_monitor_events(propertyAlias?, days?)` | L | Compara los eventos elegidos en `monitoreo.md` con el período anterior en GA4. Con una, suma usuarios, sesiones, ingresos y eventos clave. Sin propiedad, resume todas. |
-| `gtm_get_event_trend(propertyAlias, eventName, days?)` | L | Tendencia y desglose de un evento, esté o no en `monitoreo.md`. |
+| `gtm_set_monitored_events(propertyAlias, add?, remove?)` | P | Agrega o quita eventos de `monitoring.md`. Sin cambios, muestra la lista. |
+| `gtm_monitor_events(propertyAlias?, days?)` | L | Compara los eventos elegidos en `monitoring.md` con el período anterior en GA4. Con una, suma usuarios, sesiones, ingresos y eventos clave. Sin propiedad, resume todas. |
+| `gtm_get_event_trend(propertyAlias, eventName, days?)` | L | Tendencia y desglose de un evento, esté o no en `monitoring.md`. |
 
 Sin eventos elegidos, `gtm_monitor_events` no revisa nada y pide elegirlos: nunca recorre todo el catálogo. Para revisarlo entero está la auditoría con `all`. Con `monitored`, la auditoría muestra los hallazgos de esos eventos: sus tags, triggers, variables y tags base, y lo que afecta a todo el contenedor.
 

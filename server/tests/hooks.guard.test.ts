@@ -161,7 +161,7 @@ describe('terminal y archivos', () => {
     expect(edit(`${root}\\state.json`)).toBe('deny');
     expect(edit(`${root.toUpperCase()}\\STATE.JSON`, root)).toBe('deny');
     expect(edit('D:/datos/google.enc', 'D:\\datos')).toBe('deny');
-    expect(edit(`${root}\\notas\\knowledge.md`)).toBe('normal');
+    expect(edit(`${root}\\notas\\glossary.md`)).toBe('normal');
     expect(edit(`${root}\\notas\\..\\state.json`)).toBe('deny');
     expect(edit('C:\\proyecto\\state.json', root)).toBe('normal');
   });

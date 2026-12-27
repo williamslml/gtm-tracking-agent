@@ -49,7 +49,7 @@ export async function auditProperty(propertyAlias: string, options: { scope?: Au
   const { scope = 'all' } = options;
   const watched = new Set(readWatchlist(property).map((event) => event.eventName));
   if (scope === 'monitored' && watched.size === 0) {
-    throw new AppError('VALIDATION_ERROR', 'No hay eventos elegidos en monitoreo.md. Audita todo el contenedor o elige antes qué eventos vigilar.');
+    throw new AppError('VALIDATION_ERROR', 'No hay eventos elegidos en monitoring.md. Audita todo el contenedor o elige antes qué eventos vigilar.');
   }
   const notReviewed: string[] = [];
   const attempt = async <T>(what: string, run: () => Promise<T>): Promise<T | null> => {
@@ -78,8 +78,8 @@ export async function auditProperty(propertyAlias: string, options: { scope?: Au
     scope === 'all' ? () => true : findingsWithin(parts.filter((part) => part !== null), watched);
   const all = live ? runRules({ version: live, knowledge }) : [];
   const findings = all.filter(within(publishedPart));
-  if (scope === 'monitored') notReviewed.push('El resto del contenedor: se pidieron solo los eventos elegidos en monitoreo.md.');
-  if (knowledge?.events.length === 0) notReviewed.push('Nombres frente a Knowledge: no hay eventos en knowledge.md.');
+  if (scope === 'monitored') notReviewed.push('El resto del contenedor: se pidieron solo los eventos elegidos en monitoring.md.');
+  if (knowledge?.events.length === 0) notReviewed.push('Nombres frente a Knowledge: no hay eventos en glossary.md.');
   if (live) notReviewed.push(...blindSpots(live, publishedPart!));
   else notReviewed.push('Versión publicada: este contenedor todavía no publicó ninguna.');
 
@@ -144,9 +144,9 @@ export async function auditProperty(propertyAlias: string, options: { scope?: Au
       severity: 'alta',
       confidence: 'comprobado',
       entity: { kind: 'evento', id: null, name },
-      evidence: 'Está en monitoreo.md y ya no está publicado.',
+      evidence: 'Está en monitoring.md y ya no está publicado.',
       impact: 'Dejó de medirse.',
-      fix: 'Vuelve a publicarlo, o quítalo de monitoreo.md si ya no hace falta.',
+      fix: 'Vuelve a publicarlo, o quítalo de monitoring.md si ya no hace falta.',
     });
   }
   const link = ga4LinkOf(property);

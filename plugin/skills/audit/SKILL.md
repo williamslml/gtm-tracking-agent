@@ -12,7 +12,7 @@ Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`
 Pedido de la persona: $ARGUMENTS
 
 1. Elige la propiedad. Sin pedido y con una sola, usa esa. Con varias, pregunta cuál.
-2. Elige el alcance. Si pide auditar el contenedor o todo, usa `scope: all`. Si pide sus eventos importantes o los que vigila, usa `monitored`, que revisa los de `monitoreo.md`. Si no queda claro, pregunta cuál de los dos. Si no hay eventos elegidos, dilo y ofrece auditar todo o elegirlos.
+2. Elige el alcance. Si pide auditar el contenedor o todo, usa `scope: all`. Si pide sus eventos importantes o los que vigila, usa `monitored`, que revisa los de `monitoring.md`. Si no queda claro, pregunta cuál de los dos. Si no hay eventos elegidos, dilo y ofrece auditar todo o elegirlos.
 3. Llama a `gtm_audit_container`. También abre el sitio para comparar lo que carga. Usa `checkSite: false` solo si la persona no quiere que se visite.
 4. Si hay más hallazgos que los de la primera página, sigue con `offset` hasta tenerlos todos antes de resumir.
 5. Responde en este orden:

@@ -61,7 +61,7 @@ describe('registerProperty', () => {
   it('guarda la propiedad en la nota del cliente y la devuelve completa', async () => {
     const saved = await register('tienda', '201');
     expect(saved).toMatchObject({ alias: 'tienda', client: 'Cliente', accountId: '100', containerId: '201', containerPublicId: 'GTM-201', taggingStyles: ['sdk'], disconnected: false });
-    expect(readFileSync(clientPath('Cliente', 'knowledge', 'containers.md'), 'utf8')).toContain('## tienda');
+    expect(readFileSync(clientPath('Cliente', 'containers.md'), 'utf8')).toContain('## tienda');
     expect(await findPropertyByGtmLocation('100', '201')).toEqual(saved);
     expect(await findPropertyByGtmLocation('100', '999')).toBeNull();
   });
@@ -101,7 +101,7 @@ describe('registerProperty', () => {
 
   it('usa lo que la persona corrige en la nota y avisa si un dato no es válido', async () => {
     await register('tienda', '201');
-    const file = clientPath('Cliente', 'knowledge', 'containers.md');
+    const file = clientPath('Cliente', 'containers.md');
     const text = readFileSync(file, 'utf8');
     writeFileSync(file, text.replace('https://tienda.test', 'https://nueva.test'));
     expect((await getProperty('tienda')).baseUrl).toBe('https://nueva.test');
@@ -248,7 +248,7 @@ describe('forgetProperty', () => {
     await register('tienda', '201');
     await forgetProperty('tienda');
     await expect(forgetProperty('tienda')).rejects.toMatchObject({ code: 'CONFIG_ERROR' });
-    expect(existsSync(clientPath('Cliente', 'knowledge', 'containers.md'))).toBe(true);
+    expect(existsSync(clientPath('Cliente', 'containers.md'))).toBe(true);
   });
 });
 

@@ -1,7 +1,7 @@
-/** Contenedores de cada cliente, en `<Cliente>/knowledge/containers.md`: una sección por propiedad. */
+/** Contenedores de cada cliente, en `<Cliente>/containers.md`: una sección por propiedad. */
 import { AppError } from '../lib/errors.js';
 import { listSections, parseTable, readSection, removeSection, writeSectionTable } from './markdown.js';
-import { clientPath, listClients, noteHeader, readNote, updateNote } from './notes.js';
+import { clientNotePath, listClients, noteHeader, readNote, updateNote } from './notes.js';
 
 export interface PropertyNote {
   alias: string;
@@ -115,7 +115,7 @@ function fromSection(client: string, alias: string, section: string): PropertyNo
   };
 }
 
-const fileFor = (client: string) => clientPath(client, 'knowledge', 'containers.md');
+const fileFor = (client: string) => clientNotePath(client, 'containers');
 
 export function listPropertyNotes(): PropertyNote[] {
   const notes: PropertyNote[] = [];

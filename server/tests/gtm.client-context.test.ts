@@ -1,12 +1,13 @@
 /** Lo que se aprende de cada cliente: convenciones (`learn`) y limitaciones y decisiones. */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
 
 import { linkGa4, setGa4ApiForTests } from '../src/ga4/report.js';
 import { analyzeConventions, getClientContext, namingStyleOf, recordClientNote, saveConventions } from '../src/gtm/client-context.js';
-import { clientPath } from '../src/store/notes.js';
+import { clientPath, notesRoot } from '../src/store/notes.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
 import { ALIAS, ga4Event } from './helpers/release.js';
 
@@ -60,7 +61,7 @@ describe('analizar las convenciones', () => {
     expect(analysis.ga4).toBeNull();
     expect(analysis.notReviewed).toEqual(['GA4: esta propiedad no tiene GA4 vinculado.']);
     expect(fakeGtm.writes()).toEqual([]);
-    expect(existsSync(clientPath('Cliente', 'knowledge', 'convenciones.md'))).toBe(false);
+    expect(existsSync(clientPath('Cliente', 'conventions.md'))).toBe(false);
   });
 
   it('con GA4 dice qué llega sin salir del contenedor y qué dimensiones registró el cliente', async () => {
@@ -141,7 +142,10 @@ describe('limitaciones y decisiones', () => {
       { date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), kind: 'limitation', text: 'El sitio bloquea la prueba automática con CAPTCHA.', reason: '' },
       { date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), kind: 'decision', text: 'No se mide el formulario de reclamos.', reason: 'Lo pidió el área legal.' },
     ]);
-    expect(readFileSync(file, 'utf8')).toContain('| Decisión | No se mide el formulario de reclamos. | Lo pidió el área legal. |');
+    expect(file).toBe(clientPath('Cliente', 'decisions.md'));
+    expect(readFileSync(file, 'utf8')).toMatch(/\| \d{4}-\d{2}-\d{2} \| No se mide el formulario de reclamos\. \| Lo pidió el área legal\. \|/);
+    expect(readFileSync(file, 'utf8')).not.toContain('CAPTCHA');
+    expect(readFileSync(clientPath('Cliente', 'limitations.md'), 'utf8')).toContain('El sitio bloquea la prueba automática con CAPTCHA.');
     expect((await getClientContext(ALIAS)).records).toEqual(records);
 
     await registerTestProperty('otra', { client: 'Cliente' });
@@ -156,11 +160,26 @@ describe('limitaciones y decisiones', () => {
 
   it('lee lo que la persona agregó a mano e ignora filas que no entiende', async () => {
     const { file } = await recordClientNote(ALIAS, 'limitation', 'El menú del teléfono es otro componente.');
-    writeFileSync(file, `${readFileSync(file, 'utf8').trimEnd()}\n| 2026-01-05 | decisión | Publica solo la persona de marketing. | |\n| x | Otra cosa | sin tipo válido | |\n`);
+    writeFileSync(file, `${readFileSync(file, 'utf8').trimEnd()}\n| 2026-01-05 | El pago abre en otra ventana. | |\n| 2026-01-06 | | sin detalle |\n`);
     expect((await getClientContext(ALIAS)).records.map((item) => [item.kind, item.text])).toEqual([
       ['limitation', 'El menú del teléfono es otro componente.'],
-      ['decision', 'Publica solo la persona de marketing.'],
+      ['limitation', 'El pago abre en otra ventana.'],
     ]);
+  });
+
+  it('una nota anterior, con las dos cosas mezcladas y otro nombre, se renombra y se separa al anotar', async () => {
+    const old = join(notesRoot(), 'Cliente', 'knowledge', 'decisiones.md');
+    mkdirSync(dirname(old), { recursive: true });
+    writeFileSync(old, `# Limitaciones y decisiones\n\nApunte mío.\n\n## ${ALIAS}\n\n| Fecha | Tipo | Detalle | Motivo |\n|---|---|---|---|\n| 2026-12-27 | Limitación | El sitio usa CAPTCHA. | |\n| 2026-12-27 | Decisión | Solo estilo nativo. | No admiten código. |\n`);
+    expect((await getClientContext(ALIAS)).records.map((item) => [item.kind, item.text])).toEqual([['limitation', 'El sitio usa CAPTCHA.'], ['decision', 'Solo estilo nativo.']]);
+    expect(existsSync(old)).toBe(false);
+    await recordClientNote(ALIAS, 'decision', 'Se publica los martes.');
+    const decisions = readFileSync(clientPath('Cliente', 'decisions.md'), 'utf8');
+    expect(decisions).toContain('Apunte mío.');
+    expect(decisions).toContain('| Fecha | Detalle | Motivo |');
+    expect(decisions).not.toContain('CAPTCHA');
+    expect(readFileSync(clientPath('Cliente', 'limitations.md'), 'utf8')).toContain('El sitio usa CAPTCHA.');
+    expect((await getClientContext(ALIAS)).records).toHaveLength(3);
   });
 
   it('rechaza textos vacíos o largos y no pasa de 100 por propiedad', async () => {

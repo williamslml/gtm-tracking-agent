@@ -2,18 +2,22 @@
  * Carpeta de notas de la persona, normalmente en Google Drive:
  *
  *   GTM Tracking Agent/
- *     knowledge.md                     vocabulario común de eventos y parámetros
- *     <Cliente>/knowledge/containers.md sus contenedores, roles y GA4
- *     <Cliente>/knowledge/eventos.md    descripciones de sus eventos
- *     <Cliente>/knowledge/catalogo.md todos sus eventos publicados
- *     <Cliente>/knowledge/monitoreo.md  los eventos que se vigilan
- *     <Cliente>/work/informes/          auditorías, monitoreo y exportaciones
+ *     glossary.md                vocabulario propio de eventos y parámetros (Knowledge)
+ *     _reports/                  informes de varios clientes
+ *     <Cliente>/containers.md    sus contenedores, roles y GA4
+ *     <Cliente>/conventions.md   cómo etiqueta
+ *     <Cliente>/decisions.md     decisiones tomadas, con su motivo
+ *     <Cliente>/limitations.md   lo que el sitio o el contenedor impiden
+ *     <Cliente>/catalog.md       todos sus eventos publicados
+ *     <Cliente>/parameters.md    qué significa cada parámetro
+ *     <Cliente>/monitoring.md    los eventos que se vigilan
+ *     <Cliente>/reports/         auditorías, monitoreo y exportaciones
  *
  * Todo lo que se guarda aquí es `.md`. Se relee antes de cada escritura y solo se cambia la tabla que corresponde.
  */
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { dataPath } from '../lib/data-dir.js';
 import { AppError } from '../lib/errors.js';
 import { readTextIfExists, withFileTurn, writeTextAtomic } from './atomic-file.js';
@@ -73,6 +77,63 @@ export function listClients(): string[] {
 }
 
 export const clientPath = (client: string, ...parts: string[]) => join(notesRoot(), assertClientName(client), ...parts);
+
+/** Nombre de cada nota y, a la derecha, dónde estaba antes: una carpeta con los nombres anteriores se renombra sola al usarla. */
+const CLIENT_NOTES = {
+  containers: ['containers.md', 'knowledge/containers.md'],
+  conventions: ['conventions.md', 'knowledge/convenciones.md'],
+  decisions: ['decisions.md', 'knowledge/decisiones.md'],
+  limitations: ['limitations.md', null],
+  catalog: ['catalog.md', 'knowledge/catalogo.md'],
+  parameters: ['parameters.md', 'knowledge/eventos.md'],
+  monitoring: ['monitoring.md', 'knowledge/monitoreo.md'],
+} as const;
+export type ClientNote = keyof typeof CLIENT_NOTES;
+export const noteName = (note: ClientNote): string => CLIENT_NOTES[note][0];
+export const GLOSSARY_NOTE = 'glossary.md';
+
+function removeIfEmpty(folder: string): void {
+  try {
+    rmdirSync(folder);
+  } catch {
+    // Con algo adentro, o si ya no existe, se deja como está.
+  }
+}
+
+/**
+ * Pasa una nota o una carpeta de su ubicación anterior a la actual, sin tocar su contenido.
+ * Con las dos a la vez no elige: una nota vieja podría tener cambios que la nueva no.
+ */
+function adopt(current: string, previous: string, { isFolder = false } = {}): string {
+  if (!existsSync(previous)) return current;
+  if (existsSync(current)) {
+    if (isFolder) return current;
+    throw new AppError('CONFIG_ERROR', `Hay dos notas para lo mismo: ${current} y ${previous}. Deja en la primera lo que vale y borra la segunda.`);
+  }
+  mkdirSync(dirname(current), { recursive: true });
+  try {
+    renameSync(previous, current);
+  } catch (error) {
+    // Otra sesión pudo renombrarla a la vez.
+    if (!existsSync(current)) throw new AppError('CONFIG_ERROR', `No se pudo renombrar ${previous} a ${current}. Cierra el archivo si está abierto e inténtalo nuevamente.`, { cause: error });
+  }
+  removeIfEmpty(dirname(previous));
+  return current;
+}
+
+export function clientNotePath(client: string, note: ClientNote): string {
+  const [name, previous] = CLIENT_NOTES[note];
+  const current = clientPath(client, name);
+  return previous ? adopt(current, clientPath(client, ...previous.split('/'))) : current;
+}
+
+export const glossaryPath = (): string => adopt(join(notesRoot(), GLOSSARY_NOTE), join(notesRoot(), 'knowledge.md'));
+
+/** Carpeta de informes de un cliente, o la común si no se indica ninguno. */
+export function reportsFolder(client?: string): string {
+  if (!client) return adopt(join(notesRoot(), '_reports'), join(notesRoot(), '_informes'), { isFolder: true });
+  return adopt(clientPath(client, 'reports'), clientPath(client, 'work', 'informes'), { isFolder: true });
+}
 
 export const readNote = (file: string): string | null => readTextIfExists(file);
 

@@ -42,7 +42,7 @@ Si el evento usa dos propiedades, prepara una versión en cada una y publica pri
 
 ## Después de publicar
 
-Si publicó ella en GTM, llama a `gtm_sync_published` cuando avise: no des por hecho que se publicó si la herramienta no lo ve. Con la versión publicada, deja al día `catalogo.md` con `gtm_save_catalog` y pregunta si quiere vigilar los eventos nuevos; los que elija se agregan con `gtm_set_monitored_events`. Ofrece comprobarlo en el sitio con `/gtm-tracking:health`. GA4 tarda hasta 48 horas en mostrarlo completo.
+Si publicó ella en GTM, llama a `gtm_sync_published` cuando avise: no des por hecho que se publicó si la herramienta no lo ve. Con la versión publicada, deja al día `catalog.md` con `gtm_save_catalog` y pregunta si quiere vigilar los eventos nuevos; los que elija se agregan con `gtm_set_monitored_events`. Ofrece comprobarlo en el sitio con `/gtm-tracking:health`. GA4 tarda hasta 48 horas en mostrarlo completo.
 
 Di cómo deshacerlo: con `/gtm-tracking:rollback`.
 

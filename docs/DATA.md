@@ -4,7 +4,7 @@ No hay base de datos. Cada dato vive en un solo lugar.
 
 | Dato | Dónde | Por qué ahí |
 |---|---|---|
-| Lo publicado, versiones y catálogo | GTM, leído en cada consulta | Una copia se desactualiza cuando alguien cambia algo en GTM. `catalogo.md` es para leer: el plugin nunca decide con él. |
+| Lo publicado, versiones y catálogo | GTM, leído en cada consulta | Una copia se desactualiza cuando alguien cambia algo en GTM. `catalog.md` es para leer: el plugin nunca decide con él. |
 | Métricas | GA4, leído en cada consulta | GA4 corrige sus datos hasta 48 horas después. |
 | Propiedades, roles, Knowledge, catálogo, eventos vigilados e informes | Notas `.md` en la carpeta elegida | Se leen, se editan y se comparten sin el plugin. |
 | Pendientes, resultados de QA y consentimientos | `state.json`, en este equipo | Son la prueba de que algo se revisó. En una carpeta compartida, alguien podría convertir un fallo en una aprobación sin querer. No lleva firma: ver [límites](SECURITY.md#límites-reales). |
@@ -47,17 +47,22 @@ Se elige con `/gtm-tracking:setup`. Si detecta Google Drive para computadoras, p
 
 ```
 GTM Tracking Agent/
-  knowledge.md
-  _informes/                       informes de varios clientes
+  glossary.md
+  _reports/                       informes de varios clientes
   <Cliente>/
-    knowledge/containers.md
-    knowledge/eventos.md
-    knowledge/catalogo.md
-    knowledge/monitoreo.md
-    knowledge/convenciones.md
-    knowledge/decisiones.md
-    work/informes/<tipo>_<propiedad>_<fecha>.md
+    containers.md
+    conventions.md
+    decisions.md
+    limitations.md
+    catalog.md
+    parameters.md
+    monitoring.md
+    reports/<tipo>_<propiedad>_<fecha>.md
 ```
+
+`glossary.md` es Knowledge: el vocabulario propio de eventos y parámetros.
+
+Una carpeta creada antes usaba otros nombres (`knowledge.md`, `knowledge/catalogo.md`, `work/informes/`…). El plugin la renombra sola la primera vez que usa cada nota, sin tocar su contenido. Si encuentra a la vez la nota con el nombre anterior y con el nuevo, se detiene y lo dice: no elige cuál vale.
 
 Todo lo que el plugin guarda en esta carpeta es `.md`. Las capturas y los resultados del QA quedan en el equipo.
 
@@ -89,27 +94,31 @@ También admite Descripción, Rutas, Recibe eventos de e ID de medición. Las li
 
 Puedes editarlo a mano. Si cambias el contenedor o los roles, el plugin vuelve a pedir la confirmación antes de escribir en GTM.
 
-### eventos.md
+### parameters.md
 
 Una sección por propiedad con la tabla `Evento | Parámetro | Descripción`. Describe lo que significa cada parámetro en ese sitio.
 
-### catalogo.md
+### catalog.md
 
-Todos los eventos publicados del cliente, una sección por propiedad: `Evento | Qué mide | Plataforma | Tag | Se activa con | Datos | Estado | Versión`. Incluye los que dejaron de publicarse en las últimas versiones vistas. Se actualiza con `gtm_save_catalog`, al pedirlo o después de publicar, y las tablas se reescriben. Lo que mide cada evento sale de `knowledge.md` y el significado de cada dato, de `eventos.md`.
+Todos los eventos publicados del cliente, una sección por propiedad: `Evento | Qué mide | Plataforma | Tag | Se activa con | Datos | Estado | Versión`. Incluye los que dejaron de publicarse en las últimas versiones vistas. Se actualiza con `gtm_save_catalog`, al pedirlo o después de publicar, y las tablas se reescriben. Lo que mide cada evento sale de `glossary.md` y el significado de cada dato, de `parameters.md`.
 
-### monitoreo.md
+### monitoring.md
 
 Los eventos que la persona eligió vigilar, una sección por propiedad: `Evento | Por qué importa`. El monitoreo revisa solo estos; la auditoría, estos o todo el catálogo, según lo que se pida. Se cambia con `gtm_set_monitored_events` o a mano. No guarda resultados: se leen de GA4 en cada consulta.
 
-### convenciones.md
+### conventions.md
 
 Cómo etiqueta cada propiedad. La escribe `gtm_save_conventions` con lo publicado en GTM y lo que llega a GA4. Dos secciones por propiedad: `## <propiedad>` con `Aspecto | Lo que usa` (nombres, estilo, parámetros y triggers más usados, fuentes de los datos, dimensiones de GA4 y las reglas que confirmó la persona) y `## <propiedad> · eventos` con `Evento | Parámetros | Plataformas | Se activa con`. El plugin la sigue al crear eventos nuevos.
 
-### decisiones.md
+### decisions.md
 
-Limitaciones del sitio y decisiones de cada propiedad, una sección por propiedad: `Fecha | Tipo | Detalle | Motivo`. El tipo es Limitación o Decisión. Se agrega con `gtm_record_client_note` o a mano. El plugin la lee antes de trabajar, para no volver a descubrir ni a preguntar lo mismo.
+Lo que la persona decidió en cada propiedad, una sección por propiedad: `Fecha | Detalle | Motivo`. Es el registro de decisiones del cliente. Se agrega con `gtm_record_client_note` y `kind: 'decision'`, o a mano.
 
-### knowledge.md
+### limitations.md
+
+Lo que el sitio o el contenedor impiden o complican, con el mismo formato. Se agrega con `kind: 'limitation'`, o a mano. El plugin lee las dos antes de trabajar, para no volver a descubrir ni a preguntar lo mismo.
+
+### glossary.md
 
 Nombres propios, comunes a todos los clientes. Empieza vacío y admite 150 eventos y 150 parámetros. Lo que no tiene nombre propio usa la convención por defecto del plugin (55 eventos y 32 parámetros), que vive en el código y no en las notas: así se actualiza con el plugin y nadie la cambia por error. Una nota creada antes conserva la lista copiada y se lee como vocabulario propio.
 
