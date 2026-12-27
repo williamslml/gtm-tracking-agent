@@ -1,0 +1,204 @@
+import { z } from 'zod';
+import { withCancellableBrowser } from '../../browser/cancellable.js';
+import { detectContainerRoles } from '../../gtm/container-detection.js';
+import { describeScopeText, findBuilderConflicts, getContainerRole, listContainerRoles, setContainerRole } from '../../gtm/container-roles.js';
+import {
+  forgetProperty,
+  getProperty,
+  listProperties,
+  registerProperty,
+  renameProperty,
+  setPropertyDisconnected,
+  updateProperty,
+} from '../../gtm/client.js';
+import { normalizeTaggingStyles } from '../../gtm/tagging-style.js';
+import { publishedSdkWarnings } from '../../gtm/tracking-sdk-hub.js';
+import { gtm_detect_tagging_style } from '../tools/gtm.tools.js';
+import { AppError } from '../../lib/errors.js';
+import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
+import { googleSync } from '../../stape/sync.js';
+import { propertyState } from '../../store/state.js';
+import { aliasParam, idParam, type Registrar } from '../tool.js';
+
+const urlParam = z.string().url().max(2_000);
+const stylesParam = z.array(z.enum(['sdk', 'native'])).min(1).max(2);
+export const scopeParam = z
+  .object({
+    type: z.enum(['domain', 'subdomain', 'routes']),
+    host: z.string().max(253).nullish(),
+    routes: z.array(z.string().max(300)).max(50).optional(),
+  })
+  .describe('Dónde aplica: todo el dominio, un subdominio o unas rutas. Gana lo más específico.');
+
+const ROLE = { builder: 'constructor', tracking: 'distribuidor' } as const;
+const STYLE = { sdk: 'SDK de tracking', native: 'tags nativos' } as const;
+const stylesText = (styles: ReadonlyArray<keyof typeof STYLE>) => styles.map((style) => STYLE[style]).join(' y ');
+
+async function findContainer(accountId: string, containerId: string) {
+  const look = (snapshot: Awaited<ReturnType<typeof googleSync.snapshot>>) =>
+    snapshot?.gtm.find((account) => account.accountId === accountId)?.containers.find((container) => container.containerId === containerId);
+  const container = look(await googleSync.snapshot()) ?? look((await googleSync.sync()).snapshot);
+  if (!container) throw new AppError('VALIDATION_ERROR', 'Tu conexión no llega a ese contenedor web. Revisa la lista con gtm_list_accounts.');
+  return container;
+}
+
+async function describeProperty(alias: string) {
+  const property = await getProperty(alias);
+  const role = await getContainerRole(alias);
+  return {
+    ...property,
+    roles: role.roles,
+    rolesConfirmed: role.confirmed,
+    scope: describeScopeText(role.scope),
+    receivesFrom: role.receivesFrom,
+    writesConfirmed: propertyState(alias).writeConfirmed !== null,
+  };
+}
+
+export function registerPropertyTools(tool: Registrar): void {
+  tool('gtm_list_properties', {
+    title: 'Ver propiedades',
+    description: 'Lista las propiedades registradas en el plugin, con su cliente, contenedor, roles, estilos y vínculo con GA4.',
+    input: {},
+    access: 'read',
+    run: async () => Promise.all((await listProperties()).map((property) => describeProperty(property.alias))),
+  });
+
+  tool('gtm_register_property', {
+    title: 'Registrar una propiedad',
+    description:
+      'Registra un contenedor web en el plugin. Elige accountId y containerId de gtm_list_accounts, nunca los escribas de memoria. No cambia nada en GTM. Devuelve cómo está etiquetado hoy, para proponer los roles y los estilos.',
+    input: {
+      alias: z.string().trim().min(1).max(80).describe('Nombre corto y único.'),
+      client: z.string().trim().min(1).max(80).describe('Cliente al que pertenece: agrupa sus contenedores y notas.'),
+      accountId: idParam,
+      containerId: idParam,
+      baseUrl: urlParam.describe('Página donde se prueba el sitio. Mejor una de pruebas que producción.'),
+      description: z.string().max(300).optional(),
+    },
+    access: 'local',
+    idempotent: true,
+    run: async (input) => {
+      await assertPublicHttpUrl(input.baseUrl);
+      const container = await findContainer(input.accountId, input.containerId);
+      await registerProperty({ ...input, containerPublicId: container.publicId });
+      return { ...(await describeProperty(input.alias)), detected: await gtm_detect_tagging_style(input.alias) };
+    },
+  });
+
+  tool('gtm_update_property', {
+    title: 'Editar una propiedad',
+    description:
+      'Cambia la dirección del sitio, la descripción o los estilos de etiquetado que admite. Si los roles ya están confirmados, la persona confirma el cambio de estilos en un diálogo. warnings avisa si lo publicado sigue cargando el SDK y ya no corresponde.',
+    input: { propertyAlias: aliasParam, baseUrl: urlParam.optional(), description: z.string().max(300).optional(), taggingStyles: stylesParam.optional() },
+    access: 'local',
+    idempotent: true,
+    run: async ({ propertyAlias, ...patch }, { ask }) => {
+      if (patch.baseUrl) await assertPublicHttpUrl(patch.baseUrl);
+      if (patch.taggingStyles) {
+        const property = await getProperty(propertyAlias);
+        const before = normalizeTaggingStyles(property.taggingStyles);
+        const after = normalizeTaggingStyles(patch.taggingStyles);
+        if (before.join() !== after.join() && (await getContainerRole(propertyAlias)).confirmed) {
+          await ask({
+            message: `Propiedad: ${propertyAlias} (${property.containerPublicId ?? property.containerId})\nEstilos de hoy: ${stylesText(before)}\nEstilos nuevos: ${stylesText(after)}`,
+            confirm: 'Cambiar los estilos de esta propiedad',
+          });
+        }
+      }
+      await updateProperty(propertyAlias, patch);
+      return { ...(await describeProperty(propertyAlias)), warnings: patch.taggingStyles ? await publishedSdkWarnings([propertyAlias]) : [] };
+    },
+  });
+
+  tool('gtm_rename_property', {
+    title: 'Renombrar una propiedad',
+    description: 'Cambia el nombre de la propiedad en el plugin. En GTM no cambia nada.',
+    input: { propertyAlias: aliasParam, newAlias: z.string().trim().min(1).max(80) },
+    access: 'local',
+    run: async ({ propertyAlias, newAlias }) => {
+      const { alias } = await renameProperty(propertyAlias, newAlias);
+      return describeProperty(alias);
+    },
+  });
+
+  tool('gtm_remove_property', {
+    title: 'Quitar una propiedad',
+    description:
+      'Quita la propiedad del plugin; el contenedor no cambia. Conserva su ficha para volver a registrarla. Con forget borra también la ficha, los pendientes y las conexiones guardadas: úsalo solo si la persona lo pide así; ella lo confirma en un diálogo.',
+    input: { propertyAlias: aliasParam, forget: z.boolean().optional() },
+    access: 'local',
+    destructive: true,
+    allowRemoved: true,
+    run: async ({ propertyAlias, forget }, { ask }) => {
+      if (forget) {
+        const property = await getProperty(propertyAlias);
+        await ask({
+          message:
+            `Propiedad: ${propertyAlias} (${property.containerPublicId ?? property.containerId})\n\n` +
+            'Se borran de este equipo su ficha, sus pendientes y pruebas, las plataformas aceptadas, los contratos de eventos y los roles confirmados. No se puede deshacer.\n' +
+            'El contenedor de Google Tag Manager no cambia. Se conserva qué elementos creó el plugin, por si lo registras otra vez.',
+          confirm: 'Borrar los datos de esta propiedad',
+        });
+        await forgetProperty(propertyAlias);
+      } else await setPropertyDisconnected(propertyAlias, true);
+      return { removed: propertyAlias, notesKept: !forget };
+    },
+  });
+
+  tool('gtm_get_container_roles', {
+    title: 'Ver roles',
+    description: 'Muestra el rol de cada contenedor (builder construye los eventos; tracking los envía a las plataformas), su alcance, de quién recibe y los conflictos.',
+    input: { client: z.string().max(80).optional() },
+    access: 'read',
+    run: async ({ client }) => {
+      const roles = await listContainerRoles(client);
+      return { roles: roles.map((item) => ({ ...item, scopeText: describeScopeText(item.scope) })), conflicts: findBuilderConflicts(roles) };
+    },
+  });
+
+  tool('gtm_detect_container_roles', {
+    title: 'Detectar contenedores en el sitio',
+    description: 'Abre de 1 a 6 páginas y sugiere el rol de cada contenedor que carga. Es una sugerencia: la persona confirma.',
+    input: { client: z.string().trim().min(1).max(80), urls: z.array(urlParam).min(1).max(6) },
+    access: 'read',
+    run: async ({ client, urls }, { operation }) => {
+      for (const url of urls) await assertPublicHttpUrl(url);
+      return withCancellableBrowser('validation', operation.signal, () => detectContainerRoles(client, urls, operation));
+    },
+  });
+
+  tool('gtm_confirm_container_roles', {
+    title: 'Confirmar roles',
+    description:
+      'Guarda el rol de un contenedor después de que la persona lo confirme en un diálogo. roles: builder, tracking, los dos, o [] si el plugin no lo gestiona. Un contenedor tracking indica en receivesFrom de qué constructores recibe. taggingStyles define cómo se construyen sus eventos. warnings avisa si lo publicado sigue cargando el SDK y ya no corresponde.',
+    input: {
+      propertyAlias: aliasParam,
+      roles: z.array(z.enum(['builder', 'tracking'])).max(2),
+      scope: scopeParam.optional(),
+      receivesFrom: z.array(aliasParam).max(10).optional(),
+      taggingStyles: stylesParam.optional(),
+    },
+    access: 'local',
+    idempotent: true,
+    run: async ({ propertyAlias, taggingStyles, ...input }, { ask, email }) => {
+      const property = await getProperty(propertyAlias);
+      const by = await email();
+      const styles = taggingStyles ?? property.taggingStyles;
+      const where = input.scope ? describeScopeText({ type: input.scope.type, host: input.scope.host ?? null, routes: input.scope.routes ?? [] }) : 'el mismo que tiene hoy';
+      await ask({
+        message: [
+          `Propiedad: ${propertyAlias} (${property.containerPublicId ?? property.containerId})`,
+          `Rol: ${input.roles.map((role) => ROLE[role]).join(' y ') || 'no lo gestiona el plugin'}`,
+          `Alcance: ${where}`,
+          ...(input.receivesFrom?.length ? [`Recibe eventos de: ${input.receivesFrom.join(', ')}`] : []),
+          ...(input.roles.includes('builder') || taggingStyles ? [`Estilos: ${stylesText(styles)}`] : []),
+        ].join('\n'),
+        confirm: 'Los datos son correctos',
+      });
+      const saved = await setContainerRole(propertyAlias, input, by);
+      if (taggingStyles) await updateProperty(propertyAlias, { taggingStyles });
+      return { ...saved, taggingStyles: styles, warnings: await publishedSdkWarnings([propertyAlias]) };
+    },
+  });
+}

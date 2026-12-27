@@ -1,0 +1,49 @@
+---
+name: create
+description: Crea, edita, pausa, reactiva o borra tags, triggers y variables de Google Tag Manager a partir de una descripción en palabras. Encuentra el elemento, elige evento, datos y alcance, arma los tags y los prueba. Úsala para medir clics, formularios, compras o páginas, para enviar un evento a otra plataforma, para cambiar uno que funciona o para dejar de medir algo.
+argument-hint: "[qué quieres medir, cambiar o quitar]"
+---
+
+# Crear, cambiar o quitar
+
+Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. De sus referencias, lee `scope.md` y `events.md`, y según el estilo `event-config.md` o `native.md`.
+
+Pedido de la persona: $ARGUMENTS
+
+Sin pedido, pregunta qué quiere medir, cambiar o quitar y en qué página, con un ejemplo corto. Si algo que ya existe está fallando, sigue con `/gtm-tracking:fix`.
+
+## Medir algo nuevo
+
+1. **Contexto.** Llama a `gtm_list_properties` y elige la propiedad por el sitio. Comprueba sus roles, su alcance y sus estilos. Si falta la conexión o la propiedad, sigue con `/gtm-tracking:setup`.
+2. **Lo que existe.** Pide el workspace con `gtm_get_or_create_active_workspace`. Busca con `gtm_list_workspace_elements` y `gtm_get_knowledge` si algo ya mide esa acción. Si existe, amplíalo en vez de crear otro.
+3. **Elemento y alcance.** Usa `browser_find_element`. Define páginas y excepciones.
+4. **Evento y datos.** Elige el nombre, los parámetros y sus fuentes.
+5. **Plan.** Di qué se va a medir, dónde, con qué datos y a qué plataformas llega. Si no dijo a cuáles, propón GA4 cuando esté conectado. Pide el permiso según las reglas comunes, sin escribir nada antes.
+6. **Construcción.** Sigue el recorrido del estilo elegido: `sdk` o `native`.
+7. **Plataformas.** Crea o reutiliza el tag que envía el evento.
+8. **Registro.** Anota cada tag nuevo o cambiado con `gtm_register_pending_item`.
+9. **Prueba.** Corre `gtm_run_qa`. Si falla, corrige según el motivo y repite.
+
+Si hay dos interpretaciones que dan resultados distintos, pregunta cuál es antes de armar el plan.
+
+## Cambiar algo
+
+Lo que creó otra persona no se edita, pausa ni borra directamente. Si pidió cambiarlo, dile que quedará a cargo del plugin y pasará por su QA, e incorpóralo con `gtm_adopt_entity`.
+
+Toca solo lo que cambió en el pedido. Comprueba antes qué más usa ese trigger o esa variable. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Muestra en el plan cómo está hoy y cómo quedaría. Actualiza su registro y vuelve a probar.
+
+## Pausar, reactivar o borrar
+
+1. Encuentra el tag con `gtm_find_entity_by_name` o `gtm_list_workspace_elements`. Si hay varios parecidos, pregunta cuál.
+2. Muestra el plan: qué deja de medirse, en qué plataforma y si hoy está publicado. Para borrar, pide siempre el permiso.
+3. Si pidió dejar de medir, pausa con `gtm_pause_tag`: se puede deshacer con `gtm_unpause_tag`. Si pidió borrar, usa `gtm_delete_tag` solo cuando esté claro cuál es.
+4. Borra con `gtm_delete_trigger` y `gtm_delete_variable` lo que creó el plugin para ese tag y ya no usa nadie. Deja lo compartido y lo que ya existía.
+5. El sitio no cambia hasta que se publique. Si estaba publicado, sigue con `/gtm-tracking:publish`, que le pide a la persona confirmar que se apaga.
+
+Un tag reactivado pasa por la prueba si cambió o si nunca la pasó.
+
+## Al terminar
+
+Di qué se mide, dónde, a qué plataformas llega y si pasó la prueba. Aclara lo que no se pudo comprobar. Lo creado no está en el sitio hasta que se publique con `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
+
+Sugiere un solo paso. Si pasó, `/gtm-tracking:publish`. Si el sitio bloqueó la prueba, los pasos de la vista previa.

@@ -1,0 +1,57 @@
+/**
+ * Herramientas browser_* de docs/API.md, con la firma exacta documentada ahí. El QA corre con Playwright
+ * sobre el environment que arma gtm_bind_qa_environment (gtm.tools.ts).
+ */
+import {
+  findElement,
+  getSessionDataLayer,
+  getSessionNetworkCalls,
+  runEventConfigPreview,
+  runQaSuite,
+  takeSessionScreenshot,
+  type FindElementResult,
+} from '../../browser/runner.js';
+import type {
+  BrowserRunQaSuiteConfig,
+  DataLayerEvent,
+  Interaction,
+  NetworkCall,
+  QASuiteResult,
+} from '../../browser/types.js';
+
+export async function browser_run_qa_suite(config: BrowserRunQaSuiteConfig): Promise<QASuiteResult[]> {
+  return runQaSuite(config);
+}
+
+/**
+ * Valida un `EventConfig` contra la página real, sin tocar GTM: nunca crea versión, nunca liga un
+ * environment y nunca inyecta `gtm_auth`/`gtm_preview`. Ver `runEventConfigPreview`.
+ */
+export async function browser_preview_event_config(
+  baseUrl: string,
+  eventConfig: Record<string, unknown>,
+  interactions: Interaction[],
+  expectedEvent: string
+): Promise<QASuiteResult> {
+  return runEventConfigPreview({ baseUrl, eventConfig, interactions, expectedEvent });
+}
+
+export async function browser_find_element(
+  baseUrl: string,
+  description: string,
+  mode?: 'single' | 'pattern'
+): Promise<FindElementResult> {
+  return findElement(baseUrl, description, mode);
+}
+
+export async function browser_get_datalayer(sessionId: string): Promise<DataLayerEvent[]> {
+  return getSessionDataLayer(sessionId);
+}
+
+export async function browser_get_network_calls(sessionId: string, filter: string): Promise<NetworkCall[]> {
+  return getSessionNetworkCalls(sessionId, filter);
+}
+
+export async function browser_screenshot(sessionId: string): Promise<{ path: string }> {
+  return takeSessionScreenshot(sessionId);
+}

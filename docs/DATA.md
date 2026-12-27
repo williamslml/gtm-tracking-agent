@@ -1,0 +1,115 @@
+# Datos
+
+No hay base de datos. Cada dato vive en un solo lugar.
+
+| Dato | Dónde | Por qué ahí |
+|---|---|---|
+| Lo publicado, versiones y catálogo | GTM, leído en cada consulta | Una copia se desactualiza cuando alguien cambia algo en GTM. `catalogo.md` es para leer: el plugin nunca decide con él. |
+| Métricas | GA4, leído en cada consulta | GA4 corrige sus datos hasta 48 horas después. |
+| Propiedades, roles, Knowledge, catálogo, eventos vigilados e informes | Notas `.md` en la carpeta elegida | Se leen, se editan y se comparten sin el plugin. |
+| Pendientes, resultados de QA y consentimientos | `state.json`, en este equipo | Son la prueba de que algo se revisó. En una carpeta compartida, alguien podría convertir un fallo en una aprobación sin querer. No lleva firma: ver [límites](SECURITY.md#límites-reales). |
+| Acceso a Google | `google.enc`, en este equipo | Nunca sale en claro del equipo. |
+
+## Carpeta de datos
+
+Claude Code la asigna: `%USERPROFILE%\.claude\plugins\data\gtm-tracking-gtm-tracking-agent`. El servidor la recibe en `GTM_AGENT_DATA_DIR`.
+
+| Archivo | Contenido |
+|---|---|
+| `state.json` | Estado local (abajo). |
+| `google.enc` | Tokens de Stape y lista de cuentas, cifrados con AES-256-GCM. |
+| `credentials.key` | Llave de ese cifrado, protegida por Windows (DPAPI) para tu usuario. No sirve en otro equipo ni con otro usuario. |
+| `evidence/` | Resultados y capturas del QA, y respuestas demasiado largas. Se borran a los 90 días. |
+| `locks/` | Turnos para que dos sesiones no se pisen. |
+| `notas/` | Notas, solo mientras no elijas una carpeta. |
+
+### state.json
+
+Se escribe completo y de una vez, con turno entre procesos.
+
+| Campo | Contenido |
+|---|---|
+| `version` | `1`. |
+| `notesFolder` | Carpeta de notas elegida. |
+| `properties` | Por propiedad: workspace activo, tag del SDK y su última comprobación, confirmación de escritura y de roles, versiones preparadas y publicaciones vistas (50 de cada una), validaciones y correcciones por tag. |
+| `pendingItems` | Cambios por probar: entidad, prueba (`qaSpec`), estado, último resultado, huella aprobada y notas de aprobación o rechazo. |
+| `managedEntities` | IDs de lo que creó o adoptó el plugin en GTM. |
+| `consents` | Plataformas conectadas y quién aceptó su plantilla. |
+| `contracts` | Eventos que pasan de un contenedor a otro. |
+| `rejections` | Rechazos con su motivo. |
+| `tagPlacement` | Si cada contenedor es independiente o se separan por tipo. |
+
+Si el archivo está dañado, el plugin se detiene y lo dice. No lo reemplaza por uno vacío, porque perdería las aprobaciones sin avisar. Para empezar de nuevo, cámbiale el nombre: habrá que repetir el QA y los consentimientos.
+
+## Carpeta de notas
+
+Se elige con `/gtm-tracking:setup`. Si detecta Google Drive para computadoras, propone `GTM Tracking Agent` en tu unidad. La primera vez copia ahí las notas locales. Si la carpeta deja de estar disponible, el plugin da un error en lugar de empezar otra.
+
+```
+GTM Tracking Agent/
+  knowledge.md
+  _informes/                       informes de varios clientes
+  <Cliente>/
+    knowledge/containers.md
+    knowledge/eventos.md
+    knowledge/catalogo.md
+    knowledge/monitoreo.md
+    work/informes/<tipo>_<propiedad>_<fecha>.md
+```
+
+Todo lo que el plugin guarda en esta carpeta es `.md`. Las capturas y los resultados del QA quedan en el equipo.
+
+El plugin lee cada archivo antes de escribirlo y solo cambia la tabla que corresponde. Puedes agregar texto alrededor.
+
+### containers.md
+
+Una sección por propiedad:
+
+```markdown
+## Tienda
+
+| Concepto | Valor |
+|---|---|
+| Contenedor | GTM-XXXXXXX |
+| ID de cuenta | 100000000 |
+| ID interno | 200000000 |
+| Sitio | https://www.ejemplo.com |
+| Estilos de etiquetado | SDK · nativo |
+| Estado | conectado |
+| Roles | constructor · distribuidor |
+| Alcance | subdominio |
+| Dominio | www.ejemplo.com |
+| Propiedad de GA4 | 300000000 |
+| Zona horaria | America/Lima |
+```
+
+También admite Descripción, Rutas, Recibe eventos de e ID de medición. Las listas se separan con ` · `. El nombre de la propiedad es único entre todos los clientes, tiene hasta 60 caracteres y no lleva `#`, `|`, `·`, `,` ni `;`.
+
+Puedes editarlo a mano. Si cambias el contenedor o los roles, el plugin vuelve a pedir la confirmación antes de escribir en GTM.
+
+### eventos.md
+
+Una sección por propiedad con la tabla `Evento | Parámetro | Descripción`. Describe lo que significa cada parámetro en ese sitio.
+
+### catalogo.md
+
+Todos los eventos publicados del cliente, una sección por propiedad: `Evento | Qué mide | Plataforma | Tag | Se activa con | Datos | Estado | Versión`. Incluye los que dejaron de publicarse en las últimas versiones vistas. Se actualiza con `gtm_save_catalog`, al pedirlo o después de publicar, y las tablas se reescriben. Lo que mide cada evento sale de `knowledge.md` y el significado de cada dato, de `eventos.md`.
+
+### monitoreo.md
+
+Los eventos que la persona eligió vigilar, una sección por propiedad: `Evento | Por qué importa`. El monitoreo revisa solo estos; la auditoría, estos o todo el catálogo, según lo que se pida. Se cambia con `gtm_set_monitored_events` o a mano. No guarda resultados: se leen de GA4 en cada consulta.
+
+### knowledge.md
+
+Nombres comunes a todos los clientes. Trae 55 eventos y 32 parámetros, y admite 150 de cada uno.
+
+- `## Eventos`: `Evento | Descripción | Parámetros`. Los que no son obligatorios llevan `(opcional)`.
+- `## Parámetros`: `Parámetro | Descripción | Tipo`. Tipos: texto, número, moneda, fecha y lista de productos.
+
+Los eventos de ecommerce de GA4 y sus parámetros obligatorios no se pueden cambiar desde el plugin, porque GA4 exige esos nombres.
+
+## Al desinstalar
+
+Al quitar la única instalación del plugin, Claude Code **borra la carpeta de datos**, salvo que uses `--keep-data`. Se pierden el acceso, los pendientes, las aprobaciones, los consentimientos, las evidencias y `notas/`. No cambian la carpeta de notas que elegiste ni GTM.
+
+Al reinstalar sin esos datos, elige la misma carpeta de notas para recuperar las propiedades. Hay que volver a conectar, confirmar los roles, aceptar las plantillas y repetir el QA de lo que no se publicó.

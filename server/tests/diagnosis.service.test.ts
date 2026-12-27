@@ -1,0 +1,39 @@
+/** Diagnóstico: cada problema dice qué hacer y ninguno impide ver los demás. */
+import { beforeEach, expect, it, vi } from 'vitest';
+
+vi.mock('../src/browser/sessions.js', async (original) => ({ ...(await original<object>()), defaultLauncher: vi.fn() }));
+
+import { defaultLauncher } from '../src/browser/sessions.js';
+import { diagnose } from '../src/diagnosis/service.js';
+import { AppError } from '../src/lib/errors.js';
+import { connections } from '../src/stape/connection.js';
+
+const launch = vi.mocked(defaultLauncher);
+const byName = async () => Object.fromEntries((await diagnose()).checks.map((item) => [item.name, item]));
+
+beforeEach(() => {
+  launch.mockReset().mockResolvedValue({ version: () => '1.2', contexts: () => [], close: async () => undefined } as never);
+});
+
+it('un equipo listo y sin conectar dice qué falta', async () => {
+  const checks = await byName();
+  expect(checks.Navegador).toMatchObject({ ok: true, detail: 'Disponible (1.2)' });
+  expect(checks['Carpeta de datos']!.ok).toBe(true);
+  for (const name of ['Tag Manager', 'Analytics']) expect(checks[name]).toMatchObject({ ok: false, detail: expect.stringContaining('gtm_connect') });
+  expect((await diagnose()).ok).toBe(false);
+});
+
+it('no espera a un navegador que tarda en cerrarse', async () => {
+  launch.mockResolvedValue({ version: () => '1.2', contexts: () => [], close: () => new Promise(() => {}) } as never);
+  expect((await byName()).Navegador!.ok).toBe(true);
+}, 10_000);
+
+it('un punto que falla no oculta los demás ni muestra detalles internos', async () => {
+  launch.mockRejectedValue(new AppError('CONFIG_ERROR', 'No se encontró Microsoft Edge ni Google Chrome.'));
+  vi.spyOn(connections, 'status').mockRejectedValue(new Error('token=secreto'));
+  const checks = await byName();
+  expect(checks.Navegador).toMatchObject({ ok: false, detail: expect.stringContaining('Edge') });
+  expect(checks['Tag Manager']).toMatchObject({ ok: false, detail: 'No se pudo comprobar.' });
+  expect(checks.Node!.ok).toBe(true);
+  vi.restoreAllMocks();
+});

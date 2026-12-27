@@ -1,0 +1,163 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
+
+const { createServer } = await import('../src/mcp/server.js');
+const { fakeGtm, registerTestProperty } = await import('./helpers/fake-gtm.js');
+const { connections } = await import('../src/stape/connection.js');
+const { AppError } = await import('../src/lib/errors.js');
+
+type Answer = (message: string) => ElicitResult | Promise<ElicitResult>;
+const accept: Answer = () => ({ action: 'accept', content: { confirmo: true, nota: 'Lo revisé con la vista previa de GTM.' } });
+
+async function connect(answer?: Answer) {
+  const { server } = createServer();
+  const client = new Client({ name: 'prueba', version: '1' }, { capabilities: answer ? { elicitation: { form: {}, url: {} } } : {} });
+  const questions: string[] = [];
+  if (answer) {
+    client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {
+      questions.push(params.message);
+      return answer(params.message);
+    });
+  }
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(a), client.connect(b)]);
+  const call = async (name: string, args: Record<string, unknown>, options?: Parameters<Client['callTool']>[2]) => {
+    const result = await client.callTool({ name, arguments: args }, undefined, options);
+    const text = (result.content as Array<{ text: string }>)[0]!.text;
+    return { error: result.isError === true, text, data: result.isError ? null : JSON.parse(text) };
+  };
+  return { client, call, questions };
+}
+
+let email = 'persona@empresa.test';
+beforeEach(() => {
+  fakeGtm.reset();
+  email = 'persona@empresa.test';
+  vi.spyOn(connections, 'requireGtmEmail').mockImplementation(async () => email);
+});
+
+const variable = (name: string) => ({ propertyAlias: 'sitio', workspaceId: '1', config: { name, type: 'v', parameter: [{ type: 'template', key: 'name', value: `event_data.${name}` }] } });
+
+describe('primera escritura', () => {
+  it('pide confirmar cuenta y contenedor una vez, y de nuevo si cambia la cuenta de Google', async () => {
+    const container = await registerTestProperty();
+    const { call, questions } = await connect(accept);
+
+    expect(await call('gtm_create_variable', variable('plan'))).toMatchObject({ error: false, text: expect.any(String) });
+    expect((await call('gtm_create_variable', variable('plan dos'))).error).toBe(false);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toContain(container.publicId);
+    expect(questions[0]).toContain(email);
+
+    email = 'otra@empresa.test';
+    await call('gtm_create_variable', variable('plan tres'));
+    expect(questions).toHaveLength(2);
+  });
+
+  it.each<[string, Answer | undefined]>([
+    ['la persona cancela', () => ({ action: 'cancel' })],
+    ['la persona rechaza', () => ({ action: 'decline' })],
+    ['acepta sin marcar la confirmación', () => ({ action: 'accept', content: { confirmo: false } })],
+    ['responde sin contenido', () => ({ action: 'accept' })],
+    ['el cliente no admite diálogos', undefined],
+  ])('no escribe si %s', async (_case, answer) => {
+    const container = await registerTestProperty();
+    const { call } = await connect(answer);
+    expect((await call('gtm_create_variable', variable('plan'))).error).toBe(true);
+    expect(container.workspace().variable).toEqual([]);
+  });
+});
+
+describe('diálogos que no se reemplazan con un parámetro', () => {
+  const cases: Array<[string, Record<string, unknown>]> = [
+    ['gtm_confirm_container_roles', { propertyAlias: 'sitio', roles: ['builder'], confirmed: true }],
+    ['gtm_set_tag_placement_policy', { mode: 'independent', confirmed: true }],
+  ];
+  it.each(cases)('%s no hace nada sin la respuesta de la persona', async (name, args) => {
+    await registerTestProperty();
+    const before = fakeGtm.calls.length;
+    const { call } = await connect();
+    expect((await call(name, args)).error).toBe(true);
+    expect(fakeGtm.calls.slice(before).filter((item) => !/read|get|list/.test(`${item.tool} ${item.action}`))).toEqual([]);
+  });
+});
+
+describe('respuestas', () => {
+  it('un error inesperado no muestra detalles internos', async () => {
+    await registerTestProperty();
+    vi.spyOn(connections, 'requireGtmEmail').mockRejectedValue(new Error('token=ya29.secreto en C:\\ruta'));
+    const { call } = await connect(accept);
+    const { error, text } = await call('gtm_create_variable', variable('plan'));
+    expect(error).toBe(true);
+    expect(text).not.toMatch(/ya29|ruta/);
+  });
+
+  it('un error previsto dice qué pasó', async () => {
+    await registerTestProperty();
+    vi.spyOn(connections, 'requireGtmEmail').mockRejectedValue(new AppError('CONFIG_ERROR', 'Conecta Google Tag Manager.'));
+    const { call } = await connect(accept);
+    expect((await call('gtm_create_variable', variable('plan'))).text).toBe('Conecta Google Tag Manager.');
+  });
+
+  it('rechaza parámetros mal formados antes de llamar a GTM', async () => {
+    await registerTestProperty();
+    const before = fakeGtm.calls.length;
+    const { call } = await connect(accept);
+    expect((await call('gtm_get_workspace_status', { propertyAlias: 'sitio', workspaceId: '1/../../2' })).error).toBe(true);
+    expect(fakeGtm.calls.length).toBe(before);
+  });
+
+  it('un resultado enorme se guarda completo en un archivo', async () => {
+    const container = await registerTestProperty();
+    for (let index = 0; index < 900; index++) container.addVariable({ name: `variable ${index} ${'x'.repeat(80)}`, type: 'v' });
+    const { call } = await connect();
+    const { text, data } = await call('gtm_list_workspace_elements', { propertyAlias: 'sitio', workspaceId: '1' });
+    expect(text.length).toBeLessThan(60_001);
+    expect(data.tooLong).toBe(true);
+    expect(existsSync(data.file)).toBe(true);
+    expect(readFileSync(data.file, 'utf8')).toContain('variable 899');
+  });
+
+  it('cancelar mientras se espera a la persona no escribe', async () => {
+    const container = await registerTestProperty();
+    const stop = new AbortController();
+    const { call } = await connect(async () => {
+      stop.abort();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return { action: 'accept', content: { confirmo: true } };
+    });
+    await expect(call('gtm_create_variable', variable('plan'), { signal: stop.signal })).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(container.workspace().variable).toEqual([]);
+  });
+
+  it('el código de la vista previa nunca llega al modelo', async () => {
+    const container = await registerTestProperty();
+    container.addVersion({ containerVersionId: '1' });
+    const { call } = await connect();
+    const { data, text } = await call('gtm_bind_qa_environment', { propertyAlias: 'sitio', containerVersionId: '1' });
+    expect(text).not.toContain('codigo-de-prueba');
+    expect(data.authorizationCode).toMatch(/^ref-/);
+  });
+});
+
+describe('carpeta de notas', () => {
+  it('copia lo que ya había a una carpeta con tildes, después de confirmarlo', async () => {
+    const folder = join(process.env.GTM_AGENT_DATA_DIR!, 'Mi unidad', 'Medición ñ');
+    mkdirSync(join(folder, '..'), { recursive: true });
+    const { call, questions } = await connect(accept);
+    await call('gtm_save_knowledge_event', { name: 'pedir_cotizacion', description: 'Cuando pide una cotización.' });
+    const { error, text } = await call('gtm_set_notes_folder', { folder });
+    expect(text).not.toMatch(/error/i);
+    expect(error).toBe(false);
+    expect(questions).toHaveLength(1);
+    expect(readFileSync(join(folder, 'knowledge.md'), 'utf8')).toContain('pedir_cotizacion');
+    expect((await call('gtm_get_knowledge', { search: 'pedir_cotizacion' })).data.events).toHaveLength(1);
+  });
+});

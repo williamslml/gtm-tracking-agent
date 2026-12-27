@@ -1,0 +1,157 @@
+/** Contenedores de cada cliente, en `<Cliente>/knowledge/containers.md`: una sección por propiedad. */
+import { AppError } from '../lib/errors.js';
+import { listSections, parseTable, readSection, removeSection, writeSectionTable } from './markdown.js';
+import { clientPath, listClients, noteHeader, readNote, updateNote } from './notes.js';
+
+export interface PropertyNote {
+  alias: string;
+  client: string;
+  accountId: string;
+  containerId: string;
+  containerPublicId: string | null;
+  baseUrl: string | null;
+  description: string | null;
+  taggingStyles: Array<'sdk' | 'native'>;
+  disconnected: boolean;
+  roles: Array<'builder' | 'tracking'>;
+  scopeType: 'domain' | 'subdomain' | 'routes';
+  scopeHost: string | null;
+  scopeRoutes: string[];
+  receivesFrom: string[];
+  ga4PropertyId: string | null;
+  measurementId: string | null;
+  timezone: string | null;
+}
+
+const INTRO =
+  'Contenedores de Google Tag Manager del cliente, con su función y su propiedad de GA4. Puedes corregir estas tablas: si cambias el contenedor o sus roles, el plugin te pedirá confirmarlos antes de escribir en GTM.';
+
+const LABELS = {
+  containerPublicId: 'Contenedor',
+  accountId: 'ID de cuenta',
+  containerId: 'ID interno',
+  baseUrl: 'Sitio',
+  description: 'Descripción',
+  taggingStyles: 'Estilos de etiquetado',
+  disconnected: 'Estado',
+  roles: 'Roles',
+  scopeType: 'Alcance',
+  scopeHost: 'Dominio',
+  scopeRoutes: 'Rutas',
+  receivesFrom: 'Recibe eventos de',
+  ga4PropertyId: 'Propiedad de GA4',
+  measurementId: 'ID de medición',
+  timezone: 'Zona horaria',
+} as const satisfies Partial<Record<keyof PropertyNote, string>>;
+
+const STYLES = { sdk: 'SDK', native: 'nativo' } as const;
+const ROLES = { builder: 'constructor', tracking: 'distribuidor' } as const;
+const SCOPES = { domain: 'dominio', subdomain: 'subdominio', routes: 'rutas' } as const;
+
+const list = (value: string) => value.split(/[·,\n]/).map((item) => item.trim()).filter(Boolean);
+const normal = (value: string) => value.trim().toLowerCase();
+
+function decode<K extends string>(names: Record<K, string>, value: string, label: string, alias: string): K {
+  const key = (Object.keys(names) as K[]).find((candidate) => normal(names[candidate]) === normal(value));
+  if (!key) {
+    throw new AppError('VALIDATION_ERROR', `En las notas de "${alias}", ${label} dice "${value}". Usa: ${Object.values(names).join(', ')}.`);
+  }
+  return key;
+}
+
+function toRows(note: PropertyNote): string[][] {
+  const joined = (values: string[]) => values.join(' · ');
+  const values: Record<keyof typeof LABELS, string> = {
+    containerPublicId: note.containerPublicId ?? '',
+    accountId: note.accountId,
+    containerId: note.containerId,
+    baseUrl: note.baseUrl ?? '',
+    description: note.description ?? '',
+    taggingStyles: joined(note.taggingStyles.map((style) => STYLES[style])),
+    disconnected: note.disconnected ? 'desconectado' : 'conectado',
+    roles: joined(note.roles.map((role) => ROLES[role])),
+    scopeType: SCOPES[note.scopeType],
+    scopeHost: note.scopeHost ?? '',
+    scopeRoutes: joined(note.scopeRoutes),
+    receivesFrom: joined(note.receivesFrom),
+    ga4PropertyId: note.ga4PropertyId ?? '',
+    measurementId: note.measurementId ?? '',
+    timezone: note.timezone ?? '',
+  };
+  return (Object.keys(LABELS) as Array<keyof typeof LABELS>).map((key) => [LABELS[key], values[key]]);
+}
+
+function fromSection(client: string, alias: string, section: string): PropertyNote | null {
+  const table = parseTable(section);
+  if (!table) return null;
+  const cells = new Map(table.rows.map((row) => [normal(row[0] ?? ''), row[1] ?? '']));
+  const get = (key: keyof typeof LABELS) => cells.get(normal(LABELS[key]))?.trim() ?? '';
+  const accountId = get('accountId');
+  const containerId = get('containerId');
+  // Una sección que la persona escribió para sí misma no es un contenedor.
+  if (!accountId && !containerId) return null;
+  if (!/^\d+$/.test(accountId) || !/^\d+$/.test(containerId)) {
+    throw new AppError('VALIDATION_ERROR', `En las notas de "${alias}" falta un ID válido de cuenta o de contenedor.`);
+  }
+  const styles = list(get('taggingStyles')).map((style) => decode(STYLES, style, LABELS.taggingStyles, alias));
+  return {
+    alias,
+    client,
+    accountId,
+    containerId,
+    containerPublicId: get('containerPublicId') || null,
+    baseUrl: get('baseUrl') || null,
+    description: get('description') || null,
+    taggingStyles: styles.length > 0 ? [...new Set(styles)] : ['sdk'],
+    disconnected: normal(get('disconnected')) === 'desconectado',
+    roles: [...new Set(list(get('roles')).map((role) => decode(ROLES, role, LABELS.roles, alias)))],
+    scopeType: get('scopeType') ? decode(SCOPES, get('scopeType'), LABELS.scopeType, alias) : 'domain',
+    scopeHost: get('scopeHost') || null,
+    scopeRoutes: list(get('scopeRoutes')),
+    receivesFrom: list(get('receivesFrom')),
+    ga4PropertyId: get('ga4PropertyId') || null,
+    measurementId: get('measurementId') || null,
+    timezone: get('timezone') || null,
+  };
+}
+
+const fileFor = (client: string) => clientPath(client, 'knowledge', 'containers.md');
+
+export function listPropertyNotes(): PropertyNote[] {
+  const notes: PropertyNote[] = [];
+  for (const client of listClients()) {
+    const text = readNote(fileFor(client));
+    if (text === null) continue;
+    for (const alias of listSections(text)) {
+      const note = fromSection(client, alias, readSection(text, alias)!);
+      if (!note) continue;
+      const repeated = notes.find((other) => other.alias === alias);
+      if (repeated) {
+        throw new AppError('VALIDATION_ERROR', `"${alias}" está dos veces en las notas (${repeated.client} y ${client}). Cambia el nombre de una de las dos secciones.`);
+      }
+      notes.push(note);
+    }
+  }
+  return notes;
+}
+
+export const findPropertyNote = (alias: string) => listPropertyNotes().find((note) => note.alias === alias) ?? null;
+
+export function assertAlias(alias: string): string {
+  const clean = alias.trim();
+  if (!clean || clean.length > 60 || /[\r\n#|·,]|^container:/.test(clean) || clean in {}) {
+    throw new AppError('VALIDATION_ERROR', `"${alias}" no sirve como nombre de propiedad. No uses comas, barras verticales ni saltos de línea.`);
+  }
+  return clean;
+}
+
+export function savePropertyNote(note: PropertyNote): void {
+  assertAlias(note.alias);
+  updateNote(fileFor(note.client), noteHeader('Contenedores', INTRO), (text) =>
+    writeSectionTable(text, note.alias, { headers: ['Concepto', 'Valor'], rows: toRows(note) })
+  );
+}
+
+export function deletePropertyNote(note: Pick<PropertyNote, 'alias' | 'client'>): void {
+  updateNote(fileFor(note.client), noteHeader('Contenedores', INTRO), (text) => removeSection(text, note.alias));
+}

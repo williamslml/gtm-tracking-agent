@@ -1,0 +1,115 @@
+/**
+ * Clasificación de fallos de QA: qué se puede reintentar (selectores, triggers mal configurados) y qué pasa
+ * a 'in_review' de inmediato. Máximo 3 intentos POR ITEM, nunca por workspace completo.
+ *
+ * El resultado de browser_run_qa_suite solo trae un mensaje de error de Playwright, no una categoría: es
+ * una heurística por texto, no infalible. Cuando el mensaje no encaja en ningún patrón o se agotan los
+ * intentos, pasa a 'in_review' en vez de reintentar a ciegas.
+ */
+import type { QASuiteResult } from '../browser/types.js';
+import { looksLikeExternalBlock } from '../browser/external-block.js';
+import { PREVIEW_NOT_SERVED } from '../browser/route-interceptor.js';
+import { PAGE_PROBLEMS_SEPARATOR } from '../browser/qa-checks.js';
+
+export const MAX_RETRIES_PER_ITEM = 3;
+
+export type FailureCategory =
+  'external_block' | 'preview_not_served' | 'selector_not_found' | 'misconfigured_trigger_or_dynamic_render' | 'empty_parameter' | 'unknown';
+
+export type QaAction = 'approved' | 'retry' | 'in_review';
+
+export interface FailureClassification {
+  action: QaAction;
+  category: FailureCategory | null;
+  reason: string;
+}
+
+function needsReview(category: FailureCategory, reason: string): FailureClassification {
+  return { action: 'in_review', category, reason };
+}
+
+function retryOrGiveUp(
+  attempt: number,
+  category: FailureCategory,
+  retryReason: string,
+  giveUpReason: string
+): FailureClassification {
+  if (attempt < MAX_RETRIES_PER_ITEM) {
+    return { action: 'retry', category, reason: retryReason };
+  }
+  return needsReview(category, giveUpReason);
+}
+
+/**
+ * @param attempt número de intento actual, 1-based (el primero es 1).
+ */
+export function classifyFailure(result: QASuiteResult, attempt: number): FailureClassification {
+  if (result.passed) {
+    const reason = result.expectedEvent ? 'El evento esperado llegó al dataLayer.' : 'El tag generó el envío esperado a la plataforma.';
+    return { action: 'approved', category: null, reason };
+  }
+
+  const message = result.error ?? '';
+
+  // El bloqueo externo (CAPTCHA, detección de bot, navegación que nunca resuelve) se comprueba PRIMERO, antes
+  // que "selector no encontrado": una página bloqueada nunca muestra el contenido real y daría también ese
+  // patrón. Heurística compartida (`browser/external-block.ts`) con `findElement`. Nunca se reintenta: pasa
+  // directo a revisión humana.
+  // Solo sobre el error de Playwright: el detalle agregado de la página (requests abortados con
+  // `net::ERR_*`, recursos de Cloudflare, consola con "Forbidden") aparece en casi cualquier sitio y no
+  // indica un bloqueo.
+  if (looksLikeExternalBlock(message.split(PAGE_PROBLEMS_SEPARATOR)[0]!)) {
+    return needsReview(
+      'external_block',
+      'La página puede estar bloqueando la automatización, por ejemplo con un CAPTCHA. Compruébalo con la vista previa de GTM y apruébalo a mano.'
+    );
+  }
+
+  // El sitio carga GTM desde su propio dominio o no lo tiene en esa página: repetir no lo cambia.
+  if (message.startsWith(PREVIEW_NOT_SERVED)) {
+    return needsReview('preview_not_served', `${message.split(' | ')[0]!} Comprueba que sea la página correcta. Si el sitio carga GTM desde su propio dominio, pruébalo con la vista previa de GTM y apruébalo a mano.`);
+  }
+
+  // Falla del contrato por plataforma (`tracking/expectations.ts`): el hit no apareció, o apareció sin el
+  // evento o los parámetros esperados. Tiene regla propia para que el detalle llegue al motivo.
+  if (/contrato por plataforma/i.test(message)) {
+    return retryOrGiveUp(
+      attempt,
+      'misconfigured_trigger_or_dynamic_render',
+      'El envío a la plataforma todavía no llegó con su evento y sus parámetros. Se vuelve a intentar.',
+      message.slice(0, 400)
+    );
+  }
+
+  if (/selector|element.*not (found|visible)|waiting for (locator|selector)/i.test(message)) {
+    return retryOrGiveUp(
+      attempt,
+      'selector_not_found',
+      'Todavía no se encontró el elemento en la página. Se vuelve a intentar.',
+      'No se encontró el elemento en la página después de 3 intentos. Revisa si cambió, corrige el selector y vuelve a probar.'
+    );
+  }
+
+  if (/timeout.*(waiting for function|dataLayer)/i.test(message)) {
+    // Ambiguo entre "trigger mal configurado" (reintentable) y "elemento se
+    // re-renderiza dinámicamente" (no reintentable) — el mensaje de timeout
+    // por sí solo no distingue los dos casos, así que se reintenta hasta
+    // agotar intentos y luego se deja a revisión humana.
+    return retryOrGiveUp(
+      attempt,
+      'misconfigured_trigger_or_dynamic_render',
+      'El evento esperado todavía no llegó. Se vuelve a intentar.',
+      'El evento esperado no llegó después de 3 intentos. Revisa el trigger, corrígelo y vuelve a probar.'
+    );
+  }
+
+  // "sin valor" es el texto que emite el runner cuando un parámetro declarado llega vacío.
+  if (/undefined|empty|vacío|sin valor/i.test(message)) {
+    return needsReview(
+      'empty_parameter',
+      'Un parámetro llegó vacío porque ese dato no está en la página. Corrige de dónde sale y vuelve a probar.'
+    );
+  }
+
+  return needsReview('unknown', 'No se pudo identificar la causa del fallo. Revisa las evidencias y vuelve a probar.');
+}

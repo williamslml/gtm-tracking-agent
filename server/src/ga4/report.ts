@@ -1,0 +1,123 @@
+/** Lecturas de GA4 en vivo. No se guarda ninguna métrica. */
+import { AppError } from '../lib/errors.js';
+import { getProperty, setGa4Link, type GtmPropertyRecord } from '../gtm/client.js';
+import { stapeGa4Client, type Ga4Api, type Ga4ReportRequest } from './stape-client.js';
+
+const PAGE_SIZE = 50_000;
+
+let api: Ga4Api = stapeGa4Client;
+export function setGa4ApiForTests(replacement: Ga4Api | null): void {
+  api = replacement ?? stapeGa4Client;
+}
+
+export interface Ga4Link {
+  propertyAlias: string;
+  ga4PropertyId: string;
+  timezone: string;
+}
+
+export function ga4LinkOf(property: GtmPropertyRecord): Ga4Link | null {
+  return property.ga4PropertyId && property.timezone
+    ? { propertyAlias: property.alias, ga4PropertyId: property.ga4PropertyId, timezone: property.timezone }
+    : null;
+}
+
+export async function requireGa4Link(propertyAlias: string): Promise<Ga4Link> {
+  const link = ga4LinkOf(await getProperty(propertyAlias));
+  if (!link) throw new AppError('GA4_NOT_FOUND', `"${propertyAlias}" no tiene una propiedad de GA4 vinculada. Vincúlala con gtm_link_ga4.`);
+  return link;
+}
+
+export async function linkGa4(propertyAlias: string, ga4PropertyId: string, measurementId: string | null): Promise<GtmPropertyRecord> {
+  await getProperty(propertyAlias);
+  const { timeZone } = await api.getProperty(ga4PropertyId);
+  if (!timeZone) throw new AppError('GA4_API_ERROR', `La propiedad de GA4 "${ga4PropertyId}" no informó su zona horaria.`);
+  return setGa4Link(propertyAlias, { ga4PropertyId, measurementId, timezone: timeZone });
+}
+
+export interface Ga4Rows {
+  rows: Array<{ dimensions: string[]; metrics: number[] }>;
+  /** Google estimó una parte con una muestra. */
+  sampled: boolean;
+  /** Google agrupó valores en «(other)»: puede faltar algún evento. */
+  grouped: boolean;
+}
+
+/** Todas las páginas. Si falta una parte, falla: un reporte incompleto parecería una caída. */
+export async function runFullReport(request: Omit<Ga4ReportRequest, 'limit' | 'offset'>): Promise<Ga4Rows> {
+  const result: Ga4Rows = { rows: [], sampled: false, grouped: false };
+  for (;;) {
+    const report = await api.runReport({ ...request, limit: PAGE_SIZE, offset: result.rows.length });
+    const page = report.rows ?? [];
+    for (const row of page) {
+      result.rows.push({
+        dimensions: (row.dimensionValues ?? []).map((item) => item.value ?? ''),
+        metrics: (row.metricValues ?? []).map((item) => Number(item.value ?? 0)),
+      });
+    }
+    result.sampled ||= (report.metadata?.samplingMetadatas?.length ?? 0) > 0;
+    result.grouped ||= report.metadata?.dataLossFromOtherRow === true;
+    // Sin `rowCount`, una página llena puede no ser la última.
+    if (report.rowCount == null ? page.length < PAGE_SIZE : result.rows.length >= report.rowCount) return result;
+    if (page.length === 0) throw new AppError('GA4_API_ERROR', 'GA4 devolvió un reporte incompleto. Inténtalo nuevamente.');
+  }
+}
+
+export const isoDay = (ga4Date: string) => `${ga4Date.slice(0, 4)}-${ga4Date.slice(4, 6)}-${ga4Date.slice(6, 8)}`;
+
+export async function readDailyEventCounts(
+  link: Ga4Link,
+  startDate: string,
+  endDate: string
+): Promise<{ counts: Map<string, Map<string, number>>; sampled: boolean; grouped: boolean }> {
+  const { rows, sampled, grouped } = await runFullReport({
+    propertyId: link.ga4PropertyId,
+    dateRanges: [{ startDate, endDate }],
+    dimensions: ['date', 'eventName'],
+    metrics: ['eventCount'],
+  });
+  const counts = new Map<string, Map<string, number>>();
+  for (const { dimensions, metrics } of rows) {
+    const [date = '', eventName = ''] = dimensions;
+    const byDay = counts.get(eventName) ?? new Map<string, number>();
+    byDay.set(isoDay(date), (byDay.get(isoDay(date)) ?? 0) + (metrics[0] ?? 0));
+    counts.set(eventName, byDay);
+  }
+  return { counts, sampled, grouped };
+}
+
+export interface PropertyMetrics {
+  activeUsers: number;
+  sessions: number;
+  totalRevenue: number;
+  keyEvents: number;
+}
+
+/** Totales del período. Los usuarios activos se piden juntos: sumarlos por día contaría varias veces a la misma persona. */
+export async function readPropertyMetrics(link: Ga4Link, startDate: string, endDate: string): Promise<PropertyMetrics> {
+  const { rows } = await runFullReport({
+    propertyId: link.ga4PropertyId,
+    dateRanges: [{ startDate, endDate }],
+    dimensions: [],
+    metrics: ['activeUsers', 'sessions', 'totalRevenue', 'keyEvents'],
+  });
+  const [activeUsers = 0, sessions = 0, totalRevenue = 0, keyEvents = 0] = rows[0]?.metrics ?? [];
+  return { activeUsers, sessions, totalRevenue, keyEvents };
+}
+
+export async function readEventBreakdown(link: Ga4Link, eventName: string, startDate: string, endDate: string) {
+  const by = async (dimension: string) => {
+    const { rows } = await runFullReport({
+      propertyId: link.ga4PropertyId,
+      dateRanges: [{ startDate, endDate }],
+      dimensions: ['eventName', dimension],
+      metrics: ['eventCount'],
+    });
+    return rows
+      .filter((row) => row.dimensions[0] === eventName)
+      .map((row) => ({ name: row.dimensions[1] ?? '', count: row.metrics[0] ?? 0 }))
+      .sort((a, b) => b.count - a.count);
+  };
+  const [byDevice, byPlatform] = await Promise.all([by('deviceCategory'), by('platform')]);
+  return { byDevice, byPlatform };
+}

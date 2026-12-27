@@ -1,0 +1,38 @@
+---
+name: events
+description: Consulta los eventos publicados en Google Tag Manager, con sus datos, plataformas, estado e historial, y exporta la documentación. Mantiene Knowledge, el vocabulario de eventos y parámetros. Úsala para saber qué se mide, dónde, desde cuándo o qué significa un parámetro.
+argument-hint: "[propiedad, evento o búsqueda]"
+allowed-tools: mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_list_event_contracts
+---
+
+# Eventos publicados
+
+Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes.
+
+Pedido de la persona: $ARGUMENTS
+
+Sin pedido, resume lo publicado: cuántos eventos hay por propiedad y cuáles necesitan atención.
+
+## Consultar
+
+- Usa `gtm_query_catalog` con los filtros del pedido: propiedad, estado, fechas, búsqueda o descripciones que faltan. Si hay más de una página, sigue con `offset` antes de dar un total.
+- Empieza por lo que tiene problemas. Para cada evento di qué mide, dónde, con qué datos y a qué plataformas llega.
+- El catálogo muestra lo publicado. Lo que está en el workspace todavía no cuenta: para eso está `/gtm-tracking:publish`.
+- Para el historial, usa `gtm_list_publications`. Aclara que cubre lo que vio el plugin y que el historial completo está en GTM.
+- Que un evento esté publicado no prueba que llegue. Si la pregunta es esa, sigue con `/gtm-tracking:health`.
+
+## Documentar
+
+- Completa las descripciones con `gtm_update_catalog_description`. Propón un texto corto a partir de lo que mide el evento. Si no se puede saber, pregunta.
+- Para guardar el catálogo completo usa `gtm_save_catalog`: deja al día `catalogo.md` en la carpeta del cliente. Di dónde quedó y qué propiedades no se pudieron leer.
+- Para guardar solo una parte, usa `gtm_export_catalog` con sus filtros.
+- En la carpeta de notas todo es `.md`. Si piden Excel o CSV, dilo y ofrece el `.md`.
+
+## Knowledge
+
+- Consúltalo con `gtm_get_knowledge`.
+- Agrega o cambia con `gtm_save_knowledge_event` y `gtm_save_knowledge_parameter`. Busca antes si ya hay uno equivalente.
+- Los eventos de ecommerce de GA4 mantienen su nombre.
+- Borra con `gtm_delete_knowledge_event` o `gtm_delete_knowledge_parameter` solo si lo pide. Knowledge no cambia lo publicado.
+
+Publicar es de `/gtm-tracking:publish`: no publiques ni reviertas por otro medio. Sugiere un paso siguiente solo si algo lo necesita.
