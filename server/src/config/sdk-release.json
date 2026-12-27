@@ -1,6 +1,6 @@
 {
   "repository": "williamslml/gtm-tracking-agent",
-  "commit": null,
+  "commit": "8e2aff09f69571872d12ca3dc3b0113f419e8254",
   "version": "2.2.0",
   "file": "tracking-sdk.min.js",
   "integrity": "sha384-c/Ker+s37IzSf6GN2EAHLnhFjg3XwdC2YKPG+KZpXas/EcCikz5U+ZMJFcGb2RIT",

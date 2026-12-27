@@ -1,5 +1,5 @@
 {
   "repository": "williamslml/gtm-tracking-agent",
-  "published": { "version": "2.1.1", "commit": "31645ca481091372b57dedea015fd1fe786efa2b" },
+  "published": { "version": "2.2.0", "commit": "8e2aff09f69571872d12ca3dc3b0113f419e8254" },
   "sizeLimits": { "bytes": 60000, "gzipBytes": 19500 }
 }
