@@ -17,7 +17,7 @@ Copia este código completo. Ya trae la última versión publicada, con su direc
 
 <!-- instalar:inicio -->
 ```html
-<!-- SDK de tracking 2.3.0 -->
+<!-- SDK de tracking 2.4.0 -->
 <script>
 (function () {
   // Cola: guarda los eventos que se registran antes de que llegue el archivo.
@@ -38,8 +38,8 @@ Copia este código completo. Ya trae la última versión publicada, con su direc
   document.addEventListener('submit', note, true);
 
   var script = document.createElement('script');
-  script.src = 'https://cdn.jsdelivr.net/gh/williamslml/gtm-tracking-agent@192c9dd2bfab26e794273b9e85d986a9a55dd8b4/sdk/releases/2.3.0/tracking-sdk.min.js';
-  script.integrity = 'sha384-ffH/nr2/ztgXtiF+PwtERWaWe8CYaFisirWlmjEpha3nySjDF/QoWE32PBafoe9D';
+  script.src = 'https://cdn.jsdelivr.net/gh/williamslml/gtm-tracking-agent@4d6342bd891c654b5074ef49ea3d78dd6c0c0e38/sdk/releases/2.4.0/tracking-sdk.min.js';
+  script.integrity = 'sha384-dFunCuUQUy/j5rsSM0l77HbZ/e3XyT0QJ7C3HbFu/vNq6alGnSAycscrkPPDwfi9';
   script.crossOrigin = 'anonymous';
   script.async = true;
   document.head.appendChild(script);
