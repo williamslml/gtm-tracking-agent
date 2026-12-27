@@ -82,6 +82,9 @@ export async function runEventConfigPreview(
       // Si la acción cambia de página, el evento se pierde con la anterior antes de poder leerlo.
       await installNavigationDelay(context, page);
       await installLiveTrafficGuard(context, networkCalls, { blockSiteWrites: false });
+      // Si el sitio ya carga una versión publicada del SDK, gana la primera que llega y la prueba
+      // mediría con esa, que puede no conocer lo que se quiere probar. Se deja pasar solo la del plugin.
+      await context.route(/\/tracking-sdk(\.min)?\.js(\?.*)?$/, (route) => route.abort());
 
       sessions.set(sessionId, { browser, context, page, networkCalls, lastUsedAt: Date.now(), inUse: true });
       pendingBrowsers.delete(browser);

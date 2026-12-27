@@ -86,7 +86,7 @@ describe('runEventConfigPreview', () => {
     );
     // La única ruta es la guarda de tráfico real: nunca liga un entorno de GTM
     // con el patrón de gtm.js, a diferencia de runQaSuite.
-    expect(context.route.mock.calls).toEqual([['**/*', expect.any(Function)], ['**/*', expect.any(Function)]]);
+    expect(context.route.mock.calls).toEqual([['**/*', expect.any(Function)], ['**/*', expect.any(Function)], [expect.any(RegExp), expect.any(Function)]]);
   });
 
   it('no arranca el browser si el EventConfig está incompleto: devuelve el motivo real, no un timeout', async () => {

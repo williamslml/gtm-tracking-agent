@@ -106,6 +106,15 @@ beforeAll(async () => {
       response.writeHead(200, { 'content-type': 'application/json' }).end('{}');
       return;
     }
+    if (request.url === '/sdk/tracking-sdk.min.js') {
+      // Una versión publicada anterior: ocupa el lugar del SDK y no conoce los pasos.
+      response.writeHead(200, { 'content-type': 'application/javascript' }).end('window.__trackingSdkDispatcher = true; window.__trackingSdkEngine = true; window.tracker = { registerEvent: function () {} };');
+      return;
+    }
+    if (request.url === '/sdk-viejo') {
+      response.writeHead(200, { 'content-type': 'text/html' }).end('<script src="/sdk/tracking-sdk.min.js"></script><a href="#">Ir</a>');
+      return;
+    }
     if (request.url === '/multipagina' || request.url === '/csp') {
       const csp = request.url === '/csp' ? { 'content-security-policy': "default-src 'self'; script-src 'self'" } : {};
       response.writeHead(200, { 'content-type': 'text/html', ...csp }).end('<a href="/gracias">Ir</a><form action="/gracias"><button>Enviar</button></form><input><select><option>A</option><option value="b">Plan B</option></select>');
@@ -238,6 +247,13 @@ describe('ningún envío llega a las plataformas', () => {
     const waiting = await runEventConfigPreview({ baseUrl, eventConfig: abandoned, interactions: click, expectedEvent: 'Flujo Abandonado' }, launcher);
     expect(waiting.passed).toBe(false);
     expect(waiting.sdkTrace).toContainEqual({ id: 'abandono', reason: 'step', detail: 0 });
+  });
+
+  it('la prueba previa usa el SDK del plugin aunque el sitio ya cargue otra versión', async () => {
+    const flow = { id: 'flujo', name: 'Con Pasos', eventType: 'custom', steps: [{ trigger: 'click', selector: 'a' }], parameters: [] };
+    const result = await runEventConfigPreview({ baseUrl: new URL('/sdk-viejo', baseUrl).href, eventConfig: flow, interactions: [{ type: 'click', selector: 'a' }], expectedEvent: 'Con Pasos' }, launcher);
+    expect(result.error).toBeUndefined();
+    expect(result.passed).toBe(true);
   });
 
   it.each([
