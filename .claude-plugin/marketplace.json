@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "gtm-tracking-agent",
+  "description": "Tracking en Google Tag Manager con Claude Code.",
+  "owner": { "name": "williamslml" },
+  "plugins": [
+    {
+      "name": "gtm-tracking",
+      "source": "./plugin",
+      "description": "Crea, edita, borra, prueba, audita y monitorea tracking en Google Tag Manager. Publica y revierte solo con tu confirmación."
+    }
+  ]
+}

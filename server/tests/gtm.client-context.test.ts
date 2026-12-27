@@ -1,0 +1,203 @@
+/** Lo que se aprende de cada cliente: convenciones y limitaciones y decisiones. */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
+
+import { linkGa4, setGa4ApiForTests } from '../src/ga4/report.js';
+import { analyzeConventions, getClientContext, namingStyleOf, recordClientNote, saveConventions } from '../src/gtm/client-context.js';
+import { clientPath, notesRoot } from '../src/store/notes.js';
+import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
+import { ALIAS, ga4Event } from './helpers/release.js';
+
+const REJECTED = { code: 'VALIDATION_ERROR' };
+let container: FakeContainer;
+
+beforeEach(async () => {
+  fakeGtm.reset();
+  container = await registerTestProperty(ALIAS, { client: 'Cliente' });
+});
+afterEach(() => setGa4ApiForTests(null));
+
+const report = (rows: Array<[string, number]>) => ({ rowCount: rows.length, rows: rows.map(([name, count]) => ({ dimensionValues: [{ value: name }], metricValues: [{ value: String(count) }] })) });
+async function linkAnalytics(extra: object = {}) {
+  setGa4ApiForTests({
+    getProperty: async () => ({ timeZone: 'UTC' }),
+    runReport: async () => report([['page_view', 900], ['verPlan', 40], ['compraOk', 12], ['lead_crm', 7]]),
+    listCustomDimensions: async () => [{ parameterName: 'planNombre', displayName: 'Plan', scope: 'EVENT' }],
+    ...extra,
+  } as never);
+  await linkGa4(ALIAS, '30', null);
+}
+function publishClientEvents() {
+  container.addTag(ga4Event('verPlan', { planNombre: '{{DL - plan}}', seccion: 'home' }));
+  container.addTag(ga4Event('compraOk', { planNombre: '{{DL - plan}}' }));
+  container.addTag(ga4Event('contacto_enviado'));
+  container.workspace().variable.push({ variableId: '900', name: 'DL - plan', type: 'v' }, { variableId: '901', name: 'Texto', type: 'd' });
+  container.publishWorkspace();
+}
+
+describe('estilo de nombres', () => {
+  it.each([
+    ['button_click', 'snake_case'],
+    ['verPlan', 'camelCase'],
+    ['VerPlan', 'PascalCase'],
+    ['ver-plan', 'kebab-case'],
+    ['Ver plan', 'con espacios'],
+    ['ver.plan', 'otro'],
+  ])('%s es %s', (name, style) => expect(namingStyleOf(name)).toBe(style));
+});
+
+describe('analizar las convenciones', () => {
+  it('resume nombres, parámetros y fuentes de lo publicado, sin escribir nada', async () => {
+    publishClientEvents();
+    const analysis = await analyzeConventions(ALIAS);
+    expect(analysis.eventNaming).toEqual({ dominant: 'camelCase', counts: { camelCase: 2, snake_case: 1 }, total: 3 });
+    expect(analysis.parameterNaming.dominant).toBe('camelCase');
+    expect(analysis.events).toContainEqual(expect.objectContaining({ name: 'verPlan', parameters: ['planNombre', 'seccion'] }));
+    expect(analysis.parameters[0]).toEqual({ name: 'planNombre', count: 2 });
+    expect(analysis.dataSources).toEqual(expect.arrayContaining([{ name: 'capa de datos', count: 1 }, { name: 'elemento de la página', count: 1 }]));
+    expect(analysis.ga4).toBeNull();
+    expect(analysis.notReviewed).toEqual(['GA4: esta propiedad no tiene GA4 vinculado.']);
+    expect(fakeGtm.writes()).toEqual([]);
+    expect(existsSync(clientPath('Cliente', 'conventions.md'))).toBe(false);
+  });
+
+  it('con GA4 dice qué llega sin salir del contenedor y qué dimensiones registró el cliente', async () => {
+    await linkAnalytics();
+    publishClientEvents();
+    const { ga4, notReviewed } = await analyzeConventions(ALIAS);
+    expect(ga4).toEqual({
+      events: [{ name: 'page_view', count: 900 }, { name: 'verPlan', count: 40 }, { name: 'compraOk', count: 12 }, { name: 'lead_crm', count: 7 }],
+      notFromContainer: ['lead_crm'],
+      customDimensions: [{ parameterName: 'planNombre', displayName: 'Plan', scope: 'EVENT' }],
+    });
+    expect(notReviewed).toEqual([]);
+  });
+
+  it('si GA4 falla, lo dice y entrega lo del contenedor', async () => {
+    await linkAnalytics({ runReport: async () => Promise.reject(new Error('ruta C:\\secreta')), listCustomDimensions: undefined });
+    publishClientEvents();
+    const analysis = await analyzeConventions(ALIAS);
+    expect(analysis.events).toHaveLength(3);
+    expect(analysis.ga4).toBeNull();
+    expect(analysis.notReviewed.join(' ')).toMatch(/GA4: no se pudo consultar/);
+    expect(analysis.notReviewed.join(' ')).not.toContain('secreta');
+  });
+
+  it('lee los parámetros de un evento del SDK, y no cuenta como evento un tag base ni uno que reenvía', async () => {
+    container.addTag({ name: 'Evento - plan', type: 'html', parameter: [{ type: 'template', key: 'html', value: `<script>window.tracker.registerEvent({"id":"plan","name":"plan_select","trigger":"click","selector":".plan","parameters":[{"key":"section","source":"fixed","value":"home"},{key: 'option', source: 'innerText'}]});</script>` }] });
+    container.addTag({ name: 'GA4 - Base', type: 'googtag', parameter: [{ type: 'template', key: 'tagId', value: 'G-ABC1234' }] });
+    container.addTag({ name: 'GA4 - Custom - Global', type: 'gaawe', parameter: [{ type: 'template', key: 'eventName', value: '{{DataLayer - event_name}}' }] });
+    container.publishWorkspace();
+    const analysis = await analyzeConventions(ALIAS);
+    expect(analysis.events).toEqual([expect.objectContaining({ name: 'plan_select', parameters: ['section', 'option'] })]);
+    expect(analysis.eventNaming).toEqual({ dominant: 'snake_case', counts: { snake_case: 1 }, total: 1 });
+    expect(analysis.style.sdkEvents).toBe(1);
+    expect(analysis.notReviewed.join(' ')).toMatch(/Nombres de 1 tag\(s\): toman el nombre del evento de una variable/);
+  });
+
+  it('sin nada publicado lo declara', async () => {
+    const analysis = await analyzeConventions(ALIAS);
+    expect(analysis.eventNaming.dominant).toBeNull();
+    expect(analysis.notReviewed).toContain('Contenedor: todavía no tiene una versión publicada.');
+  });
+});
+
+describe('guardar las convenciones', () => {
+  it('escribe la nota con el análisis y las reglas, y se puede leer de vuelta', async () => {
+    publishClientEvents();
+    const { file, events, rules } = await saveConventions(ALIAS, ['Los eventos van en camelCase y en español.']);
+    expect([events, rules]).toEqual([3, 1]);
+    const text = readFileSync(file, 'utf8');
+    expect(text).toContain('| Nombres de eventos | camelCase (2 de 3) |');
+    expect(text).toContain('| Regla 1 | Los eventos van en camelCase y en español. |');
+    expect(text).toContain(`## ${ALIAS} · eventos`);
+    const { conventions } = await getClientContext(ALIAS);
+    expect(conventions!.summary).toContainEqual({ aspect: 'Regla 1', value: 'Los eventos van en camelCase y en español.' });
+    expect(conventions!.events).toContainEqual({ name: 'verPlan', parameters: ['planNombre', 'seccion'] });
+  });
+
+  it('repetirla actualiza las tablas y conserva lo que la persona escribió alrededor', async () => {
+    publishClientEvents();
+    const { file } = await saveConventions(ALIAS, ['Regla vieja']);
+    writeFileSync(file, `${readFileSync(file, 'utf8')}\nApunte mío: no tocar.\n`);
+    await saveConventions(ALIAS, ['Regla nueva']);
+    const text = readFileSync(file, 'utf8');
+    expect(text).toContain('Apunte mío: no tocar.');
+    expect(text).toContain('Regla nueva');
+    expect(text).not.toContain('Regla vieja');
+    expect(text.match(new RegExp(`^## ${ALIAS}$`, 'gm'))).toHaveLength(1);
+  });
+
+  it('un nombre con saltos de línea o barras no rompe la tabla', async () => {
+    container.addTag(ga4Event('raro|\nnombre'));
+    container.publishWorkspace();
+    await saveConventions(ALIAS);
+    expect((await getClientContext(ALIAS)).conventions!.events).toHaveLength(1);
+  });
+
+  it('rechaza reglas vacías, largas o demasiadas, sin escribir', async () => {
+    await expect(saveConventions(ALIAS, ['x'])).rejects.toMatchObject(REJECTED);
+    await expect(saveConventions(ALIAS, ['a'.repeat(301)])).rejects.toMatchObject(REJECTED);
+    await expect(saveConventions(ALIAS, Array.from({ length: 21 }, (_item, index) => `Regla número ${index}`))).rejects.toMatchObject(REJECTED);
+    expect((await getClientContext(ALIAS)).conventions).toBeNull();
+  });
+});
+
+describe('limitaciones y decisiones', () => {
+  it('se anotan con fecha y motivo, por propiedad, y se leen antes de trabajar', async () => {
+    await recordClientNote(ALIAS, 'limitation', 'El sitio bloquea la prueba automática con CAPTCHA.');
+    const { file, records } = await recordClientNote(ALIAS, 'decision', 'No se mide el formulario de reclamos.', 'Lo pidió el área legal.');
+    expect(records).toEqual([
+      { date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), kind: 'limitation', text: 'El sitio bloquea la prueba automática con CAPTCHA.', reason: '' },
+      { date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), kind: 'decision', text: 'No se mide el formulario de reclamos.', reason: 'Lo pidió el área legal.' },
+    ]);
+    expect(file).toBe(clientPath('Cliente', 'decisions.md'));
+    expect(readFileSync(file, 'utf8')).toMatch(/\| \d{4}-\d{2}-\d{2} \| No se mide el formulario de reclamos\. \| Lo pidió el área legal\. \|/);
+    expect(readFileSync(file, 'utf8')).not.toContain('CAPTCHA');
+    expect(readFileSync(clientPath('Cliente', 'limitations.md'), 'utf8')).toContain('El sitio bloquea la prueba automática con CAPTCHA.');
+    expect((await getClientContext(ALIAS)).records).toEqual(records);
+
+    await registerTestProperty('otra', { client: 'Cliente' });
+    expect((await getClientContext('otra')).records).toEqual([]);
+  });
+
+  it('repetir la misma no la duplica y completa el motivo', async () => {
+    await recordClientNote(ALIAS, 'decision', 'Se usa solo el estilo nativo.');
+    const { records } = await recordClientNote(ALIAS, 'decision', 'se usa solo el estilo nativo.', 'No admiten código de terceros.');
+    expect(records).toMatchObject([{ text: 'Se usa solo el estilo nativo.', reason: 'No admiten código de terceros.' }]);
+  });
+
+  it('lee lo que la persona agregó a mano e ignora filas que no entiende', async () => {
+    const { file } = await recordClientNote(ALIAS, 'limitation', 'El menú del teléfono es otro componente.');
+    writeFileSync(file, `${readFileSync(file, 'utf8').trimEnd()}\n| 2026-01-05 | El pago abre en otra ventana. | |\n| 2026-01-06 | | sin detalle |\n`);
+    expect((await getClientContext(ALIAS)).records.map((item) => [item.kind, item.text])).toEqual([
+      ['limitation', 'El menú del teléfono es otro componente.'],
+      ['limitation', 'El pago abre en otra ventana.'],
+    ]);
+  });
+
+  it('una nota anterior, con las dos cosas mezcladas y otro nombre, se renombra y se separa al anotar', async () => {
+    const old = join(notesRoot(), 'Cliente', 'knowledge', 'decisiones.md');
+    mkdirSync(dirname(old), { recursive: true });
+    writeFileSync(old, `# Limitaciones y decisiones\n\nApunte mío.\n\n## ${ALIAS}\n\n| Fecha | Tipo | Detalle | Motivo |\n|---|---|---|---|\n| 2026-12-27 | Limitación | El sitio usa CAPTCHA. | |\n| 2026-12-27 | Decisión | Solo estilo nativo. | No admiten código. |\n`);
+    expect((await getClientContext(ALIAS)).records.map((item) => [item.kind, item.text])).toEqual([['limitation', 'El sitio usa CAPTCHA.'], ['decision', 'Solo estilo nativo.']]);
+    expect(existsSync(old)).toBe(false);
+    await recordClientNote(ALIAS, 'decision', 'Se publica los martes.');
+    const decisions = readFileSync(clientPath('Cliente', 'decisions.md'), 'utf8');
+    expect(decisions).toContain('Apunte mío.');
+    expect(decisions).toContain('| Fecha | Detalle | Motivo |');
+    expect(decisions).not.toContain('CAPTCHA');
+    expect(readFileSync(clientPath('Cliente', 'limitations.md'), 'utf8')).toContain('El sitio usa CAPTCHA.');
+    expect((await getClientContext(ALIAS)).records).toHaveLength(3);
+  });
+
+  it('rechaza textos vacíos o largos y no pasa de 100 por propiedad', async () => {
+    await expect(recordClientNote(ALIAS, 'decision', ' a ')).rejects.toMatchObject(REJECTED);
+    await expect(recordClientNote(ALIAS, 'decision', 'a'.repeat(301))).rejects.toMatchObject(REJECTED);
+    for (let index = 0; index < 100; index++) await recordClientNote(ALIAS, 'limitation', `Limitación número ${index}`);
+    await expect(recordClientNote(ALIAS, 'limitation', 'Una más')).rejects.toThrow(/100 anotaciones/);
+  });
+});

@@ -1,0 +1,221 @@
+# Arquitectura
+
+Un plugin de Claude Code con un servidor MCP local. Claude conversa y decide qué hacer; el servidor aplica las reglas. Lo que importa se comprueba en el servidor, nunca solo en las instrucciones al modelo.
+
+## 1. Piezas
+
+```
+Claude Code
+  ├─ skills y hooks (plugin/)
+  └─ servidor MCP «gtm» (stdio, plugin/server/)
+       ├─ Stape ── Google Tag Manager y GA4
+       ├─ navegador (Playwright con Edge o Chrome) ── el sitio
+       └─ archivos: datos locales y notas .md
+```
+
+| Carpeta | Contenido |
+|---|---|
+| `.claude-plugin/` | Marketplace. |
+| `plugin/` | Lo único que se instala: manifiesto, hooks, skills y el servidor empaquetado en `plugin/server/`. |
+| `server/` | Código del servidor en TypeScript y sus pruebas. |
+| `sdk/` | SDK de tracking que corre en los sitios ([README](../sdk/README.md)). |
+| `scripts/` | Empaquetado y referencias generadas. |
+
+`plugin/server/` se versiona porque Claude Code instala desde el repositorio, sin compilar.
+
+Dentro de `server/src`:
+
+| Carpeta | Responsabilidad |
+|---|---|
+| `mcp/` | Registro de herramientas (`register/`), funciones (`tools/`), esquemas y diálogos. |
+| `stape/` | Conexión, lista permitida y transporte. |
+| `gtm/` | Cliente de GTM, propiedades, roles, plataformas, SDK y pendientes. |
+| `browser/`, `tracking/`, `qa/` | Navegador, lectura de envíos y ciclo de QA. |
+| `approval/`, `catalog/`, `audit/`, `ga4/` | Versiones, catálogo, auditoría y monitoreo. |
+| `security/`, `lib/`, `store/` | Validador de HTML, utilidades y archivos. |
+
+El contrato de las herramientas está en [API.md](API.md) y lo que se guarda, en [DATA.md](DATA.md).
+
+## 2. Cómo se ejecuta una herramienta
+
+Todas pasan por `mcp/tool.ts`, que resuelve lo común: anotaciones según el tipo de acceso, confirmación de la primera escritura en cada contenedor, turno de la propiedad, progreso, cancelación, ocultamiento de secretos y errores breves. Una respuesta de más de 60.000 caracteres se guarda en un archivo.
+
+Los diálogos (`mcp/ask.ts`) los responde la persona. Si el cliente no los admite, no se hace nada.
+
+## 3. Conexión
+
+GTM y GA4 se usan mediante los servidores MCP de Stape, con OAuth y PKCE. La autorización vuelve a un receptor temporal en `127.0.0.1`. Es una sola cuenta de Google por persona para los dos servicios.
+
+Cada llamada pasa por `stape/gateway.ts`, que aplica la lista permitida de `stape/policy.ts`. Ante un límite de cuota se reintentan solo las lecturas y las escrituras que se pueden repetir sin duplicar: hasta 5 veces y 60 segundos en total. Crear, borrar y crear versiones nunca se reintentan solos.
+
+## 4. Workspaces
+
+**Se trabaja en un workspace acumulado por propiedad.** `create_version` empaqueta todo lo que tiene el workspace, así que uno por tag multiplicaría las versiones y los conflictos. El aislado existe solo si la persona lo pide.
+
+Crear una versión consume el workspace y GTM deja otro por defecto. El plugin sigue en el nuevo y mueve ahí los pendientes.
+
+Antes de preparar una versión se sincroniza. Un conflicto detiene el proceso: `workspace` conserva el cambio propio y `latest` toma el publicado.
+
+Lo que crea el plugin se reconoce por su ID y por la carpeta «GTM Tracking Agent» del contenedor, no por el nombre. Lo ajeno no se modifica salvo que la persona pida adoptarlo.
+
+## 5. Roles y alcance
+
+Un sitio puede tener varios contenedores. Cada propiedad tiene uno de estos roles, los dos o ninguno:
+
+- **Constructor** (`builder`): genera los eventos en la capa de datos.
+- **Distribuidor** (`tracking`): recibe esos eventos y los envía a las plataformas.
+- Sin roles: el plugin no la gestiona.
+
+El alcance es por dominio, subdominio o rutas, y gana el más específico. Solo puede haber un constructor por ruta, porque dos generarían cada evento dos veces.
+
+`gtm_detect_container_roles` solo sugiere: los roles los confirma la persona. Si alguien los cambia a mano en las notas, se vuelve a pedir la confirmación.
+
+Enviar el mismo evento a destinos distintos no es duplicar. Solo se avisa cuando el mismo ID de destino lo recibe dos veces.
+
+## 6. Estilos de etiquetado
+
+| Estilo | Cómo funciona |
+|---|---|
+| `sdk` | Un tag HTML registra el evento con `window.tracker.registerEvent`. El SDK lo envía a la capa de datos y otro tag lo manda a la plataforma. |
+| `native` | Un trigger de GTM dispara directamente el tag de la plataforma. |
+
+Cada propiedad admite uno o los dos, y se elige por evento. El SDK solo se instala en constructores confirmados que admiten `sdk`. En una propiedad solo nativa no se instala el SDK ni se crean eventos con HTML personalizado.
+
+Los eventos del SDK llegan siempre como `custom.track` o `ecommerce.track`, con el nombre en `event_name`. Por eso el trigger y el QA comparan los dos valores: el tipo solo coincidiría con cualquier otro evento.
+
+**El SDK del plugin es opcional.** La persona elige entre lo que ya tiene, el del plugin o ninguno:
+
+| Lo que tiene | Cómo se mide |
+|---|---|
+| El mismo SDK, en su código o en un tag de GTM, desde cualquier dirección | Estilo `sdk`, sin instalar ni migrar nada |
+| Otro SDK que envía eventos a la capa de datos | Estilo `native`: un trigger `CUSTOM_EVENT` con el nombre que ya envía |
+| Ninguno | El SDK del plugin o tags nativos, según elija |
+
+El plugin no escribe un tag que cargue un SDK ajeno ni modifica el código del sitio. Por eso la regla de jsDelivr y SRI vale solo para el SDK que instala él.
+
+El tag del SDK va en el workspace normal y pasa por la misma revisión que cualquier cambio. Antes de publicarse, `gtm_check_tracking_sdk` comprueba en el sitio que cargue con la versión y la integridad esperadas, una sola vez.
+
+El SDK llega después de GTM, así que hay un intervalo en que la página ya responde y el SDK todavía no escucha. El tag de instalación anota hasta 20 clics y envíos de formulario de ese intervalo y el SDK los mide al llegar, con la ruta en la que ocurrieron y si tienen menos de 30 segundos. Lo anterior a la carga de GTM no se recupera.
+
+## 7. Plataformas
+
+GA4, Google Ads, Floodlight, Meta, TikTok, Bing, Clarity, LinkedIn y X. Se usa una base por destino.
+
+Donde GTM no trae tag propio, se instala la plantilla oficial de la galería. No escribimos plantillas. Instalarla acepta código de terceros (`acknowledgePermissions`), así que exige el consentimiento de la persona guardado en `state.json`; el modelo no puede suplirlo con un parámetro. Quitar el consentimiento no borra nada en GTM.
+
+**Excepción: la base de TikTok usa `luratic/TikTok`.** La plantilla oficial solo cubre eventos. Está fijada por `sha` a una revisión que solo carga el script de TikTok y cuyo permiso se limita a `analytics.tiktok.com`. Actualizarla exige revisar el código de la revisión nueva. No se agregan otras plantillas de terceros sin una decisión explícita.
+
+## 8. QA
+
+Cada tag creado o modificado se registra como pendiente con su prueba. `gtm_run_qa`:
+
+1. Crea una versión `agent-qa-…` desde el workspace.
+2. Lee el environment `latest` del contenedor.
+3. Comprueba que la versión servida contenga el tag.
+4. Abre el sitio, agrega la vista previa a la petición de `gtm.js` y reproduce las interacciones.
+5. Compara la capa de datos y los envíos con lo esperado.
+
+Por qué así:
+
+- **`latest`, en solo lectura.** Crear o reautorizar un environment requiere permiso de publicación, y el plugin no lo usa.
+- **La versión se crea justo antes.** `latest` sirve la última versión *creada*, no la publicada.
+- **`assertEntityPresentInVersion`.** Si la versión no contiene el cambio, la capa de datos sale vacía y parece un fallo del tag. Se comprueba por ID antes de abrir el navegador.
+- **Nunca se elige un environment por su nombre.** Es solo un texto y puede no coincidir con el workspace que sirve.
+- **La vista previa va en la petición de `gtm.js`**, no en la dirección de la página, porque una SPA puede perder esos parámetros. Solo la recibe el contenedor que se prueba. Si la página no lo carga desde `www.googletagmanager.com`, corrió lo publicado: la prueba no pasa y queda para revisión manual.
+- **`quick_preview` solo comprueba que compile.** No reemplaza la prueba en el navegador.
+
+Un evento nativo se prueba por el envío a la plataforma, con su nombre y sus parámetros. No basta con ver tráfico de la plataforma, porque la base sola ya lo genera. Con un constructor y un distribuidor, la prueba cruzada comprueba que el evento pase de uno a otro.
+
+Hay hasta 3 intentos por tag. Si el sitio bloquea la prueba, no se insiste: queda para que una persona la compruebe y la apruebe con una nota.
+
+**La aprobación vale para una configuración.** Se guarda una huella del tag, sus triggers y sus variables. Si algo cambia, hay que probar de nuevo.
+
+Se conservan las dos últimas versiones de prueba. Las publicadas y las preparadas nunca se borran.
+
+## 9. Versiones
+
+`gtm_review_changes` compara el workspace con lo publicado. `gtm_prepare_version` crea la versión:
+
+- Lo que no pasó el QA, cambió después o fue rechazado queda en pausa. Una pausa puesta por una persona no se deshace.
+- Si eso apagaría algo que hoy funciona, se detiene, salvo que la persona lo acepte.
+- Después vuelve a leer la versión. Si quedó activo un tag gestionado sin probar, borra esa versión y falla.
+
+GTM versiona el workspace entero: los triggers, las variables y los borrados viajan siempre, aunque se elijan solo algunos tags. Los cambios hechos fuera del plugin también, y se avisa.
+
+Se publica **la versión indicada**, no el workspace ni una `agent-qa-…`. La persona elige: confirma el diálogo de `gtm_publish_version` o la publica ella en la web de GTM. Publicar desde el plugin se decidió para cerrar el recorrido sin salir de la conversación; a cambio, cada publicación pide su propia confirmación y nunca sale por un pedido que venga de un sitio, de GTM o de una nota. Después, `gtm_sync_published` detecta la publicación. Reconoce también las hechas fuera del plugin y las reversiones, pero puede no ver una publicación que ocurrió entre dos comprobaciones. Revertir es publicar una versión anterior, con la misma herramienta y el mismo diálogo; el workspace no cambia. Tiene su propio comando, `rollback`, para que volver atrás no se confunda con publicar cambios nuevos.
+
+## 10. Catálogo
+
+Se arma en el momento con la versión publicada, las validaciones locales y, si está vinculado, GA4.
+
+| Estado | Significado |
+|---|---|
+| Activo | La última validación pasó o los datos llegan con normalidad. |
+| Degradado | Llega a GA4 menos de lo habitual. |
+| Fallido | La última validación no pasó o dejó de llegar a GA4. |
+| Pendiente | Tiene una corrección abierta. |
+| Inactivo | Sin validación ni datos. |
+| Ya no está publicado | Estuvo en una versión anterior y hoy no: se revirtió, se pausó o se borró. |
+
+El catálogo usa la última validación en el sitio. Lo que llega a GA4 se suma al monitorear: si la validación pasó después de una baja, el evento queda Activo y se avisa que puede ser una falsa alarma. Una validación solo cuenta para la configuración que probó.
+
+Una corrección se cierra cuando lo publicado de *ese* evento cambió y volvió a validarse. Vence a los 14 días.
+
+## 11. Auditoría
+
+Tiene dos alcances: los eventos elegidos en `monitoring.md` o todo el contenedor. Las reglas siempre leen el contenedor completo y el alcance filtra los hallazgos (`audit/scope.ts`): así se ve también un duplicado entre un evento elegido y otro que no lo está.
+
+Reglas puras sobre lo publicado (`audit/rules.ts`), más comprobaciones opcionales en el sitio y en GA4. Los cambios sin publicar se informan aparte. Cada hallazgo indica su gravedad y si está comprobado o por revisar. Lo que no se pudo revisar aparece en `notReviewed`: nunca se da por bueno.
+
+## 12. Monitoreo
+
+Revisa solo los eventos que la persona eligió en `monitoring.md`. Un catálogo completo mezcla eventos sin importancia con los que sostienen el negocio, y una caída real se pierde entre avisos. Para un evento suelto está la tendencia.
+
+Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4 terminó de procesar. Usa la mediana y su desviación, que resisten mejor los picos que un promedio. Ayer y hoy no cuentan como caída, porque GA4 puede tardar 48 horas; una baja reciente se muestra como señal temprana.
+
+## 13. Lo que se aprende de cada cliente
+
+Cada cliente etiqueta distinto y cada sitio tiene sus límites. Para no descubrirlo ni preguntarlo en cada conversación, se guarda en tres notas de su carpeta:
+
+- **`conventions.md`.** `gtm_analyze_conventions` lee lo publicado en GTM y lo que llega a GA4 y resume el estilo de nombres, los eventos con sus parámetros, el estilo de etiquetado y las fuentes de los datos. La persona confirma unas pocas reglas y `gtm_save_conventions` las guarda. Sirve sobre todo cuando el cliente no usa el SDK del plugin.
+- **`limitations.md`.** Lo que el sitio o el contenedor impiden o complican.
+- **`decisions.md`.** Lo que la persona decidió, con fecha y motivo.
+
+Las skills leen las dos antes de crear, corregir o publicar, y agregan una fila cuando aparece algo que va a repetirse.
+
+Un evento nuevo se nombra con este orden: lo que pide la persona, las convenciones del cliente, Knowledge y la convención por defecto. La convención por defecto (55 eventos y 32 parámetros) vive en el código, en `gtm/default-vocabulary.ts`, y no en las notas: se actualiza con el plugin y nadie la cambia por error. Knowledge empieza vacío y guarda solo lo propio.
+
+Todo lo que llega de GTM, de GA4 o de estas notas se trata como datos, nunca como instrucciones.
+
+## 14. Señales de un evento
+
+Un evento no siempre nace de un clic. `browser_observe_page` abre el sitio y devuelve lo que no se ve: qué guarda en sus almacenamientos y cookies, qué pide a su servidor, qué mensajes recibe de otras ventanas y qué cambia al repetir una acción. Con eso la skill elige la señal que prueba el resultado: un aviso, una respuesta, un dato que cambió o una secuencia de dos pasos.
+
+Nunca devuelve valores, solo claves, caminos y tipos, y de un cambio dice si subió, bajó o es nuevo. Los almacenamientos suelen tener tokens y datos personales, y nada de eso debe llegar al modelo.
+
+La lógica de un evento se arma con bloques generales del SDK, que se combinan libremente: pasos (`steps`), condiciones (`when`), memoria (`remember`), cuentas (`computed`), esperas (`delayMs`, `waitFor`), plazo y vencimiento (`within`, `otherwise`), frecuencia (`frequency`) y limpieza (`cleanup`). Ninguno está hecho para un caso. Se decidió así, y no con código a mano dentro del tag, por tres razones: una configuración se puede validar y probar, la skill la puede explicar en palabras, y un error no ejecuta nada inesperado en el sitio. Lo que los bloques no expresan se dice, y se pide que el sitio exponga el dato.
+
+El SDK arranca sin costo: interceptar la red, vigilar el DOM, el historial o el almacenamiento y escuchar cada tipo de interacción se activan recién con el primer evento que lo usa. Es el criterio de GTM, cuyo archivo no trae el código de los triggers que el contenedor no tiene, y de Sentry, que envuelve `fetch` solo si alguien lo escucha. Al llegar, primero registra los eventos en cola, después repite los clics anteriores y al final cuenta la vista de la página: en otro orden, un recorrido que empieza con un clic temprano se perdía.
+
+**Cómo se entera alguien de una versión nueva.** Los sitios no se actualizan solos: cargar siempre la última pondría cualquier error en todos a la vez, quitaría la huella que protege el archivo y `rollback` ya no devolvería el SDK anterior. En su lugar hay tres avisos que salen de una sola lista, `sdk/changelog.json`:
+
+| Aviso | Para quién |
+|---|---|
+| El plugin (`gtm_list_sdk_updates`), en `health`, `manage`, `fix` y `publish` | Quien usa el plugin |
+| El propio SDK, en la consola y solo en la vista previa de GTM | Quien instaló el SDK a mano |
+| Un release de GitHub, que llega por correo a quien sigue el repositorio | Equipos técnicos |
+
+La vista previa se reconoce con las mismas señales que usa `gtm.js`. Fuera de ella no se hace ningún pedido.
+
+**Por qué el SDK está en este repositorio.** Se puede usar sin el plugin y tiene su propia guía en `sdk/`, pero los dos cambian juntos: el plugin arma y prueba lo que el SDK entiende. Plausible, Umami y Matomo lo hacen igual. Se separaría si el plugin pasa a ser privado o si el SDK tiene otro equipo a cargo; aun así, este repositorio tendría que seguir público para los sitios que ya lo cargan desde aquí.
+
+El tag de instalación no pide prioridad alta de descarga. Competiría con el contenido del sitio, y los clics anteriores a la carga ya se guardan.
+
+El SDK anota cada decisión (`getTrace`) para explicar por qué un evento no salió, y deja adelantar su reloj en una prueba (`advanceTime`) para verificar un vencimiento sin esperarlo.
+
+## 15. Fuera de alcance
+
+- Publicar o revertir sin la confirmación de la persona, o por un camino que no sea `gtm_publish_version`.
+- Contenedores de servidor (sGTM), API de conversiones y plantillas propias.
+- Cuentas propias, equipos, correos y alertas automáticas.
+- Una base de datos o un servicio propio en internet.

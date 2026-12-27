@@ -1,0 +1,30 @@
+{
+  "guide": "https://github.com/williamslml/gtm-tracking-agent/blob/main/sdk/README.md#actualizar",
+  "versions": [
+    {
+      "version": "2.4.0",
+      "level": "optional",
+      "note": "Avisa en la vista previa de GTM cuando hay una versión nueva."
+    },
+    {
+      "version": "2.3.0",
+      "level": "recommended",
+      "note": "Evita perder clics hechos antes de que termine de cargar la página y arranca con menos trabajo."
+    },
+    {
+      "version": "2.2.0",
+      "level": "optional",
+      "note": "Permite armar eventos con pasos, condiciones, memoria, plazos y limpieza."
+    },
+    {
+      "version": "2.1.1",
+      "level": "recommended",
+      "note": "Cuenta el clic temprano aunque la página ya haya quitado el elemento."
+    },
+    {
+      "version": "2.1.0",
+      "level": "recommended",
+      "note": "Cuenta los clics y formularios que ocurren mientras carga la página."
+    }
+  ]
+}

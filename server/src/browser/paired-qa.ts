@@ -1,0 +1,171 @@
+/**
+ * QA cruzado entre dos contenedores: emisor y receptor comparten una sola sesión de navegador.
+ */
+import { randomUUID } from 'node:crypto';
+import { installGtmPreview } from './route-interceptor.js';
+import { buildDataLayerMatcher, matchesDataLayerEntry, readDataLayer, waitForDataLayerEvent } from './datalayer.js';
+import type { DataLayerEvent, NetworkCall, PairedQaSuiteConfig, QaSuiteItem, QASuiteResult } from './types.js';
+import { childLogger } from '../lib/logger.js';
+import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
+import { installLiveTrafficGuard } from './live-traffic-guard.js';
+import { captureNetwork } from './network-capture.js';
+import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStarted, releaseSession, type BrowserLauncher, defaultLauncher } from './sessions.js';
+import { describePayloadProblem } from './qa-checks.js';
+import { runNetworkSmoke } from './qa-network-smoke.js';
+import { runInteractionsWithSdkReady } from './qa-interactions.js';
+import { finalizeQaItem } from './qa-finalize.js';
+import { collectPageProblems, installNavigationDelay, installQaJsHooksIfEnabled } from './qa-page-setup.js';
+
+const log = childLogger('browser.runner');
+
+/**
+ * QA cruzado real (ver PairedQaSuiteConfig, browser/types.ts) — emisor y
+ * receptor comparten UNA sola sesión/página, a diferencia de `runQaSuite`
+ * (que le da una sesión propia a cada item). Se navega una sola vez, se
+ * ejecutan las interactions del EMISOR (el receptor no tiene — reacciona al
+ * mismo dataLayer push), y se chequea el `expectedEvent` de cada uno por
+ * separado sobre el mismo `page` — normalmente el mismo nombre de evento
+ * para los dos, `waitForDataLayerEvent` resuelve al toque la segunda vez
+ * porque ya está en el dataLayer, no espera un push nuevo.
+ */
+export async function runPairedQaSuite(
+  config: PairedQaSuiteConfig,
+  launchBrowser: BrowserLauncher = defaultLauncher
+): Promise<[QASuiteResult, QASuiteResult]> {
+  const sessionId = randomUUID();
+  try {
+    return await runPairedSession(config, launchBrowser, sessionId);
+  } finally {
+    releaseSession(sessionId);
+  }
+}
+
+async function runPairedSession(
+  config: PairedQaSuiteConfig,
+  launchBrowser: BrowserLauncher,
+  sessionId: string
+): Promise<[QASuiteResult, QASuiteResult]> {
+  ensureEvictionTimerStarted();
+  evictStaleSessions();
+  const defaultTimeoutMs = Number(process.env.QA_TARGET_TIMEOUT_MS ?? 5000);
+  const browser = await launchBrowser();
+  pendingBrowsers.set(browser, Date.now());
+  const context = await newGuardedContext(browser);
+  await installQaJsHooksIfEnabled(context);
+  const page = await context.newPage();
+  const networkCalls: NetworkCall[] = [];
+  const settleNetwork = await captureNetwork(context, page, networkCalls, sessionId);
+  await installNavigationDelay(context, page);
+  await installLiveTrafficGuard(context, networkCalls, { blockSiteWrites: false });
+  // Igual que en la prueba de un solo elemento: un envío cancelado no tiene cuerpo legible.
+  const abortedUrls = new Set<string>();
+  collectPageProblems(page, [], [], abortedUrls);
+
+  const preview = await installGtmPreview(context, null, config.containerConfigs);
+
+  sessions.set(sessionId, { browser, context, page, networkCalls, lastUsedAt: Date.now(), inUse: true });
+  pendingBrowsers.delete(browser);
+
+  function failBoth(reason: string, observedDataLayer: DataLayerEvent[] = []): [QASuiteResult, QASuiteResult] {
+    return [
+      {
+        itemId: config.emitter.itemId,
+        sessionId,
+        passed: false,
+        expectedEvent: config.emitter.expectedEvent,
+        observedDataLayer,
+        error: reason,
+      },
+      {
+        itemId: config.receiver.itemId,
+        sessionId,
+        passed: false,
+        expectedEvent: config.receiver.expectedEvent,
+        observedDataLayer,
+        error: 'El emisor nunca disparó el evento esperado. Revisa el resultado del tag emisor para ver el detalle.',
+      },
+    ];
+  }
+
+  try {
+    await gotoPublicUrl(page, config.baseUrl);
+    // Mismo motivo que en runQaSuite (ver `runInteractionsWithSdkReady`): el
+    // QA no interactúa antes de que el registro del emisor exista.
+    await runInteractionsWithSdkReady(page, config.emitter, config.emitter.interactions, defaultTimeoutMs);
+    await waitForDataLayerEvent(
+      page,
+      buildDataLayerMatcher(config.emitter.expectedEvent, config.emitter.eventConfig),
+      defaultTimeoutMs
+    );
+  } catch (error) {
+    const observedDataLayer = await readDataLayer(page).catch(() => []);
+    const [emitter, receiver] = failBoth(error instanceof Error ? error.message : 'error desconocido durante el QA', observedDataLayer);
+    return [preview.check(emitter), preview.check(receiver)];
+  }
+
+  const emitterResult: QASuiteResult = {
+    itemId: config.emitter.itemId,
+    sessionId,
+    passed: true,
+    expectedEvent: config.emitter.expectedEvent,
+    observedDataLayer: await readDataLayer(page),
+  };
+
+  let receiverResult: QASuiteResult;
+  try {
+    await waitForDataLayerEvent(
+      page,
+      buildDataLayerMatcher(config.receiver.expectedEvent, config.receiver.eventConfig),
+      defaultTimeoutMs
+    );
+    receiverResult = {
+      itemId: config.receiver.itemId,
+      sessionId,
+      passed: true,
+      expectedEvent: config.receiver.expectedEvent,
+      observedDataLayer: await readDataLayer(page),
+    };
+  } catch (error) {
+    receiverResult = {
+      itemId: config.receiver.itemId,
+      sessionId,
+      passed: false,
+      expectedEvent: config.receiver.expectedEvent,
+      observedDataLayer: await readDataLayer(page).catch(() => []),
+      error: error instanceof Error ? error.message : 'error desconocido durante el QA',
+    };
+  }
+
+  log.info(
+    { emitterItemId: config.emitter.itemId, receiverItemId: config.receiver.itemId },
+    'QA cruzado entre 2 contenedores completado'
+  );
+  // Las mismas validaciones que la prueba de un solo elemento: contrato por plataforma, con su espera, y forma del payload.
+  const aplicarValidaciones = async (resultado: QASuiteResult, item: QaSuiteItem): Promise<QASuiteResult> => {
+    const enriched = await finalizeQaItem({ page, item, sessionId, baseUrl: config.baseUrl, networkCalls, abortedUrls, settleNetwork }, resultado);
+    const problemas: string[] = [];
+    if ((item.networkMatch?.length ?? 0) > 0 || (item.networkMatchAll?.length ?? 0) > 0) {
+      await runNetworkSmoke(page, { ...item, interactions: [], expectHits: undefined }, networkCalls, defaultTimeoutMs).catch((error: unknown) => {
+        problemas.push(error instanceof Error ? error.message : 'no se vio el envío esperado');
+      });
+    }
+    if (item.expectHits !== undefined && item.expectedEvent) {
+      const count = (enriched.observedDataLayer ?? []).filter((entry) => matchesDataLayerEntry(entry, item.expectedEvent, item.eventConfig)).length;
+      if (count !== item.expectHits) problemas.push(`se esperaban ${item.expectHits} evento(s) "${item.expectedEvent}" y llegaron ${count}`);
+    }
+    if (item.validatePayload) {
+      const shape = describePayloadProblem(enriched.observedDataLayer ?? [], item);
+      if (shape?.problem) problemas.push(shape.problem);
+    }
+    if (problemas.length === 0) return enriched;
+    const detalle = `Contrato por plataforma: ${problemas.join('; ')}`;
+    return enriched.passed
+      ? { ...enriched, passed: false, error: detalle }
+      : { ...enriched, error: `${enriched.error ?? ''} | ${detalle}`.trim() };
+  };
+
+  return [
+    preview.check(await aplicarValidaciones(emitterResult, config.emitter)),
+    preview.check(await aplicarValidaciones(receiverResult, config.receiver)),
+  ];
+}

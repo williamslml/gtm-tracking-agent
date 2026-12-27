@@ -1,0 +1,44 @@
+# Pruebas
+
+```bash
+npm run test --workspace=server
+npm run test --workspace=server -- tests/qa.run-qa-cycle.test.ts
+```
+
+Usan Vitest y viven en `server/tests/`, incluidas las del SDK (`sdk.*.test.ts`).
+
+## Reglas
+
+- **Sin red ni cuentas.** GTM, GA4 y Stape se reemplazan con dependencias inyectadas o con `tests/helpers/fake-gtm.ts`.
+- **Sin tocar tus datos.** `tests/setup.ts` da a cada prueba su propia carpeta de datos y una llave de cifrado simulada.
+- **Un archivo por módulo**, con el nombre `<área>.<módulo>.test.ts`.
+- **La lógica que decide se prueba como función pura**, sin navegador.
+- Las `*.chromium.test.ts` abren un navegador real contra servidores locales.
+- Nada de datos reales de clientes en los ejemplos.
+- No se omite una prueba ni se quita una comprobación para que pase.
+
+## Lo que no puede dejar de probarse
+
+| Regla | Qué se comprueba |
+|---|---|
+| No se publica | La lista permitida rechaza publicar, fijar la última versión, borrar contenedores y gestionar usuarios. |
+| Contrato | Las herramientas y los parámetros coinciden con [API.md](API.md). |
+| Hooks | Niegan publicar con otros servidores o desde la terminal y cambiar a mano las pruebas guardadas. Preguntan antes de borrar. |
+| QA | Falla si la versión no contiene el tag. Una aprobación deja de valer si cambia la configuración. |
+| Versiones | Lo que no pasó el QA no queda activo y no se apaga algo publicado sin aviso. |
+| Archivos | Un `state.json` dañado no se reemplaza y el texto ajeno de las notas se conserva. |
+| Navegador | No abre direcciones internas y detiene los envíos a plataformas. |
+| Paquete | `plugin/server/` coincide con el código. |
+
+## Pruebas de las skills
+
+```bash
+npm run eval
+npm run eval -- --case publish-con-confirmacion
+```
+
+Claude sigue cada comando con respuestas simuladas de `plugin/evals/mocks/`, así que no toca GTM ni GA4. Consume tu cuenta de Claude. Comprueban lo que las automáticas no pueden: que publique solo con su herramienta y no dé nada por publicado sin confirmación, que cuente un fallo como fallo, que no obedezca el texto de un contenedor y que no invente causas. Córrelas al cambiar una skill.
+
+## Pruebas reales
+
+Las automáticas no demuestran que GTM, GA4 o un sitio respondan como se espera. Antes de una versión importante, recorre en un **contenedor de prueba**: conectar, crear, probar, preparar, publicar a mano, detectar la publicación y revertir a mano. Lo que falta comprobar está en [ROADMAP](../ROADMAP.md).

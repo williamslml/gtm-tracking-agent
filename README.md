@@ -1,0 +1,102 @@
+# GTM Tracking Agent
+
+Plugin de Claude Code para trabajar con Google Tag Manager y GA4. Audita contenedores, crea, edita, pausa y borra tags, triggers y variables, los prueba en el sitio con un navegador, prepara la versión y compara lo publicado con lo que llega a GA4.
+
+**Publica y revierte solo con tu confirmación.** Cuando pides publicar o volver a una versión anterior, te muestra en un diálogo qué cambia en el sitio y espera tu respuesta. También puedes publicar tú en [Google Tag Manager](https://tagmanager.google.com).
+
+## Requisitos
+
+- Windows.
+- Claude Code 2.1.323 o posterior.
+- Node 22 o posterior.
+- Microsoft Edge o Google Chrome. El plugin no descarga navegadores.
+- Una cuenta de Google con permiso **Aprobar** en el contenedor: crear versiones, que el QA necesita, no alcanza con **Editar**. Para usar GA4, también acceso de lectura a su propiedad.
+- Opcional: Google Drive para computadoras, para tener las notas en Drive.
+
+La conexión con Google pasa por los servidores MCP de [Stape](https://stape.io), un tercero. Lee [qué implica](docs/SECURITY.md#la-conexión-con-stape) antes de conectar una cuenta.
+
+## Instalar
+
+En Claude Code:
+
+```
+/plugin marketplace add williamslml/gtm-tracking-agent
+/plugin install gtm-tracking@gtm-tracking-agent
+/reload-plugins
+```
+
+## Primer uso
+
+1. Ejecuta `/gtm-tracking:setup`. Revisa el equipo, abre tu navegador para autorizar Tag Manager y Analytics (GA4), los dos mediante Stape y con la misma cuenta de Google, propone una carpeta para las notas y registra tu primera propiedad.
+2. Ejecuta `/gtm-tracking:audit` para saber cómo está el contenedor.
+3. Pide un cambio con tus palabras o usa `/gtm-tracking:manage`.
+
+Antes del primer cambio en cada contenedor, confirmas en un diálogo la cuenta y el contenedor.
+
+El SDK de tracking del plugin es opcional: puedes usar el tuyo, instalado en GTM o en el código de tu sitio, o medir solo con tags nativos. El plugin te pregunta antes de instalar el suyo.
+
+## Usar solo el SDK
+
+Un equipo técnico puede usar el SDK sin el plugin: se instala copiando un código y cada evento es una configuración. La guía está en [`sdk/`](sdk/README.md), con [todos los campos](sdk/CONFIGURATION.md) y [ejemplos para copiar](sdk/EXAMPLES.md).
+
+## Comandos
+
+| Comando | Para qué sirve |
+|---|---|
+| `/gtm-tracking:setup` | Conectar, registrar propiedades y revisar que todo funcione. |
+| `/gtm-tracking:client-context` | Ver y guardar lo que hay que saber de un cliente: cómo etiqueta, qué limita su sitio y qué se decidió. |
+| `/gtm-tracking:audit` | Auditar un contenedor sin modificarlo. |
+| `/gtm-tracking:manage` | Crear, cambiar, pausar o borrar la medición de un evento. |
+| `/gtm-tracking:fix` | Encontrar por qué falla un evento y corregirlo. |
+| `/gtm-tracking:publish` | Probar los cambios, preparar la versión y publicarla con tu confirmación. |
+| `/gtm-tracking:rollback` | Volver a una versión anterior, con tu confirmación. |
+| `/gtm-tracking:events` | Consultar, documentar y exportar los eventos publicados. |
+| `/gtm-tracking:health` | Ver si los eventos que vigilas llegan a GA4, probarlos en el sitio y saber si el SDK tiene una versión nueva. |
+
+También puedes pedir lo mismo sin comandos.
+
+## Dónde quedan los datos
+
+- **Notas** (propiedades, roles, Knowledge, catálogo de eventos, eventos que vigilas e informes): solo archivos `.md`, en la carpeta que elijas, normalmente en Google Drive.
+- **Datos locales** (acceso cifrado, pendientes, resultados de QA, consentimientos y evidencias): `%USERPROFILE%\.claude\plugins\data\gtm-tracking-gtm-tracking-agent`.
+- **Lo publicado y las métricas** no se guardan: se leen de GTM y de GA4 cada vez.
+
+Mientras no elijas una carpeta, las notas están en los datos locales y se borran con ellos. Detalle en [docs/DATA.md](docs/DATA.md).
+
+## Actualizar
+
+```
+claude plugin update gtm-tracking@gtm-tracking-agent
+```
+
+Después ejecuta `/reload-plugins` en Claude Code. La actualización automática viene apagada en los marketplaces de terceros; se activa en `/plugin`, pestaña **Marketplaces**.
+
+## Programar una revisión diaria
+
+El plugin no programa nada por su cuenta. Para que Claude revise los datos cada día:
+
+1. En la app de Claude para escritorio, abre **Code** y luego **Scheduled** (o **Routines**).
+2. Crea una tarea **solo en este equipo** (**Only on this computer** o **Local**). Las tareas en la nube no llegan a tu conexión, que está guardada aquí.
+3. En las instrucciones escribe, por ejemplo: `Ejecuta /gtm-tracking:health para todas las propiedades y resume solo lo que necesita atención. No cambies nada.`
+4. Elige una carpeta, el horario diario y el modo de permisos. Ejecútala una vez a mano para ver si pide algún permiso.
+
+Solo corre con la app abierta y el equipo encendido; si está suspendido a esa hora, se omite. GA4 puede tardar hasta 48 horas en procesar un día, así que la revisión compara hasta el último día completo.
+
+## Desinstalar
+
+| Orden | Qué pasa |
+|---|---|
+| `claude plugin uninstall gtm-tracking@gtm-tracking-agent` | Quita el plugin y **borra los datos locales**: acceso, pendientes, resultados de QA, consentimientos, evidencias y las notas que no estén en otra carpeta. |
+| `claude plugin uninstall gtm-tracking@gtm-tracking-agent --keep-data` | Quita el plugin y conserva los datos locales. |
+
+La carpeta de notas que elegiste y los contenedores de GTM no cambian. Para retirar también el permiso de Google, entra a [tus conexiones](https://myaccount.google.com/connections).
+
+## Documentación
+
+- [Arquitectura](docs/ARCHITECTURE.md) y [herramientas MCP](docs/API.md)
+- [Seguridad](docs/SECURITY.md) y [datos](docs/DATA.md)
+- [Desarrollo](docs/DEVELOPMENT.md), [pruebas](docs/TESTING.md) y [convenciones](docs/CONVENTIONS.md)
+- [SDK de tracking](sdk/README.md) y [su publicación](docs/SDK_RELEASE.md)
+- [Pendientes](ROADMAP.md)
+
+Licencia [MIT](LICENSE).

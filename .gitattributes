@@ -1,0 +1,4 @@
+# El paquete del plugin y el SDK se comparan byte a byte: git no cambia sus saltos de línea.
+plugin/server/** -text linguist-generated
+plugin/skills/tracking/references/generated/** text eol=lf linguist-generated
+sdk/** text eol=lf

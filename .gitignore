@@ -1,0 +1,35 @@
+# Dependencias
+node_modules/
+
+# El plugin empaquetado (plugin/server/) sí se versiona
+dist/
+*.tsbuildinfo
+coverage/
+
+# Credenciales y datos locales
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.db
+*.db-shm
+*.db-wal
+backups/
+
+# Restos de pruebas y registros
+test-results/
+playwright-report/
+*.log
+
+# Editor y sistema
+.DS_Store
+.vscode/
+.idea/
+
+# Ajustes personales de Claude Code
+.claude/settings.local.json
+plugin/evals/results/
+plugin/evals/mocks/gtm/_tools.json

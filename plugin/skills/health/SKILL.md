@@ -1,0 +1,45 @@
+---
+name: health
+description: Revisa la salud de la medición. Compara en GA4 los eventos que la persona eligió vigilar con el período anterior, explica qué dejó de llegar, qué bajó y desde cuándo, prueba en el sitio los eventos publicados y avisa qué sitios tienen una versión anterior del SDK. Úsala para saber si los eventos funcionan, entender una caída o subida, o ver una tendencia.
+argument-hint: "[propiedad o evento] [días]"
+allowed-tools: mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_monitor_events, mcp__plugin_gtm-tracking_gtm__gtm_get_event_trend, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog
+---
+
+# Salud de la medición
+
+Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. Lee su referencia `health.md` antes de responder, y `testing.md` si vas a probar en el sitio.
+
+Pedido de la persona: $ARGUMENTS
+
+El monitoreo revisa solo los eventos de `monitoring.md`, no todo el catálogo. Si no hay ninguno, muestra los publicados con `gtm_query_catalog`, propón los pocos que sostienen el negocio, como compras, contactos o registros, y deja elegir. Agrégalos con `gtm_set_monitored_events`. No agregues todo el catálogo por tu cuenta: una caída importante se perdería entre avisos.
+
+1. Llama a `gtm_monitor_events`. Sin propiedad, resume todas. El período es de 7 días; admite también 14 y 28. Si piden otro, usa el más cercano y dilo.
+2. Si preguntó por un evento, usa `gtm_get_event_trend`, esté o no en la lista. Si no está, ofrece agregarlo.
+3. Empieza por lo que necesita atención: estado, variación, desde cuándo, último dato y qué hacer. Lo sano va en una línea.
+4. Di hasta qué día hay datos completos. GA4 tarda hasta 48 horas, así que un día sin terminar de procesar no es una caída.
+5. Ante una caída clara, busca la causa: compara la fecha con las versiones publicadas y prueba el evento en el sitio, como se indica abajo.
+6. `notPublished` son eventos elegidos que ya no están publicados: trátalos como una caída, salvo que los hayan quitado a propósito.
+7. Di lo que no se pudo revisar, como una propiedad sin GA4 vinculado, y sugiere `/gtm-tracking:setup`.
+
+## Versión del SDK
+
+Llama a `gtm_list_sdk_updates` junto con el monitoreo: sin propiedad si la revisión es de todas, con ella si es de una. Muestra las propiedades atrasadas con su nivel y su motivo, primero las recomendadas, y pregunta cuáles actualizar, según las reglas comunes. Si todas están al día, va en la línea de lo sano. Una versión anterior no es una falla: el sitio sigue midiendo.
+
+Si hay eventos caídos y también versiones nuevas, primero va la caída.
+
+## Probar en el sitio
+
+Sirve para confirmar que un evento publicado funciona hoy, lo vigiles o no.
+
+1. Usa `gtm_validate_catalog_events`, con `tagIds` si pidió solo algunos. Prueba lo que está publicado, sin cambiar nada.
+2. Si alguna prueba envía un formulario, registra una cuenta o compra, acuérdalo antes con la persona.
+3. Lo que viene en `withoutTest` no se comprobó: dilo y ofrece crearle una prueba con `/gtm-tracking:manage`.
+4. Un resultado bloqueado o sin correr no es un aprobado.
+
+## Al terminar
+
+No inventes una causa. Si los datos no alcanzan, dilo y propón cómo comprobarlo. Publicar es de `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
+
+Si la persona quiere una revisión diaria, cuéntale que puede programar este comando en Claude Code. El plugin no envía alertas por su cuenta.
+
+Sugiere un solo paso: corregir con `/gtm-tracking:fix` si hay una falla, o volver atrás con `/gtm-tracking:rollback` si empezó con una versión y afecta a muchos eventos. Si todo está bien, no sugieras nada.

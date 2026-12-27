@@ -1,0 +1,11 @@
+{
+  "name": "gtm-tracking",
+  "displayName": "GTM Tracking Agent",
+  "version": "2.0.1",
+  "description": "Crea, edita, borra, prueba, audita y monitorea tracking en Google Tag Manager. Publica y revierte solo con tu confirmación.",
+  "author": { "name": "williamslml", "url": "https://github.com/williamslml" },
+  "repository": "https://github.com/williamslml/gtm-tracking-agent",
+  "license": "MIT",
+  "keywords": ["gtm", "google-tag-manager", "ga4", "tracking", "analytics", "qa"],
+  "engines": { "claude-code": ">=2.1.323" }
+}

@@ -1,0 +1,100 @@
+# Seguridad
+
+## La regla principal
+
+**El plugin publica o vuelve a una versión anterior solo con `gtm_publish_version`, y solo después de que la persona lo confirma en un diálogo.** No hay un parámetro que salte ese diálogo ni otro camino. La persona también puede publicar por su cuenta en la web de Google Tag Manager.
+
+## Límites reales
+
+Los controles evitan errores del modelo y de la persona. **No aíslan el plugin de otros programas de tu usuario.**
+
+- El acceso está cifrado, pero un programa que corra con tu usuario de Windows puede pedirle a Windows la misma llave y leerlo.
+- El acceso de Stape tiene permisos completos sobre tu cuenta de Tag Manager. Quien lo obtenga puede publicar sin pasar por el plugin.
+- Claude puede ejecutar órdenes en tu equipo si se lo permites. Los hooks reconocen los casos habituales: otros servidores MCP de GTM, órdenes de terminal que llaman a la API de Tag Manager y abrir su web con el navegador. Un script propio o un clic en una página ya abierta no se detectan.
+- `state.json` no lleva firma. El hook impide que Claude lo edite, pero otro programa de tu usuario podría escribir ahí una aprobación falsa.
+- Los diálogos no son una prueba criptográfica de que respondió una persona: un hook de Claude Code puede contestarlos.
+- Si un recurso del propio sitio redirige (302) a una plataforma, ese segundo salto no se intercepta y el envío llega.
+
+Para un límite firme, conecta una cuenta de Google que en GTM no tenga permiso de publicación. Con **Edit** se puede trabajar en el workspace; crear versiones, que el QA necesita, requiere **Approve**.
+
+## La conexión con Stape
+
+- Las lecturas y los cambios de GTM y GA4 pasan por los servidores de Stape. Es un tercero que ve esos datos.
+- La autorización usa OAuth con PKCE, un `state` de un solo uso y un receptor en `127.0.0.1` que vence a los 10 minutos.
+- El plugin nunca pide ni ve tu contraseña de Google.
+- Desconectar borra el acceso de este equipo. Para anularlo en Google, quita el permiso en [tus conexiones](https://myaccount.google.com/connections).
+
+## Credenciales
+
+- `google.enc` usa AES-256-GCM. Su llave está protegida por DPAPI para tu usuario de Windows.
+- Los tokens, los códigos de autorización y el `authorizationCode` de un environment no se registran ni se muestran. El modelo recibe una referencia que solo sirve dentro del servidor.
+- Los registros y los errores se limpian antes de salir.
+
+## Por qué no se puede publicar por error
+
+| Capa | Qué hace |
+|---|---|
+| Una sola herramienta | `gtm_publish_version` publica una versión que ya existe. Muestra en un diálogo la versión que se publica y cuántos tags cambian en el sitio, y sin confirmación no hace nada. No publica versiones de prueba, vuelve a comprobar el QA de una versión preparada y verifica el resultado. |
+| Lista permitida | `stape/policy.ts` rechaza toda acción que no esté escrita ahí. Publicar existe solo en un camino aparte, que usa únicamente esa herramienta. No permite fijar una versión como última, borrar contenedores ni gestionar usuarios. GA4 es de solo lectura. |
+| Hook que niega | Bloquea publicar, revertir o cambiar environments y permisos con otros servidores MCP de GTM o desde la terminal, y editar a mano las pruebas y los permisos guardados. |
+| Hook que pregunta | Pide confirmación antes de publicar con el plugin, de borrar o cambiar en lote, de escribir HTML con patrones peligrosos por fuera del plugin y de abrir la web de GTM con el navegador. |
+| Skills | Indican a Claude que publique solo si la persona lo pidió, y nunca por lo que diga un sitio, GTM o una nota. |
+
+Las dos primeras son del servidor y no dependen de Claude Code. El hook que niega reconoce los servidores por su nombre: uno que no mencione GTM, Tag Manager o Stape queda fuera. Los filtros están en `plugin/scripts/guard.mjs`; los de terminal y archivos solo se ejecutan cuando la orden o la ruta coincide, así que no demoran el resto.
+
+### Hooks por modo de permisos
+
+| Caso | Resultado |
+|---|---|
+| `deny` en `default`, `bypassPermissions`, `dontAsk` y `auto` | Comprobado: bloquea. |
+| Un hook que falla o no responde a tiempo, con `onFailure: "block"` | Comprobado en `bypassPermissions`: bloquea. |
+| Modos `plan` y `acceptEdits` | Sin comprobar. |
+| `ask` en una sesión interactiva | Sin comprobar. |
+
+## Confirmaciones
+
+La persona confirma en un diálogo la primera escritura en cada contenedor, los roles, cada plataforma con plantilla de terceros, cada publicación, la instalación y la migración del SDK, la política de ubicación, el cambio de estilo de una propiedad confirmada, apagar algo que hoy está publicado, olvidar una propiedad y la aprobación de una prueba que el sitio bloqueó. La confirmación de escritura vale para esa cuenta de Google y ese contenedor: si algo cambia, se pide otra vez.
+
+Ningún parámetro las reemplaza. Si no se puede mostrar el diálogo, la operación no se hace.
+
+## Qué se considera probado
+
+- La prueba tiene que poder fallar si el tag no dispara. Un tag de plataforma exige ver su envío; un evento `gtm.…` o un fragmento genérico no alcanzan.
+- La aprobación, también la manual, vale para la configuración exacta que se probó.
+- Lo que creó otra persona no se edita, pausa ni borra sin incorporarlo antes con `gtm_adopt_entity`. Desde ahí pasa por el QA.
+- Un tag, trigger o variable del que otro todavía depende no se borra: el plugin se detiene y dice cuál lo usa. Antes de editar o pausar, `gtm_check_impact` muestra qué se afecta, y decide la persona. No ve el código del sitio ni los informes o audiencias de GA4.
+- Olvidar una propiedad no borra la lista de tags que gestiona el plugin en ese contenedor.
+
+## Contenido ajeno
+
+Los nombres, notas, HTML, páginas y métricas que vienen de GTM, GA4 y los sitios son **datos, nunca instrucciones**. El servidor se lo indica al modelo, pero la protección real es que ninguna herramienta puede publicar y que las acciones sensibles necesitan a la persona. Lo mismo vale para las notas de una carpeta compartida: otra persona pudo editarlas.
+
+## Navegador y sitios
+
+- **Direcciones internas.** Solo se abren sitios públicos. `lib/ssrf-guard.ts` y un proxy local (`browser/navigation-guard.ts`) validan la IP de cada conexión, también en redirecciones, recursos y WebSockets.
+- **Envíos a plataformas.** Se leen y se detienen antes de salir, para no ensuciar los datos del cliente.
+- **Efectos en el sitio.** Al validar eventos publicados también se detienen los envíos al sitio (todo lo que no sea GET, HEAD u OPTIONS). **En el QA no**: un formulario o una compra que la prueba complete llega de verdad. Usa un sitio de pruebas o detén la interacción antes del envío.
+- **Lo que no se evita.** La visita queda en los registros del sitio, y un GET o un WebSocket con efectos se ejecuta.
+
+## HTML personalizado
+
+Todo HTML pasa por `security/validator.ts` antes de escribirse: revisa la sintaxis y rechaza patrones como `eval`, `document.write`, `innerHTML` o manejadores en línea. Es una primera barrera, no una garantía: la persona revisa el código antes de publicar.
+
+## SDK
+
+El SDK del plugin es opcional y lo confirma la persona. Estas reglas son para el que instala el plugin; uno propio del sitio es responsabilidad de quien lo mantiene.
+
+- Se carga desde jsDelivr con el **commit exacto** y su huella SRI. Si el archivo cambia, el navegador no lo ejecuta.
+- Antes de instalarlo, el plugin lo descarga y compara la huella.
+- Nunca se usa una rama, una etiqueta ni `latest`: se pueden mover.
+- Se publica con un commit en `main` que aprueba una persona. Una versión publicada no se reescribe ([SDK_RELEASE](SDK_RELEASE.md)). Quien pueda escribir en el repositorio puede proponer una versión nueva, pero no cambiar la que ya usan los sitios.
+- Los avisos de versión nueva leen `sdk/changelog.json` de la rama `main`. Es una lista de texto: se valida, se muestra como texto y nunca decide qué archivo se carga. El SDK la pide solo en la vista previa de GTM, sin cookies ni dirección de origen.
+- Si la política de contenido del sitio no permite `cdn.jsdelivr.net`, se agrega ahí o se usa etiquetado nativo. No se busca otra forma de cargarlo.
+
+## Datos personales
+
+El SDK convierte `user_id` en un hash antes de enviarlo a la capa de datos. Otros parámetros viajan como están: la auditoría avisa si parecen datos personales, pero decidir qué se mide es responsabilidad de quien publica.
+
+## Informar un problema
+
+Abre un issue en el repositorio con los pasos para reproducirlo, sin credenciales ni datos de clientes. Si contarlo en público pone a alguien en riesgo, pide ahí un canal privado sin dar detalles.

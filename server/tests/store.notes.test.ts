@@ -1,0 +1,185 @@
+/** Notas `.md`: se conserva lo que escribió la persona y nunca se sale de la carpeta. */
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { getProperty, registerProperty } from '../src/gtm/client.js';
+import { dataPath } from '../src/lib/data-dir.js';
+import { listSections, parseTable, readSection, removeSection, renderTable, writeSectionTable } from '../src/store/markdown.js';
+import { assertClientName, clientNotePath, clientPath, glossaryPath, listClients, notesRoot, reportsFolder, setNotesFolder, updateNote } from '../src/store/notes.js';
+import { assertAlias, deletePropertyNote, findPropertyNote, listPropertyNotes, savePropertyNote } from '../src/store/properties.js';
+import { reportPath } from '../src/store/reports.js';
+import { updateState } from '../src/store/state.js';
+
+const register = (alias = 'sitio', client = 'Cliente', containerId = '20') => registerProperty({ alias, client, accountId: '10', containerId, containerPublicId: 'GTM-AAA' });
+const containersFile = (client = 'Cliente') => clientPath(client, 'containers.md');
+const write = (file: string, text: string) => {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+};
+
+describe('tablas', () => {
+  it('una celda vuelve igual aunque tenga barras, saltos o barras invertidas', () => {
+    const rows = [['a|b', 'línea 1\nlínea 2', 'C:\\ruta\\|x'], ['', 'solo', '']];
+    expect(parseTable(renderTable({ headers: ['1', '2', '3'], rows }))).toEqual({ headers: ['1', '2', '3'], rows });
+  });
+
+  it('una celda no puede agregar secciones ni filas', () => {
+    const text = writeSectionTable('# Nota\n', 'sitio', { headers: ['a'], rows: [['x\n## falsa\n| y |']] });
+    expect(listSections(text)).toEqual(['sitio']);
+    expect(parseTable(readSection(text, 'sitio')!)!.rows).toHaveLength(1);
+  });
+
+  it('solo cambia la tabla de su sección', () => {
+    const before = '# Mío\n\nIntro\n\n## uno\n\nAntes de la tabla\n\n| a |\n|---|\n| 1 |\n\nDespués de la tabla\n\n## dos\n\n| a |\n|---|\n| 9 |\n';
+    const after = writeSectionTable(before, 'uno', { headers: ['a'], rows: [['2']] });
+    expect(after).toBe(before.replace('| 1 |', '| 2 |'));
+    expect(removeSection(after, 'uno')).toBe('# Mío\n\nIntro\n\n## dos\n\n| a |\n|---|\n| 9 |\n');
+  });
+
+  it('no confunde un título dentro de un bloque de código', () => {
+    const text = '## uno\n\n```\n## falsa\n```\n\n| a |\n|---|\n| 1 |\n';
+    expect(listSections(text)).toEqual(['uno']);
+    expect(writeSectionTable(text, 'uno', { headers: ['a'], rows: [['2']] })).toContain('## falsa\n```');
+  });
+});
+
+describe('notas de contenedores', () => {
+  it('conserva el texto, las secciones propias y los saltos de Windows', async () => {
+    await register();
+    const file = containersFile();
+    const edited = `${readFileSync(file, 'utf8').replace('## sitio\n', '## sitio\n\nOjo: pedir permiso a Ana antes de publicar.\n')}\n## Mis apuntes\n\n- Llamar el lunes\n`;
+    writeFileSync(file, edited.replace(/\n/g, '\r\n'));
+    savePropertyNote({ ...findPropertyNote('sitio')!, baseUrl: 'https://nuevo.test' });
+    const text = readFileSync(file, 'utf8');
+    expect(text).toContain('Ojo: pedir permiso a Ana antes de publicar.');
+    expect(text).toContain('## Mis apuntes\n\n- Llamar el lunes');
+    expect((await getProperty('sitio')).baseUrl).toBe('https://nuevo.test');
+    deletePropertyNote({ alias: 'sitio', client: 'Cliente' });
+    expect(readFileSync(file, 'utf8')).toContain('- Llamar el lunes');
+    expect(listPropertyNotes()).toEqual([]);
+  });
+
+  it('lee lo que la persona corrigió a mano y rechaza lo que no entiende', async () => {
+    await register();
+    const file = containersFile();
+    const original = readFileSync(file, 'utf8');
+    writeFileSync(file, original.replace(/\| Roles \|[^\n]*/, '| roles | Constructor, distribuidor |'));
+    expect(findPropertyNote('sitio')!.roles).toEqual(['builder', 'tracking']);
+    writeFileSync(file, original.replace(/\| Roles \|[^\n]*/, '| Roles | jefe |'));
+    expect(() => findPropertyNote('sitio')).toThrow(/Roles dice "jefe"/);
+    writeFileSync(file, original.replace(/\| ID interno \|[^\n]*/, '| ID interno | 20/../30 |'));
+    expect(() => findPropertyNote('sitio')).toThrow(/ID válido/);
+  });
+
+  it('la misma propiedad en dos clientes es un error, no una elección al azar', async () => {
+    await register();
+    write(containersFile('Otro'), readFileSync(containersFile(), 'utf8'));
+    expect(() => listPropertyNotes()).toThrow(/dos veces/);
+  });
+
+  it('una nota que no cambia no se reescribe, y la fecha se actualiza si cambia', () => {
+    const file = dataPath('notas', 'x.md');
+    const text = '# X\n\n| Última verificación |\n|---|\n| 2020-01-01 |\n';
+    write(file, text);
+    updateNote(file, '', (current) => current);
+    expect(readFileSync(file, 'utf8')).toBe(text);
+    updateNote(file, '', (current) => `${current}\nnuevo\n`);
+    expect(readFileSync(file, 'utf8')).not.toContain('2020-01-01');
+  });
+});
+
+describe('nombres peligrosos', () => {
+  it.each(['..', '.', '../fuera', 'a/b', 'a\\b', 'C:', 'CON', 'nul.txt', 'com1', 'LPT9', 'fin.', '.oculto', '_reports', 'a\0b', 'a\nb', '', '   ', 'x'.repeat(81), 'que?', '<b>', 'a|b'])(
+    'no acepta %j como cliente',
+    async (name) => {
+      expect(() => assertClientName(name)).toThrow(/no sirve/);
+      await expect(register('sitio', name)).rejects.toThrow();
+      expect(existsSync(dataPath('notas')) ? readdirSync(dataPath('notas')) : []).toEqual([]);
+    }
+  );
+
+  it('acepta nombres normales con tildes', () => {
+    expect(assertClientName(' Peñón & Cía 2 ')).toBe('Peñón & Cía 2');
+  });
+
+  it.each(['a,b', 'a|b', 'a\n## b', '# a', 'a·b', '', 'x'.repeat(61)])('no acepta %j como propiedad', (alias) => {
+    expect(() => assertAlias(alias)).toThrow(/no sirve/);
+  });
+
+  it('un informe queda dentro del cliente, y no reemplaza al del mismo día', async () => {
+    await register('..');
+    const first = await reportPath('audit', '..');
+    expect(dirname(first)).toBe(join(notesRoot(), 'Cliente', 'reports'));
+    write(first, 'uno');
+    const second = await reportPath('audit', '..');
+    expect(second).not.toBe(first);
+    expect(dirname(await reportPath('catalog'))).toBe(join(notesRoot(), '_reports'));
+    expect(listClients()).toEqual(['Cliente']);
+  });
+});
+
+describe('carpeta de notas', () => {
+  it('tiene que existir y ser una ruta completa', () => {
+    expect(() => setNotesFolder('relativa')).toThrow(/ruta completa/);
+    expect(() => setNotesFolder(dataPath('no-existe'))).toThrow(/No existe/);
+    write(dataPath('archivo'), '');
+    expect(() => setNotesFolder(dataPath('archivo'))).toThrow(/No existe/);
+  });
+
+  it('si Drive está cerrado, falla en vez de empezar de cero en otro lugar', async () => {
+    updateState((state) => void (state.notesFolder = dataPath('drive-cerrado')));
+    expect(() => notesRoot()).toThrow(/No se encuentra la carpeta/);
+    await expect(register()).rejects.toThrow(/No se encuentra la carpeta/);
+    expect(existsSync(dataPath('drive-cerrado'))).toBe(false);
+  });
+});
+
+describe('nombres anteriores de las notas', () => {
+  const old = (...parts: string[]) => join(notesRoot(), ...parts);
+
+  it('una carpeta con los nombres anteriores se renombra sola al usarla, sin tocar el contenido', () => {
+    write(old('knowledge.md'), 'vocabulario');
+    write(old('Cliente', 'knowledge', 'containers.md'), 'contenedores');
+    write(old('Cliente', 'knowledge', 'catalogo.md'), 'catálogo');
+    write(old('Cliente', 'knowledge', 'eventos.md'), 'parámetros');
+    write(old('Cliente', 'knowledge', 'monitoreo.md'), 'vigilados');
+    write(old('Cliente', 'knowledge', 'convenciones.md'), 'convenciones');
+    write(old('Cliente', 'work', 'informes', 'auditoria.md'), 'informe');
+    write(old('_informes', 'catalogo.md'), 'general');
+
+    expect(readFileSync(glossaryPath(), 'utf8')).toBe('vocabulario');
+    const read = (note: Parameters<typeof clientNotePath>[1]) => readFileSync(clientNotePath('Cliente', note), 'utf8');
+    expect([read('containers'), read('catalog'), read('parameters'), read('monitoring'), read('conventions')]).toEqual(['contenedores', 'catálogo', 'parámetros', 'vigilados', 'convenciones']);
+    expect(readdirSync(reportsFolder('Cliente'))).toEqual(['auditoria.md']);
+    expect(readdirSync(reportsFolder())).toEqual(['catalogo.md']);
+
+    expect(readdirSync(notesRoot()).sort()).toEqual(['Cliente', '_reports', 'glossary.md']);
+    expect(readdirSync(old('Cliente')).sort()).toEqual(['catalog.md', 'containers.md', 'conventions.md', 'monitoring.md', 'parameters.md', 'reports']);
+    expect(listClients()).toEqual(['Cliente']);
+  });
+
+  it('con la nota anterior y la nueva a la vez se detiene, y no pierde ninguna', () => {
+    write(old('Cliente', 'knowledge', 'catalogo.md'), 'vieja');
+    write(old('Cliente', 'catalog.md'), 'nueva');
+    expect(() => clientNotePath('Cliente', 'catalog')).toThrow(/Hay dos notas para lo mismo/);
+    expect(readFileSync(old('Cliente', 'knowledge', 'catalogo.md'), 'utf8')).toBe('vieja');
+    expect(readFileSync(old('Cliente', 'catalog.md'), 'utf8')).toBe('nueva');
+  });
+
+  it('no renombra lo que la persona guardó junto a las notas', () => {
+    write(old('Cliente', 'knowledge', 'catalogo.md'), 'catálogo');
+    write(old('Cliente', 'knowledge', 'apuntes.md'), 'míos');
+    clientNotePath('Cliente', 'catalog');
+    expect(readFileSync(old('Cliente', 'knowledge', 'apuntes.md'), 'utf8')).toBe('míos');
+  });
+
+  it('las propiedades de una carpeta anterior se siguen encontrando', async () => {
+    await register('tienda');
+    const current = clientNotePath('Cliente', 'containers');
+    mkdirSync(old('Cliente', 'knowledge'), { recursive: true });
+    writeFileSync(old('Cliente', 'knowledge', 'containers.md'), readFileSync(current, 'utf8'));
+    rmSync(current);
+    expect(listPropertyNotes().map((note) => note.alias)).toEqual(['tienda']);
+    expect(existsSync(current)).toBe(true);
+  });
+});

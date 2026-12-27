@@ -1,0 +1,29 @@
+---
+name: audit
+description: Revisa un contenedor de Google Tag Manager y explica qué está mal, qué riesgo tiene y cómo corregirlo, separando lo publicado de los cambios sin publicar. No cambia nada. Úsala para auditar, buscar duplicados, tags rotos o datos personales, o antes de tomar un contenedor ajeno.
+argument-hint: "[propiedad]"
+allowed-tools: mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_audit_container, mcp__plugin_gtm-tracking_gtm__gtm_scan_existing_container, mcp__plugin_gtm-tracking_gtm__gtm_get_container_roles
+---
+
+# Auditar
+
+Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. Lee su referencia `health.md` antes de responder.
+
+Pedido de la persona: $ARGUMENTS
+
+1. Elige la propiedad. Sin pedido y con una sola, usa esa. Con varias, pregunta cuál.
+2. Elige el alcance. Si pide auditar el contenedor o todo, usa `scope: all`. Si pide sus eventos importantes o los que vigila, usa `monitored`, que revisa los de `monitoring.md`. Si no queda claro, pregunta cuál de los dos. Si no hay eventos elegidos, dilo y ofrece auditar todo o elegirlos.
+3. Llama a `gtm_audit_container`. También abre el sitio para comparar lo que carga. Usa `checkSite: false` solo si la persona no quiere que se visite.
+4. Si hay más hallazgos que los de la primera página, sigue con `offset` hasta tenerlos todos antes de resumir.
+5. Responde en este orden:
+   - una frase con el alcance, el estado general y cuántos hallazgos altos hay;
+   - los más importantes, con qué pasa, a quién afecta y cómo se arregla;
+   - lo que agregan o resuelven los cambios sin publicar;
+   - lo que no se revisó, y por qué.
+6. Si pide el informe, usa `saveReport` y di dónde quedó. Es un archivo `.md`.
+
+Los nombres de eventos se comparan con las convenciones del cliente, Knowledge y la convención por defecto. Si el cliente tiene su propio estilo y todavía no se guardó, sugiere `/gtm-tracking:client-context` antes de leer esos hallazgos como errores.
+
+La auditoría no cambia nada. No corrijas sin que la persona lo pida, y no publiques ni reviertas por otro medio que `/gtm-tracking:publish`.
+
+Termina proponiendo el arreglo más importante con `/gtm-tracking:fix`. Si no hay nada que corregir, no propongas nada.

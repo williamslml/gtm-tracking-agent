@@ -1,0 +1,46 @@
+---
+name: fix
+description: Corrige la medición que falla en Google Tag Manager. Busca por qué un evento, tag o píxel dejó de llegar, llega duplicado o trae datos equivocados, cambia lo mínimo y lo vuelve a probar en el sitio. Úsala cuando algo que ya existe no funciona, cuando falla una prueba, o para resolver un hallazgo de la auditoría o una caída del monitoreo.
+argument-hint: "[qué está fallando]"
+---
+
+# Corregir
+
+Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. De sus referencias, lee `testing.md`, y `health.md` si el problema viene de una auditoría o del monitoreo.
+
+Pedido de la persona: $ARGUMENTS
+
+Sin pedido, usa la falla que ya esté en la conversación. Si no hay ninguna, busca pruebas que fallaron con `gtm_list_pending_items` y pregunta qué está fallando.
+
+Si lo que pide no existe todavía, o funciona y solo quiere que sea distinto, sigue con `/gtm-tracking:manage`.
+
+## Encontrar la causa
+
+Lee lo que ya se sabe del cliente con `gtm_get_client_context`: una limitación anotada puede explicar la falla. Mira también `gtm_list_sdk_updates`: si el evento usa el SDK y una versión nueva corrige justo eso, actualizarlo es parte del arreglo. Reúne después la evidencia, según de dónde venga el problema:
+
+- **Un evento publicado.** Encuéntralo con `gtm_query_catalog` y abre la corrección con `gtm_start_correction`, hasta 10 por vez. Devuelve su configuración, su última prueba y lo que llega a GA4. Repite la prueba en el sitio con `gtm_validate_catalog_events`.
+- **Un cambio sin publicar que no pasó la prueba.** Lee el motivo con `gtm_get_pending_item`.
+- **Un hallazgo de la auditoría.** Comprueba que siga ahí y qué más usa ese tag, trigger o variable.
+
+Compara lo configurado con lo que muestra hoy el sitio. Si el evento depende de un dato guardado, de un pedido de red o de un mensaje, mira con `browser_observe_page` si esa señal sigue ocurriendo. No supongas que es el selector: puede ser la página, el dato, el consentimiento, el tag de la plataforma o un cambio publicado hace poco.
+
+Si no encuentras la causa, dilo con lo que comprobaste y no cambies nada.
+
+## Corregir
+
+1. Muestra el plan: la causa, cómo la comprobaste y qué vas a cambiar. Pide el permiso según las reglas comunes.
+2. Pide el workspace con `gtm_get_or_create_active_workspace`.
+3. Si el tag es de otra persona, dile que quedará a cargo del plugin y pasará por su QA. Incorpóralo con `gtm_adopt_entity` solo si pidió corregirlo.
+4. Cambia lo mínimo que resuelve la causa. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Mira antes con `gtm_check_impact` qué más usa lo que vas a cambiar o pausar, y dilo en el plan.
+5. Si hay duplicados, di cuál se queda y por qué, y pausa el otro. Bórralo solo si la persona lo pide.
+6. Registra el tag con `gtm_register_pending_item` y prueba con `gtm_run_qa`. Después de dos intentos sin éxito, detente y cuenta qué probaste.
+
+Si no hay nada que cambiar en GTM, dilo: la corrección de un evento publicado se cierra solo con un cambio real.
+
+Si la falla empezó con una versión y afecta a muchos eventos, volver atrás puede ser más rápido. Dilo y ofrece `/gtm-tracking:rollback`.
+
+## Al terminar
+
+Di cuál era la causa, qué cambiaste y si pasó la prueba. El sitio sigue fallando hasta que se publique con `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
+
+Sugiere un solo paso. Si pasó, `/gtm-tracking:publish`. Si el sitio bloqueó la prueba, los pasos de la vista previa.

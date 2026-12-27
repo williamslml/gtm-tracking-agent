@@ -1,0 +1,174 @@
+/**
+ * Registro de herramientas: permisos, confirmación de la primera escritura,
+ * turno de la propiedad, progreso, cancelación y errores breves.
+ */
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { confirmWrites, getProperty, isWriteConfirmed } from '../gtm/client.js';
+import { resolveWorkspaceId } from '../gtm/workspace-resolution.js';
+import { AppError } from '../lib/errors.js';
+import { childLogger } from '../lib/logger.js';
+import type { Operation } from '../lib/operation.js';
+import { withPropertyLock } from '../lib/process-lock.js';
+import { redactDeep, redactSecrets } from '../lib/redact.js';
+import { connections } from '../stape/connection.js';
+import { saveJsonEvidence } from '../store/evidence.js';
+import { askPerson, type Question } from './ask.js';
+
+export const log = childLogger('mcp.server');
+
+/** `read` no cambia nada, `local` cambia datos del plugin, `write` y `delete` cambian el workspace de GTM. */
+export type Access = 'read' | 'local' | 'write' | 'delete';
+
+export interface ToolContext {
+  operation: Operation;
+  signal: AbortSignal;
+  /** Pregunta a la persona. Lanza si no acepta o si el cliente no puede preguntar. */
+  ask(question: Question): Promise<{ note: string }>;
+  /** Cuenta de Google de la persona: queda anotada en lo que confirma. */
+  email(): Promise<string>;
+  /** Pide confirmar cuenta y contenedor si todavía no se escribió en esa propiedad. */
+  allowWrites(propertyAlias: string): Promise<void>;
+  server: McpServer;
+}
+
+export interface ToolSpec<S extends z.ZodRawShape> {
+  title: string;
+  description: string;
+  input: S;
+  access: Access;
+  idempotent?: boolean;
+  /** Reemplaza o borra datos aunque no sea un borrado en GTM. */
+  destructive?: boolean;
+  /** La operación toma por su cuenta los turnos que necesita. */
+  ownLock?: boolean;
+  /** Sirve también para una propiedad que se quitó del plugin. */
+  allowRemoved?: boolean;
+  run(input: z.output<z.ZodObject<S>>, context: ToolContext): Promise<unknown>;
+}
+
+export interface RegisteredTool {
+  name: string;
+  access: Access;
+  parameters: Array<{ name: string; optional: boolean }>;
+}
+
+const MAX_TEXT = 60_000;
+
+/** El código de vista previa de un environment viaja en las direcciones: no se muestra. */
+const hidePreviewCode = (text: string) => text.replace(/(gtm_auth=)[^&"'\\\s]+/g, '$1[oculto]');
+
+function toText(name: string, data: unknown): string {
+  const shown = data ?? { ok: true };
+  // Lo que viene de un sitio puede traer credenciales en cualquier parte.
+  const safe = hidePreviewCode(JSON.stringify(name.startsWith('browser_') ? redactDeep(shown) : shown));
+  if (safe.length <= MAX_TEXT) return safe;
+  const file = saveJsonEvidence(`${name}_${randomUUID()}`, JSON.parse(safe));
+  return JSON.stringify({ tooLong: true, file, note: 'El resultado no cabe aquí y quedó completo en ese archivo. Este es el comienzo.', start: safe.slice(0, 4_000) });
+}
+
+function errorText(name: string, error: unknown, signal: AbortSignal): string {
+  if (signal.aborted) return 'La operación se canceló.';
+  if (error instanceof AppError) return redactSecrets(error.message);
+  return `Ocurrió un error inesperado en ${name}. Vuelve a intentarlo; si se repite, usa gtm_diagnose.`;
+}
+
+export function createRegistrar(server: McpServer) {
+  const registered: RegisteredTool[] = [];
+
+  function tool<S extends z.ZodRawShape>(name: string, spec: ToolSpec<S>): void {
+    registered.push({
+      name,
+      access: spec.access,
+      parameters: Object.entries(spec.input).map(([key, schema]) => ({ name: key, optional: (schema as z.ZodTypeAny).isOptional() })),
+    });
+    const writes = spec.access === 'write' || spec.access === 'delete';
+
+    server.registerTool(
+      name,
+      {
+        title: spec.title,
+        description: spec.description,
+        inputSchema: spec.input as z.ZodRawShape,
+        annotations: {
+          title: spec.title,
+          readOnlyHint: spec.access === 'read',
+          destructiveHint: spec.destructive ?? spec.access === 'delete',
+          idempotentHint: spec.idempotent ?? spec.access === 'read',
+          openWorldHint: spec.access !== 'local',
+        },
+      },
+      async (raw: Record<string, unknown>, extra) => {
+        const { signal } = extra;
+        const token = extra._meta?.progressToken;
+        let last = -1;
+        const context: ToolContext = {
+          server,
+          signal,
+          operation: {
+            signal,
+            progress: (done, total, message) => {
+              if (token === undefined || signal.aborted) return;
+              last = Math.max(done, last + 0.001);
+              void extra
+                .sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: last, total: Math.max(total, last), message } })
+                .catch(() => undefined);
+            },
+          },
+          ask: (question) => askPerson(server, question, signal),
+          email: () => connections.requireGtmEmail(),
+          allowWrites: async (alias) => {
+            const property = await getProperty(alias);
+            const email = await connections.requireGtmEmail();
+            if (isWriteConfirmed(property, email)) return;
+            await context.ask({
+              message:
+                `Es el primer cambio que se hará en este contenedor.\n\nPropiedad: ${alias}\nContenedor: ${property.containerPublicId ?? property.containerId}\n` +
+                `Cuenta de GTM: ${property.accountId}\nTu cuenta de Google: ${email}\n\nLos cambios quedan en el workspace. Nada se publica sin ti.`,
+              confirm: 'Es el contenedor correcto y puedes modificar su workspace',
+            });
+            confirmWrites(property, email);
+          },
+        };
+
+        try {
+          const input = raw as z.output<z.ZodObject<S>>;
+          const alias = typeof raw.propertyAlias === 'string' ? raw.propertyAlias : null;
+          if (alias && !spec.allowRemoved && (await getProperty(alias)).disconnected) {
+            throw new AppError('VALIDATION_ERROR', `"${alias}" se quitó del plugin. Regístrala de nuevo con /gtm-tracking:setup.`);
+          }
+          if (writes && alias) {
+            await context.allowWrites(alias);
+            if (typeof raw.workspaceId === 'string') await resolveWorkspaceId(alias, raw.workspaceId);
+          }
+          const run = () => spec.run(input, context);
+          const result = writes && alias && !spec.ownLock ? await withPropertyLock(alias, run, { signal }) : await run();
+          return { content: [{ type: 'text' as const, text: toText(name, result) }] };
+        } catch (error) {
+          if (error instanceof AppError || signal.aborted) log.info({ err: error, tool: name }, 'la herramienta no pudo continuar');
+          else log.error({ err: error, tool: name }, 'falló una herramienta');
+          return { content: [{ type: 'text' as const, text: errorText(name, error, signal) }], isError: true };
+        }
+      }
+    );
+  }
+
+  return { tool, registered };
+}
+
+export type Registrar = ReturnType<typeof createRegistrar>['tool'];
+
+export const aliasParam = z.string().trim().min(1).max(80).describe('Nombre de la propiedad en el plugin.');
+export const workspaceParam = z.string().regex(/^\d+$/, 'Usa el número del workspace.');
+export const idParam = z.string().trim().min(1).max(200);
+export const pageParams = {
+  offset: z.number().int().min(0).optional().describe('Desde qué fila (0 es la primera).'),
+  limit: z.number().int().min(1).max(200).optional().describe('Cuántas filas (50 por defecto).'),
+};
+
+export function paginate<T>(rows: readonly T[], { offset = 0, limit = 50 }: { offset?: number; limit?: number }) {
+  const items = rows.slice(offset, offset + limit);
+  const next = offset + items.length;
+  return { total: rows.length, items, nextOffset: next < rows.length ? next : null };
+}

@@ -1,0 +1,209 @@
+/** Herramientas gtm_* de docs/API.md, con la firma exacta documentada ahí. */
+import { pickDefaultWorkspaceId } from '../../gtm/api/workspaces.js';
+import { getGtmClient, getProperty, setActiveWorkspace, type GtmClient, type GtmPropertyRecord } from '../../gtm/client.js';
+import { bindQaEnvironment, type QaEnvironmentBinding } from '../../gtm/environments.js';
+import { validateCustomHTML } from '../../security/validator.js';
+import { stripAgentPrefix } from '../../gtm/attribution.js';
+import { gtmTagToEntity, gtmTriggerToEntity, gtmVariableToEntity } from '../../gtm/mappers.js';
+import type { Entity, EntityType, Tag, Trigger, Variable } from '../../gtm/types.js';
+import { childLogger } from '../../lib/logger.js';
+import { detectTaggingStyle, type TaggingStyleDetection } from '../../gtm/tagging-style-detection.js';
+import { isSimilarName } from '../../lib/similarity.js';
+export { gtm_create_trigger, gtm_update_trigger, gtm_enable_built_in_variables, gtm_create_variable, missingExtraBases, ensurePlatformExtraBases, gtm_create_tag, gtm_register_pending_item, gtm_update_tag, gtm_pause_tag, gtm_unpause_tag } from './gtm-write.tools.js';
+export { gtm_delete_tag, gtm_delete_trigger, gtm_delete_variable, gtm_adopt_entity } from './gtm-delete.tools.js';
+export { gtm_list_templates, gtm_ensure_template_installed, gtm_get_template, gtm_get_platform_status } from './gtm-templates.tools.js';
+export { gtm_create_version, gtm_delete_version, gtm_list_discarded_versions, gtm_cleanup_discarded_versions } from './gtm-versions.tools.js';
+export { gtm_get_workspace_status, gtm_sync_workspace, gtm_resolve_conflict } from './gtm-workspace-sync.tools.js';
+export { accountIdFromParams } from './gtm-tag-checks.js';
+
+const log = childLogger('mcp.gtm.tools');
+
+// --- Lectura y contexto ---
+
+export async function gtm_list_workspace_elements(
+  propertyAlias: string,
+  workspaceId: string
+): Promise<{ tags: Tag[]; triggers: Trigger[]; variables: Variable[] }> {
+  const client = getGtmClient();
+  const property = await getProperty(propertyAlias);
+  const [tags, triggers, variables] = await Promise.all([
+    client.listTags(property, workspaceId),
+    client.listTriggers(property, workspaceId),
+    client.listVariables(property, workspaceId),
+  ]);
+  return {
+    tags: tags.map(gtmTagToEntity),
+    triggers: triggers.map(gtmTriggerToEntity),
+    variables: variables.map(gtmVariableToEntity),
+  };
+}
+
+export async function gtm_scan_existing_container(
+  propertyAlias: string
+): Promise<{ existingEntityCount: number }> {
+  const client = getGtmClient();
+  const property = await getProperty(propertyAlias);
+  const workspaceId = property.activeWorkspaceId ?? pickDefaultWorkspaceId(await client.listWorkspaces(property));
+  if (!workspaceId) return { existingEntityCount: 0 };
+  const [tags, triggers, variables] = await Promise.all([
+    client.listTags(property, workspaceId),
+    client.listTriggers(property, workspaceId),
+    client.listVariables(property, workspaceId),
+  ]);
+  // Solo cuenta lo que ya existía. No lo registra ni lo toca: eso pasa únicamente con gtm_adopt_entity, si se
+  // pide.
+  return { existingEntityCount: tags.length + triggers.length + variables.length };
+}
+
+/**
+ * Cómo está etiquetado hoy el contenedor (solo lectura, sobre la versión publicada): cuántos eventos usan
+ * el SDK y cuántos el estilo nativo, con ejemplos de los nativos, más los estilos que la propiedad admite.
+ * Sirve para seguir cómo están hechos los eventos parecidos (ver gtm/tagging-style.ts).
+ */
+export async function gtm_detect_tagging_style(
+  propertyAlias: string
+): Promise<TaggingStyleDetection> {
+  return detectTaggingStyle(propertyAlias);
+}
+
+async function listEntitiesByType(
+  client: GtmClient,
+  property: GtmPropertyRecord,
+  workspaceId: string,
+  type: EntityType
+): Promise<Entity[]> {
+  switch (type) {
+    case 'tag':
+      return (await client.listTags(property, workspaceId)).map(gtmTagToEntity);
+    case 'trigger':
+      return (await client.listTriggers(property, workspaceId)).map(gtmTriggerToEntity);
+    case 'variable':
+      return (await client.listVariables(property, workspaceId)).map(gtmVariableToEntity);
+  }
+}
+
+/**
+ * Nunca adivina. Si más de una entidad coincide exacto con el nombre (GTM permite duplicados), no se elige
+ * ninguna: todas quedan en `similarMatches` para que la persona aclare.
+ *
+ * Separada de `gtm_find_entity_by_name` para probarla sin GTM: es lógica pura sobre una lista ya obtenida.
+ */
+export function matchEntitiesByName(
+  entities: Entity[],
+  nameQuery: string
+): { exactMatch: Entity | null; similarMatches: Entity[] } {
+  const normalize = (name: string) => stripAgentPrefix(name).trim().toLowerCase();
+  const target = normalize(nameQuery);
+
+  const exactCandidates: Entity[] = [];
+  const similarMatches: Entity[] = [];
+
+  for (const entity of entities) {
+    const candidate = normalize(entity.name);
+    if (candidate === target) {
+      exactCandidates.push(entity);
+    } else if (isSimilarName(candidate, target)) {
+      similarMatches.push(entity);
+    }
+  }
+
+  if (exactCandidates.length > 1) {
+    similarMatches.unshift(...exactCandidates);
+    return { exactMatch: null, similarMatches };
+  }
+
+  return { exactMatch: exactCandidates[0] ?? null, similarMatches };
+}
+
+export async function gtm_find_entity_by_name(
+  propertyAlias: string,
+  workspaceId: string,
+  type: EntityType,
+  nameQuery: string
+): Promise<{ exactMatch: Entity | null; similarMatches: Entity[] }> {
+  const client = getGtmClient();
+  const property = await getProperty(propertyAlias);
+  const entities = await listEntitiesByType(client, property, workspaceId, type);
+  return matchEntitiesByName(entities, nameQuery);
+}
+
+// --- Workspaces ---
+
+export async function gtm_get_or_create_active_workspace(
+  propertyAlias: string
+): Promise<{ workspaceId: string }> {
+  const client = getGtmClient();
+  const property = await getProperty(propertyAlias);
+  if (property.activeWorkspaceId) return { workspaceId: property.activeWorkspaceId };
+
+  const workspaceId = await client.getOrCreateDefaultWorkspace(property);
+  await setActiveWorkspace(propertyAlias, workspaceId);
+  return { workspaceId };
+}
+
+/**
+ * Workspace aparte, solo a pedido: a diferencia del acumulado por defecto, siempre crea uno nuevo.
+ * `reason` solo queda en el registro técnico.
+ */
+export async function gtm_create_isolated_workspace(
+  propertyAlias: string,
+  name: string,
+  reason: string
+): Promise<{ workspaceId: string }> {
+  const client = getGtmClient();
+  const property = await getProperty(propertyAlias);
+  const workspaceId = await client.createWorkspace(property, name);
+  log.info({ propertyAlias, workspaceId, name, reason }, 'workspace aislado creado bajo petición explícita');
+  return { workspaceId };
+}
+
+// --- QA ---
+
+/**
+ * Pre-chequeo gratuito antes de gastar una versión real de GTM (Etapa 0 del
+ * flujo de dos etapas). No crea versión ni consume el workspace.
+ */
+export async function gtm_quick_preview_check(
+  propertyAlias: string,
+  workspaceId: string
+): Promise<{ compilerError: boolean; syncStatus: { mergeConflict: boolean; syncError: boolean } }> {
+  const client = getGtmClient();
+  const property = await getProperty(propertyAlias);
+  const result = await client.quickPreview(property, workspaceId);
+  return {
+    compilerError: result.compilerError ?? false,
+    syncStatus: {
+      mergeConflict: result.syncStatus?.mergeConflict ?? false,
+      syncError: result.syncStatus?.syncError ?? false,
+    },
+  };
+}
+
+/**
+ * Usa el environment `latest`, en solo lectura, para cargar en el navegador la versión de prueba.
+ */
+export async function gtm_bind_qa_environment(
+  propertyAlias: string,
+  containerVersionId: string
+): Promise<QaEnvironmentBinding> {
+  const client = getGtmClient();
+  const property = await getProperty(propertyAlias);
+  return bindQaEnvironment(client, property, containerVersionId);
+}
+
+// --- Validación ---
+
+/**
+ * Primera línea de defensa contra Custom HTML peligroso — no reemplaza la
+ * revisión humana obligatoria antes de publicar (regla no negociable de
+ * CLAUDE.md/SECURITY.md).
+ */
+export async function gtm_validate_custom_html(
+  html: string
+): Promise<{ valid: boolean; errors: string[]; warnings: string[] }> {
+  return validateCustomHTML(html);
+}
+
+// --- Documentación ---
+export { gtm_export_catalog } from '../../catalog/export.js';
+

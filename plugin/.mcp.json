@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "gtm": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server/index.mjs"],
+      "env": { "GTM_AGENT_DATA_DIR": "${CLAUDE_PLUGIN_DATA}" }
+    }
+  }
+}
