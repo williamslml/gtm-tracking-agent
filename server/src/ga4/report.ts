@@ -1,7 +1,7 @@
 /** Lecturas de GA4 en vivo. No se guarda ninguna métrica. */
 import { AppError } from '../lib/errors.js';
 import { getProperty, setGa4Link, type GtmPropertyRecord } from '../gtm/client.js';
-import { stapeGa4Client, type Ga4Api, type Ga4ReportRequest } from './stape-client.js';
+import { stapeGa4Client, type Ga4Api, type Ga4CustomDimension, type Ga4ReportRequest } from './stape-client.js';
 
 const PAGE_SIZE = 50_000;
 
@@ -33,6 +33,12 @@ export async function linkGa4(propertyAlias: string, ga4PropertyId: string, meas
   const { timeZone } = await api.getProperty(ga4PropertyId);
   if (!timeZone) throw new AppError('GA4_API_ERROR', `La propiedad de GA4 "${ga4PropertyId}" no informó su zona horaria.`);
   return setGa4Link(propertyAlias, { ga4PropertyId, measurementId, timezone: timeZone });
+}
+
+/** Parámetros que el cliente registró en GA4 como dimensiones personalizadas. */
+export async function readCustomDefinitions(link: Ga4Link): Promise<Ga4CustomDimension[]> {
+  if (!api.listCustomDimensions) throw new AppError('GA4_API_ERROR', 'No se pueden leer las dimensiones personalizadas.');
+  return api.listCustomDimensions(link.ga4PropertyId);
 }
 
 export interface Ga4Rows {

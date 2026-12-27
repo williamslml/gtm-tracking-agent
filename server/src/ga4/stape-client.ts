@@ -24,6 +24,13 @@ export interface Ga4Api {
   listAccountSummaries(): Promise<analyticsadmin_v1beta.Schema$GoogleAnalyticsAdminV1betaAccountSummary[]>;
   getProperty(propertyId: string): Promise<analyticsadmin_v1beta.Schema$GoogleAnalyticsAdminV1betaProperty>;
   runReport(request: Ga4ReportRequest): Promise<analyticsdata_v1beta.Schema$RunReportResponse>;
+  listCustomDimensions?(propertyId: string): Promise<Ga4CustomDimension[]>;
+}
+
+export interface Ga4CustomDimension {
+  parameterName: string;
+  displayName: string;
+  scope: string;
 }
 
 type Row = Record<string, unknown>;
@@ -59,6 +66,14 @@ export function createStapeGa4Client(call: StapeCall = callStape): Ga4Api {
     async getProperty(propertyId) {
       return (await read('get_property_details', { property_id: propertyId })) as
         analyticsadmin_v1beta.Schema$GoogleAnalyticsAdminV1betaProperty;
+    },
+
+    async listCustomDimensions(propertyId) {
+      const result = (await read('get_custom_dimensions_and_metrics', { property_id: propertyId })) as Row | null;
+      const dimensions = result?.customDimensions;
+      if (!Array.isArray(dimensions)) throw new AppError('GA4_API_ERROR', 'Stape devolvió las dimensiones de GA4 en un formato que no se pudo leer.');
+      const text = (value: unknown) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 100) : '');
+      return (dimensions as Row[]).flatMap((item) => (text(item.parameterName) ? [{ parameterName: text(item.parameterName), displayName: text(item.displayName), scope: text(item.scope) }] : []));
     },
 
     async runReport(request) {

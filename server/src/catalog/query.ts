@@ -10,7 +10,7 @@ import { getMostRecentApprovedPendingItemForEntity } from '../gtm/pending-items.
 import { extractSdkEventName, extractTagEventName, isSdkInstallTag } from '../gtm/tagging-style.js';
 import { PLATFORM_CATALOG, type PlatformId } from '../gtm/platform-catalog/catalog.js';
 import { platformOfTemplate } from '../gtm/platform-suggestions.js';
-import { listKnowledge } from '../gtm/knowledge.js';
+import { listVocabulary } from '../gtm/knowledge.js';
 import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
 import { propertyState } from '../store/state.js';
@@ -118,7 +118,7 @@ export interface PropertyCatalog {
 export async function readPropertyCatalog(property: GtmPropertyRecord, options: { withRemoved?: boolean } = {}): Promise<PropertyCatalog> {
   const { alias } = property;
   const published = await syncPublished(alias);
-  const [managedTags, knowledge] = await Promise.all([listAgentManagedEntities(alias, 'tag'), listKnowledge()]);
+  const [managedTags, knowledge] = await Promise.all([listAgentManagedEntities(alias, 'tag'), listVocabulary()]);
   const managed = new Set(managedTags.map((tag) => tag.gtmEntityId));
   const described = readDescriptions(property.client, alias);
   const general = new Map(knowledge.parameters.map((parameter) => [parameter.name, parameter.description]));

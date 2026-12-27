@@ -58,7 +58,9 @@ No las reabras sin que se pida. El porqué está en `docs/ARCHITECTURE.md`. Si e
 - **El SDK del plugin es opcional.** Se pregunta siempre si la persona usa el suyo (en GTM o en el código del sitio), el del plugin o ninguno. Uno propio no se instala, migra ni modifica.
 - **El SDK del plugin, solo por jsDelivr**, desde este repositorio de GitHub, con el commit exacto y SRI. Pasa por la misma revisión que cualquier cambio.
 - **Plantillas oficiales de la galería**, con consentimiento guardado. Única excepción: `luratic/TikTok` para la base de TikTok, fijada por `sha`.
-- **Ocho comandos:** `setup`, `audit`, `create`, `fix`, `publish`, `rollback`, `events` y `health`. Probar no es un comando: lo hacen `create`, `fix` y `publish` con lo pendiente, y `health` con lo publicado.
+- **Nueve comandos:** `setup`, `learn`, `audit`, `create`, `fix`, `publish`, `rollback`, `events` y `health`. Probar no es un comando: lo hacen `create`, `fix` y `publish` con lo pendiente, y `health` con lo publicado.
+- **Nombres de eventos, en este orden:** lo que pide la persona, las convenciones del cliente (`convenciones.md`), Knowledge y la convención por defecto del plugin, que vive en el código y no en las notas.
+- **Lo propio de cada cliente se anota una vez.** Sus limitaciones y decisiones van en `decisiones.md` y se leen antes de trabajar.
 - **Fuera de alcance:** sGTM, plantillas propias, equipos, cuentas, correos, alertas automáticas y servicios propios en internet.
 
 ## Límites

@@ -89,6 +89,16 @@ describe('el diálogo', () => {
   });
 });
 
+describe('dos contenedores en el mismo sitio', () => {
+  it('el diálogo nombra el contenedor para saber cuál se publica', async () => {
+    await registerTestProperty('otra');
+    container.publishWorkspace('Base');
+    const other = container.addVersion({ name: 'Hecha en GTM' });
+    await publish(other.containerVersionId!);
+    expect(ask.mock.calls[0]![0].message.split('\n')[0]).toBe(`¿Publicar la versión ${other.containerVersionId} en sitio.test (${container.publicId})?`);
+  });
+});
+
 describe('lo que nunca se publica', () => {
   it('una versión de prueba, la que ya está publicada o una que no existe', async () => {
     await addEvent(container, 'compra', { qa: true });

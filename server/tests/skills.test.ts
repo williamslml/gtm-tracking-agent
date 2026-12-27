@@ -10,7 +10,7 @@ const skillsDir = join(root, 'plugin/skills');
 const read = (path: string) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const readDoc = (path: string) => read(join(root, path));
 
-const COMMANDS = ['audit', 'create', 'events', 'fix', 'health', 'publish', 'rollback', 'setup'];
+const COMMANDS = ['audit', 'create', 'events', 'fix', 'health', 'learn', 'publish', 'rollback', 'setup'];
 const MAIN = 'tracking';
 const TOOL_PREFIX = 'mcp__plugin_gtm-tracking_gtm__';
 
@@ -30,7 +30,7 @@ const files = readdirSync(skillsDir, { recursive: true, encoding: 'utf8' })
 const handwritten = files.filter((file) => !file.name.includes('/generated/'));
 
 /** Notas de la persona que las skills nombran: no son referencias del plugin. */
-const NOTES = new Set(['catalogo.md', 'monitoreo.md']);
+const NOTES = new Set(['catalogo.md', 'monitoreo.md', 'convenciones.md', 'decisiones.md']);
 
 /** Cada herramienta de docs/API.md, con su tipo y los parámetros de su firma. */
 const api = new Map(
@@ -41,7 +41,7 @@ const api = new Map(
 );
 
 describe('skills del plugin', () => {
-  it('expone exactamente los ocho comandos y una skill principal que no es un comando', () => {
+  it('expone exactamente los nueve comandos y una skill principal que no es un comando', () => {
     const hidden = skills.filter((skill) => skill.fields['user-invocable'] === 'false').map((skill) => skill.dir);
     expect(hidden).toEqual([MAIN]);
     expect(skills.filter((skill) => !hidden.includes(skill.dir)).map((skill) => skill.dir).sort()).toEqual(COMMANDS);

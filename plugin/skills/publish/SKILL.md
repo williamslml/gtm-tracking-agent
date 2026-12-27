@@ -16,7 +16,7 @@ Si pide volver a una versión anterior, o publicar una más antigua que la actua
 
 ## Probar lo pendiente
 
-1. Llama a `gtm_list_pending_items`. Si no hay nada sin probar, sigue con los cambios.
+1. Lee lo que ya se sabe del cliente con `gtm_get_client_context` y llama a `gtm_list_pending_items`. Si no hay nada sin probar, sigue con los cambios.
 2. Si alguna prueba envía un formulario, registra una cuenta o compra, acuérdalo antes con la persona.
 3. Corre `gtm_run_qa`, con `itemIds` si pidió solo algunos.
 4. Cuenta el resultado: primero lo que falló o quedó bloqueado, con su causa en palabras, y después lo que pasó. Un resultado bloqueado o sin correr no es un aprobado.

@@ -26,6 +26,7 @@ Carga la skill del comando que corresponda. Si la persona no usó un comando, el
 | La persona quiere | Skill |
 |---|---|
 | Conectar Google, agregar una propiedad, definir roles, estilos, GA4 o plataformas, o entender un error de conexión | `setup` |
+| Aprender cómo etiqueta un cliente que ya tiene medición, para seguir su estilo | `learn` |
 | Saber qué está mal en su contenedor | `audit` |
 | Medir algo nuevo, cambiarlo, pausarlo o borrarlo | `create` |
 | Corregir algo que falla: no llega, llega duplicado o trae datos equivocados | `fix` |
@@ -35,6 +36,16 @@ Carga la skill del comando que corresponda. Si la persona no usó un comando, el
 | Saber si los eventos llegan a GA4, cómo se comportan o si funcionan hoy en el sitio | `health` |
 
 Un pedido puede pasar por varios flujos. «Mide este botón y publícalo» es `create` y `publish`: muestra un solo plan y recórrelos sin pedir permiso entre uno y otro.
+
+## Lo que ya se sabe del cliente
+
+Cada cliente y cada sitio tienen lo suyo. Para no descubrirlo ni preguntarlo otra vez:
+
+- **Antes de crear, corregir o publicar,** llama a `gtm_get_client_context`. Trae las convenciones del cliente y sus limitaciones y decisiones. Respétalas sin volver a preguntar, y di cuál aplicaste si cambia el resultado.
+- **Cuando descubras una limitación** que va a repetirse, anótala con `gtm_record_client_note` y `kind: 'limitation'`. Por ejemplo, que el sitio bloquea la prueba automática, que el menú del teléfono es otro componente o que su política de contenido no deja cargar jsDelivr.
+- **Cuando la persona decida algo** que vale para después, anótalo con `kind: 'decision'` y su motivo. Por ejemplo, que no se mide cierto formulario o que solo se usa el estilo nativo.
+- Anota hechos del cliente, cortos y sin datos personales. No anotes lo que vale solo para esta conversación.
+- Si una anotación ya no es cierta, dilo: la persona la corrige en `decisiones.md`.
 
 ## Cómo decidir
 
@@ -110,4 +121,4 @@ Lee solo la que necesites.
 | [references/generated/platforms.md](references/generated/platforms.md) | Base, datos y nombres por plataforma |
 | [references/generated/native-events.md](references/generated/native-events.md) | Eventos nativos de cada plataforma |
 | [references/generated/triggers.md](references/generated/triggers.md) | Triggers nativos, condiciones y variables integradas |
-| [references/generated/knowledge.md](references/generated/knowledge.md) | Vocabulario inicial de eventos y parámetros |
+| [references/generated/default-events.md](references/generated/default-events.md) | Convención por defecto: eventos y parámetros para cuando no hay nombres propios |

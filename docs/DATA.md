@@ -54,6 +54,8 @@ GTM Tracking Agent/
     knowledge/eventos.md
     knowledge/catalogo.md
     knowledge/monitoreo.md
+    knowledge/convenciones.md
+    knowledge/decisiones.md
     work/informes/<tipo>_<propiedad>_<fecha>.md
 ```
 
@@ -99,9 +101,17 @@ Todos los eventos publicados del cliente, una sección por propiedad: `Evento | 
 
 Los eventos que la persona eligió vigilar, una sección por propiedad: `Evento | Por qué importa`. El monitoreo revisa solo estos; la auditoría, estos o todo el catálogo, según lo que se pida. Se cambia con `gtm_set_monitored_events` o a mano. No guarda resultados: se leen de GA4 en cada consulta.
 
+### convenciones.md
+
+Cómo etiqueta cada propiedad. La escribe `gtm_save_conventions` con lo publicado en GTM y lo que llega a GA4. Dos secciones por propiedad: `## <propiedad>` con `Aspecto | Lo que usa` (nombres, estilo, parámetros y triggers más usados, fuentes de los datos, dimensiones de GA4 y las reglas que confirmó la persona) y `## <propiedad> · eventos` con `Evento | Parámetros | Plataformas | Se activa con`. El plugin la sigue al crear eventos nuevos.
+
+### decisiones.md
+
+Limitaciones del sitio y decisiones de cada propiedad, una sección por propiedad: `Fecha | Tipo | Detalle | Motivo`. El tipo es Limitación o Decisión. Se agrega con `gtm_record_client_note` o a mano. El plugin la lee antes de trabajar, para no volver a descubrir ni a preguntar lo mismo.
+
 ### knowledge.md
 
-Nombres comunes a todos los clientes. Trae 55 eventos y 32 parámetros, y admite 150 de cada uno.
+Nombres propios, comunes a todos los clientes. Empieza vacío y admite 150 eventos y 150 parámetros. Lo que no tiene nombre propio usa la convención por defecto del plugin (55 eventos y 32 parámetros), que vive en el código y no en las notas: así se actualiza con el plugin y nadie la cambia por error. Una nota creada antes conserva la lista copiada y se lee como vocabulario propio.
 
 - `## Eventos`: `Evento | Descripción | Parámetros`. Los que no son obligatorios llevan `(opcional)`.
 - `## Parámetros`: `Parámetro | Descripción | Tipo`. Tipos: texto, número, moneda, fecha y lista de productos.

@@ -5,7 +5,8 @@ import { eventsInVersion, readPropertyCatalog } from '../catalog/query.js';
 import { detectContainerRoles } from '../gtm/container-detection.js';
 import { pickDefaultWorkspaceId } from '../gtm/api/workspaces.js';
 import { getGtmClient, getProperty } from '../gtm/client.js';
-import { listKnowledge } from '../gtm/knowledge.js';
+import { readClientContext } from '../gtm/client-context.js';
+import { listVocabulary } from '../gtm/knowledge.js';
 import { extractSdkEventName, extractTagEventName, isSdkInstallTag } from '../gtm/tagging-style.js';
 import { findDuplicateDestinations, listPlatformConnections } from '../gtm/platform-consents.js';
 import { monitorProperty } from '../ga4/monitor.js';
@@ -65,7 +66,13 @@ export async function auditProperty(propertyAlias: string, options: { scope?: Au
   operation.progress?.(0, 4, 'Leyendo el contenedor');
   const { rows, published } = await readPropertyCatalog(property);
   const { live } = published;
-  const knowledge = await attempt('Nombres frente a Knowledge', listKnowledge);
+  const vocabulary = await attempt('Nombres frente a Knowledge', listVocabulary);
+  // Los nombres que el cliente ya usa y confirmó no son un error de nomenclatura.
+  const own = (readClientContext(property).conventions?.events ?? []).filter((event) => !vocabulary?.events.some((known) => known.name === event.name));
+  const knowledge = vocabulary && {
+    ...vocabulary,
+    events: [...vocabulary.events, ...own.map((event) => ({ name: event.name, description: '', protectionLevel: 'custom' as const, parameters: [] }))],
+  };
   const publishedPart = live && (scope === 'all' ? live : partOf(live, watched));
   const within = (...parts: Array<tagmanager_v2.Schema$ContainerVersion | null>) =>
     scope === 'all' ? () => true : findingsWithin(parts.filter((part) => part !== null), watched);

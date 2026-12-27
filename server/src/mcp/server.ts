@@ -6,6 +6,7 @@ import { closeProcessResources, registerProcessShutdown } from '../lib/graceful-
 import { pruneEvidence } from '../store/evidence.js';
 import { registerCatalogTools } from './register/catalog.js';
 import { registerConnectionTools } from './register/connection.js';
+import { registerContextTools } from './register/context.js';
 import { registerMonitoringTools } from './register/monitoring.js';
 import { registerPlatformTools } from './register/platforms.js';
 import { registerPropertyTools } from './register/properties.js';
@@ -31,6 +32,7 @@ export function createServer(): { server: McpServer; tools: RegisteredTool[] } {
   registerVersionTools(tool);
   registerCatalogTools(tool);
   registerMonitoringTools(tool);
+  registerContextTools(tool);
   return { server, tools: registered };
 }
 

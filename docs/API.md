@@ -177,7 +177,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `gtm_list_discarded_versions(propertyAlias)` | L | Versiones de prueba que ya se pueden borrar. |
 | `gtm_cleanup_discarded_versions(propertyAlias, versionIds)` | B | Borra varias versiones de prueba. |
 
-`gtm_publish_version` es el único camino que cambia el sitio. Se usa solo si la persona pidió publicar o revertir. El diálogo es una pregunta («¿Publicar la versión 5 en sitio.com?» o «¿Volver a…?») y, debajo, solo las líneas que tienen algo: `Tags nuevos`, `Tags modificados`, `Tags eliminados` y `Tags pausados`, con su cantidad, y `QA` con `Aprobado`, `Con pendientes`, `Sin probar` o `Ya publicada`. No lista nombres: mide lo mismo con 2 cambios que con 200. El detalle se muestra antes, en la conversación. No publica una versión `agent-qa-…` ni la que ya está publicada. Una versión preparada se vuelve a comprobar antes: si una aprobación de QA venció, no sale. Una que no preparó el plugin ni estuvo publicada se puede publicar, con un aviso de que no pasó el QA. Después comprueba que GTM la sirva.
+`gtm_publish_version` es el único camino que cambia el sitio. Se usa solo si la persona pidió publicar o revertir. El diálogo es una pregunta («¿Publicar la versión 5 en sitio.com?» o «¿Volver a…?», con el contenedor entre paréntesis si el sitio tiene más de uno) y, debajo, solo las líneas que tienen algo: `Tags nuevos`, `Tags modificados`, `Tags eliminados` y `Tags pausados`, con su cantidad, y `QA` con `Aprobado`, `Con pendientes`, `Sin probar` o `Ya publicada`. No lista nombres: mide lo mismo con 2 cambios que con 200. El detalle se muestra antes, en la conversación. No publica una versión `agent-qa-…` ni la que ya está publicada. Una versión preparada se vuelve a comprobar antes: si una aprobación de QA venció, no sale. Una que no preparó el plugin ni estuvo publicada se puede publicar, con un aviso de que no pasó el QA. Después comprueba que GTM la sirva.
 
 `gtm_prepare_version` se niega a apagar algo que hoy está publicado, por pausarlo o por borrarlo. Con `allowPausingLive`, la persona lo confirma en un diálogo. También confirma si cambia un tag publicado que el plugin no gestiona, aunque el cambio venga de su trigger o de una variable. «Vinculación de conversiones» no envía datos, así que sale sin prueba propia y con un aviso.
 
@@ -193,13 +193,26 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | `gtm_update_catalog_description(propertyAlias, eventName, parameterName, description)` | P | Describe un parámetro de un evento. |
 | `gtm_validate_catalog_events(propertyAlias, tagIds?)` | P | Prueba en el sitio los eventos ya publicados. `withoutTest` son los que no tienen una prueba que repetir. |
 | `gtm_start_correction(propertyAlias, tagIds)` | P | Abre una corrección y devuelve lo que hay que revisar. |
-| `gtm_get_knowledge(search?)` | L | Nombres y descripciones de eventos y parámetros. |
+| `gtm_get_knowledge(search?)` | L | Vocabulario propio de eventos y parámetros y, en `defaults`, la convención del plugin para lo demás. |
 | `gtm_save_knowledge_event(name, newName?, description?, parameters?)` | P | Agrega o cambia un evento. |
 | `gtm_delete_knowledge_event(name)` | P | Quita un evento propio. |
 | `gtm_save_knowledge_parameter(name, newName?, description?, type?)` | P | Agrega o cambia un parámetro. |
 | `gtm_delete_knowledge_parameter(name)` | P | Quita un parámetro. |
 
 `filters`: `propertyAlias`, `status` (`active` o `removed`), `sinceDate`, `untilDate`, `search` y `missingDescription`.
+
+## Convenciones y contexto del cliente
+
+| Herramienta | Tipo | Qué hace |
+|---|---|---|
+| `gtm_analyze_conventions(propertyAlias)` | L | Resume cómo etiqueta la propiedad, con lo publicado en GTM y lo que llega a GA4. |
+| `gtm_save_conventions(propertyAlias, rules?)` | P | Deja al día `convenciones.md` con el análisis y las reglas que la persona confirmó. |
+| `gtm_get_client_context(propertyAlias)` | L | Convenciones guardadas, limitaciones y decisiones de la propiedad. |
+| `gtm_record_client_note(propertyAlias, kind, text, reason?)` | P | Anota una limitación (`limitation`) o una decisión (`decision`) en `decisiones.md`. |
+
+- El análisis devuelve el estilo de nombres (`snake_case`, `camelCase`…), hasta 100 eventos con sus parámetros, plataformas y triggers, los parámetros y triggers más usados, de dónde salen los datos y, con GA4 vinculado, los eventos recibidos en 28 días, los que no salen del contenedor y las dimensiones personalizadas. `notReviewed` dice lo que no se pudo mirar.
+- Orden para nombrar un evento nuevo: lo que pide la persona, las convenciones del cliente, Knowledge y, por último, la convención por defecto.
+- Las anotaciones tienen entre 3 y 300 caracteres y hasta 100 por propiedad. No llevan datos personales ni secretos.
 
 ## Auditoría y monitoreo
 

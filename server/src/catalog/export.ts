@@ -1,6 +1,6 @@
 /** Catálogo completo de eventos y exportaciones con filtro. En la carpeta de notas todo es `.md`. */
 import { getProperty, listProperties, type GtmPropertyRecord } from '../gtm/client.js';
-import { listKnowledge } from '../gtm/knowledge.js';
+import { listVocabulary } from '../gtm/knowledge.js';
 import { AppError } from '../lib/errors.js';
 import { cleanForReport } from '../lib/redact.js';
 import { readState } from '../store/state.js';
@@ -53,7 +53,7 @@ function dataOf(row: CatalogRow): string {
 }
 
 async function tableOf(rows: readonly CatalogRow[], withProperty = false): Promise<MarkdownTable> {
-  const meaning = new Map((await listKnowledge()).events.map((event) => [event.name, event.description]));
+  const meaning = new Map((await listVocabulary()).events.map((event) => [event.name, event.description]));
   const sorted = [...rows].sort((a, b) => a.status.localeCompare(b.status) || a.eventName.localeCompare(b.eventName, 'es'));
   return {
     headers: [...(withProperty ? ['Propiedad'] : []), ...HEADERS],

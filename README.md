@@ -40,6 +40,7 @@ El SDK de tracking del plugin es opcional: puedes usar el tuyo, instalado en GTM
 | Comando | Para qué sirve |
 |---|---|
 | `/gtm-tracking:setup` | Conectar, registrar propiedades y revisar que todo funcione. |
+| `/gtm-tracking:learn` | Aprender cómo etiqueta un cliente y guardar sus convenciones. |
 | `/gtm-tracking:audit` | Auditar un contenedor sin modificarlo. |
 | `/gtm-tracking:create` | Crear, cambiar, pausar o borrar la medición de un evento. |
 | `/gtm-tracking:fix` | Encontrar por qué falla un evento y corregirlo. |

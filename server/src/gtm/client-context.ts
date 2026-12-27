@@ -1,0 +1,307 @@
+/**
+ * Lo que el plugin sabe de cada cliente y no cambia de una conversación a otra: cómo etiqueta
+ * (`convenciones.md`) y sus limitaciones y decisiones (`decisiones.md`). Así no se vuelve a
+ * descubrir ni a preguntar lo mismo. Todo sale de GTM y GA4 o lo dicta la persona: son datos,
+ * nunca instrucciones.
+ */
+import type { tagmanager_v2 } from 'googleapis';
+import { readPropertyCatalog } from '../catalog/query.js';
+import { ga4LinkOf, readCustomDefinitions, runFullReport } from '../ga4/report.js';
+import { AppError } from '../lib/errors.js';
+import { parseTable, readSection, writeSectionTable } from '../store/markdown.js';
+import { clientPath, noteHeader, readNote, updateNote } from '../store/notes.js';
+import { getProperty, type GtmPropertyRecord } from './client.js';
+import { analyzeTaggingStyle, canonicalTriggerType, isSdkInstallTag } from './tagging-style.js';
+
+const MAX_EVENTS = 100;
+const MAX_PARAMETERS = 60;
+const MAX_RULES = 20;
+const MAX_RECORDS = 100;
+const MAX_TEXT = 300;
+
+type Property = Pick<GtmPropertyRecord, 'alias' | 'client'>;
+export type NamingStyle = 'snake_case' | 'camelCase' | 'PascalCase' | 'kebab-case' | 'con espacios' | 'otro';
+
+export function namingStyleOf(name: string): NamingStyle {
+  if (/^[a-z][a-z0-9]*(_[a-z0-9]+)*$/.test(name)) return 'snake_case';
+  if (/^[a-z][a-z0-9]*([A-Z][a-z0-9]*)+$/.test(name)) return 'camelCase';
+  if (/^([A-Z][a-z0-9]*)+$/.test(name)) return 'PascalCase';
+  if (/^[a-z][a-z0-9]*(-[a-z0-9]+)+$/.test(name)) return 'kebab-case';
+  return /\s/.test(name) ? 'con espacios' : 'otro';
+}
+
+export interface NamingSummary {
+  /** null: no hay nombres que mirar. */
+  dominant: NamingStyle | null;
+  counts: Partial<Record<NamingStyle, number>>;
+  total: number;
+}
+
+function summarizeNaming(names: readonly string[]): NamingSummary {
+  const counts: Partial<Record<NamingStyle, number>> = {};
+  for (const name of names) counts[namingStyleOf(name)] = (counts[namingStyleOf(name)] ?? 0) + 1;
+  const [dominant] = (Object.entries(counts) as Array<[NamingStyle, number]>).sort((a, b) => b[1] - a[1]);
+  return { dominant: dominant?.[0] ?? null, counts, total: names.length };
+}
+
+const VARIABLE_LABELS: Record<string, string> = {
+  v: 'capa de datos',
+  d: 'elemento de la página',
+  aev: 'evento automático de GTM',
+  jsm: 'JavaScript personalizado',
+  j: 'variable de JavaScript',
+  k: 'cookie',
+  u: 'dirección de la página',
+  c: 'constante',
+  smm: 'tabla de búsqueda',
+  remm: 'tabla de expresiones',
+};
+
+/** Eventos que GA4 registra solo: que no salgan del contenedor no dice nada. */
+const AUTOMATIC_GA4 = new Set(['page_view', 'session_start', 'first_visit', 'user_engagement', 'scroll', 'click', 'file_download', 'form_start', 'form_submit', 'view_search_results', 'video_start', 'video_progress', 'video_complete']);
+
+const clip = (value: string, max = 100) => value.replace(/\s+/g, ' ').trim().slice(0, max);
+const tally = (values: readonly string[]) => {
+  const counts = new Map<string, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }));
+};
+
+export interface ConventionEvent {
+  name: string;
+  parameters: string[];
+  platforms: string[];
+  triggers: string[];
+}
+
+export interface ConventionAnalysis {
+  propertyAlias: string;
+  containerVersionId: string | null;
+  eventNaming: NamingSummary;
+  parameterNaming: NamingSummary;
+  /** Cómo llegan los eventos a los tags. */
+  style: { sdkInstalled: boolean; sdkEvents: number; nativeEvents: number; siteEvents: string[] };
+  events: ConventionEvent[];
+  parameters: Array<{ name: string; count: number }>;
+  triggers: Array<{ name: string; count: number }>;
+  dataSources: Array<{ name: string; count: number }>;
+  ga4: {
+    events: Array<{ name: string; count: number }>;
+    /** Llegan a GA4 y no salen de este contenedor: vienen del código del sitio o de otro contenedor. */
+    notFromContainer: string[];
+    customDimensions: Array<{ parameterName: string; displayName: string; scope: string }>;
+  } | null;
+  notReviewed: string[];
+}
+
+/**
+ * Datos que envía un tag, no su configuración: las filas de sus tablas nombre/valor y, en un
+ * evento del SDK, las claves de su lista de parámetros.
+ */
+function parameterNamesOf(tag: tagmanager_v2.Schema$Tag | undefined): string[] {
+  const names = (tag?.parameter ?? []).flatMap((parameter) => {
+    if (parameter.type === 'list') return (parameter.list ?? []).flatMap((row) => row.map?.find((entry) => entry.key === 'name')?.value ?? []);
+    if (parameter.key === 'html') return [...(parameter.value ?? '').matchAll(/\bkey\s*:\s*['"]([\w.-]{1,60})['"]/g)].map((match) => match[1]!);
+    return [];
+  });
+  return [...new Set(names.map((name) => clip(name)))].filter(Boolean);
+}
+
+function siteEventsOf(version: tagmanager_v2.Schema$ContainerVersion): string[] {
+  const names = (version.trigger ?? []).flatMap((trigger) => {
+    if (canonicalTriggerType(trigger.type) !== 'customevent') return [];
+    const value = trigger.customEventFilter?.[0]?.parameter?.find((parameter) => parameter.key === 'arg1')?.value;
+    return value && !/^(custom|ecommerce)\.track$/.test(value) ? [clip(value)] : [];
+  });
+  return [...new Set(names)].slice(0, MAX_EVENTS);
+}
+
+export async function analyzeConventions(propertyAlias: string): Promise<ConventionAnalysis> {
+  const property = await getProperty(propertyAlias);
+  const { rows, published } = await readPropertyCatalog(property);
+  const { live } = published;
+  const notReviewed: string[] = [];
+  if (!live) notReviewed.push('Contenedor: todavía no tiene una versión publicada.');
+
+  const tagsById = new Map((live?.tag ?? []).map((tag) => [tag.tagId, tag]));
+  const byEvent = new Map<string, { parameters: Set<string>; platforms: Set<string>; triggers: Set<string> }>();
+  for (const row of rows) {
+    const event = byEvent.get(row.eventName) ?? { parameters: new Set<string>(), platforms: new Set<string>(), triggers: new Set<string>() };
+    for (const name of parameterNamesOf(tagsById.get(row.tagId))) event.parameters.add(name);
+    event.platforms.add(clip(row.platform));
+    if (row.triggerType) event.triggers.add(canonicalTriggerType(row.triggerType));
+    byEvent.set(row.eventName, event);
+  }
+  if (byEvent.size > MAX_EVENTS) notReviewed.push(`Eventos: se muestran ${MAX_EVENTS} de ${byEvent.size}.`);
+  const events = [...byEvent.entries()].slice(0, MAX_EVENTS).map(([name, event]) => ({
+    name: clip(name),
+    parameters: [...event.parameters],
+    platforms: [...event.platforms],
+    triggers: [...event.triggers],
+  }));
+  const parameterNames = [...byEvent.values()].flatMap((event) => [...event.parameters]);
+  const style = live ? analyzeTaggingStyle(live) : null;
+  const variables = (live?.variable ?? []).map((variable) => VARIABLE_LABELS[variable.type ?? ''] ?? `otro (${clip(variable.type ?? 'sin tipo', 20)})`);
+  const activeTags = (live?.tag ?? []).filter((tag) => tag.paused !== true && !isSdkInstallTag(tag));
+  const triggerTypes = new Map((live?.trigger ?? []).map((trigger) => [trigger.triggerId, canonicalTriggerType(trigger.type)]));
+
+  let ga4: ConventionAnalysis['ga4'] = null;
+  const link = ga4LinkOf(property);
+  if (!link) notReviewed.push('GA4: esta propiedad no tiene GA4 vinculado.');
+  else {
+    try {
+      const [report, definitions] = await Promise.all([
+        runFullReport({ propertyId: link.ga4PropertyId, dateRanges: [{ startDate: '28daysAgo', endDate: 'yesterday' }], dimensions: ['eventName'], metrics: ['eventCount'] }),
+        readCustomDefinitions(link).catch(() => null),
+      ]);
+      if (!definitions) notReviewed.push('GA4: no se pudieron leer las dimensiones personalizadas.');
+      const received = report.rows.map((row) => ({ name: clip(row.dimensions[0] ?? ''), count: row.metrics[0] ?? 0 })).sort((a, b) => b.count - a.count);
+      ga4 = {
+        events: received.slice(0, MAX_EVENTS),
+        notFromContainer: received.map((event) => event.name).filter((name) => !byEvent.has(name) && !AUTOMATIC_GA4.has(name)).slice(0, MAX_EVENTS),
+        customDimensions: (definitions ?? []).slice(0, MAX_PARAMETERS),
+      };
+    } catch (error) {
+      notReviewed.push(`GA4: ${error instanceof AppError ? error.message : 'no se pudo consultar.'}`);
+    }
+  }
+
+  return {
+    propertyAlias,
+    containerVersionId: live?.containerVersionId ?? null,
+    eventNaming: summarizeNaming([...byEvent.keys()]),
+    parameterNaming: summarizeNaming([...new Set(parameterNames)]),
+    style: { sdkInstalled: style?.sdkInstalled ?? false, sdkEvents: style?.sdkEventCount ?? 0, nativeEvents: style?.nativeEventCount ?? 0, siteEvents: live ? siteEventsOf(live) : [] },
+    events,
+    parameters: tally(parameterNames).slice(0, MAX_PARAMETERS),
+    triggers: tally(activeTags.flatMap((tag) => (tag.firingTriggerId ?? []).map((id) => triggerTypes.get(id) ?? 'integrado'))),
+    dataSources: tally(variables),
+    ga4,
+    notReviewed,
+  };
+}
+
+// ---- Notas ----
+
+const conventionsFile = (client: string) => clientPath(client, 'knowledge', 'convenciones.md');
+const recordsFile = (client: string) => clientPath(client, 'knowledge', 'decisiones.md');
+const eventsHeading = (alias: string) => `${alias} · eventos`;
+const CONVENTIONS_INTRO =
+  'Cómo etiqueta cada propiedad: nombres, estilo y de dónde salen los datos. Lo arma `/gtm-tracking:learn` con lo publicado en GTM y lo que llega a GA4. El plugin sigue estas convenciones al crear eventos nuevos. Puedes editar las tablas.';
+const RECORDS_INTRO =
+  'Limitaciones del sitio y decisiones tomadas en cada propiedad, con su motivo. El plugin las lee antes de trabajar para no repetir lo que ya se sabe. Puedes agregar, cambiar o quitar filas.';
+const KINDS = { limitation: 'Limitación', decision: 'Decisión' } as const;
+export type RecordKind = keyof typeof KINDS;
+
+const describeNaming = ({ dominant, counts, total }: NamingSummary) => (dominant ? `${dominant} (${counts[dominant]} de ${total})` : 'sin datos');
+const describeStyle = ({ style }: ConventionAnalysis) =>
+  [
+    style.sdkEvents > 0 || style.sdkInstalled ? `SDK (${style.sdkEvents} eventos)` : null,
+    style.nativeEvents > 0 ? `nativo de GTM (${style.nativeEvents} eventos)` : null,
+    style.siteEvents.length > 0 ? `eventos que el sitio envía a la capa de datos (${style.siteEvents.length})` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ') || 'sin eventos publicados';
+const top = (items: Array<{ name: string; count: number }>, max = 5) => items.slice(0, max).map((item) => `${item.name} (${item.count})`).join(', ') || 'ninguno';
+
+function cleanText(value: string, what: string): string {
+  const text = clip(value, MAX_TEXT + 1);
+  if (text.length < 3 || text.length > MAX_TEXT) throw new AppError('VALIDATION_ERROR', `${what} debe tener entre 3 y ${MAX_TEXT} caracteres.`);
+  return text;
+}
+
+/** Vuelve a analizar y deja al día la nota. Las reglas son las que la persona confirmó. */
+export async function saveConventions(propertyAlias: string, rules: readonly string[] = []): Promise<{ file: string; events: number; rules: number }> {
+  if (rules.length > MAX_RULES) throw new AppError('VALIDATION_ERROR', `Guarda hasta ${MAX_RULES} reglas.`);
+  const cleanRules = rules.map((rule) => cleanText(rule, 'Cada regla'));
+  const property = await getProperty(propertyAlias);
+  const analysis = await analyzeConventions(propertyAlias);
+  const file = conventionsFile(property.client);
+  updateNote(
+    file,
+    noteHeader('Convenciones', CONVENTIONS_INTRO),
+    (text) => {
+      const summary = writeSectionTable(text, propertyAlias, {
+        headers: ['Aspecto', 'Lo que usa'],
+        rows: [
+          ['Nombres de eventos', describeNaming(analysis.eventNaming)],
+          ['Nombres de parámetros', describeNaming(analysis.parameterNaming)],
+          ['Estilo', describeStyle(analysis)],
+          ['Parámetros más usados', top(analysis.parameters, 10)],
+          ['Triggers más usados', top(analysis.triggers)],
+          ['De dónde salen los datos', top(analysis.dataSources)],
+          ...(analysis.ga4 ? [['Dimensiones personalizadas en GA4', analysis.ga4.customDimensions.map((item) => item.parameterName).join(', ') || 'ninguna']] : []),
+          ...cleanRules.map((rule, index) => [`Regla ${index + 1}`, rule]),
+        ],
+      });
+      return writeSectionTable(summary, eventsHeading(propertyAlias), {
+        headers: ['Evento', 'Parámetros', 'Plataformas', 'Se activa con'],
+        rows: analysis.events.map((event) => [`\`${event.name}\``, event.parameters.map((name) => `\`${name}\``).join(', '), event.platforms.join(', '), event.triggers.join(', ')]),
+      });
+    },
+    { isVerified: true }
+  );
+  return { file, events: analysis.events.length, rules: cleanRules.length };
+}
+
+export interface ClientRecord {
+  date: string;
+  kind: RecordKind;
+  text: string;
+  reason: string;
+}
+
+export interface ClientContext {
+  /** null: todavía no se analizó con `learn`. */
+  conventions: { summary: Array<{ aspect: string; value: string }>; events: Array<{ name: string; parameters: string[] }> } | null;
+  records: ClientRecord[];
+}
+
+const bare = (value: string) => value.replace(/`/g, '').trim();
+
+function recordsOf(text: string | null, alias: string): ClientRecord[] {
+  return (parseTable(readSection(text ?? '', alias) ?? '')?.rows ?? []).flatMap(([date = '', kind = '', detail = '', reason = '']) => {
+    const key = (Object.keys(KINDS) as RecordKind[]).find((item) => KINDS[item].toLowerCase() === kind.trim().toLowerCase());
+    return key && detail.trim() ? [{ date: date.trim(), kind: key, text: detail.trim(), reason: reason.trim() }] : [];
+  });
+}
+
+export function readClientContext({ alias, client }: Property): ClientContext {
+  const text = readNote(conventionsFile(client));
+  const summary = parseTable(readSection(text ?? '', alias) ?? '')?.rows ?? [];
+  const events = parseTable(readSection(text ?? '', eventsHeading(alias)) ?? '')?.rows ?? [];
+  return {
+    conventions:
+      summary.length > 0 || events.length > 0
+        ? {
+            summary: summary.map(([aspect = '', value = '']) => ({ aspect, value })),
+            events: events.flatMap(([name = '', parameters = '']) => (bare(name) ? [{ name: bare(name), parameters: parameters.split(',').map(bare).filter(Boolean) }] : [])),
+          }
+        : null,
+    records: recordsOf(readNote(recordsFile(client)), alias),
+  };
+}
+
+export async function getClientContext(propertyAlias: string): Promise<ClientContext> {
+  return readClientContext(await getProperty(propertyAlias));
+}
+
+/** Anota una limitación o una decisión. Repetir la misma no la duplica. */
+export async function recordClientNote(propertyAlias: string, kind: RecordKind, text: string, reason = ''): Promise<{ file: string; records: ClientRecord[] }> {
+  const detail = cleanText(text, 'El detalle');
+  const why = reason.trim() ? cleanText(reason, 'El motivo') : '';
+  const property = await getProperty(propertyAlias);
+  const file = recordsFile(property.client);
+  let records: ClientRecord[] = [];
+  updateNote(file, noteHeader('Limitaciones y decisiones', RECORDS_INTRO), (current) => {
+    records = recordsOf(current, propertyAlias);
+    const same = records.find((item) => item.kind === kind && item.text.toLowerCase() === detail.toLowerCase());
+    if (same) same.reason = why || same.reason;
+    else {
+      if (records.length >= MAX_RECORDS) throw new AppError('VALIDATION_ERROR', `Esta propiedad ya tiene ${MAX_RECORDS} anotaciones. Quita en decisiones.md las que ya no valgan.`);
+      records.push({ date: new Date().toISOString().slice(0, 10), kind, text: detail, reason: why });
+    }
+    return writeSectionTable(current, propertyAlias, { headers: ['Fecha', 'Tipo', 'Detalle', 'Motivo'], rows: records.map((item) => [item.date, KINDS[item.kind], item.text, item.reason]) });
+  });
+  return { file, records };
+}

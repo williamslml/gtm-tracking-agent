@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getProperty } from '../../gtm/client.js';
-import { deleteKnowledgeEvent, deleteKnowledgeParameter, listKnowledge, saveKnowledgeEvent, saveKnowledgeParameter } from '../../gtm/knowledge.js';
+import { defaultVocabulary, deleteKnowledgeEvent, deleteKnowledgeParameter, listKnowledge, saveKnowledgeEvent, saveKnowledgeParameter } from '../../gtm/knowledge.js';
 import { saveDescription } from '../../catalog/descriptions.js';
 import { gtm_export_catalog, saveCatalog } from '../../catalog/export.js';
 import { queryFilteredCatalog, readPropertyCatalog, type CatalogRow } from '../../catalog/query.js';
@@ -103,14 +103,21 @@ export function registerCatalogTools(tool: Registrar): void {
 
   tool('gtm_get_knowledge', {
     title: 'Consultar Knowledge',
-    description: 'Devuelve los nombres acordados de eventos y parámetros, con su descripción. Consúltalo antes de nombrar algo nuevo.',
+    description:
+      'Devuelve el vocabulario propio de eventos y parámetros (events, parameters) y, en defaults, la convención del plugin para lo que no tiene nombre propio. Consúltalo antes de nombrar algo nuevo: gana lo propio y, si no hay, se usa defaults.',
     input: { search: z.string().max(100).optional() },
     access: 'read',
     run: async ({ search }) => {
       const { events, parameters } = await listKnowledge();
       const wanted = search?.toLowerCase();
       const match = (item: { name: string; description: string }) => !wanted || `${item.name} ${item.description}`.toLowerCase().includes(wanted);
-      return { events: events.filter(match), parameters: parameters.filter(match) };
+      const fallback = defaultVocabulary();
+      const missing = <T extends { name: string; description: string }>(items: T[], own: T[]) => items.filter((item) => match(item) && !own.some((other) => other.name.toLowerCase() === item.name.toLowerCase()));
+      return {
+        events: events.filter(match),
+        parameters: parameters.filter(match),
+        defaults: { events: missing(fallback.events, events), parameters: missing(fallback.parameters, parameters) },
+      };
     },
   });
 
@@ -130,7 +137,7 @@ export function registerCatalogTools(tool: Registrar): void {
 
   tool('gtm_delete_knowledge_event', {
     title: 'Quitar un evento de Knowledge',
-    description: 'Quita un evento propio de Knowledge. Los del estándar no se pueden quitar. Los tags de GTM no cambian.',
+    description: 'Quita un evento propio de Knowledge. Si la convención por defecto tiene uno con ese nombre, vuelve a valer ese. Los tags de GTM no cambian.',
     input: { name: nameParam },
     access: 'local',
     destructive: true,

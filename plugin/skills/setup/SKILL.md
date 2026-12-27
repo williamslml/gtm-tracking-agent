@@ -63,4 +63,4 @@ Lo que carga GTM:
 
 ## Al terminar
 
-Di qué quedó listo y qué falta, y sugiere un solo paso. Con una propiedad que ya tenía tags, `/gtm-tracking:audit`. Con una vacía, `/gtm-tracking:create`.
+Di qué quedó listo y qué falta, y sugiere un solo paso. Con una propiedad que ya tenía tags, `/gtm-tracking:learn`, para seguir el estilo del cliente. Con una vacía, `/gtm-tracking:create`.

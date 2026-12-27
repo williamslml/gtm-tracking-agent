@@ -16,7 +16,7 @@ Si lo que pide no existe todavía, o funciona y solo quiere que sea distinto, si
 
 ## Encontrar la causa
 
-Reúne primero la evidencia, según de dónde venga el problema:
+Lee lo que ya se sabe del cliente con `gtm_get_client_context`: una limitación anotada puede explicar la falla. Reúne después la evidencia, según de dónde venga el problema:
 
 - **Un evento publicado.** Encuéntralo con `gtm_query_catalog` y abre la corrección con `gtm_start_correction`, hasta 10 por vez. Devuelve su configuración, su última prueba y lo que llega a GA4. Repite la prueba en el sitio con `gtm_validate_catalog_events`.
 - **Un cambio sin publicar que no pasó la prueba.** Lee el motivo con `gtm_get_pending_item`.

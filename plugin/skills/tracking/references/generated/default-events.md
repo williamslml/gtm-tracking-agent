@@ -1,8 +1,8 @@
 <!-- Generado por scripts/generate-references.mjs. No lo edites a mano. -->
 
-# Vocabulario inicial de Knowledge
+# Convención por defecto de eventos y parámetros
 
-Lo que trae Knowledge antes de que alguien lo edite. El vocabulario vigente es el de `gtm_get_knowledge`: si difieren, vale ese.
+Nombres y parámetros que usa el plugin cuando la persona no da los suyos y ni Knowledge ni las convenciones del cliente tienen uno propio. No se guarda en las notas. `gtm_get_knowledge` la devuelve en `defaults`.
 
 ## Ecommerce de GA4
 

@@ -4,6 +4,7 @@
  */
 import { readLiveVersion, syncPublished } from '../catalog/published.js';
 import { getGtmClient, getProperty } from '../gtm/client.js';
+import { listProperties } from '../gtm/property-registry.js';
 import { QA_VERSION_PREFIX } from '../gtm/versions.js';
 import { AppError } from '../lib/errors.js';
 import type { tagmanager_v2 } from 'googleapis';
@@ -88,9 +89,13 @@ export async function publishVersion(
 
       operation.signal?.throwIfAborted();
       const container = property.containerPublicId ?? property.containerId;
+      const site = siteOf(property.baseUrl, container);
+      // Con dos contenedores en el mismo sitio, el sitio solo no dice cuál se publica.
+      const isShared = (await listProperties()).some((other) => other.alias !== property.alias && siteOf(other.baseUrl, '') === site);
+      const where = isShared && site !== container ? `${site} (${container})` : site;
       await ask({
         message: [
-          `¿${isRollback ? 'Volver a' : 'Publicar'} la versión ${containerVersionId} en ${siteOf(property.baseUrl, container)}?`,
+          `¿${isRollback ? 'Volver a' : 'Publicar'} la versión ${containerVersionId} en ${where}?`,
           '',
           ...summarize(live, version, changes, kind),
         ].join('\n'),

@@ -45,7 +45,7 @@ export function isOptionalParameter(p: SeedEventParameter): boolean {
 // 32 parámetros únicos de la guía — orden: los 14 de la tabla de "Eventos
 // Personalizados", los 17 de "Parámetros recomendados y User Properties"
 // que no se repiten ahí, y `virtual_currency_name` (earn/spend_virtual_currency).
-export const KNOWLEDGE_SEED_PARAMETERS: SeedParameter[] = [
+export const DEFAULT_PARAMETERS: SeedParameter[] = [
   {
     name: 'section',
     description: 'Página donde ocurre la acción. Inicio: "home".',
@@ -158,7 +158,7 @@ export const KNOWLEDGE_SEED_PARAMETERS: SeedParameter[] = [
 
 const OPT = (name: string): SeedEventParameter => ({ name, optional: true });
 
-export const KNOWLEDGE_SEED_EVENTS: SeedEvent[] = [
+export const DEFAULT_EVENTS: SeedEvent[] = [
   // ── Eventos Personalizados (17) — protectionLevel: 'custom' ──────────
   {
     name: 'menu_click',

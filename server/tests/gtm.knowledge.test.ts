@@ -3,9 +3,11 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  defaultVocabulary,
   deleteKnowledgeEvent,
   deleteKnowledgeParameter,
   listKnowledge,
+  listVocabulary,
   MAX_KNOWLEDGE_EVENTS,
   MAX_KNOWLEDGE_PARAMETERS,
   saveKnowledgeEvent,
@@ -150,6 +152,31 @@ describe('parámetros de cada evento', () => {
   });
 });
 
+describe('convención por defecto', () => {
+  it('Knowledge empieza vacío y la convención no se guarda en las notas', async () => {
+    expect(await listKnowledge()).toEqual({ events: [], parameters: [], warnings: [] });
+    const { events, parameters } = defaultVocabulary();
+    expect([events.length, parameters.length]).toEqual([55, 32]);
+    await saveKnowledgeEvent({ name: 'recarga_saldo', description: 'recarga', parameters: [{ name: 'section' }] });
+    const text = readFileSync(join(notesRoot(), 'knowledge.md'), 'utf8');
+    expect(text).toContain('recarga_saldo');
+    expect(text).not.toContain('button_click');
+    expect((await listKnowledge()).warnings).toEqual([]);
+  });
+
+  it('lo propio manda y la convención completa lo demás, sin repetir nombres', async () => {
+    await saveKnowledgeEvent({ name: 'button_click', description: 'el nuestro' });
+    const { events } = await listVocabulary();
+    expect(events.filter((event) => event.name === 'button_click')).toMatchObject([{ description: 'el nuestro', parameters: [{ name: 'section' }, { name: 'sub_section' }, { name: 'option' }] }]);
+    expect(events).toHaveLength(55);
+  });
+
+  it('no deja crear un evento con un nombre de ecommerce', async () => {
+    await expect(saveKnowledgeEvent({ name: 'compra', newName: 'purchase', description: 'mía' })).rejects.toMatchObject(REJECTED);
+    await expect(saveKnowledgeEvent({ name: 'purchase', description: 'mía' })).rejects.toMatchObject(REJECTED);
+  });
+});
+
 describe('estándar protegido', () => {
   it('un evento de ecommerce no se cambia ni se borra', async () => {
     const before = await findEvent('purchase');
@@ -160,12 +187,15 @@ describe('estándar protegido', () => {
     expect(await findEvent('purchase')).toEqual(before);
   });
 
-  it('un evento estándar se edita, pero no se borra', async () => {
+  it('un evento estándar se edita como propio; al borrarlo vuelve a valer el de la convención', async () => {
     await expect(saveKnowledgeEvent({ name: 'login', description: 'editado', parameters: [{ name: 'method' }] })).resolves.toMatchObject({
       description: 'editado',
       protectionLevel: 'standard',
     });
-    await expect(deleteKnowledgeEvent('login')).rejects.toMatchObject(REJECTED);
+    expect((await listVocabulary()).events.filter((event) => event.name === 'login')).toMatchObject([{ description: 'editado' }]);
+    await expect(deleteKnowledgeEvent('login')).resolves.toBeUndefined();
+    const [login] = (await listVocabulary()).events.filter((event) => event.name === 'login');
+    expect(login).toEqual(defaultVocabulary().events.find((event) => event.name === 'login'));
   });
 
   it('un parámetro obligatorio en ecommerce es de solo lectura; uno siempre opcional se edita y se borra', async () => {
@@ -178,8 +208,8 @@ describe('estándar protegido', () => {
   });
 
   it('un parámetro que solo usan eventos estándar o personalizados no tiene restricciones', async () => {
-    await expect(saveKnowledgeParameter({ name: 'method', newName: 'metodo' })).resolves.toMatchObject({ name: 'metodo' });
-    expect((await findEvent('login'))?.parameters.map((parameter) => parameter.name)).toContain('metodo');
+    const method = defaultVocabulary().parameters.find((parameter) => parameter.name === 'method')!;
+    await expect(saveKnowledgeParameter({ name: 'method', newName: 'metodo' })).resolves.toMatchObject({ name: 'metodo', description: method.description });
     await expect(deleteKnowledgeParameter('metodo')).resolves.toBeUndefined();
   });
 });

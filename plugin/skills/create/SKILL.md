@@ -14,10 +14,10 @@ Sin pedido, pregunta qué quiere medir, cambiar o quitar y en qué página, con 
 
 ## Medir algo nuevo
 
-1. **Contexto.** Llama a `gtm_list_properties` y elige la propiedad por el sitio. Comprueba sus roles, su alcance y sus estilos. Si falta la conexión o la propiedad, sigue con `/gtm-tracking:setup`.
+1. **Contexto.** Llama a `gtm_list_properties` y elige la propiedad por el sitio. Comprueba sus roles, su alcance y sus estilos. Lee lo que ya se sabe del cliente con `gtm_get_client_context`. Si falta la conexión o la propiedad, sigue con `/gtm-tracking:setup`.
 2. **Lo que existe.** Pide el workspace con `gtm_get_or_create_active_workspace`. Busca con `gtm_list_workspace_elements` y `gtm_get_knowledge` si algo ya mide esa acción. Si existe, amplíalo en vez de crear otro.
 3. **Elemento y alcance.** Usa `browser_find_element`. Define páginas y excepciones.
-4. **Evento y datos.** Elige el nombre, los parámetros y sus fuentes.
+4. **Evento y datos.** Elige el nombre, los parámetros y sus fuentes, con el orden de `events.md`: lo que pidió, las convenciones del cliente, Knowledge y la convención por defecto.
 5. **Plan.** Di qué se va a medir, dónde, con qué datos y a qué plataformas llega. Si no dijo a cuáles, propón GA4 cuando esté conectado. Pide el permiso según las reglas comunes, sin escribir nada antes.
 6. **Construcción.** Sigue el recorrido del estilo elegido: `sdk` o `native`.
 7. **Plataformas.** Crea o reutiliza el tag que envía el evento.

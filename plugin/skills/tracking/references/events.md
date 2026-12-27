@@ -2,8 +2,14 @@
 
 ## Elegir el evento
 
-1. Consulta `gtm_get_knowledge` y usa un evento que ya represente la acción. Crea uno propio solo si ninguno encaja, y guárdalo con `gtm_save_knowledge_event` para que se reutilice.
-2. Nombra en snake_case, en presente y por la acción: `plan_select`, no `clic_boton_azul`.
+1. Busca el nombre en este orden y usa el primero que represente la acción:
+   1. El que dio la persona.
+   2. Las convenciones del cliente, que trae `gtm_get_client_context`: sus eventos, su estilo de nombres y sus reglas.
+   3. Su vocabulario propio, en `events` de `gtm_get_knowledge`.
+   4. La convención por defecto del plugin, en `defaults` de `gtm_get_knowledge` y en [generated/default-events.md](generated/default-events.md). Un clic en un botón es `button_click` con `section`, `sub_section` y `option`, no un nombre nuevo por botón.
+
+   Crea un nombre nuevo solo si nada encaja. Sigue el estilo del cliente si tiene uno, y si no, el de la convención por defecto. Muéstralo en el plan y guárdalo con `gtm_save_knowledge_event` para que se reutilice.
+2. Sin convención del cliente, nombra en snake_case, en presente y por la acción: `plan_select`, no `clic_boton_azul`.
 3. Un evento describe una acción y los parámetros la detallan. Para saber qué producto se compró, usa un `purchase` con `item_id`, nunca un evento por producto.
 4. Si el pedido describe una secuencia («cuando intenta registrarse y cuando lo logra»), son dos eventos. No los mezcles.
 5. Un clic en «Enviar» no es un envío logrado. Si importa el resultado, busca la señal real: la página de gracias, el mensaje de éxito o la respuesta del servidor.
@@ -11,9 +17,9 @@
 ## Elegir los parámetros
 
 - Agrega solo los que ayudan a responder lo que la persona quiere saber. Que un dato esté disponible no es motivo para enviarlo.
-- Reutiliza los nombres de Knowledge y respeta cuáles son opcionales.
+- Reutiliza los nombres con el mismo orden que los eventos: los del cliente, los de Knowledge y los de la convención por defecto. Respeta cuáles son opcionales.
 - Cada dato sale de una fuente real de la página. Si no existe, el sitio tiene que agregarlo: dilo como pendiente y no lo rellenes con otra cosa.
-- `section` es el nombre de la sección o página en palabras. En la página de inicio es siempre `home`.
+- En la convención por defecto, `section` es el nombre de la sección o página en palabras. En la página de inicio es siempre `home`.
 - Nunca envíes datos personales. El SDK cifra `user_id` con SHA-256, pero no los demás campos.
 
 **Fuente más confiable**, en este orden:

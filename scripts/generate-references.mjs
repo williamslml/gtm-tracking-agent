@@ -15,7 +15,7 @@ const target = join(root, 'plugin/skills/tracking/references/generated');
 async function loadServerModules() {
   const { outputFiles } = await build({
     stdin: {
-      contents: `export * from './platform-catalog.js'; export * from './native-triggers.js'; export * from './knowledge-seed.js';`,
+      contents: `export * from './platform-catalog.js'; export * from './native-triggers.js'; export * from './default-vocabulary.js';`,
       resolveDir: source,
       loader: 'ts',
     },
@@ -128,19 +128,19 @@ function knowledgePage(m) {
   const events = (level) =>
     table(
       ['Evento', 'Qué mide', 'Parámetros'],
-      m.KNOWLEDGE_SEED_EVENTS.filter((event) => event.protectionLevel === level).map((event) => [
+      m.DEFAULT_EVENTS.filter((event) => event.protectionLevel === level).map((event) => [
         code(event.name),
         event.description,
         event.parameters.map((param) => `${code(m.parameterName(param))}${m.isOptionalParameter(param) ? ' (opcional)' : ''}`).join(', ') || 'ninguno',
       ])
     );
   return page(
-    'Vocabulario inicial de Knowledge',
-    'Lo que trae Knowledge antes de que alguien lo edite. El vocabulario vigente es el de `gtm_get_knowledge`: si difieren, vale ese.',
+    'Convención por defecto de eventos y parámetros',
+    'Nombres y parámetros que usa el plugin cuando la persona no da los suyos y ni Knowledge ni las convenciones del cliente tienen uno propio. No se guarda en las notas. `gtm_get_knowledge` la devuelve en `defaults`.',
     `## Ecommerce de GA4\n\nNombre y parámetros fijos.\n\n${events('ecommerce')}`,
     `## Estándar de GA4\n\n${events('standard')}`,
     `## Personalizados\n\n${events('custom')}`,
-    `## Parámetros\n\n${table(['Parámetro', 'Qué es', 'Tipo'], m.KNOWLEDGE_SEED_PARAMETERS.map((param) => [code(param.name), param.description, param.type ?? '']))}`
+    `## Parámetros\n\n${table(['Parámetro', 'Qué es', 'Tipo'], m.DEFAULT_PARAMETERS.map((param) => [code(param.name), param.description, param.type ?? '']))}`
   );
 }
 
@@ -149,7 +149,7 @@ const pages = {
   'platforms.md': platformsPage(modules),
   'native-events.md': nativeEventsPage(modules),
   'triggers.md': triggersPage(modules),
-  'knowledge.md': knowledgePage(modules),
+  'default-events.md': knowledgePage(modules),
 };
 
 if (process.argv.includes('--check')) {
