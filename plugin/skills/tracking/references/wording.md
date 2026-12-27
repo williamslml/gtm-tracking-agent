@@ -19,6 +19,8 @@ Antes de cambiar algo en GTM:
 
 En **Avisos** va lo que diste por supuesto, lo que se apagaría y lo que no se puede medir.
 
+Si la prueba necesita algo de la persona, como una cuenta o una página de pruebas, dilo en **Pendiente** y pídelo cuando llegue ese momento. El plan cierra solo con el permiso.
+
 ## Resumen
 
 **Terminaste de crear y probar**

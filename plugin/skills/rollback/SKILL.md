@@ -19,7 +19,7 @@ Para publicar cambios nuevos, sigue con `/gtm-tracking:publish`.
 1. Mira el historial con `gtm_list_publications`. Si no dijo a qué versión volver, muestra las últimas y pregunta. «La anterior» es la publicación previa a la actual.
 2. Llama a `gtm_explain_rollback` con esa versión. Explica qué se perdería, incluidos los cambios buenos que se publicaron después.
 3. Si el problema es un solo evento, propón corregirlo con `/gtm-tracking:fix`: suele ser menos riesgoso. Sigue solo si la persona prefiere volver atrás.
-4. Publica esa versión con `gtm_publish_version`. Ella lo confirma en el diálogo. Si cancela, no insistas.
+4. Publica esa versión con `gtm_publish_version`. Ella lo confirma en el diálogo. Si cancela, no insistas ni preguntes si lo abres otra vez: di que el sitio sigue igual y que puede pedirlo cuando quiera.
 5. Si el evento usa dos propiedades, pregunta si hay que volver atrás en las dos. Cada una tiene su diálogo.
 
 Nunca publiques una versión `agent-qa-…`. Si la versión elegida no la preparó el plugin ni estuvo publicada, avisa que no pasó las pruebas antes de pedir la confirmación.

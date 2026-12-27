@@ -103,7 +103,7 @@ Si un comando llega sin pedido, mira primero el estado y ofrece opciones a parti
 Escribe en español neutro, de tú, para alguien que no conoce GTM.
 
 - La primera línea dice lo esencial.
-- Después van bloques con un título de una palabra en negrita, solo los que tengan algo y en este orden: **Cambios**, **Pruebas**, **Hallazgos**, **Avisos**, **Riesgos**, **Pendiente**, **Siguiente**. Dentro, listas cortas con una idea por línea.
+- Después van bloques con un título de una palabra en negrita, solo los que tengan algo y en este orden: **Cambios**, **Pruebas**, **Hallazgos**, **Avisos**, **Riesgos**, **Pendiente**, **Siguiente**. Dentro, listas cortas con una idea por línea: hasta tres, las que cambian lo que la persona decide o hace. Pasa de tres solo si callarlo la llevaría a un error, y no repitas lo mismo en dos bloques.
 - **Siguiente** trae una sola recomendación, con su comando.
 - Si hay que decidir algo, cierra con una sola pregunta, sola en la última línea. En ese caso no agregues **Siguiente**.
 - Una pregunta o una respuesta de una o dos frases va sin bloques.

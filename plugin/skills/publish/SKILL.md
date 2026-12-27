@@ -34,7 +34,7 @@ Si solo pidió probar, termina aquí.
 5. Prepara la versión con `gtm_prepare_version` y un nombre que diga qué cambia, por ejemplo «Medición de cotizaciones». Usa `itemIds` si eligió solo algunos.
 6. Si hay conflictos, explica las dos opciones y deja que la persona decida.
 7. Si la herramienta avisa que se apagaría algo que hoy funciona, di qué es. Usa `allowPausingLive` solo después de una aceptación clara de ese punto. Si cambia un tag publicado que el plugin no gestiona, se abre un diálogo: explícalo antes.
-8. **Si pidió publicar,** di qué versión vas a publicar y resume qué cambia, porque el diálogo solo muestra cantidades, y llama a `gtm_publish_version` con esa versión. Ella lo confirma en el diálogo. Si cancela, no insistas: deja el enlace y los pasos.
+8. **Si pidió publicar,** di qué versión vas a publicar y resume qué cambia, porque el diálogo solo muestra cantidades, y llama a `gtm_publish_version` con esa versión. Ella lo confirma en el diálogo. Si cancela, no insistas ni preguntes si lo abres otra vez: di que no se publicó, deja el enlace y los pasos, y que puede pedirlo cuando quiera.
 9. **Si solo pidió prepararla,** entrega el enlace y pregunta si la publicas tú o la publica ella en GTM.
 
 Nunca publiques una versión `agent-qa-…` ni el workspace. Di «publicado» solo cuando la herramienta lo confirme.
