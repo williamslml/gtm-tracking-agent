@@ -12,6 +12,7 @@ import type { PendingItem } from '../../store/state.js';
 import { hideCode, revealCode } from '../preview-access.js';
 import { containerQaConfigSchema, entityRefSchema, eventConfigSchema, interactionSchema, qaSpecSchema, qaSuiteItemSchema } from '../schemas.js';
 import { aliasParam, idParam, pageParams, paginate, workspaceParam, type Registrar } from '../tool.js';
+import { observePage } from '../../browser/page-observer.js';
 import * as browser from '../tools/browser.tools.js';
 import * as gtm from '../tools/gtm.tools.js';
 
@@ -173,6 +174,15 @@ export function registerQaTools(tool: Registrar): void {
     input: { baseUrl: siteParam, description: z.string().trim().min(1).max(500), mode: z.enum(['single', 'pattern']).optional() },
     access: 'read',
     run: ({ baseUrl, description, mode }, context) => withCancellableBrowser('qa', context.signal, () => browser.browser_find_element(baseUrl, description, mode)),
+  });
+
+  tool('browser_observe_page', {
+    title: 'Mirar qué hace la página por dentro',
+    description:
+      'Abre el sitio y devuelve lo que no se ve en pantalla: qué guarda en localStorage, sessionStorage y cookies (nombres y forma, nunca valores), qué pide a su servidor, qué mensajes recibe de otras ventanas o iframes, qué eventos envía a la capa de datos y qué avisos o errores aparecen. Con interactions repite acciones y dice qué cambió después: un dato que subió, una ruta nueva, un pedido, un aviso. Úsala para elegir la señal de un evento cuando un clic no alcanza, por ejemplo para medir un resultado y no un intento. No envía datos a las plataformas.',
+    input: { baseUrl: siteParam, interactions: z.array(interactionSchema).max(50).optional() },
+    access: 'read',
+    run: ({ baseUrl, interactions }, context) => withCancellableBrowser('qa', context.signal, () => observePage(baseUrl, interactions, { signal: context.signal })),
   });
 
   tool('browser_run_qa_suite', {

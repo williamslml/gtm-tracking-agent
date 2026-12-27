@@ -12,7 +12,7 @@
 2. Sin convención del cliente, nombra en snake_case, en presente y por la acción: `plan_select`, no `clic_boton_azul`.
 3. Un evento describe una acción y los parámetros la detallan. Para saber qué producto se compró, usa un `purchase` con `item_id`, nunca un evento por producto.
 4. Si el pedido describe una secuencia («cuando intenta registrarse y cuando lo logra»), son dos eventos. No los mezcles.
-5. Un clic en «Enviar» no es un envío logrado. Si importa el resultado, busca la señal real: la página de gracias, el mensaje de éxito o la respuesta del servidor.
+5. Un clic en «Enviar» no es un envío logrado. Si importa el resultado, busca la señal real: la página de gracias, el mensaje de éxito, la respuesta del servidor o el dato que el sitio actualiza. Las jugadas están en [signals.md](signals.md).
 
 ## Elegir los parámetros
 

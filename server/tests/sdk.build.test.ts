@@ -103,7 +103,7 @@ describe('línea de comandos', () => {
   const { version } = buildSdk().manifest;
   const built = () => join(copy, 'sdk', 'releases', version, FILE_NAME);
   const publish = (commit: string | null) =>
-    writeFileSync(join(copy, 'sdk', 'release.json'), JSON.stringify({ repository: 'prueba/sdk', published: commit && { version, commit }, sizeLimits: { bytes: 35000, gzipBytes: 12200 } }));
+    writeFileSync(join(copy, 'sdk', 'release.json'), JSON.stringify({ repository: 'prueba/sdk', published: commit && { version, commit }, sizeLimits: { bytes: 60000, gzipBytes: 19500 } }));
   const changeSource = () => writeFileSync(join(copy, 'sdk', 'tracking-sdk.js'), `${readFileSync(join(copy, 'sdk', 'tracking-sdk.js'), 'utf8')}\nwindow.__otro = 1;\n`);
   const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', '-c', 'core.autocrlf=false', ...args], { cwd: copy, encoding: 'utf8' }).trim();
 

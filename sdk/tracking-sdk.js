@@ -53,7 +53,7 @@
     return;
   }
   global.__trackingSdkDispatcher = true;
-  global.__trackingSdkVersion = '2.1.1';
+  global.__trackingSdkVersion = '2.2.0';
 
   var debug = global.__trackerDebug || false;
   var dedupCache = {};
@@ -591,6 +591,10 @@
   }
 
   global.tracker = {
+    /** Convierte un dato en un código irreversible, para no enviar algo que identifique a una persona. */
+    hash: function (text) {
+      return sha256Hex(String(text));
+    },
     /** Evento general: dataLayer.push({ event: 'custom.track', event_name, event_data }). */
     track: function (name, eventData) {
       dispatch('custom.track', name, { event_data: eventData }, false);
@@ -635,6 +639,21 @@
   var SEQUENCE_TIMEOUT_MS = 300000; // Timeout para secuencias multi-trigger (5 min)
   var VISIBILITY_THRESHOLD = 0.1; // Umbral de IntersectionObserver (10%)
   var EARLY_MAX_AGE_MS = 30000; // Un clic anterior al arranque se repite solo si es reciente
+  var FLOW_MAX_RUNS = 10; // Recorridos abiertos por flujo
+  var FLOW_EXPIRES_MS = 3600000; // Cuánto vale un recorrido si el flujo no lo dice
+  var FLOW_SWEEP_MS = 30000; // Cada cuánto se revisan los recorridos vencidos
+  var MEMORY_MAX = 50; // Datos recordados por alcance
+  var VALUE_MAX = 500; // Largo máximo de un dato recordado
+  var TRACE_MAX = 100; // Decisiones que se guardan para explicar qué pasó
+
+  // El reloj se puede adelantar en una prueba para no esperar un vencimiento real.
+  function now() {
+    return Date.now() + (Number(global.__trackerClockOffset) || 0);
+  }
+  function isEmpty(value) {
+    return value === '' || value === null || value === undefined;
+  }
+  var OWN_KEY_PREFIX = 'tracker_'; // Lo que guarda el propio SDK no cuenta como cambio del sitio
 
   // Al repetir un clic anterior al arranque, la página puede ser otra: vale la ruta en la que ocurrió.
   var replayPath = null;
@@ -642,7 +661,7 @@
     return replayPath !== null ? replayPath : global.location.pathname;
   }
 
-  var DELEGATABLE_TRIGGERS = ['click', 'change', 'submit', 'pointerdown', 'form-submit'];
+  var DELEGATABLE_TRIGGERS = ['click', 'change', 'submit', 'pointerdown', 'form-submit', 'focusin', 'focusout', 'input', 'keydown', 'mouseover', 'copy', 'paste'];
   var NETWORK_TRIGGERS = ['http-request', 'xhr', 'fetch'];
 
   function includes(arr, value) {
@@ -794,6 +813,13 @@
       _dedupMap: {},
       _dedupPruneTicks: 0,
       _early: [],
+      _lastStorageChange: null,
+      _flows: {},
+      _flowTimer: null,
+      _activeRun: null,
+      _pageMemory: {},
+      _frequency: {},
+      _trace: [],
       _storageChangeIntervals: {},
       _storageSetItemPatched: {},
       _historyCallbacks: {},
@@ -919,7 +945,8 @@
         if (isMultiTrigger && config.triggers && config.triggers.length > 0) {
           this._registerMultiTrigger(config);
         } else {
-          this._registerSingleTrigger(config);
+          if (config.steps && config.steps.length > 0) this._registerFlow(config);
+          else this._registerSingleTrigger(config);
           // Un evento que se registra después del arranque también recibe los clics tempranos.
           if (this._early.length > 0) this._replayEarly(config);
         }
@@ -938,8 +965,150 @@
             this._setupPostMessage(config);
           } else if (config.trigger === 'storage-change') {
             this._setupStorageChange(config);
+          } else if (config.trigger === 'element-removed' || config.trigger === 'attribute-change' || config.trigger === 'text-change') {
+            this._setupDomChange(config);
+          } else if (config.trigger === 'scroll-depth') {
+            this._setupScrollDepth(config);
+          } else if (config.trigger === 'visible-time') {
+            this._setupVisibleTime(config);
+          } else if (config.trigger === 'page-leave') {
+            this._setupPageLeave(config);
+          } else if (config.trigger === 'timer') {
+            this._setupTimer(config);
           }
         }
+      },
+
+      // ─── Señales que no son una interacción ───────────────────────────
+
+      /**
+       * `element-removed`: algo que coincide con el selector sale de la página.
+       * `attribute-change`: cambia `attributeChangeConfig.attribute` (y, si se indica, queda en `value`).
+       * `text-change`: cambia el texto del elemento.
+       */
+      _setupDomChange: function (config) {
+        if (!config.selector || typeof MutationObserver === 'undefined') return;
+        var self = this;
+        var kind = config.trigger;
+        var ac = config.attributeChangeConfig || {};
+        var lastText = [];
+        var matching = function (node) {
+          if (!node || node.nodeType !== 1) return null;
+          try {
+            if (node.matches(config.selector)) return node;
+            return kind === 'element-removed' ? node.querySelector(config.selector) : node.closest(config.selector);
+          } catch (err) {
+            return null;
+          }
+        };
+        var start = function () {
+          new MutationObserver(function (mutations) {
+            for (var i = 0; i < mutations.length; i++) {
+              var mutation = mutations[i];
+              if (kind === 'element-removed') {
+                for (var j = 0; j < mutation.removedNodes.length; j++) {
+                  var gone = matching(mutation.removedNodes[j]);
+                  if (gone) self._handleEvent(config, {}, gone);
+                }
+              } else if (kind === 'attribute-change') {
+                var changed = mutation.type === 'attributes' ? matching(mutation.target) : null;
+                if (changed !== mutation.target) continue;
+                if (ac.value !== undefined && changed.getAttribute(ac.attribute) !== String(ac.value)) continue;
+                self._handleEvent(config, {}, changed);
+              } else {
+                var owner = matching(mutation.target.nodeType === 1 ? mutation.target : mutation.target.parentElement);
+                if (!owner) continue;
+                var text = owner.textContent || '';
+                var known = -1;
+                for (var k = 0; k < lastText.length; k++) {
+                  if (lastText[k].el === owner) known = k;
+                }
+                if (known >= 0 && lastText[known].text === text) continue;
+                if (known >= 0) lastText[known].text = text;
+                else if (lastText.length < 50) lastText.push({ el: owner, text: text });
+                self._handleEvent(config, {}, owner);
+              }
+            }
+          }).observe(document.documentElement, kind === 'attribute-change' ? { attributes: true, subtree: true, attributeFilter: ac.attribute ? [ac.attribute] : undefined } : { childList: true, subtree: true, characterData: kind === 'text-change' });
+        };
+        if (document.documentElement) start();
+      },
+
+      /** `scroll-depth`: una vez por página, al pasar `scrollConfig.percent` del alto. */
+      _setupScrollDepth: function (config) {
+        var self = this;
+        var percent = Number(config.scrollConfig && config.scrollConfig.percent) || 50;
+        var done = false;
+        var check = function () {
+          if (done) return;
+          var doc = document.documentElement;
+          var total = doc.scrollHeight - global.innerHeight;
+          var reached = total <= 0 ? 100 : ((global.pageYOffset || doc.scrollTop) / total) * 100;
+          if (reached < percent) return;
+          done = true;
+          self._handleEvent(config, {}, document.body);
+        };
+        global.addEventListener('scroll', check, { passive: true });
+      },
+
+      /** `visible-time`: el elemento estuvo a la vista `visibleConfig.ms` seguidos. Una vez por elemento. */
+      _setupVisibleTime: function (config) {
+        if (!config.selector) return;
+        var self = this;
+        var needed = Number(config.visibleConfig && config.visibleConfig.ms) || 1000;
+        var seen = [];
+        var STEP = 250;
+        setInterval(function () {
+          if (document.visibilityState === 'hidden') return;
+          var elements;
+          try {
+            elements = document.querySelectorAll(config.selector);
+          } catch (err) {
+            return;
+          }
+          for (var i = 0; i < elements.length && i < 20; i++) {
+            var el = elements[i];
+            var entry = null;
+            for (var j = 0; j < seen.length; j++) {
+              if (seen[j].el === el) entry = seen[j];
+            }
+            if (!entry) {
+              if (seen.length >= 50) continue;
+              entry = { el: el, ms: 0, done: false };
+              seen.push(entry);
+            }
+            if (entry.done) continue;
+            var rect = el.getBoundingClientRect();
+            var inView = rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < global.innerHeight && rect.right > 0 && rect.left < global.innerWidth;
+            entry.ms = inView ? entry.ms + STEP : 0;
+            if (entry.ms < needed) continue;
+            entry.done = true;
+            self._handleEvent(config, {}, el);
+          }
+        }, STEP);
+      },
+
+      /** `page-leave`: la persona se va o esconde la pestaña. Una vez por página. */
+      _setupPageLeave: function (config) {
+        var self = this;
+        var done = false;
+        var leave = function () {
+          if (done) return;
+          done = true;
+          self._handleEvent(config, {}, document.body);
+        };
+        global.addEventListener('pagehide', leave);
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'hidden') leave();
+        });
+      },
+
+      /** `timer`: pasó `timerConfig.ms` en la página. */
+      _setupTimer: function (config) {
+        var self = this;
+        setTimeout(function () {
+          self._handleEvent(config, {}, document.body);
+        }, Math.max(0, Number(config.timerConfig && config.timerConfig.ms) || 0));
       },
 
       // ═══════════════════════════════════════════════════════════════
@@ -1115,14 +1284,13 @@
       _setupPostMessageMultiTrigger: function (config, mode) {
         var self = this;
         var parentConfigId = config.id;
-        var messageType = config.postMessageConfig && config.postMessageConfig.messageType;
-
         global.addEventListener('message', function (e) {
           var state = self._multiTriggerState[parentConfigId];
           if (!state || state.triggered) return;
-          if (messageType && (!e.data || e.data.type !== messageType)) return;
+          var message = self._readMessage(config.postMessageConfig, e);
+          if (!message) return;
 
-          self._lastPostMessageData = e.data;
+          self._lastPostMessageData = message.data;
           var triggerIndex = config._multiTriggerIndex;
           self._handleMultiTriggerLogic(config, parentConfigId, state, triggerIndex, mode, e, document.body);
         });
@@ -1165,6 +1333,8 @@
         global.addEventListener('storage', function (e) {
           if (e.storageArea !== storageObj) return;
           if (key && e.key !== key) return;
+          if (!key && e.key && String(e.key).indexOf(OWN_KEY_PREFIX) === 0) return;
+          if (!self._storageChangePasses(sc, e)) return;
           fireTrigger(e);
         });
 
@@ -1206,6 +1376,23 @@
             if (evt) global.dispatchEvent(evt);
           }
         };
+      },
+
+      /**
+       * Con `path`, el cambio cuenta solo si cambió ese dato dentro del valor guardado. Con
+       * `direction`, solo si es un número que subió (`increase`) o bajó (`decrease`). Deja
+       * anotado el valor anterior y la diferencia para `storagePreviousValue` y `storageChangeDelta`.
+       */
+      _storageChangePasses: function (sc, e) {
+        var before = this._extractPathFromValue(e.oldValue === null || e.oldValue === undefined ? '' : e.oldValue, sc.path);
+        var after = this._extractPathFromValue(e.newValue === null || e.newValue === undefined ? '' : e.newValue, sc.path);
+        var numbers = before !== '' && after !== '' && !isNaN(Number(before)) && !isNaN(Number(after));
+        var delta = numbers ? Number(after) - Number(before) : '';
+        if (sc.path && String(before) === String(after)) return false;
+        if (sc.direction === 'increase' && !(numbers && delta > 0)) return false;
+        if (sc.direction === 'decrease' && !(numbers && delta < 0)) return false;
+        this._lastStorageChange = { previous: typeof before === 'object' ? '' : before, delta: delta === '' ? '' : Math.abs(Math.round(delta * 100) / 100) };
+        return true;
       },
 
       _handleMultiTriggerLogic: function (config, parentConfigId, state, triggerIndex, mode, event, element) {
@@ -1412,7 +1599,7 @@
         // Todos en fase de captura, antes que el código del sitio: un enrutador
         // cambia la ruta y redibuja al recibir el clic, y un widget puede frenar
         // la propagación. Después ya no se sabe en qué página ni sobre qué ocurrió.
-        var events = ['click', 'pointerdown', 'change', 'submit'];
+        var events = ['click', 'pointerdown', 'change', 'submit', 'focusin', 'focusout', 'input', 'keydown', 'mouseover', 'copy', 'paste'];
 
         for (var i = 0; i < events.length; i++) {
           (function (type) {
@@ -1434,6 +1621,7 @@
           if (!Object.prototype.hasOwnProperty.call(this._events, id)) continue;
           var config = this._events[id];
           if (config._isMultiTrigger || (only && config !== only) || (done && done[id])) continue;
+          if (type === 'keydown' && config.keyConfig && config.keyConfig.key && e.key !== config.keyConfig.key) continue;
 
           if ((config.trigger === 'form-submit' ? 'submit' : config.trigger) === type && config.selector) {
             if (done) done[id] = true;
@@ -1638,13 +1826,41 @@
 
       _setupPostMessage: function (config) {
         var self = this;
-        var messageType = config.postMessageConfig && config.postMessageConfig.messageType;
-
         global.addEventListener('message', function (e) {
-          if (messageType && (!e.data || e.data.type !== messageType)) return;
-          self._lastPostMessageData = e.data;
+          var message = self._readMessage(config.postMessageConfig, e);
+          if (!message) return;
+          self._lastPostMessageData = message.data;
           self._handleEvent(config, e, document.body);
         });
+      },
+
+      /**
+       * Decide si un mensaje de otra ventana es el que se espera y lo deja listo para leer.
+       * Un mensaje que llega como texto JSON se convierte. `typeKey` dice dónde está su tipo
+       * (`type` por defecto) y `origins` limita de qué sitios se acepta.
+       */
+      _readMessage: function (pc, e) {
+        pc = pc || {};
+        if (pc.origins && pc.origins.length) {
+          var allowed = false;
+          for (var i = 0; i < pc.origins.length; i++) {
+            if (pc.origins[i] === e.origin) allowed = true;
+          }
+          if (!allowed) return null;
+        }
+        var data = e.data;
+        if (typeof data === 'string') {
+          try {
+            data = JSON.parse(data);
+          } catch (err) {
+            // Un texto suelto se compara tal cual.
+          }
+        }
+        if (pc.messageType) {
+          var actual = data && typeof data === 'object' ? this._extractPathFromValue(data, pc.typeKey || 'type') : data;
+          if (actual !== pc.messageType) return null;
+        }
+        return { data: data };
       },
 
       _setupStorageChange: function (config) {
@@ -1679,6 +1895,8 @@
         global.addEventListener('storage', function (e) {
           if (e.storageArea !== storageObj) return;
           if (key && e.key !== key) return;
+          if (!key && e.key && String(e.key).indexOf(OWN_KEY_PREFIX) === 0) return;
+          if (!self._storageChangePasses(sc, e)) return;
           self._handleEvent(config, e, document.body);
         });
 
@@ -1988,47 +2206,503 @@
       // MANEJO DE EVENTOS
       // ═══════════════════════════════════════════════════════════════
 
+      /**
+       * Lo que pasa cuando se cumple el trigger de un evento, en orden: filtros de página y sección,
+       * espera (`delayMs`, `waitFor`), paso de un flujo o condiciones (`when`), frecuencia y envío.
+       */
       _handleEvent: function (config, event, element) {
         try {
-          var eventType = config.eventType;
-          var name = config.name;
           var filters = config.filters;
-          var parameters = config.parameters || [];
-          var storageConfigs = config.storageConfigs;
-          var deleteStorageConfigs = config.deleteStorageConfigs;
-
           if (filters && filters.pageFilter && filters.pageFilter.enabled && !this._checkPageFilter(filters.pageFilter)) return;
           if (filters && filters.sectionFilter && filters.sectionFilter.enabled && !this._checkSectionFilter(filters.sectionFilter, element)) return;
-          if (this._isDuplicate(config)) return;
 
-          var initDeletes = filterByTiming(deleteStorageConfigs, 'init');
-          if (initDeletes.length > 0) this._deleteStorageItems(initDeletes);
-
+          var self = this;
           var triggerId = config._currentTriggerId;
+          this._afterWait(config, element, triggerId, function () {
+            if (config._flowOf) return self._advanceFlow(config, event, element, triggerId);
+            if (config.when && !self._conditionsPass(config.when, element, triggerId)) return self._note(config.id, 'when');
+            if (!self._frequencyAllows(config)) return self._note(config.id, 'frequency');
+            self._emit(config, event, element, triggerId);
+          });
+        } catch (err) {
+          if (this._debug) console.warn('Tracker Exception:', err, config);
+        }
+      },
 
-          if (eventType === 'ecommerce') {
-            var extracted = this._extractEcommerceParams(element, parameters, triggerId);
-            var merged = {};
-            for (var k1 in extracted.eventData) merged[k1] = extracted.eventData[k1];
-            for (var k2 in extracted.ecommerce) merged[k2] = extracted.ecommerce[k2];
-            this._saveStorage(storageConfigs, merged);
+      /** Lee los parámetros, envía el evento (salvo `emit: false`) y aplica memoria y limpieza. */
+      _emit: function (config, event, element, triggerId) {
+        var eventType = config.eventType;
+        var name = config.name;
+        var parameters = config.parameters || [];
+        var storageConfigs = config.storageConfigs;
+        var deleteStorageConfigs = config.deleteStorageConfigs;
 
-            var afterDeletesEco = filterByTiming(deleteStorageConfigs, 'after');
-            if (afterDeletesEco.length > 0) this._deleteStorageOnComplete(afterDeletesEco);
+        if (this._isDuplicate(config)) return this._note(config.id, 'duplicate');
 
-            if (this._dispatcher) this._dispatcher.ecommerce(name, extracted.eventData, extracted.ecommerce);
-            return;
-          }
+        var initDeletes = filterByTiming(deleteStorageConfigs, 'init');
+        if (initDeletes.length > 0) this._deleteStorageItems(initDeletes);
 
+        if (eventType === 'ecommerce') {
+          var extracted = this._extractEcommerceParams(element, parameters, triggerId);
+          var merged = {};
+          for (var k1 in extracted.eventData) merged[k1] = extracted.eventData[k1];
+          for (var k2 in extracted.ecommerce) merged[k2] = extracted.ecommerce[k2];
+          this._saveStorage(storageConfigs, merged);
+
+          var afterDeletesEco = filterByTiming(deleteStorageConfigs, 'after');
+          if (afterDeletesEco.length > 0) this._deleteStorageOnComplete(afterDeletesEco);
+
+          if (config.emit !== false && this._dispatcher) this._dispatcher.ecommerce(name, extracted.eventData, extracted.ecommerce);
+        } else {
           var payload = this._extractParams(element, parameters, triggerId);
           this._saveStorage(storageConfigs, payload);
 
           var afterDeletes = filterByTiming(deleteStorageConfigs, 'after');
           if (afterDeletes.length > 0) this._deleteStorageOnComplete(afterDeletes);
 
-          if (this._dispatcher) this._dispatcher.track(name, payload);
+          if (config.emit !== false && this._dispatcher) this._dispatcher.track(name, payload);
+        }
+        this._countFrequency(config);
+        this._applyMemory(config.remember, element, triggerId, 'user');
+        this._cleanup(config.cleanup, config.id);
+        this._note(config.id, config.emit === false ? 'done' : 'emitted');
+      },
+
+      // ═══════════════════════════════════════════════════════════════
+      // BLOQUES: ESPERA, CONDICIONES, MEMORIA, LIMPIEZA, FRECUENCIA Y FLUJOS
+      // ═══════════════════════════════════════════════════════════════
+      // Nada de esto conoce un caso concreto. Un evento combina los bloques que
+      // necesite: esperar a que el sitio termine, exigir una condición, recordar
+      // un dato para después, limpiar lo que ya no sirve o encadenar varios pasos.
+
+      /** Deja constancia de una decisión, para poder explicar por qué un evento salió o no. */
+      _note: function (id, reason, detail) {
+        this._trace.push({ id: id, reason: reason, detail: detail === undefined ? null : detail, at: now() });
+        if (this._trace.length > TRACE_MAX) this._trace.shift();
+        if (this._debug) console.debug('[Tracker]', id, reason, detail === undefined ? '' : detail);
+      },
+
+      getTrace: function () {
+        return this._trace.slice();
+      },
+
+      /** Solo para pruebas: adelanta el reloj del SDK y revisa los vencimientos. */
+      advanceTime: function (ms) {
+        global.__trackerClockOffset = (Number(global.__trackerClockOffset) || 0) + (Number(ms) || 0);
+        this._sweepFlows();
+      },
+
+      /** `delayMs` espera un tiempo fijo; `waitFor` espera hasta que un dato exista. */
+      _afterWait: function (config, element, triggerId, next) {
+        var self = this;
+        var wait = config.waitFor;
+        var delay = Math.min(Number(config.delayMs) || 0, 10000);
+        var run = function () {
+          try {
+            next();
+          } catch (err) {
+            if (self._debug) console.warn('Tracker Exception:', err, config);
+          }
+        };
+        var start = function () {
+          if (!wait) return run();
+          var until = Date.now() + Math.min(Number(wait.timeoutMs) || 3000, 30000);
+          var poll = function () {
+            var ready = false;
+            try {
+              ready = !isEmpty(self._resolve(wait, element, triggerId));
+            } catch (err) {
+              ready = false;
+            }
+            if (ready) return run();
+            if (Date.now() >= until) return self._note(config.id, 'waitFor');
+            setTimeout(poll, 100);
+          };
+          poll();
+        };
+        if (delay > 0) setTimeout(start, delay);
+        else start();
+      },
+
+      /** Un valor fijo, un dato recordado (`{ remembered }`) o cualquier fuente (`{ source, ... }`). */
+      _resolve: function (spec, element, triggerId) {
+        if (spec === null || spec === undefined) return '';
+        if (typeof spec !== 'object') return spec;
+        if (spec.remembered !== undefined) return this._memoryGet(spec.remembered);
+        if (spec.source) return this._extractSingleParam(element || document.body, spec, triggerId);
+        return '';
+      },
+
+      _toAmount: function (value) {
+        if (typeof value === 'number') return value;
+        var text = String(isEmpty(value) ? '' : value).replace(/[^\d.,-]/g, '');
+        // «1,250.50» y «1250,50»: la última coma o punto es el decimal.
+        var decimal = Math.max(text.lastIndexOf('.'), text.lastIndexOf(','));
+        if (decimal >= 0) text = text.slice(0, decimal).replace(/[.,]/g, '') + '.' + text.slice(decimal + 1);
+        return text === '' ? NaN : Number(text);
+      },
+
+      _sameText: function (a, b) {
+        return this._normalize(String(isEmpty(a) ? '' : a)) === this._normalize(String(isEmpty(b) ? '' : b));
+      },
+
+      /** Todas tienen que cumplirse. Cada una admite `any`, `all` y `not` para combinar. */
+      _conditionsPass: function (conditions, element, triggerId) {
+        for (var i = 0; i < conditions.length; i++) {
+          if (!this._conditionPasses(conditions[i], element, triggerId)) return false;
+        }
+        return true;
+      },
+
+      _conditionPasses: function (c, element, triggerId) {
+        if (!c) return true;
+        if (c.all) return this._conditionsPass(c.all, element, triggerId);
+        if (c.not) return !this._conditionPasses(c.not, element, triggerId);
+        if (c.any) {
+          for (var i = 0; i < c.any.length; i++) {
+            if (this._conditionPasses(c.any[i], element, triggerId)) return true;
+          }
+          return false;
+        }
+        var self = this;
+        var left = this._resolve(c.value, element, triggerId);
+        var right = function (operand) {
+          return self._resolve(operand, element, triggerId);
+        };
+        var text = this._normalize(String(isEmpty(left) ? '' : left));
+        var amount = this._toAmount(left);
+
+        if (c.exists !== undefined && !isEmpty(left) !== (c.exists === true)) return false;
+        if (c.equals !== undefined && !this._sameText(left, right(c.equals))) return false;
+        if (c.notEquals !== undefined && this._sameText(left, right(c.notEquals))) return false;
+        if (c.contains !== undefined && text.indexOf(this._normalize(String(right(c.contains)))) === -1) return false;
+        if (c.notContains !== undefined && text.indexOf(this._normalize(String(right(c.notContains)))) !== -1) return false;
+        if (c.matches !== undefined) {
+          try {
+            if (!new RegExp(c.matches, 'i').test(String(isEmpty(left) ? '' : left))) return false;
+          } catch (err) {
+            return false;
+          }
+        }
+        if (c.oneOf !== undefined) {
+          var found = false;
+          for (var j = 0; j < c.oneOf.length; j++) {
+            if (this._sameText(left, right(c.oneOf[j]))) found = true;
+          }
+          if (!found) return false;
+        }
+        if (c.greaterThan !== undefined && !(amount > this._toAmount(right(c.greaterThan)))) return false;
+        if (c.lessThan !== undefined && !(amount < this._toAmount(right(c.lessThan)))) return false;
+        if (c.atLeast !== undefined && !(amount >= this._toAmount(right(c.atLeast)))) return false;
+        if (c.atMost !== undefined && !(amount <= this._toAmount(right(c.atMost)))) return false;
+        if (c.near !== undefined && !(Math.abs(amount - this._toAmount(right(c.near))) <= (Number(c.tolerance) || 0))) return false;
+        return true;
+      },
+
+      // ─── Memoria ──────────────────────────────────────────────────────
+      // Alcances: `flow` (el recorrido en curso), `page` (hasta recargar),
+      // `session` (la pestaña) y `user` (el navegador).
+
+      _memoryStore: function (scope) {
+        try {
+          var store = JSON.parse(storageGet(scope === 'session' ? 'sessionStorage' : 'localStorage', OWN_KEY_PREFIX + 'memory') || '{}');
+          return store && typeof store === 'object' ? store : {};
         } catch (err) {
-          if (this._debug) console.warn('Tracker Exception:', err, config);
+          return {};
+        }
+      },
+
+      _memoryWrite: function (scope, store) {
+        var names = [];
+        for (var name in store) {
+          if (Object.prototype.hasOwnProperty.call(store, name)) names.push(name);
+        }
+        // Con el tope alcanzado se va lo más viejo.
+        names.sort(function (a, b) {
+          return (store[a].t || 0) - (store[b].t || 0);
+        });
+        while (names.length > MEMORY_MAX) delete store[names.shift()];
+        var type = scope === 'session' ? 'sessionStorage' : 'localStorage';
+        if (names.length === 0) storageRemove(type, OWN_KEY_PREFIX + 'memory');
+        else storageSet(type, OWN_KEY_PREFIX + 'memory', JSON.stringify(store));
+      },
+
+      _memoryGet: function (name) {
+        if (this._activeRun && this._activeRun.m && !isEmpty(this._activeRun.m[name])) return this._activeRun.m[name];
+        if (!isEmpty(this._pageMemory[name])) return this._pageMemory[name];
+        var scopes = ['session', 'user'];
+        for (var i = 0; i < scopes.length; i++) {
+          var entry = this._memoryStore(scopes[i])[name];
+          if (entry && (!entry.e || entry.e > now()) && !isEmpty(entry.v)) return entry.v;
+        }
+        return '';
+      },
+
+      _memorySet: function (name, value, scope, expiresMs) {
+        if (!name || isEmpty(value)) return;
+        if (typeof value === 'string') value = value.slice(0, VALUE_MAX);
+        if (scope === 'flow' && this._activeRun) this._activeRun.m[name] = value;
+        else if (scope === 'page' || scope === 'flow') this._pageMemory[name] = value;
+        else {
+          var store = this._memoryStore(scope);
+          store[name] = { v: value, t: now(), e: Number(expiresMs) > 0 ? now() + Number(expiresMs) : 0 };
+          this._memoryWrite(scope, store);
+        }
+      },
+
+      /** `names`: una lista, o `'all'`. Se borra de todos los alcances. */
+      _memoryForget: function (names) {
+        var all = names === 'all';
+        var list = all ? [] : names || [];
+        var scopes = ['session', 'user'];
+        for (var i = 0; i < scopes.length; i++) {
+          var store = all ? {} : this._memoryStore(scopes[i]);
+          for (var j = 0; j < list.length; j++) delete store[list[j]];
+          this._memoryWrite(scopes[i], store);
+        }
+        if (all) this._pageMemory = {};
+        for (var k = 0; k < list.length; k++) {
+          delete this._pageMemory[list[k]];
+          if (this._activeRun && this._activeRun.m) delete this._activeRun.m[list[k]];
+        }
+      },
+
+      /** `remember: [{ as, source… | increment, scope, expiresMs }]`. */
+      _applyMemory: function (items, element, triggerId, defaultScope) {
+        if (!items) return;
+        for (var i = 0; i < items.length; i++) {
+          var item = items[i];
+          if (!item || !item.as) continue;
+          var value;
+          if (item.increment !== undefined) value = (Number(this._memoryGet(item.as)) || 0) + (Number(item.increment) || 0);
+          else value = this._resolve(item, element, triggerId);
+          this._memorySet(item.as, value, item.scope || defaultScope, item.expiresMs);
+        }
+      },
+
+      // ─── Limpieza ─────────────────────────────────────────────────────
+
+      /**
+       * `cleanup: { forget, reset, removeStorage }`. `forget` borra datos recordados,
+       * `reset` cierra recorridos de flujos (`'self'`, `'all'` o una lista de ids) y
+       * `removeStorage` quita datos que guardó el sitio.
+       */
+      _cleanup: function (cleanup, ownId) {
+        if (!cleanup) return;
+        if (cleanup.forget) this._memoryForget(cleanup.forget);
+        if (cleanup.reset) {
+          var ids = [];
+          if (cleanup.reset === 'self') ids = [ownId];
+          else if (cleanup.reset === 'all') {
+            for (var id in this._flows) {
+              if (Object.prototype.hasOwnProperty.call(this._flows, id)) ids.push(id);
+            }
+          } else ids = cleanup.reset;
+          for (var i = 0; i < ids.length; i++) this._writeRuns(ids[i], []);
+        }
+        var items = cleanup.removeStorage || [];
+        for (var j = 0; j < items.length; j++) {
+          if (!items[j] || !items[j].key) continue;
+          if (items[j].storageType === 'cookie') setCookie(items[j].key + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/');
+          else storageRemove(items[j].storageType === 'sessionStorage' ? 'sessionStorage' : 'localStorage', items[j].key);
+        }
+      },
+
+      // ─── Frecuencia ───────────────────────────────────────────────────
+
+      _frequencyKey: function (config) {
+        return OWN_KEY_PREFIX + 'frequency';
+      },
+
+      _frequencyCount: function (config) {
+        var per = config.frequency.per || 'page';
+        if (per === 'page') return this._frequency[config.id] || 0;
+        try {
+          var store = JSON.parse(storageGet(per === 'session' ? 'sessionStorage' : 'localStorage', this._frequencyKey(config)) || '{}');
+          return Number(store[config.id]) || 0;
+        } catch (err) {
+          return 0;
+        }
+      },
+
+      /** `frequency: { max, per }` con `per` en `page`, `session` o `user`. */
+      _frequencyAllows: function (config) {
+        if (!config.frequency) return true;
+        return this._frequencyCount(config) < (Number(config.frequency.max) || 1);
+      },
+
+      _countFrequency: function (config) {
+        if (!config.frequency) return;
+        var per = config.frequency.per || 'page';
+        var count = this._frequencyCount(config) + 1;
+        if (per === 'page') {
+          this._frequency[config.id] = count;
+          return;
+        }
+        var type = per === 'session' ? 'sessionStorage' : 'localStorage';
+        var store = {};
+        try {
+          store = JSON.parse(storageGet(type, this._frequencyKey(config)) || '{}') || {};
+        } catch (err) {
+          store = {};
+        }
+        store[config.id] = count;
+        storageSet(type, this._frequencyKey(config), JSON.stringify(store));
+      },
+
+      // ─── Flujos ───────────────────────────────────────────────────────
+      // `steps` encadena señales de cualquier tipo. El evento sale cuando se cumple
+      // el último paso. Cada recorrido se guarda en el navegador con lo que recordó,
+      // así sobrevive a un cambio de página, y vence con `within`. `otherwise`
+      // envía otro evento cuando un recorrido vence sin terminar.
+
+      _registerFlow: function (config) {
+        this._flows[config.id] = config;
+        for (var i = 0; i < config.steps.length; i++) {
+          var step = config.steps[i];
+          this._registerSingleTrigger({
+            id: config.id + '__step' + i,
+            trigger: step.trigger,
+            selector: step.selector,
+            selectorText: step.selectorText,
+            selectorHref: step.selectorHref,
+            filters: step.filters || config.filters,
+            xhrConfig: step.xhrConfig,
+            postMessageConfig: step.postMessageConfig,
+            storageChangeConfig: step.storageChangeConfig,
+            attributeChangeConfig: step.attributeChangeConfig,
+            scrollConfig: step.scrollConfig,
+            visibleConfig: step.visibleConfig,
+            timerConfig: step.timerConfig,
+            keyConfig: step.keyConfig,
+            delayMs: step.delayMs,
+            waitFor: step.waitFor,
+            _flowOf: config.id,
+            _flowStep: i,
+          });
+        }
+        this._sweepFlows();
+        if (!this._flowTimer) {
+          var self = this;
+          this._flowTimer = setInterval(function () {
+            self._sweepFlows();
+          }, FLOW_SWEEP_MS);
+        }
+      },
+
+      _readRuns: function (id) {
+        try {
+          var runs = JSON.parse(storageGet('localStorage', OWN_KEY_PREFIX + 'flow_' + id) || '[]');
+          return Object.prototype.toString.call(runs) === '[object Array]' ? runs : [];
+        } catch (err) {
+          return [];
+        }
+      },
+
+      _writeRuns: function (id, runs) {
+        if (runs.length === 0) storageRemove('localStorage', OWN_KEY_PREFIX + 'flow_' + id);
+        else storageSet('localStorage', OWN_KEY_PREFIX + 'flow_' + id, JSON.stringify(runs.slice(-FLOW_MAX_RUNS)));
+      },
+
+      /** Evalúa algo con la memoria de un recorrido a mano. */
+      _withRun: function (run, work) {
+        var previous = this._activeRun;
+        this._activeRun = run;
+        try {
+          return work();
+        } finally {
+          this._activeRun = previous;
+        }
+      },
+
+      _advanceFlow: function (stepConfig, event, element, triggerId) {
+        var self = this;
+        var flow = this._flows[stepConfig._flowOf];
+        if (!flow) return;
+        var index = stepConfig._flowStep;
+        var step = flow.steps[index];
+        this._sweepFlows();
+        var runs = this._readRuns(flow.id);
+        var passes = function (run) {
+          return self._withRun(run, function () {
+            return !step.when || self._conditionsPass(step.when, element, triggerId);
+          });
+        };
+
+        var run = null;
+        if (index === 0) {
+          var fresh = { s: 0, t: now(), m: {} };
+          if (passes(fresh)) {
+            run = fresh;
+            runs.push(run);
+          }
+        } else {
+          // El más reciente que esté esperando este paso y cumpla sus condiciones.
+          for (var i = runs.length - 1; i >= 0 && !run; i--) {
+            if (runs[i].s === index && passes(runs[i])) run = runs[i];
+          }
+        }
+        if (!run) return this._note(flow.id, 'step-skipped', index);
+
+        this._withRun(run, function () {
+          self._applyMemory(step.remember, element, triggerId, 'flow');
+          self._cleanup(step.cleanup, flow.id);
+        });
+        run.s = index + 1;
+        this._note(flow.id, 'step', index);
+
+        if (run.s < flow.steps.length) return this._writeRuns(flow.id, runs);
+
+        // Terminó: se cierran este recorrido y los anteriores, que ya no pueden corresponder a otro final.
+        var remaining = [];
+        for (var j = 0; j < runs.length; j++) {
+          if (runs[j] !== run && runs[j].t > run.t) remaining.push(runs[j]);
+        }
+        this._writeRuns(flow.id, remaining);
+        this._withRun(run, function () {
+          if (flow.when && !self._conditionsPass(flow.when, element, triggerId)) return self._note(flow.id, 'when');
+          if (!self._frequencyAllows(flow)) return self._note(flow.id, 'frequency');
+          self._emit(flow, event, element, triggerId);
+        });
+      },
+
+      /** Quita los recorridos vencidos y, si el flujo lo pide, avisa de cada uno con `otherwise`. */
+      _sweepFlows: function () {
+        var self = this;
+        for (var id in this._flows) {
+          if (!Object.prototype.hasOwnProperty.call(this._flows, id)) continue;
+          var flow = this._flows[id];
+          var expires = Number(flow.within) > 0 ? Number(flow.within) : FLOW_EXPIRES_MS;
+          var runs = this._readRuns(id);
+          var alive = [];
+          var expired = [];
+          for (var i = 0; i < runs.length; i++) {
+            if (now() - runs[i].t <= expires) alive.push(runs[i]);
+            else expired.push(runs[i]);
+          }
+          if (expired.length === 0) continue;
+          // Primero se guardan los vivos: el aviso no debe repetirse si algo falla después.
+          this._writeRuns(id, alive);
+          var otherwise = flow.otherwise;
+          for (var j = 0; j < expired.length; j++) {
+            this._note(id, 'expired', expired[j].s);
+            if (!otherwise) continue;
+            (function (run) {
+              self._withRun(run, function () {
+                if (otherwise.name && self._dispatcher) {
+                  var payload = {};
+                  if (otherwise.parameters) payload = self._extractParams(document.body, otherwise.parameters, undefined);
+                  else {
+                    for (var key in run.m) {
+                      if (Object.prototype.hasOwnProperty.call(run.m, key)) payload[key] = run.m[key];
+                    }
+                  }
+                  self._dispatcher.track(otherwise.name, payload);
+                }
+                self._cleanup(otherwise.cleanup, id);
+              });
+            })(expired[j]);
+          }
         }
       },
 
@@ -2122,13 +2796,83 @@
       },
 
       /**
-       * Extrae un parámetro individual. Fuentes soportadas (19):
+       * Extrae un parámetro. Si su fuente no trae nada, prueba en orden las de `fallbacks`.
+       */
+      _extractSingleParam: function (element, param, triggerId) {
+        var value = this._extractSourceValue(element, param, triggerId);
+        var alternatives = param.fallbacks;
+        for (var i = 0; alternatives && i < alternatives.length && (value === '' || value === null || value === undefined); i++) {
+          if (alternatives[i] && alternatives[i].source) value = this._extractSourceValue(element, alternatives[i], triggerId);
+        }
+        if (param.transform) value = this._transform(value, param.transform);
+        if (isEmpty(value) && param.default !== undefined) value = param.default;
+        return value;
+      },
+
+      /**
+       * Deja el dato en la forma que sirve. Los pasos se aplican en orden:
+       * `extract` (patrón, con `group`), `replace` (`pattern` y `with`), `map` (tabla, con `otherwise`),
+       * `split` (`by` y `pick`), `slice`, `trim`, `lower`, `upper`, `number`, `round` y `hash`.
+       */
+      _transform: function (value, steps) {
+        for (var i = 0; i < steps.length; i++) {
+          var step = steps[i];
+          if (!step || isEmpty(value)) continue;
+          var text = String(value);
+          try {
+            if (step.extract !== undefined) {
+              var found = new RegExp(step.extract, 'i').exec(text);
+              value = found ? found[step.group === undefined ? (found.length > 1 ? 1 : 0) : step.group] || '' : '';
+            } else if (step.replace !== undefined) {
+              value = text.replace(new RegExp(step.replace.pattern, 'gi'), step.replace.with === undefined ? '' : String(step.replace.with));
+            } else if (step.map !== undefined) {
+              var key = this._normalize(text);
+              var mapped;
+              for (var name in step.map) {
+                if (Object.prototype.hasOwnProperty.call(step.map, name) && this._normalize(name) === key) mapped = step.map[name];
+              }
+              value = mapped !== undefined ? mapped : step.otherwise !== undefined ? step.otherwise : value;
+            } else if (step.split !== undefined) {
+              var parts = text.split(step.split.by === undefined ? ',' : step.split.by);
+              var pick = Number(step.split.pick) || 0;
+              value = parts[pick < 0 ? parts.length + pick : pick] || '';
+            } else if (step.slice !== undefined) {
+              value = text.slice(step.slice[0], step.slice[1]);
+            } else if (step.trim) {
+              value = text.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+            } else if (step.lower) {
+              value = text.toLowerCase();
+            } else if (step.upper) {
+              value = text.toUpperCase();
+            } else if (step.number) {
+              var amount = this._toAmount(value);
+              value = isNaN(amount) ? '' : amount;
+            } else if (step.round !== undefined) {
+              var factor = Math.pow(10, Number(step.round) || 0);
+              var rounded = Math.round(this._toAmount(value) * factor) / factor;
+              value = isNaN(rounded) ? '' : rounded;
+            } else if (step.hash) {
+              value = this._dispatcher && this._dispatcher.hash ? this._dispatcher.hash(this._normalize(text)) : '';
+            }
+          } catch (err) {
+            value = '';
+          }
+        }
+        return value;
+      },
+
+      /**
+       * Lee una fuente. Soportadas (39):
        *   fixed, innerText, value, data-attribute, href, src, index,
        *   parent, grandparent, ancestor, localStorage, sessionStorage,
        *   cookie, postMessageData, httpResponseData, httpRequestPayload,
-       *   pageUrl, pagePath, pageHostname.
+       *   pageUrl, pagePath, pageHostname, urlParam, pathSegment,
+       *   storageChangeDelta, storagePreviousValue, generatedId, remembered,
+       *   timestamp, flowElapsedMs, computed, attribute, selectedText, checked,
+       *   pageTitle, referrer, viewportWidth, meta, windowVariable, dataLayer,
+       *   count, labelValue.
        */
-      _extractSingleParam: function (element, param, triggerId) {
+      _extractSourceValue: function (element, param, triggerId) {
         var source = param.source;
         var paramValue = param.value;
         var elementSelector = param.elementSelector;
@@ -2136,6 +2880,24 @@
         var paramPath = param.capturedValue;
         var filter = param.httpUrlFilter;
         var value = '';
+
+        // El dato puede estar en otro elemento: uno cualquiera de la página (`targetSelector`)
+        // o uno dentro del contenedor del elemento (`childSelector`).
+        if ((param.targetSelector || param.childSelector) && (source === 'innerText' || source === 'value' || source === 'data-attribute' || source === 'href' || source === 'src' || source === 'attribute' || source === 'selectedText' || source === 'checked')) {
+          var found = null;
+          try {
+            if (param.targetSelector) found = document.querySelector(param.targetSelector);
+            else {
+              var base = elementSelector && element && element.closest ? element.closest(elementSelector) : element;
+              found = base && base.querySelector ? base.querySelector(param.childSelector) : null;
+            }
+          } catch (e) {
+            found = null;
+          }
+          if (!found) return '';
+          element = found;
+          elementSelector = null;
+        }
 
         if (source === 'fixed') {
           value =
@@ -2192,6 +2954,89 @@
           value = currentPath();
         } else if (source === 'pageHostname') {
           value = global.location.hostname;
+        } else if (source === 'urlParam') {
+          var query = global.location.search.replace(/^\?/, '').split('&');
+          for (var q = 0; q < query.length; q++) {
+            var pair = query[q].split('=');
+            if (pair[0] !== String(paramValue)) continue;
+            try {
+              value = decodeURIComponent((pair.slice(1).join('=') || '').replace(/\+/g, ' '));
+            } catch (e) {
+              value = pair.slice(1).join('=');
+            }
+            break;
+          }
+        } else if (source === 'pathSegment') {
+          var segments = currentPath().split('/').filter(function (part) {
+            return part !== '';
+          });
+          var position = parseInt(paramValue, 10) || 0;
+          value = segments[position < 0 ? segments.length + position : position] || '';
+        } else if (source === 'storageChangeDelta') {
+          value = this._lastStorageChange ? this._lastStorageChange.delta : '';
+        } else if (source === 'storagePreviousValue') {
+          value = this._lastStorageChange ? this._lastStorageChange.previous : '';
+        } else if (source === 'generatedId') {
+          value = String(paramValue || '') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        } else if (source === 'remembered') {
+          value = this._memoryGet(paramValue);
+        } else if (source === 'timestamp') {
+          value = now();
+        } else if (source === 'flowElapsedMs') {
+          value = this._activeRun ? now() - this._activeRun.t : '';
+        } else if (source === 'computed') {
+          value = this._compute(param, element, triggerId);
+        } else if (source === 'attribute') {
+          var t6 = elementSelector && element.closest ? element.closest(elementSelector) : element;
+          value = (t6 && t6.getAttribute && t6.getAttribute(paramValue)) || '';
+        } else if (source === 'selectedText') {
+          var t7 = elementSelector && element.closest ? element.closest(elementSelector) : element;
+          var option = t7 && t7.options && t7.selectedIndex >= 0 ? t7.options[t7.selectedIndex] : null;
+          value = option ? (option.text || '').replace(/^\s+|\s+$/g, '') : '';
+        } else if (source === 'checked') {
+          var t8 = elementSelector && element.closest ? element.closest(elementSelector) : element;
+          value = t8 && typeof t8.checked === 'boolean' ? String(t8.checked) : '';
+        } else if (source === 'pageTitle') {
+          value = document.title || '';
+        } else if (source === 'referrer') {
+          value = document.referrer || '';
+        } else if (source === 'viewportWidth') {
+          value = global.innerWidth || '';
+        } else if (source === 'meta') {
+          var metas = document.getElementsByTagName('meta');
+          for (var m = 0; m < metas.length; m++) {
+            if (metas[m].getAttribute('name') === paramValue || metas[m].getAttribute('property') === paramValue) {
+              value = metas[m].getAttribute('content') || '';
+              break;
+            }
+          }
+        } else if (source === 'windowVariable') {
+          // Solo recorre propiedades: nunca llama a una función del sitio.
+          var node = global;
+          var steps = String(paramValue || '').split('.');
+          for (var w = 0; w < steps.length && node !== null && node !== undefined; w++) {
+            node = typeof node === 'function' ? undefined : node[steps[w]];
+          }
+          value = node === null || node === undefined || typeof node === 'object' || typeof node === 'function' ? '' : node;
+        } else if (source === 'dataLayer') {
+          var layer = global.dataLayer;
+          for (var d = layer && layer.length ? layer.length - 1 : -1; d >= 0; d--) {
+            var entry = layer[d];
+            if (!entry || typeof entry !== 'object' || (param.dataLayerEvent && entry.event !== param.dataLayerEvent)) continue;
+            var inLayer = this._extractPathFromValue(entry, paramValue);
+            if (!isEmpty(inLayer) && typeof inLayer !== 'object') {
+              value = inLayer;
+              break;
+            }
+          }
+        } else if (source === 'count') {
+          try {
+            value = document.querySelectorAll(paramValue).length;
+          } catch (err) {
+            value = '';
+          }
+        } else if (source === 'labelValue') {
+          value = this._valueByLabel(param.targetSelector, paramValue);
         } else if (source === 'postMessageData') {
           value = this._extractPathFromValue(this._lastPostMessageData, paramValue);
         } else if (source === 'httpResponseData') {
@@ -2203,6 +3048,53 @@
         }
 
         return value;
+      },
+
+      /** Cuenta simple entre datos: `add`, `subtract`, `multiply`, `divide`, `min`, `max` o `concat`. */
+      _compute: function (param, element, triggerId) {
+        var operands = param.operands || [];
+        var values = [];
+        for (var i = 0; i < operands.length; i++) values.push(this._resolve(operands[i], element, triggerId));
+        if (param.operation === 'concat') {
+          var parts = [];
+          for (var j = 0; j < values.length; j++) {
+            if (!isEmpty(values[j])) parts.push(String(values[j]));
+          }
+          return parts.join(param.separator === undefined ? ' ' : param.separator);
+        }
+        var result = this._toAmount(values[0]);
+        for (var k = 1; k < values.length; k++) {
+          var next = this._toAmount(values[k]);
+          if (param.operation === 'add') result += next;
+          else if (param.operation === 'subtract') result -= next;
+          else if (param.operation === 'multiply') result *= next;
+          else if (param.operation === 'divide') result = next === 0 ? NaN : result / next;
+          else if (param.operation === 'min') result = Math.min(result, next);
+          else if (param.operation === 'max') result = Math.max(result, next);
+        }
+        return isNaN(result) || !isFinite(result) ? '' : Math.round(result * 100) / 100;
+      },
+
+      /** El valor que acompaña a un rótulo: el elemento que le sigue, o el resto del texto de su contenedor. */
+      _valueByLabel: function (rootSelector, label) {
+        var root;
+        try {
+          root = rootSelector ? document.querySelector(rootSelector) : document.body;
+        } catch (err) {
+          root = null;
+        }
+        if (!root || isEmpty(label)) return '';
+        var wanted = this._normalize(String(label));
+        var all = root.getElementsByTagName('*');
+        for (var i = 0; i < all.length && i < 5000; i++) {
+          var el = all[i];
+          if (el.children.length > 0 || this._normalize(el.textContent || '') !== wanted) continue;
+          var next = el.nextElementSibling;
+          if (next) return (next.innerText || next.textContent || '').replace(/^\s+|\s+$/g, '');
+          var parent = el.parentElement;
+          return parent ? (parent.textContent || '').replace(el.textContent || '', '').replace(/^\s+|\s+$/g, '') : '';
+        }
+        return '';
       },
 
       /**

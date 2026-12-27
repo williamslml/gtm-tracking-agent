@@ -115,6 +115,11 @@ export function buildDataLayerMatcher(
 ): DataLayerMatcher {
   const name = typeof eventConfig?.name === 'string' ? eventConfig.name : '';
   if (!eventConfig || !name) return expectedEvent;
+  // Un flujo puede enviar otro evento cuando vence sin terminar: si la prueba espera ese, se busca ese.
+  const otherwise = (eventConfig.otherwise as { name?: unknown } | undefined)?.name;
+  if (typeof otherwise === 'string' && otherwise && toSnakeCase(otherwise) === toSnakeCase(expectedEvent)) {
+    return { event: 'custom.track', eventName: toSnakeCase(otherwise) };
+  }
   return {
     event: eventConfig.eventType === 'ecommerce' ? 'ecommerce.track' : 'custom.track',
     eventName: toSnakeCase(name),

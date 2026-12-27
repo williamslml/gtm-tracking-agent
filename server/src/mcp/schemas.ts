@@ -9,6 +9,7 @@ export const interactionSchema = z.union([
   z.object({ type: z.literal('click'), selector: z.string() }),
   z.object({ type: z.literal('fill'), selector: z.string(), value: z.string() }),
   z.object({ type: z.literal('wait'), ms: z.number() }),
+  z.object({ type: z.literal('advance'), ms: z.number().min(0).max(31_536_000_000) }),
 ]);
 
 export const containerQaConfigSchema = z.object({ authorizationCode: z.string(), environmentId: z.string() });
@@ -31,7 +32,7 @@ export const qaSuiteItemSchema = z.object({
  * se duplica en Zod. Solo se exige lo mínimo para descartar un objeto
  * vacío/inválido antes de gastar una sesión de Playwright.
  */
-export const eventConfigSchema = z.object({ id: z.string(), name: z.string(), trigger: z.string() }).passthrough();
+export const eventConfigSchema = z.object({ id: z.string(), name: z.string(), trigger: z.string().optional() }).passthrough();
 
 export const qaSpecSchema = z.object({
   baseUrl: z.string(),

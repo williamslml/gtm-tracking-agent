@@ -140,11 +140,14 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `gtm_bind_qa_environment(propertyAlias, containerVersionId)` | L | Prepara el environment `latest` en solo lectura. |
 | `browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent)` | L | Prueba un evento del SDK en el sitio sin tocar GTM. |
 | `browser_find_element(baseUrl, description, mode?)` | L | Busca un botón, enlace, campo, lista, casilla o formulario, o un componente repetido con `mode: 'pattern'`. |
+| `browser_observe_page(baseUrl, interactions?)` | L | Mira qué guarda la página, qué pide a su servidor, qué mensajes recibe y qué cambia al repetir una acción. |
 | `browser_run_qa_suite(baseUrl, authorizationCode, environmentId, items, containerConfigs?)` | L | Corre pruebas sueltas contra un environment. |
 | `browser_get_datalayer(sessionId)` | L | Capa de datos de una sesión. |
 | `browser_get_network_calls(sessionId, filter)` | L | Pedidos de red de una sesión. |
 | `browser_screenshot(sessionId)` | L | Captura de una sesión. |
 
+- `browser_observe_page` nunca devuelve valores guardados: solo las claves, los caminos dentro de un JSON (`user.balance`) y su tipo. De un cambio dice si es nuevo, se quitó, cambió, subió o bajó. Los pedidos van sin parámetros de la dirección.
+- `interactions` admite `goto`, `click`, `fill`, `wait` y `advance`, que adelanta el reloj del SDK en esa página para probar un vencimiento. Cuando una prueba previa falla, `sdkTrace` trae las últimas decisiones del SDK: qué paso se cumplió y qué frenó el evento.
 - `gtm_bind_qa_environment` devuelve en `authorizationCode` una referencia que solo sirve dentro de este servidor. El código real no se muestra.
 - `latest` sirve la última versión creada, no la publicada. Por eso el QA crea una versión `agent-qa-…` justo antes y comprueba que contenga el tag.
 - `qaSpec` nativo: sin `eventConfig` y con `platformExpectations` (evento y parámetros clave) o `networkMatchAll`. Un `networkMatch` suelto no alcanza, porque lo cumple la base.

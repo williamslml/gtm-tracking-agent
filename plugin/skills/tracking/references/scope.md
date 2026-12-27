@@ -26,6 +26,8 @@ Comprueba que:
 - no deja fuera instancias equivalentes por ser demasiado específico;
 - va a seguir sirviendo después de un cambio menor de diseño.
 
+Las clases generadas, como `Card_title__x7Kp2`, cambian en cada publicación del sitio. Usa su prefijo estable, `[class*="Card_title"]`. Más formas de elegir un selector que resista están en [signals.md](signals.md).
+
 ## Uno o un patrón
 
 - «Todos», «cada», «cualquier» o el nombre de un componente (tarjeta, producto, menú, banner, modal) indican un patrón. Usa `mode: 'pattern'` y confirma cuántos hay.

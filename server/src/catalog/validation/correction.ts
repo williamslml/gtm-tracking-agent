@@ -33,6 +33,8 @@ function describeInteractions(spec: QASpec | null): string | null {
         return `completar \`${clip(interaction.selector, 200)}\``;
       case 'wait':
         return `esperar ${interaction.ms} ms`;
+      case 'advance':
+        return `adelantar el reloj ${interaction.ms} ms`;
     }
   });
   return steps.join(', ');

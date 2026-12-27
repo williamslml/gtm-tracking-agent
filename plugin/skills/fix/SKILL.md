@@ -22,7 +22,7 @@ Lee lo que ya se sabe del cliente con `gtm_get_client_context`: una limitación 
 - **Un cambio sin publicar que no pasó la prueba.** Lee el motivo con `gtm_get_pending_item`.
 - **Un hallazgo de la auditoría.** Comprueba que siga ahí y qué más usa ese tag, trigger o variable.
 
-Compara lo configurado con lo que muestra hoy el sitio. No supongas que es el selector: puede ser la página, el dato, el consentimiento, el tag de la plataforma o un cambio publicado hace poco.
+Compara lo configurado con lo que muestra hoy el sitio. Si el evento depende de un dato guardado, de un pedido de red o de un mensaje, mira con `browser_observe_page` si esa señal sigue ocurriendo. No supongas que es el selector: puede ser la página, el dato, el consentimiento, el tag de la plataforma o un cambio publicado hace poco.
 
 Si no encuentras la causa, dilo con lo que comprobaste y no cambies nada.
 

@@ -27,6 +27,10 @@ export async function performInteraction(page: Page, interaction: Interaction): 
     case 'wait':
       await page.waitForTimeout(interaction.ms);
       return;
+    case 'advance':
+      // Adelanta el reloj del SDK en esta página, para probar un vencimiento sin esperarlo.
+      await page.evaluate((ms) => (globalThis as unknown as { tracker?: { advanceTime?: (ms: number) => void } }).tracker?.advanceTime?.(ms), interaction.ms);
+      return;
   }
 }
 
@@ -62,9 +66,10 @@ export async function waitForTrackerRegistration(
   if (typeof id !== 'string' || id === '') return;
   await page.waitForFunction(
     (eventId: string) => {
-      const tracker = (globalThis as unknown as { tracker?: { registerEvent?: unknown; _events?: Record<string, unknown> } })
+      const tracker = (globalThis as unknown as { tracker?: { registerEvent?: unknown; _events?: Record<string, unknown>; _flows?: Record<string, unknown> } })
         .tracker;
-      return Boolean(tracker?.registerEvent && tracker._events && tracker._events[eventId]);
+      // Un evento con pasos se guarda como flujo, no como evento suelto.
+      return Boolean(tracker?.registerEvent && tracker._events && (tracker._events[eventId] || tracker._flows?.[eventId]));
     },
     id,
     { timeout: timeoutMs, polling: 100 }

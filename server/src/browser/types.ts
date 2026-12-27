@@ -11,7 +11,8 @@ export type Interaction =
   | { type: 'goto'; url: string }
   | { type: 'click'; selector: string }
   | { type: 'fill'; selector: string; value: string }
-  | { type: 'wait'; ms: number };
+  | { type: 'wait'; ms: number }
+  | { type: 'advance'; ms: number };
 
 export interface DataLayerEvent {
   event?: string;
@@ -44,6 +45,8 @@ export interface QASuiteResult {
   expectedEvent: string;
   observedDataLayer: DataLayerEvent[];
   error?: string;
+  /** Decisiones del SDK cuando la prueba falla: por qué el evento no salió. */
+  sdkTrace?: Array<{ id: string; reason: string; detail: unknown }>;
   /** Qué fragmentos de red se verificaron (evidencia de lo probado, no solo passed=true). */
   matchedNetworkFragments?: string[];
   /** Cuántos hits/eventos se contaron (con `expectHits` decide el pase). */

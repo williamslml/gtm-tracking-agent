@@ -1,6 +1,6 @@
 /** Prueba de un EventConfig contra la página real con el SDK que trae el plugin, sin tocar GTM. */
 import { randomUUID } from 'node:crypto';
-import { type Browser } from 'playwright';
+import { type Browser, type Page } from 'playwright';
 import { buildDataLayerMatcher, readDataLayer, waitForDataLayerEvent } from './datalayer.js';
 import { describeEventConfigProblem } from './event-config.js';
 import type { EventConfigPreviewConfig, NetworkCall, QASuiteResult } from './types.js';
@@ -15,6 +15,16 @@ import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStart
 import { leaveLastField, performInteraction, waitForTrackerRegistration, waitForTrackerEngine } from './qa-interactions.js';
 
 export const log = childLogger('browser.runner');
+
+/** Lo que el SDK anotó de cada decisión. Vacío si la página ya no responde. */
+async function readSdkTrace(page: Page): Promise<NonNullable<QASuiteResult['sdkTrace']>> {
+  return page
+    .evaluate(() => {
+      const tracker = (globalThis as unknown as { tracker?: { getTrace?: () => Array<{ id: string; reason: string; detail: unknown }> } }).tracker;
+      return (tracker?.getTrace?.() ?? []).slice(-30).map(({ id, reason, detail }) => ({ id: String(id).slice(0, 80), reason: String(reason).slice(0, 40), detail: typeof detail === 'number' ? detail : null }));
+    })
+    .catch(() => []);
+}
 
 /**
  * Valida un `EventConfig` contra la página real, sin tocar GTM: `page.goto`, inyecta el SDK que trae el
@@ -129,6 +139,7 @@ export async function runEventConfigPreview(
           passed: false,
           expectedEvent: config.expectedEvent,
           observedDataLayer: await readDataLayer(page).catch(() => []),
+          sdkTrace: await readSdkTrace(page),
           error: error instanceof Error ? error.message : 'error desconocido durante el preview',
         };
       }

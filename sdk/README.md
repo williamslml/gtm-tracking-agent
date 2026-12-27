@@ -106,9 +106,15 @@ Para combinar varios, usa `triggers` y `multiTriggerMode`: `or`, `and` o `sequen
 
 **Fuentes de parámetros**
 
-`fixed`, `innerText`, `value`, `data-attribute`, `href`, `src`, `index`, `parent`, `grandparent`, `ancestor`, `localStorage`, `sessionStorage`, `cookie`, `postMessageData`, `httpResponseData`, `httpRequestPayload`, `pageUrl`, `pagePath` y `pageHostname`.
+`fixed`, `innerText`, `value`, `data-attribute`, `href`, `src`, `index`, `parent`, `grandparent`, `ancestor`, `localStorage`, `sessionStorage`, `cookie`, `urlParam`, `pathSegment`, `storageChangeDelta`, `storagePreviousValue`, `generatedId`, `postMessageData`, `httpResponseData`, `httpRequestPayload`, `pageUrl`, `pagePath` y `pageHostname`.
 
 En ecommerce, `paramType` indica dónde va cada uno: `event_data` (por defecto), `ecommerce` o `item`.
+
+### Lógica
+
+Un evento puede combinar bloques generales: `steps` (varias señales en orden), `when` (condiciones), `remember` y la fuente `remembered` (memoria), `computed` (cuentas), `delayMs` y `waitFor` (esperas), `within` y `otherwise` (plazo y vencimiento), `frequency` (cuántas veces cuenta), `cleanup` (borrar memoria, reiniciar flujos o quitar datos guardados) y `emit: false` (no enviar). El detalle de cada uno está en la referencia de configuración del plugin, `plugin/skills/tracking/references/event-config.md`.
+
+`window.tracker.getTrace()` devuelve las últimas decisiones del SDK, para saber por qué un evento no salió.
 
 ### Enviar un evento desde el código
 

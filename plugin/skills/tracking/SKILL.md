@@ -62,7 +62,7 @@ Cada cliente y cada sitio tienen lo suyo. Para no descubrirlo ni preguntarlo otr
 
 ## Cómo construir
 
-Resuelve esto antes de crear o cambiar algo: qué quiere medir, qué elemento lo representa, si es único o un patrón repetido, en qué páginas, con qué excepciones, qué existe para reutilizar, qué depende de lo que vas a tocar y de dónde sale cada dato. El tag es la consecuencia de ese razonamiento, no el punto de partida.
+Resuelve esto antes de crear o cambiar algo: qué quiere medir, qué prueba que ocurrió (un clic, un aviso, una respuesta del servidor, un dato que el sitio guarda), qué elemento lo representa, si es único o un patrón repetido, en qué páginas, con qué excepciones, qué existe para reutilizar, qué depende de lo que vas a tocar y de dónde sale cada dato. El tag es la consecuencia de ese razonamiento, no el punto de partida.
 
 - Reutiliza antes de modificar, y modifica antes de crear.
 - Cambia solo lo necesario para el pedido. No renombres, reordenes ni «mejores» lo demás.
@@ -110,6 +110,7 @@ Lee solo la que necesites.
 | Archivo | Cuándo |
 |---|---|
 | [references/scope.md](references/scope.md) | Encontrar el elemento, elegir el selector y definir en qué páginas se mide |
+| [references/signals.md](references/signals.md) | Armar un evento cuando un clic no alcanza: qué señal usar y cómo combinar pasos, condiciones, memoria, tiempo y limpieza |
 | [references/events.md](references/events.md) | Elegir evento, parámetros y sus fuentes; ecommerce; el recorrido completo con el SDK |
 | [references/event-config.md](references/event-config.md) | Escribir la configuración de un evento del SDK |
 | [references/native.md](references/native.md) | Construir un evento con el estilo nativo de GTM |

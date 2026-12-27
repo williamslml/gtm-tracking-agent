@@ -6,7 +6,7 @@ argument-hint: "[qué quieres medir, cambiar o quitar]"
 
 # Crear, cambiar o quitar
 
-Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. De sus referencias, lee `scope.md` y `events.md`, y según el estilo `event-config.md` o `native.md`.
+Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. De sus referencias, lee `scope.md`, `signals.md` y `events.md`, y según el estilo `event-config.md` o `native.md`.
 
 Pedido de la persona: $ARGUMENTS
 
@@ -16,7 +16,7 @@ Sin pedido, pregunta qué quiere medir, cambiar o quitar y en qué página, con 
 
 1. **Contexto.** Llama a `gtm_list_properties` y elige la propiedad por el sitio. Comprueba sus roles, su alcance y sus estilos. Lee lo que ya se sabe del cliente con `gtm_get_client_context`. Si falta la conexión o la propiedad, sigue con `/gtm-tracking:setup`.
 2. **Lo que existe.** Pide el workspace con `gtm_get_or_create_active_workspace`. Busca con `gtm_list_workspace_elements` y `gtm_get_knowledge` si algo ya mide esa acción. Si existe, amplíalo en vez de crear otro.
-3. **Elemento y alcance.** Usa `browser_find_element`. Define páginas y excepciones.
+3. **Señal, elemento y alcance.** Decide qué prueba que la acción ocurrió. Usa `browser_find_element` para el elemento y `browser_observe_page` para ver qué guarda el sitio, qué pide a su servidor y qué cambia al repetir la acción. Si la persona quiere medir un resultado, no uses el clic del intento. Si el pedido tiene condiciones, varios momentos, un plazo o algo que limpiar, ármalo con los bloques de `signals.md`. Si un clic alcanza, no agregues nada más. Define páginas y excepciones.
 4. **Evento y datos.** Elige el nombre, los parámetros y sus fuentes, con el orden de `events.md`: lo que pidió, las convenciones del cliente, Knowledge y la convención por defecto.
 5. **Plan.** Di qué se va a medir, dónde, con qué datos y a qué plataformas llega. Si no dijo a cuáles, propón GA4 cuando esté conectado. Pide el permiso según las reglas comunes, sin escribir nada antes.
 6. **Construcción.** Sigue el recorrido del estilo elegido: `sdk` o `native`.
