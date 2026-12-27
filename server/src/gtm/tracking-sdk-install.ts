@@ -41,11 +41,13 @@ export interface SdkChange extends SdkInstallation {
 
 /**
  * El buzón guarda los eventos que se registran antes de que llegue el archivo y avisa en
- * consola si no carga. `integrity` hace que el navegador rechace un archivo distinto.
+ * consola si no carga. También anota hasta 20 clics y envíos de formulario ocurridos mientras
+ * el archivo viaja, para que el SDK los mida al llegar. `integrity` hace que el navegador
+ * rechace un archivo distinto.
  */
 export function buildTrackingSdkTagHtml({ url, integrity }: { url: string; integrity: string }): string {
   return `<!-- SDK de Tracking ${APP_NAME} -->
-<script>!function(){window.trackerQueue=window.trackerQueue||[];window.tracker=window.tracker||{registerEvent:function(e){window.trackerQueue.push(["register",e])},track:function(e,t){window.trackerQueue.push(["track",e,t])},ecommerce:function(e,t,r){window.trackerQueue.push(["ecommerce",e,t,r])}};setTimeout(function(){window.trackerQueue&&window.trackerQueue.length&&console.warn("[tracking-sdk] el SDK no terminó de cargar: "+window.trackerQueue.length+" evento(s) sin registrar")},${LOAD_WARNING_MS});window.__trackingSdkDispatcher||function(){var e=document.createElement("script");e.src="${url}";e.integrity="${integrity}";e.crossOrigin="anonymous";e.async=!0;(document.head||document.body||document.documentElement).appendChild(e)}()}();</script>`;
+<script>!function(){window.trackerQueue=window.trackerQueue||[];window.tracker=window.tracker||{registerEvent:function(e){window.trackerQueue.push(["register",e])},track:function(e,t){window.trackerQueue.push(["track",e,t])},ecommerce:function(e,t,r){window.trackerQueue.push(["ecommerce",e,t,r])}};setTimeout(function(){window.trackerQueue&&window.trackerQueue.length&&console.warn("[tracking-sdk] el SDK no terminó de cargar: "+window.trackerQueue.length+" evento(s) sin registrar")},${LOAD_WARNING_MS});window.__trackingSdkDispatcher||function(){var n=0,q=window.trackerQueue,h=function(e){if(window.__trackingSdkDispatcher){document.removeEventListener("click",h,!0);document.removeEventListener("submit",h,!0);return}e.target&&n++<20&&q.push(["early",e.type,e.target,location.pathname,Date.now()])};document.addEventListener("click",h,!0);document.addEventListener("submit",h,!0);var e=document.createElement("script");e.src="${url}";e.integrity="${integrity}";e.crossOrigin="anonymous";e.async=!0;(document.head||document.body||document.documentElement).appendChild(e)}()}();</script>`;
 }
 
 const htmlOf = (tag: tagmanager_v2.Schema$Tag) => tag.parameter?.find((item) => item.key === 'html')?.value ?? '';

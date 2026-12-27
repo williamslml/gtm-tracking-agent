@@ -53,7 +53,7 @@
     return;
   }
   global.__trackingSdkDispatcher = true;
-  global.__trackingSdkVersion = '2.0.2';
+  global.__trackingSdkVersion = '2.1.0';
 
   var debug = global.__trackerDebug || false;
   var dedupCache = {};
@@ -634,6 +634,13 @@
   var STORAGE_POLL_MS = 500; // Intervalo de polling para cookies (ms)
   var SEQUENCE_TIMEOUT_MS = 300000; // Timeout para secuencias multi-trigger (5 min)
   var VISIBILITY_THRESHOLD = 0.1; // Umbral de IntersectionObserver (10%)
+  var EARLY_MAX_AGE_MS = 30000; // Un clic anterior al arranque se repite solo si es reciente
+
+  // Al repetir un clic anterior al arranque, la página puede ser otra: vale la ruta en la que ocurrió.
+  var replayPath = null;
+  function currentPath() {
+    return replayPath !== null ? replayPath : global.location.pathname;
+  }
 
   var DELEGATABLE_TRIGGERS = ['click', 'change', 'submit', 'pointerdown', 'form-submit'];
   var NETWORK_TRIGGERS = ['http-request', 'xhr', 'fetch'];
@@ -720,13 +727,14 @@
    * después de arrancar, `global.tracker` ES el engine, que no expone
    * `track`/`ecommerce`; esos viven en el despacho, `engine._dispatcher`).
    *
-   * Alcance honesto: esto recupera las LLAMADAS encoladas, no las
-   * interacciones que ya pasaron. Un click ocurrido antes de que el SDK
-   * cargara no se re-detecta (nadie lo observaba), y un `registerEvent`
-   * encolado con trigger de red no tiene el historial de requests anteriores
-   * al arranque (mismo límite que ya existe para el interceptor).
+   * Alcance honesto: esto recupera las LLAMADAS encoladas y, si el tag de
+   * instalación los anotó (`['early', tipo, elemento, ruta, hora]`), los clics
+   * y envíos de formulario ocurridos entre la carga de GTM y la del SDK. Lo
+   * anterior a GTM no lo observaba nadie, y un `registerEvent` encolado con
+   * trigger de red no tiene el historial de requests anteriores al arranque
+   * (mismo límite que ya existe para el interceptor).
    */
-  /** Aplica un item de la cola (`['register', cfg]`, `['track', …]`, `['ecommerce', …]`) sobre el engine ya en pie. */
+  /** Aplica un item de la cola (`['register', cfg]`, `['track', …]`, `['ecommerce', …]`, `['early', …]`) sobre el engine ya en pie. */
   function applyTrackerQueueItem(engine, item) {
     if (!item || !item.length) return;
     var kind = item[0];
@@ -737,6 +745,8 @@
         engine._dispatcher.track(item[1], item[2]);
       } else if (kind === 'ecommerce') {
         engine._dispatcher.ecommerce(item[1], item[2], item[3]);
+      } else if (kind === 'early') {
+        engine._early.push({ type: item[1], target: item[2], path: item[3], time: item[4], done: {} });
       }
     } catch (e) {
       // Un item mal formado nunca debe tumbar el resto de la cola ni el
@@ -753,6 +763,8 @@
     for (var i = 0; i < queue.length; i++) {
       applyTrackerQueueItem(engine, queue[i]);
     }
+    // Después de registrar todo lo encolado: un clic se repite contra los eventos que ya existen.
+    engine._replayEarly();
 
     // La cola no queda como un array muerto: si una referencia vieja al
     // `window.tracker` provisorio del snippet sigue encolando DESPUÉS del
@@ -781,6 +793,7 @@
       _networkHistory: [],
       _dedupMap: {},
       _dedupPruneTicks: 0,
+      _early: [],
       _storageChangeIntervals: {},
       _storageSetItemPatched: {},
       _historyCallbacks: {},
@@ -907,6 +920,8 @@
           this._registerMultiTrigger(config);
         } else {
           this._registerSingleTrigger(config);
+          // Un evento que se registra después del arranque también recibe los clics tempranos.
+          if (this._early.length > 0) this._replayEarly(config);
         }
       },
 
@@ -1395,29 +1410,57 @@
             document.addEventListener(
               type,
               function (e) {
-                var target = e.target;
-                if (!target) return;
-
-                for (var id in self._events) {
-                  if (!Object.prototype.hasOwnProperty.call(self._events, id)) continue;
-                  var config = self._events[id];
-                  if (config._isMultiTrigger) continue;
-
-                  if ((config.trigger === 'form-submit' ? 'submit' : config.trigger) === type && config.selector) {
-                    var candidates = self._gatherCandidates(target, config.selector).filter(function (el) {
-                      return self._matchesSignals(el, config);
-                    });
-                    var matchedEl = self._resolveTarget(candidates, config);
-                    if (matchedEl && !self._isRecentDuplicate(config, matchedEl)) {
-                      self._handleEvent(config, e, matchedEl);
-                    }
-                  }
-                }
+                if (e.target) self._dispatchInteraction(type, e.target, e);
               },
               true
             );
           })(events[i]);
         }
+      },
+
+      /** Busca qué eventos registrados corresponden a esta interacción y los dispara. `only` limita a uno. */
+      _dispatchInteraction: function (type, target, e, only, done) {
+        var self = this;
+        for (var id in this._events) {
+          if (!Object.prototype.hasOwnProperty.call(this._events, id)) continue;
+          var config = this._events[id];
+          if (config._isMultiTrigger || (only && config !== only) || (done && done[id])) continue;
+
+          if ((config.trigger === 'form-submit' ? 'submit' : config.trigger) === type && config.selector) {
+            if (done) done[id] = true;
+            var candidates = this._gatherCandidates(target, config.selector).filter(function (el) {
+              return self._matchesSignals(el, config);
+            });
+            var matchedEl = this._resolveTarget(candidates, config);
+            if (matchedEl && !this._isRecentDuplicate(config, matchedEl)) {
+              this._handleEvent(config, e, matchedEl);
+            }
+          }
+        }
+      },
+
+      /**
+       * Repite los clics y envíos que el tag de instalación anotó antes del
+       * arranque. Cada uno se evalúa una sola vez por evento, con la ruta en la
+       * que ocurrió, y se descarta cuando ya es viejo.
+       */
+      _replayEarly: function (only) {
+        var now = Date.now();
+        var kept = [];
+        for (var i = 0; i < this._early.length; i++) {
+          var item = this._early[i];
+          if (!item.target || item.target.nodeType !== 1 || !(now - item.time < EARLY_MAX_AGE_MS)) continue;
+          kept.push(item);
+          replayPath = typeof item.path === 'string' ? item.path : null;
+          try {
+            this._dispatchInteraction(item.type, item.target, { type: item.type, target: item.target }, only, item.done);
+          } catch (e) {
+            // Un clic que no se puede repetir no frena los demás.
+          } finally {
+            replayPath = null;
+          }
+        }
+        this._early = kept;
       },
 
       // ═══════════════════════════════════════════════════════════════
@@ -2137,7 +2180,7 @@
         } else if (source === 'pageUrl') {
           value = global.location.href;
         } else if (source === 'pagePath') {
-          value = global.location.pathname;
+          value = currentPath();
         } else if (source === 'pageHostname') {
           value = global.location.hostname;
         } else if (source === 'postMessageData') {
@@ -2209,7 +2252,7 @@
       // ═══════════════════════════════════════════════════════════════
 
       _checkPageFilter: function (filter) {
-        var path = global.location.pathname;
+        var path = currentPath();
         for (var i = 0; i < filter.paths.length; i++) {
           var p = filter.paths[i];
           if (filter.matchType === 'contains' && path.indexOf(p) !== -1) return true;
@@ -2235,7 +2278,7 @@
         var dc = config.duplicateConfig;
         if (!dc || !dc.enabled || !dc.timeout) return false;
 
-        var scopeSuffix = dc.scope === 'page' ? '_' + global.location.pathname : '';
+        var scopeSuffix = dc.scope === 'page' ? '_' + currentPath() : '';
         var key = 'tracker_dedup_' + config.id + scopeSuffix;
         var now = Date.now();
         var lastFired = 0;

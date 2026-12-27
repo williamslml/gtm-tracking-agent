@@ -75,6 +75,10 @@ describe('buildTrackingSdkTagHtml', () => {
     for (const text of ['registerEvent:', 'track:', 'ecommerce:', 'window.trackerQueue', '},5000)', 'console.warn']) expect(html).toContain(text);
   });
 
+  it('anota los clics y envíos anteriores a la carga del SDK, con tope, y deja de hacerlo cuando llega', () => {
+    for (const text of ['["early",e.type,e.target,location.pathname,Date.now()]', 'n++<20', 'addEventListener("click",h,!0)', 'addEventListener("submit",h,!0)', 'removeEventListener("click",h,!0)']) expect(html).toContain(text);
+  });
+
   it('pasa el validador de HTML personalizado', () => {
     expect(validateCustomHTML(html)).toMatchObject({ valid: true, errors: [] });
   });
