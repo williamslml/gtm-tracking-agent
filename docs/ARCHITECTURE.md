@@ -195,6 +195,10 @@ Nunca devuelve valores, solo claves, caminos y tipos, y de un cambio dice si sub
 
 La lógica de un evento se arma con bloques generales del SDK, que se combinan libremente: pasos (`steps`), condiciones (`when`), memoria (`remember`), cuentas (`computed`), esperas (`delayMs`, `waitFor`), plazo y vencimiento (`within`, `otherwise`), frecuencia (`frequency`) y limpieza (`cleanup`). Ninguno está hecho para un caso. Se decidió así, y no con código a mano dentro del tag, por tres razones: una configuración se puede validar y probar, la skill la puede explicar en palabras, y un error no ejecuta nada inesperado en el sitio. Lo que los bloques no expresan se dice, y se pide que el sitio exponga el dato.
 
+El SDK arranca sin costo: interceptar la red, vigilar el DOM, el historial o el almacenamiento y escuchar cada tipo de interacción se activan recién con el primer evento que lo usa. Es el criterio de GTM, cuyo archivo no trae el código de los triggers que el contenedor no tiene, y de Sentry, que envuelve `fetch` solo si alguien lo escucha. Al llegar, primero registra los eventos en cola, después repite los clics anteriores y al final cuenta la vista de la página: en otro orden, un recorrido que empieza con un clic temprano se perdía.
+
+El tag de instalación no pide prioridad alta de descarga. Competiría con el contenido del sitio, y los clics anteriores a la carga ya se guardan.
+
 El SDK anota cada decisión (`getTrace`) para explicar por qué un evento no salió, y deja adelantar su reloj en una prueba (`advanceTime`) para verificar un vencimiento sin esperarlo.
 
 ## 15. Fuera de alcance

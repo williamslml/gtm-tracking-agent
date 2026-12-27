@@ -54,8 +54,8 @@ Es el objeto que recibe `window.tracker.registerEvent(...)`, y el mismo que se m
 | `attribute-change` | Cambia un atributo del elemento | `selector` y `attributeChangeConfig` |
 | `text-change` | Cambia el texto del elemento | `selector` |
 | `visible-time` | El elemento estuvo a la vista un tiempo seguido | `selector` y `visibleConfig` |
-| `scroll-depth` | Se recorrió una parte de la página. Una vez por página | `scrollConfig` |
-| `page-leave` | La persona se va o esconde la pestaña. Una vez por página | |
+| `scroll-depth` | Se recorrió una parte de la página. Una vez por ruta | `scrollConfig` |
+| `page-leave` | La persona se va o esconde la pestaña. Una vez por ruta | |
 | `timer` | Pasó un tiempo en la página | `timerConfig` |
 
 `submit` equivale a `form-submit`, `history-change` a `page-view`, y `xhr` y `fetch` a `http-request`. Usa los nombres de la tabla.

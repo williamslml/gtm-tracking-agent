@@ -145,7 +145,9 @@ El valor de `event` es siempre uno de esos dos. Un activador de GTM debe compara
 
 - **Arranque.** Empieza a escuchar al ejecutarse, sin esperar al DOM.
 - **`page-view`.** Se dispara en `DOMContentLoaded`, o en `load` si algún parámetro lee el contenido de la página.
-- **SPA.** Con `pageFilter.spa: true` cuentan `pushState`, `replaceState` y `popstate`. Un sitio que usa `replaceState` para sus filtros generará una vista por cada cambio.
+- **SPA.** Con `pageFilter.spa: true` cuentan `pushState`, `replaceState` y `popstate`. Un sitio que usa `replaceState` para sus filtros generará una vista por cada cambio. Escribir de nuevo la misma dirección no cuenta.
+- **Volver con «Atrás».** Si el navegador muestra la página guardada sin recargarla, cuenta como otra vista.
+- **Páginas cargadas por adelantado.** Nada se mide hasta que la persona abre la página.
 - **`element-visible`.** Detecta también elementos que aparecen después.
 - **Almacenamiento bloqueado.** El evento se envía igual; los parámetros que salían de ahí quedan vacíos.
 

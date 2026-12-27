@@ -30,7 +30,7 @@ describe('SDK - interceptor unico para multi-trigger de red', () => {
     if (browser) await closeBrowser(browser);
   }, 120_000);
 
-  it('no parchea la red al registrar eventos y dispara los multi-trigger de tipo xhr', async () => {
+  it('intercepta la red una sola vez, recién con el primer evento que la usa, y dispara los multi-trigger de tipo xhr', async () => {
     const context = await browser.newContext();
     const page = await context.newPage();
 
@@ -48,6 +48,11 @@ describe('SDK - interceptor unico para multi-trigger de red', () => {
 
     const patching = await page.evaluate(() => {
       const tracker = (window as any).tracker;
+      const native = window.fetch;
+      tracker.registerEvent({ id: 'clic', name: 'Clic', eventType: 'custom', trigger: 'click', selector: '#go', parameters: [] });
+      const sinUso = window.fetch === native;
+      tracker.registerEvent({ id: 'otro_http', name: 'Otro', eventType: 'custom', trigger: 'http-request', xhrConfig: { endpoint: '/api/nada' }, parameters: [] });
+      const conUso = window.fetch !== native;
       const before = {
         fetch: window.fetch,
         open: XMLHttpRequest.prototype.open,
@@ -83,13 +88,15 @@ describe('SDK - interceptor unico para multi-trigger de red', () => {
       });
 
       return {
+        sinUso,
+        conUso,
         fetchIntacto: window.fetch === before.fetch,
         openIntacto: XMLHttpRequest.prototype.open === before.open,
         sendIntacto: XMLHttpRequest.prototype.send === before.send,
       };
     });
 
-    expect(patching).toEqual({ fetchIntacto: true, openIntacto: true, sendIntacto: true });
+    expect(patching).toEqual({ sinUso: true, conUso: true, fetchIntacto: true, openIntacto: true, sendIntacto: true });
 
     const afterFetch = await page.evaluate(async (url) => {
       await fetch(url);

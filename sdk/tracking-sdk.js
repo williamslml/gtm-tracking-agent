@@ -53,7 +53,7 @@
     return;
   }
   global.__trackingSdkDispatcher = true;
-  global.__trackingSdkVersion = '2.2.0';
+  global.__trackingSdkVersion = '2.3.0';
 
   var debug = global.__trackerDebug || false;
   var dedupCache = {};
@@ -663,6 +663,18 @@
 
   var DELEGATABLE_TRIGGERS = ['click', 'change', 'submit', 'pointerdown', 'form-submit', 'focusin', 'focusout', 'input', 'keydown', 'mouseover', 'copy', 'paste'];
   var NETWORK_TRIGGERS = ['http-request', 'xhr', 'fetch'];
+  // Señales que el motor vigila por su cuenta: no son eventos del DOM y no se enlazan a un elemento.
+  var SELF_OBSERVED_TRIGGERS = ['page-view', 'history-change', 'postmessage', 'storage-change', 'element-removed', 'attribute-change', 'text-change', 'scroll-depth', 'visible-time', 'page-leave', 'timer'];
+  var USES_NETWORK = /"(http-request|xhr|fetch|httpResponseData|httpRequestPayload)"/;
+
+  /**
+   * El navegador puede cargar una página por adelantado sin que nadie la vea. Lo que se cumple solo
+   * (vistas, tiempos, elementos a la vista) espera a que la persona de verdad la abra.
+   */
+  function whenActivated(work) {
+    if (document.prerendering) document.addEventListener('prerenderingchange', function () { work(); }, { once: true });
+    else work();
+  }
 
   function includes(arr, value) {
     for (var i = 0; i < arr.length; i++) {
@@ -779,11 +791,14 @@
     var queue = global.trackerQueue;
     if (!queue) return;
 
+    engine._holdInitial();
     for (var i = 0; i < queue.length; i++) {
       applyTrackerQueueItem(engine, queue[i]);
     }
-    // Después de registrar todo lo encolado: un clic se repite contra los eventos que ya existen.
+    // Después de registrar todo lo encolado: un clic se repite contra los eventos que ya existen,
+    // y recién entonces se cuenta la vista de la página en la que quedó la persona.
     engine._replayEarly();
+    engine._releaseInitial();
 
     // La cola no queda como un array muerto: si una referencia vieja al
     // `window.tracker` provisorio del snippet sigue encolando DESPUÉS del
@@ -813,6 +828,11 @@
       _dedupMap: {},
       _dedupPruneTicks: 0,
       _early: [],
+      _listening: {},
+      _recentClicks: {},
+      _watchingRoutes: false,
+      _heldInitial: null,
+      _observerPending: false,
       _lastStorageChange: null,
       _flows: {},
       _flowTimer: null,
@@ -918,18 +938,61 @@
       // ═══════════════════════════════════════════════════════════════
 
       init: function () {
-        this._setupGlobalListeners();
-        this._setupNetworkInterception();
+        // Nada se prepara por adelantado. Interceptar la red, vigilar el DOM y escuchar cada tipo de
+        // interacción cuestan en cada página aunque ningún evento los use: se activan al registrar el
+        // primer evento que los necesita.
+      },
 
+      /** Activa solo lo que este evento necesita. */
+      _prepareFor: function (config) {
+        var text;
+        try {
+          text = JSON.stringify(config);
+        } catch (err) {
+          text = null;
+        }
+        if (text === null || USES_NETWORK.test(text)) this._setupNetworkInterception();
+      },
+
+      _ensureObserver: function () {
+        if (this._observer || this._observerPending) return;
         var self = this;
-        var setupDomDependent = function () {
-          self._setupMutationObserver();
-        };
-
         if (document.body) {
-          setupDomDependent();
-        } else {
-          document.addEventListener('DOMContentLoaded', setupDomDependent);
+          this._setupMutationObserver();
+          return;
+        }
+        this._observerPending = true;
+        document.addEventListener('DOMContentLoaded', function () {
+          self._observerPending = false;
+          self._setupMutationObserver();
+        });
+      },
+
+      /**
+       * Las señales que se cumplen solas al registrar (la vista de la página actual) esperan a que
+       * se repitan los clics anteriores al arranque. Sin esto, un recorrido que empieza con un clic
+       * temprano y sigue con la página a la que ese clic llevó veía los pasos al revés.
+       */
+      _fireInitial: function (fire) {
+        if (this._heldInitial) this._heldInitial.push(fire);
+        else fire();
+      },
+
+      _holdInitial: function () {
+        if (this._heldInitial) return false;
+        this._heldInitial = [];
+        return true;
+      },
+
+      _releaseInitial: function () {
+        var held = this._heldInitial || [];
+        this._heldInitial = null;
+        for (var i = 0; i < held.length; i++) {
+          try {
+            held[i]();
+          } catch (err) {
+            // Una vista que falla no frena a las demás.
+          }
         }
       },
 
@@ -941,24 +1004,43 @@
         if (!config || !config.id) return;
 
         var isMultiTrigger = config.multiTriggerMode && config.multiTriggerMode !== 'single';
+        this._prepareFor(config);
+        var holding = this._holdInitial();
 
-        if (isMultiTrigger && config.triggers && config.triggers.length > 0) {
-          this._registerMultiTrigger(config);
-        } else {
-          if (config.steps && config.steps.length > 0) this._registerFlow(config);
-          else this._registerSingleTrigger(config);
-          // Un evento que se registra después del arranque también recibe los clics tempranos.
-          if (this._early.length > 0) this._replayEarly(config);
+        try {
+          if (isMultiTrigger && config.triggers && config.triggers.length > 0) {
+            this._ensureObserver();
+            this._registerMultiTrigger(config);
+          } else {
+            if (config.steps && config.steps.length > 0) this._registerFlow(config);
+            else this._registerSingleTrigger(config);
+            // Un evento que se registra después del arranque también recibe los clics tempranos.
+            if (this._early.length > 0) this._replayEarly(config);
+          }
+        } catch (err) {
+          // Un evento mal configurado no corta el script que lo registra.
+          this._note(config.id, 'invalid', String((err && err.message) || err));
+        } finally {
+          if (holding) this._releaseInitial();
         }
       },
 
       _registerSingleTrigger: function (config) {
         if (!config.trigger) return;
+        var self = this;
         this._events[config.id] = config;
+
+        if (includes(DELEGATABLE_TRIGGERS, config.trigger)) {
+          this._listenFor(config.trigger === 'form-submit' ? 'submit' : config.trigger);
+        } else if (config.selector && !includes(NETWORK_TRIGGERS, config.trigger) && (config.trigger === 'element-visible' || !includes(SELF_OBSERVED_TRIGGERS, config.trigger))) {
+          this._ensureObserver();
+        }
 
         if (!includes(DELEGATABLE_TRIGGERS, config.trigger) && !includes(NETWORK_TRIGGERS, config.trigger)) {
           if (config.trigger === 'element-visible') {
-            this._setupElementVisibility(config);
+            whenActivated(function () {
+              self._setupElementVisibility(config);
+            });
           } else if (config.trigger === 'page-view' || config.trigger === 'history-change') {
             this._setupPageView(config);
           } else if (config.trigger === 'postmessage') {
@@ -974,7 +1056,9 @@
           } else if (config.trigger === 'page-leave') {
             this._setupPageLeave(config);
           } else if (config.trigger === 'timer') {
-            this._setupTimer(config);
+            whenActivated(function () {
+              self._setupTimer(config);
+            });
           }
         }
       },
@@ -1038,14 +1122,14 @@
       _setupScrollDepth: function (config) {
         var self = this;
         var percent = Number(config.scrollConfig && config.scrollConfig.percent) || 50;
-        var done = false;
+        var done = null;
         var check = function () {
-          if (done) return;
+          if (done === location.pathname) return;
           var doc = document.documentElement;
           var total = doc.scrollHeight - global.innerHeight;
           var reached = total <= 0 ? 100 : ((global.pageYOffset || doc.scrollTop) / total) * 100;
           if (reached < percent) return;
-          done = true;
+          done = location.pathname;
           self._handleEvent(config, {}, document.body);
         };
         global.addEventListener('scroll', check, { passive: true });
@@ -1091,10 +1175,10 @@
       /** `page-leave`: la persona se va o esconde la pestaña. Una vez por página. */
       _setupPageLeave: function (config) {
         var self = this;
-        var done = false;
+        var done = null;
         var leave = function () {
-          if (done) return;
-          done = true;
+          if (done === location.pathname) return;
+          done = location.pathname;
           self._handleEvent(config, {}, document.body);
         };
         global.addEventListener('pagehide', leave);
@@ -1131,6 +1215,7 @@
 
         for (var index = 0; index < triggers.length; index++) {
           (function (triggerConfig, idx) {
+            if (!triggerConfig || !triggerConfig.trigger) return;
             var wrappedConfig = {};
             for (var k in config) {
               if (Object.prototype.hasOwnProperty.call(config, k)) wrappedConfig[k] = config[k];
@@ -1141,6 +1226,11 @@
             wrappedConfig.xhrConfig = triggerConfig.xhrConfig || config.xhrConfig;
             wrappedConfig.postMessageConfig = triggerConfig.postMessageConfig || config.postMessageConfig;
             wrappedConfig.storageChangeConfig = triggerConfig.storageChangeConfig || config.storageChangeConfig;
+            wrappedConfig.attributeChangeConfig = triggerConfig.attributeChangeConfig || config.attributeChangeConfig;
+            wrappedConfig.scrollConfig = triggerConfig.scrollConfig || config.scrollConfig;
+            wrappedConfig.visibleConfig = triggerConfig.visibleConfig || config.visibleConfig;
+            wrappedConfig.timerConfig = triggerConfig.timerConfig || config.timerConfig;
+            wrappedConfig.keyConfig = triggerConfig.keyConfig || config.keyConfig;
             wrappedConfig._multiTriggerIndex = idx;
             wrappedConfig._multiTriggerMode = multiTriggerMode;
             wrappedConfig._triggerCount = triggers.length;
@@ -1167,7 +1257,24 @@
           this._setupPostMessageMultiTrigger(config, mode);
         } else if (trigger === 'storage-change') {
           this._setupStorageChangeMultiTrigger(config, mode);
+        } else {
+          this._setupSignalMultiTrigger(config, mode);
         }
+      },
+
+      /** Las demás señales usan el mismo vigilante que un evento de un solo trigger, y avisan a la combinación. */
+      _setupSignalMultiTrigger: function (config, mode) {
+        var self = this;
+        var signal = { id: config.id + '_' + config._multiTriggerIndex, trigger: config.trigger, selector: config.selector, filters: config.filters, attributeChangeConfig: config.attributeChangeConfig, scrollConfig: config.scrollConfig, visibleConfig: config.visibleConfig, timerConfig: config.timerConfig };
+        signal._notify = function (event, element) {
+          var state = self._multiTriggerState[config.id];
+          if (state && !state.triggered) self._handleMultiTriggerLogic(config, config.id, state, config._multiTriggerIndex, mode, event, element);
+        };
+        if (config.trigger === 'scroll-depth') this._setupScrollDepth(signal);
+        else if (config.trigger === 'visible-time') this._setupVisibleTime(signal);
+        else if (config.trigger === 'page-leave') this._setupPageLeave(signal);
+        else if (config.trigger === 'timer') this._setupTimer(signal);
+        else if (config.trigger === 'element-removed' || config.trigger === 'attribute-change' || config.trigger === 'text-change') this._setupDomChange(signal);
       },
 
       /**
@@ -1190,6 +1297,7 @@
             var state = self._multiTriggerState[parentConfigId];
             if (!state || state.triggered) return;
 
+            if (eventType === 'keydown' && config.keyConfig && config.keyConfig.key && e.key !== config.keyConfig.key) return;
             var triggerIndex = config._multiTriggerIndex;
 
             if (config.selector) {
@@ -1203,7 +1311,7 @@
               self._handleMultiTriggerLogic(config, parentConfigId, state, triggerIndex, mode, e, matchedEl);
             }
           },
-          true // Captura: ver _setupGlobalListeners.
+          true // Captura: ver _listenFor.
         );
       },
 
@@ -1255,16 +1363,19 @@
           self._handleMultiTriggerLogic(config, parentConfigId, state, triggerIndex, mode, {}, document.body);
         };
 
-        // Mismo criterio que `_setupPageView`: la vista inicial se dispara una
-        // sola vez, con `load` o con el rebote (`visibilitychange` -> hidden).
+        // Mismo criterio que `_setupPageView`: la vista inicial se dispara una sola vez. Si ningún
+        // dato depende de lo dibujado, sale apenas hay documento; si depende, con `load` o con el
+        // rebote (`visibilitychange` -> hidden).
         var fireInitialOnce = function () {
           if (initialFired) return;
           initialFired = true;
-          handlePageView();
+          whenActivated(handlePageView);
         };
 
-        if (document.readyState === 'complete') {
-          fireInitialOnce();
+        if (document.readyState === 'complete' || (document.readyState !== 'loading' && !self._needsRenderedDom(config.parameters))) {
+          self._fireInitial(fireInitialOnce);
+        } else if (!self._needsRenderedDom(config.parameters)) {
+          document.addEventListener('DOMContentLoaded', fireInitialOnce);
         } else {
           global.addEventListener('load', fireInitialOnce, { once: true });
           document.addEventListener('visibilitychange', function onHidden() {
@@ -1277,7 +1388,6 @@
 
         if (isSPA) {
           self._patchHistoryPushState(handlePageView, config.id + '_' + config._multiTriggerIndex);
-          global.addEventListener('popstate', handlePageView);
         }
       },
 
@@ -1349,33 +1459,7 @@
         // dejaba wraps anidados y una sola escritura disparaba N StorageEvent
         // sintéticos — cada listener los recibía todos y los eventos salían
         // duplicados (la dedup por `duplicateConfig` no siempre los absorbe).
-        if (!storageObj || this._storageSetItemPatched[storageType]) return;
-        this._storageSetItemPatched[storageType] = true;
-        var originalSetItem = storageObj.setItem.bind(storageObj);
-        storageObj.setItem = function (k, v) {
-          // Solo lo NUESTRO va protegido: la lectura previa. `originalSetItem`
-          // se llama tal cual, para que el sitio siga viendo su propio error
-          // (una cuota excedida es suya, no nuestra) — lo que no puede pasar es
-          // que el wrapper introduzca una falla nueva en la escritura del sitio.
-          var prev = null;
-          try {
-            prev = storageObj.getItem(k);
-          } catch (e) {}
-          originalSetItem(k, v);
-          // Se despacha ante CUALQUIER cambio: el filtro por `key` de cada
-          // evento vive en su propio listener global de `storage` (que filtra
-          // con `e.key`), así que un solo cambio sintetiza un solo evento, sin
-          // importar cuántos eventos estén escuchando el mismo storage.
-          if (prev !== v) {
-            var evt;
-            try {
-              evt = new StorageEvent('storage', { key: k, oldValue: prev, newValue: v, storageArea: storageObj });
-            } catch (e) {
-              evt = null;
-            }
-            if (evt) global.dispatchEvent(evt);
-          }
-        };
+        this._watchStorage(storageType);
       },
 
       /**
@@ -1457,24 +1541,13 @@
       _gatherCandidates: function (target, selector) {
         if (!selector || !target) return [];
         try {
-          // Un clic anterior al arranque puede apuntar a algo que la página ya quitó al cambiar
-          // de pantalla. Ya no está en el documento, así que se sube por su propio árbol.
-          if (target.isConnected === false) {
-            var detached = [];
-            for (var node = target; node && node.nodeType === 1; node = node.parentElement) {
-              if (node.matches && node.matches(selector)) detached.push(node);
-            }
-            return detached;
+          // Se sube desde el elemento en vez de buscar en toda la página: cuesta lo mismo con diez
+          // nodos que con diez mil, y sirve para un clic temprano sobre algo que la página ya quitó.
+          var found = [];
+          for (var node = target; node && node.nodeType === 1; node = node.parentElement) {
+            if (node.matches(selector)) found.unshift(node);
           }
-          var all = document.querySelectorAll(selector);
-          var result = [];
-          for (var i = 0; i < all.length; i++) {
-            var el = all[i];
-            if (el === target || el.contains(target) || (target.closest && target.closest(selector) === el)) {
-              result.push(el);
-            }
-          }
-          return result;
+          return found;
         } catch (err) {
           return [];
         }
@@ -1569,21 +1642,22 @@
         var key = 'tracker_click\x00' + config.id + '\x00' + (config.selector || '') + '\x00' + text + '\x00' + href;
         var now = Date.now();
 
-        if (this._dedupMap[key] && now - this._dedupMap[key] < DEDUP_TTL_MS) {
+        // El mismo elemento, o uno igual que reemplazó al que el sitio acaba de redibujar. Dos campos o
+        // dos botones «Agregar» distintos no son un repetido aunque tengan el mismo texto.
+        var last = this._recentClicks[key];
+        if (last && now - last.time < DEDUP_TTL_MS && (last.el === el || last.el.isConnected === false)) {
           if (this._debug) console.debug('[Tracker]', config.id, 'decision=ignored reason=duplicate_ttl');
           return true;
         }
-        this._dedupMap[key] = now;
+        this._recentClicks[key] = { time: now, el: el };
         // Poda periódica (mismo motivo que en el despacho): las claves de
-        // clicks son de alta rotación — una por click y elemento. Las de dedup
-        // persistente (`tracker_dedup_`) no se tocan: viven lo que pida su
-        // `duplicateConfig`.
+        // clicks son de alta rotación — una por click y elemento.
         if (++this._dedupPruneTicks >= 200) {
           this._dedupPruneTicks = 0;
-          for (var cached in this._dedupMap) {
-            if (!Object.prototype.hasOwnProperty.call(this._dedupMap, cached)) continue;
-            if (cached.indexOf('tracker_click') === 0 && now - this._dedupMap[cached] > DEDUP_TTL_MS) {
-              delete this._dedupMap[cached];
+          for (var cached in this._recentClicks) {
+            if (!Object.prototype.hasOwnProperty.call(this._recentClicks, cached)) continue;
+            if (now - this._recentClicks[cached].time > DEDUP_TTL_MS) {
+              delete this._recentClicks[cached];
             }
           }
         }
@@ -1594,24 +1668,23 @@
       // LISTENERS GLOBALES (delegación de eventos)
       // ═══════════════════════════════════════════════════════════════
 
-      _setupGlobalListeners: function () {
+      /**
+       * Escucha un tipo de interacción, una sola vez y solo si algún evento lo usa. En fase de
+       * captura, antes que el código del sitio: un enrutador cambia la ruta y redibuja al recibir el
+       * clic, y un widget puede frenar la propagación. Después ya no se sabe en qué página ni sobre
+       * qué ocurrió.
+       */
+      _listenFor: function (type) {
+        if (this._listening[type]) return;
+        this._listening[type] = true;
         var self = this;
-        // Todos en fase de captura, antes que el código del sitio: un enrutador
-        // cambia la ruta y redibuja al recibir el clic, y un widget puede frenar
-        // la propagación. Después ya no se sabe en qué página ni sobre qué ocurrió.
-        var events = ['click', 'pointerdown', 'change', 'submit', 'focusin', 'focusout', 'input', 'keydown', 'mouseover', 'copy', 'paste'];
-
-        for (var i = 0; i < events.length; i++) {
-          (function (type) {
-            document.addEventListener(
-              type,
-              function (e) {
-                if (e.target) self._dispatchInteraction(type, e.target, e);
-              },
-              true
-            );
-          })(events[i]);
-        }
+        document.addEventListener(
+          type,
+          function (e) {
+            if (e.target) self._dispatchInteraction(type, e.target, e);
+          },
+          true
+        );
       },
 
       /** Busca qué eventos registrados corresponden a esta interacción y los dispara. `only` limita a uno. */
@@ -1620,11 +1693,12 @@
         for (var id in this._events) {
           if (!Object.prototype.hasOwnProperty.call(this._events, id)) continue;
           var config = this._events[id];
-          if (config._isMultiTrigger || (only && config !== only) || (done && done[id])) continue;
+          if (config._isMultiTrigger || (only && config !== only && config._flowOf !== only.id) || (done && done[id])) continue;
           if (type === 'keydown' && config.keyConfig && config.keyConfig.key && e.key !== config.keyConfig.key) continue;
 
-          if ((config.trigger === 'form-submit' ? 'submit' : config.trigger) === type && config.selector) {
-            if (done) done[id] = true;
+          if ((config.trigger === 'form-submit' ? 'submit' : config.trigger) !== type || !config.selector) continue;
+          if (done) done[id] = true;
+          try {
             var candidates = this._gatherCandidates(target, config.selector).filter(function (el) {
               return self._matchesSignals(el, config);
             });
@@ -1632,6 +1706,8 @@
             if (matchedEl && !this._isRecentDuplicate(config, matchedEl)) {
               this._handleEvent(config, e, matchedEl);
             }
+          } catch (err) {
+            // Un evento mal configurado no frena a los demás.
           }
         }
       },
@@ -1672,8 +1748,12 @@
         var excluded = DELEGATABLE_TRIGGERS.concat(['http-request']);
 
         this._observer = new MutationObserver(function (mutations) {
-          for (var i = 0; i < mutations.length; i++) {
-            if (mutations[i].type !== 'childList') continue;
+          // Una pasada por tanda de cambios, no una por cada cambio: un redibujado trae cientos.
+          var added = false;
+          for (var m = 0; m < mutations.length && !added; m++) {
+            added = mutations[m].type === 'childList' && mutations[m].addedNodes.length > 0;
+          }
+          for (var i = 0; i < (added ? 1 : 0); i++) {
             for (var id in self._events) {
               if (!Object.prototype.hasOwnProperty.call(self._events, id)) continue;
               var cfg = self._events[id];
@@ -1686,7 +1766,7 @@
                 self._observeVisibilityTargets(cfg);
                 continue;
               }
-              if (cfg._isMultiTrigger) continue;
+              if (cfg._isMultiTrigger || includes(SELF_OBSERVED_TRIGGERS, cfg.trigger)) continue;
               if (!includes(excluded, cfg.trigger)) self._bindDirectly(cfg);
             }
           }
@@ -1795,24 +1875,30 @@
         var fireInitialOnce = function () {
           if (initialFired) return;
           initialFired = true;
-          handlePageView();
+          whenActivated(handlePageView);
         };
+
+        // Al volver con «Atrás», el navegador puede mostrar la página guardada sin cargarla de nuevo:
+        // es una vista más, igual que si la hubiera cargado.
+        global.addEventListener('pageshow', function (e) {
+          if (e.persisted) handlePageView();
+        });
 
         if (isSPA) {
           // Un page-view con `spa: true` asume que corre con `<body>` ya
           // existente (el motor arranca después del parseo), así que dispara
           // ya: la navegación inicial es una vista más.
-          fireInitialOnce();
+          if (needsDom && document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fireInitialOnce);
+          else self._fireInitial(fireInitialOnce);
           self._patchHistoryPushState(handlePageView, config.id);
-          global.addEventListener('popstate', handlePageView);
         } else if (!needsDom) {
           if (document.readyState !== 'loading') {
-            fireInitialOnce();
+            self._fireInitial(fireInitialOnce);
           } else {
             document.addEventListener('DOMContentLoaded', fireInitialOnce);
           }
         } else if (document.readyState === 'complete') {
-          fireInitialOnce();
+          self._fireInitial(fireInitialOnce);
         } else {
           global.addEventListener('load', fireInitialOnce, { once: true });
           document.addEventListener('visibilitychange', function onHidden() {
@@ -1863,6 +1949,48 @@
         return { data: data };
       },
 
+      /**
+       * El evento nativo `storage` no avisa en la pestaña que escribe, así que se avisa acá. Se
+       * envuelve el método del prototipo y no el del objeto: asignar `localStorage.setItem` guarda
+       * además una clave «setItem» entre los datos del sitio.
+       */
+      _watchStorage: function (storageType) {
+        if (this._storageSetItemPatched[storageType]) return;
+        this._storageSetItemPatched[storageType] = true;
+        var watched = resolveStorage(storageType);
+        if (!watched) return;
+        try {
+          // Restos que dejaron versiones anteriores.
+          var leftover = watched.getItem('setItem');
+          if (leftover && leftover.indexOf('function') === 0 && leftover.indexOf('storageArea') !== -1) watched.removeItem('setItem');
+        } catch (e) {}
+
+        var self = this;
+        if (this._storagePatched || typeof Storage !== 'function') return;
+        this._storagePatched = true;
+        var original = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (k, v) {
+          // Solo lo propio va protegido. La escritura se hace tal cual, para que el sitio vea su
+          // propio error (una cuota excedida es suya) y ninguno nuevo.
+          var area = null;
+          var prev = null;
+          try {
+            area = this === resolveStorage('localStorage') ? 'localStorage' : this === resolveStorage('sessionStorage') ? 'sessionStorage' : null;
+            if (area && self._storageSetItemPatched[area]) prev = this.getItem(k);
+            else area = null;
+          } catch (e) {
+            area = null;
+          }
+          var result = original.apply(this, arguments);
+          if (area && prev !== String(v)) {
+            try {
+              global.dispatchEvent(new StorageEvent('storage', { key: String(k), oldValue: prev, newValue: String(v), storageArea: this }));
+            } catch (e) {}
+          }
+          return result;
+        };
+      },
+
       _setupStorageChange: function (config) {
         var sc = config.storageChangeConfig;
         if (!sc || !sc.storageType) return;
@@ -1905,33 +2033,7 @@
         // dejaba wraps anidados y una sola escritura disparaba N StorageEvent
         // sintéticos — cada listener los recibía todos y los eventos salían
         // duplicados (la dedup por `duplicateConfig` no siempre los absorbe).
-        if (!storageObj || this._storageSetItemPatched[storageType]) return;
-        this._storageSetItemPatched[storageType] = true;
-        var originalSetItem = storageObj.setItem.bind(storageObj);
-        storageObj.setItem = function (k, v) {
-          // Solo lo NUESTRO va protegido: la lectura previa. `originalSetItem`
-          // se llama tal cual, para que el sitio siga viendo su propio error
-          // (una cuota excedida es suya, no nuestra) — lo que no puede pasar es
-          // que el wrapper introduzca una falla nueva en la escritura del sitio.
-          var prev = null;
-          try {
-            prev = storageObj.getItem(k);
-          } catch (e) {}
-          originalSetItem(k, v);
-          // Se despacha ante CUALQUIER cambio: el filtro por `key` de cada
-          // evento vive en su propio listener global de `storage` (que filtra
-          // con `e.key`), así que un solo cambio sintetiza un solo evento, sin
-          // importar cuántos eventos estén escuchando el mismo storage.
-          if (prev !== v) {
-            var evt;
-            try {
-              evt = new StorageEvent('storage', { key: k, oldValue: prev, newValue: v, storageArea: storageObj });
-            } catch (e) {
-              evt = null;
-            }
-            if (evt) global.dispatchEvent(evt);
-          }
-        };
+        this._watchStorage(storageType);
       },
 
       /**
@@ -1957,11 +2059,14 @@
        */
       _patchHistoryPushState: function (callback, key) {
         this._historyCallbacks[key] = callback;
-
-        if (history.pushState._trackerPatched) return;
+        if (this._watchingRoutes) return;
+        this._watchingRoutes = true;
 
         var self = this;
+        var lastHref = location.href;
+        var pending = false;
         var notify = function () {
+          pending = false;
           for (var id in self._historyCallbacks) {
             if (!Object.prototype.hasOwnProperty.call(self._historyCallbacks, id)) continue;
             try {
@@ -1971,30 +2076,42 @@
             }
           }
         };
+        var flush = function () {
+          if (pending) notify();
+        };
+        var changed = function () {
+          // Muchos enrutadores vuelven a escribir la misma dirección: eso no es otra vista.
+          if (location.href === lastHref) return;
+          lastHref = location.href;
+          pending = true;
+          // El sitio suele poner el título nuevo en la misma tarea, después de cambiar la dirección.
+          if (typeof Promise === 'function') Promise.resolve().then(flush);
+          else setTimeout(flush, 0);
+        };
         var applyPatch = function (method) {
           // Sin Proxy (navegadores antiguos) se envuelve con una función común.
           if (typeof Proxy !== 'function') {
             return function () {
+              flush();
               var plainResult = method.apply(this, arguments);
-              notify();
+              changed();
               return plainResult;
             };
           }
           return new Proxy(method, {
             apply: function (target, thisArg, args) {
-              var result = target.apply(thisArg, args);
-              notify();
+              // Una vista pendiente se cuenta con su dirección, antes de que cambie otra vez.
+              flush();
+              var result = Reflect.apply(target, thisArg, args);
+              changed();
               return result;
             },
           });
         };
 
-        if (history.replaceState) {
-          history.replaceState = applyPatch(history.replaceState);
-          history.replaceState._trackerPatched = true;
-        }
+        if (history.replaceState) history.replaceState = applyPatch(history.replaceState);
         history.pushState = applyPatch(history.pushState);
-        history.pushState._trackerPatched = true;
+        global.addEventListener('popstate', changed);
       },
 
       // ═══════════════════════════════════════════════════════════════
@@ -2216,6 +2333,8 @@
           if (filters && filters.pageFilter && filters.pageFilter.enabled && !this._checkPageFilter(filters.pageFilter)) return;
           if (filters && filters.sectionFilter && filters.sectionFilter.enabled && !this._checkSectionFilter(filters.sectionFilter, element)) return;
 
+          if (config._notify) return config._notify(event, element);
+
           var self = this;
           var triggerId = config._currentTriggerId;
           this._afterWait(config, element, triggerId, function () {
@@ -2335,10 +2454,17 @@
 
       _toAmount: function (value) {
         if (typeof value === 'number') return value;
-        var text = String(isEmpty(value) ? '' : value).replace(/[^\d.,-]/g, '');
-        // «1,250.50» y «1250,50»: la última coma o punto es el decimal.
-        var decimal = Math.max(text.lastIndexOf('.'), text.lastIndexOf(','));
-        if (decimal >= 0) text = text.slice(0, decimal).replace(/[.,]/g, '') + '.' + text.slice(decimal + 1);
+        var text = String(isEmpty(value) ? '' : value).replace(/[^\d.,-]/g, '').replace(/[.,]+$/, '');
+        var dot = text.lastIndexOf('.');
+        var comma = text.lastIndexOf(',');
+        var decimal = Math.max(dot, comma);
+        if (decimal >= 0) {
+          // Con los dos signos, el último es el decimal. Con uno solo, agrupa miles si se repite o si
+          // deja tres cifras detrás: «1,250» es mil doscientos cincuenta y «0.125» no.
+          var groups = text.split(/[.,]/);
+          var thousands = (dot < 0 || comma < 0) && (groups.length > 2 || (groups[1].length === 3 && !/^-?0?$/.test(groups[0])));
+          text = thousands ? groups.join('') : text.slice(0, decimal).replace(/[.,]/g, '') + '.' + text.slice(decimal + 1);
+        }
         return text === '' ? NaN : Number(text);
       },
 
@@ -2648,6 +2774,7 @@
           self._applyMemory(step.remember, element, triggerId, 'flow');
           self._cleanup(step.cleanup, flow.id);
         });
+        if (step.cleanup && step.cleanup.reset && this._readRuns(flow.id).length === 0) runs = [run];
         run.s = index + 1;
         this._note(flow.id, 'step', index);
 
