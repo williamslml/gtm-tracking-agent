@@ -76,7 +76,7 @@ async function tableOf(rows: readonly CatalogRow[], withProperty = false): Promi
 /** Una foto de lo que pasa el filtro, en la carpeta de informes. */
 export async function gtm_export_catalog(filters: CatalogFilters): Promise<{ file: string; events: number }> {
   const rows = await queryFilteredCatalog(filters);
-  const file = await reportPath('catalogo', filters.propertyAlias);
+  const file = await reportPath('catalog', filters.propertyAlias);
   const table = rows.length > 0 ? renderTable(await tableOf(rows, !filters.propertyAlias)) : 'Ningún evento cumple el filtro.';
   writeTextAtomic(file, `# Catálogo de eventos\n\nLeído de Google Tag Manager el ${new Date().toISOString().slice(0, 10)}. Eventos: ${rows.length}.\n\n${table}\n`);
   return { file, events: rows.length };

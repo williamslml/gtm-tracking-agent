@@ -360,7 +360,7 @@ describe('gtm_delete_tag / gtm_delete_trigger / gtm_delete_variable', () => {
     await expect(gtm_delete_trigger('demo', 'ws1', 'trg-1')).rejects.toMatchObject({
       name: 'AppError',
       code: 'VALIDATION_ERROR',
-      message: 'no se puede eliminar: todavía lo usa el tag "tag usa trigger"',
+      message: expect.stringContaining('tag usa trigger'),
     });
     expect(client.deleteTrigger).not.toHaveBeenCalled();
   });
@@ -395,7 +395,7 @@ describe('gtm_delete_tag / gtm_delete_trigger / gtm_delete_variable', () => {
     await expect(gtm_delete_variable('demo', 'ws1', 'var-1')).rejects.toMatchObject({
       name: 'AppError',
       code: 'VALIDATION_ERROR',
-      message: 'no se puede eliminar: todavía la usa el tag "tag usa variable"',
+      message: expect.stringContaining('tag usa variable'),
     });
     expect(client.deleteVariable).not.toHaveBeenCalled();
   });

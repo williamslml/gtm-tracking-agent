@@ -1,12 +1,11 @@
 /**
  * Herramientas gtm_* de eliminación de entidades y de adopción de entidades creadas a mano.
  */
-import { getGtmClient, getProperty, type GtmClient, type GtmPropertyRecord } from '../../gtm/client.js';
+import { assertUnused } from '../../audit/impact.js';
+import { getGtmClient, getProperty } from '../../gtm/client.js';
 import { discardPendingItemsForEntity } from '../../gtm/pending-items.js';
-import { resolveTriggerToHeadIds, resolveVariableToHeadIds } from '../../gtm/tag-context.js';
-import { assertManaged, deleteAgentEntity, ensureAgentFolder, recordAgentEntity, stripAgentPrefix } from '../../gtm/attribution.js';
-import type { EntityType, Tag, Variable } from '../../gtm/types.js';
-import { AppError } from '../../lib/errors.js';
+import { assertManaged, deleteAgentEntity, ensureAgentFolder, recordAgentEntity } from '../../gtm/attribution.js';
+import type { EntityType } from '../../gtm/types.js';
 import { childLogger } from '../../lib/logger.js';
 
 const log = childLogger('mcp.gtm.tools');
@@ -23,6 +22,7 @@ export async function gtm_delete_tag(
   assertManaged(propertyAlias, 'tag', tagId);
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
+  await assertUnused(property, workspaceId, 'tag', tagId);
   await client.deleteTag(property, workspaceId, tagId);
   await deleteAgentEntity(propertyAlias, 'tag', tagId);
   // Un item pendiente apunta a este tag: si el tag ya no existe, el item no se
@@ -49,14 +49,14 @@ export async function gtm_delete_trigger(
   assertManaged(propertyAlias, 'trigger', triggerId);
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
-  await rejectIfReferenced(client, property, workspaceId, triggerId, 'trigger');
+  await assertUnused(property, workspaceId, 'trigger', triggerId);
   await client.deleteTrigger(property, workspaceId, triggerId);
   await deleteAgentEntity(propertyAlias, 'trigger', triggerId);
 }
 
 /**
  * Mismo patrón que gtm_delete_trigger, para variables: se borran recién
- * si ningún tag las referencia via `{{nombre}}` en sus parámetros.
+ * si ningún tag, trigger ni variable las lee.
  */
 export async function gtm_delete_variable(
   propertyAlias: string,
@@ -66,54 +66,9 @@ export async function gtm_delete_variable(
   assertManaged(propertyAlias, 'variable', variableId);
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
-  await rejectIfReferenced(client, property, workspaceId, variableId, 'variable');
+  await assertUnused(property, workspaceId, 'variable', variableId);
   await client.deleteVariable(property, workspaceId, variableId);
   await deleteAgentEntity(propertyAlias, 'variable', variableId);
-}
-
-/**
- * Chequeo de uso compartido por gtm_delete_trigger/gtm_delete_variable.
- * Reusa la misma lógica de resolución de referencias que ya resuelve los
- * contextos QA (src/gtm/tag-context.ts), sin reimplementar nada.
- */
-async function rejectIfReferenced(
-  client: GtmClient,
-  property: GtmPropertyRecord,
-  workspaceId: string,
-  entityId: string,
-  entityType: 'trigger' | 'variable'
-): Promise<void> {
-  const [gtmTags, gtmVariables] = await Promise.all([
-    client.listTags(property, workspaceId),
-    client.listVariables(property, workspaceId),
-  ]);
-  const tags: Tag[] = gtmTags.map((t) => ({
-    entityType: 'tag',
-    entityId: t.tagId ?? '',
-    name: stripAgentPrefix(t.name ?? ''),
-    raw: t,
-  }));
-  const variables: Variable[] = gtmVariables.map((v) => ({
-    entityType: 'variable',
-    entityId: v.variableId ?? '',
-    name: stripAgentPrefix(v.name ?? ''),
-    raw: v,
-  }));
-
-  const referringHeadIds =
-    entityType === 'trigger'
-      ? resolveTriggerToHeadIds(tags, entityId)
-      : resolveVariableToHeadIds(tags, variables, entityId);
-
-  if (referringHeadIds.length > 0) {
-    const tagNames = referringHeadIds
-      .map((id) => tags.find((t) => t.entityId === id)?.name ?? id)
-      .join(', ');
-    throw new AppError(
-      'VALIDATION_ERROR',
-      `no se puede eliminar: todavía ${entityType === 'trigger' ? 'lo' : 'la'} usa el tag "${tagNames}"`
-    );
-  }
 }
 
 // --- Atribución ---

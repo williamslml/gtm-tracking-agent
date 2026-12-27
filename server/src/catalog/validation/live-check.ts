@@ -59,7 +59,7 @@ export const ELEMENT_MISSING_REASON =
 export const SIDE_EFFECT_BLOCKED_REASON =
   'Para llegar al evento, la página intentó enviar datos al sitio, por ejemplo un formulario o una compra. La validación lo bloquea para no crear envíos reales, así que este evento hay que revisarlo a mano.';
 
-export const NOTHING_TO_CHECK_REASON = 'La prueba guardada no dice qué debe llegar, así que no demuestra nada. Regístrala otra vez con `create`.';
+export const NOTHING_TO_CHECK_REASON = 'La prueba guardada no dice qué debe llegar, así que no demuestra nada. Regístrala otra vez con `manage`.';
 
 export interface LiveCheckOutcome {
   outcome: ValidationOutcome;
@@ -228,7 +228,7 @@ export async function runLiveValidation(
   if (!loaded) {
     return {
       outcome: 'unavailable',
-      reason: 'Este evento no tiene una prueba guardada para repetir. Pídele a Claude que registre una con `create`.',
+      reason: 'Este evento no tiene una prueba guardada para repetir. Pídele a Claude que registre una con `manage`.',
       checkedVia: null,
       evidence: null,
     };

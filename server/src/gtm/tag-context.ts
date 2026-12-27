@@ -22,11 +22,8 @@ function variableNameFromRaw(raw: unknown): string | null {
  * Extrae los IDs de tags cuyo `firingTriggerId` incluye al trigger dado.
  * Con `raw` del tag (Schema$Tag), no del tag stripeado — el `firingTriggerId`
  * es un ID, así que no hace falta normalizar nombres.
- *
- * Exportada también para `gtm_delete_trigger`: reusa el mismo chequeo de
- * referencias, sin reimplementar nada.
  */
-export function resolveTriggerToHeadIds(tags: Tag[], triggerId: string): string[] {
+function resolveTriggerToHeadIds(tags: Tag[], triggerId: string): string[] {
   return tags
     .filter((tag) => {
       const ids = (tag.raw as { firingTriggerId?: unknown } | undefined)?.firingTriggerId;
@@ -40,11 +37,8 @@ export function resolveTriggerToHeadIds(tags: Tag[], triggerId: string): string[
  * lista de variables del workspace) y resuelve los tags que la referencian
  * via `{{nombre}}` en `raw.parameter[].value`. Compara sin el prefijo `[Agent] `,
  * que algunos contenedores todavía traen.
- *
- * Exportada también para `gtm_delete_variable` (mismo motivo que
- * resolveTriggerToHeadIds).
  */
-export function resolveVariableToHeadIds(tags: Tag[], variables: Variable[], variableId: string): string[] {
+function resolveVariableToHeadIds(tags: Tag[], variables: Variable[], variableId: string): string[] {
   const variable = variables.find((v) => v.entityId === variableId);
   if (!variable) return [];
   const varName = variableNameFromRaw(variable.raw);

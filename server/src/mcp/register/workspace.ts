@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { checkImpact } from '../../audit/impact.js';
 import { cleanupDeletedManagedEntities, findUnmanagedAgentEntities } from '../../gtm/folder-sync.js';
 import { entityTypeSchema, tagConfigSchema, triggerConfigSchema, variableConfigSchema } from '../schemas.js';
 import { aliasParam, idParam, workspaceParam, type Registrar } from '../tool.js';
@@ -50,6 +51,15 @@ export function registerWorkspaceTools(tool: Registrar): void {
       forgotten: await cleanupDeletedManagedEntities(propertyAlias, workspaceId),
       discovered: await findUnmanagedAgentEntities(propertyAlias, workspaceId),
     }),
+  });
+
+  tool('gtm_check_impact', {
+    title: 'Ver qué se afecta',
+    description:
+      'Dice qué se afecta al borrar, pausar o editar un tag, un trigger o una variable: qué lo usa, qué tags y eventos alcanza, cuáles están publicados, cuáles se vigilan y qué otra propiedad los usa. Llámala antes de mostrar el plan. No cambia nada.',
+    input: { ...inWorkspace, entityType: entityTypeSchema, entityId: idParam },
+    access: 'read',
+    run: ({ propertyAlias, workspaceId, entityType, entityId }) => checkImpact(propertyAlias, workspaceId, entityType, entityId),
   });
 
   tool('gtm_get_or_create_active_workspace', {
@@ -107,7 +117,7 @@ export function registerWorkspaceTools(tool: Registrar): void {
 
   tool('gtm_update_trigger', {
     title: 'Editar un trigger',
-    description: 'Cambia solo lo que mandas en patch y conserva lo demás. Si cambias el tipo, se descartan los campos del tipo anterior.',
+    description: 'Cambia solo lo que mandas en patch y conserva lo demás. Afecta a todos los tags que lo usan: míralos antes con gtm_check_impact. Si cambias el tipo, se descartan los campos del tipo anterior.',
     input: { ...inWorkspace, triggerId: idParam, patch: triggerConfigSchema.partial() },
     access: 'write',
     run: ({ propertyAlias, workspaceId, triggerId, patch }) => gtm.gtm_update_trigger(propertyAlias, workspaceId, triggerId, patch),
@@ -168,7 +178,7 @@ export function registerWorkspaceTools(tool: Registrar): void {
 
   tool('gtm_delete_tag', {
     title: 'Borrar un tag',
-    description: 'Borra un tag del workspace. Muestra antes a la persona cuál es. El sitio no cambia hasta que se publique una versión.',
+    description: 'Borra un tag del workspace. Falla si otro tag depende de él. Muestra antes a la persona cuál es y qué se afecta. El sitio no cambia hasta que se publique una versión.',
     input: { ...inWorkspace, tagId: idParam },
     access: 'delete',
     run: ({ propertyAlias, workspaceId, tagId }) => gtm.gtm_delete_tag(propertyAlias, workspaceId, tagId),
@@ -176,7 +186,7 @@ export function registerWorkspaceTools(tool: Registrar): void {
 
   tool('gtm_delete_trigger', {
     title: 'Borrar un trigger',
-    description: 'Borra un trigger del workspace. Falla si un tag lo usa: primero quítalo de ese tag.',
+    description: 'Borra un trigger del workspace. Falla si algo lo usa, también como excepción o dentro de un grupo.',
     input: { ...inWorkspace, triggerId: idParam },
     access: 'delete',
     run: ({ propertyAlias, workspaceId, triggerId }) => gtm.gtm_delete_trigger(propertyAlias, workspaceId, triggerId),
@@ -184,7 +194,7 @@ export function registerWorkspaceTools(tool: Registrar): void {
 
   tool('gtm_delete_variable', {
     title: 'Borrar una variable',
-    description: 'Borra una variable del workspace. Falla si un tag la usa: primero quítala de ese tag.',
+    description: 'Borra una variable del workspace. Falla si la lee un tag, un trigger u otra variable.',
     input: { ...inWorkspace, variableId: idParam },
     access: 'delete',
     run: ({ propertyAlias, workspaceId, variableId }) => gtm.gtm_delete_variable(propertyAlias, workspaceId, variableId),

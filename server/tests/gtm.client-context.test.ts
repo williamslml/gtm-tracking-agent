@@ -1,4 +1,4 @@
-/** Lo que se aprende de cada cliente: convenciones (`learn`) y limitaciones y decisiones. */
+/** Lo que se aprende de cada cliente: convenciones y limitaciones y decisiones. */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

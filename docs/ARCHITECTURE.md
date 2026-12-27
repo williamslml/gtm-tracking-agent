@@ -201,7 +201,7 @@ El SDK arranca sin costo: interceptar la red, vigilar el DOM, el historial o el 
 
 | Aviso | Para quién |
 |---|---|
-| El plugin (`gtm_list_sdk_updates`), en `health`, `create`, `fix` y `publish` | Quien usa el plugin |
+| El plugin (`gtm_list_sdk_updates`), en `health`, `manage`, `fix` y `publish` | Quien usa el plugin |
 | El propio SDK, en la consola y solo en la vista previa de GTM | Quien instaló el SDK a mano |
 | Un release de GitHub, que llega por correo a quien sigue el repositorio | Equipos técnicos |
 

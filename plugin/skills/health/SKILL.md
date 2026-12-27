@@ -33,7 +33,7 @@ Sirve para confirmar que un evento publicado funciona hoy, lo vigiles o no.
 
 1. Usa `gtm_validate_catalog_events`, con `tagIds` si pidió solo algunos. Prueba lo que está publicado, sin cambiar nada.
 2. Si alguna prueba envía un formulario, registra una cuenta o compra, acuérdalo antes con la persona.
-3. Lo que viene en `withoutTest` no se comprobó: dilo y ofrece crearle una prueba con `/gtm-tracking:create`.
+3. Lo que viene en `withoutTest` no se comprobó: dilo y ofrece crearle una prueba con `/gtm-tracking:manage`.
 4. Un resultado bloqueado o sin correr no es un aprobado.
 
 ## Al terminar

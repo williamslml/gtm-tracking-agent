@@ -24,7 +24,7 @@ export function renderAudit(report: AuditReport): string {
 }
 
 export async function exportAudit(report: AuditReport): Promise<string> {
-  const file = await reportPath('auditoria', report.propertyAlias);
+  const file = await reportPath('audit', report.propertyAlias);
   writeTextAtomic(file, renderAudit(report));
   return file;
 }

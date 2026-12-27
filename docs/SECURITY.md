@@ -62,6 +62,7 @@ Ningún parámetro las reemplaza. Si no se puede mostrar el diálogo, la operaci
 - La prueba tiene que poder fallar si el tag no dispara. Un tag de plataforma exige ver su envío; un evento `gtm.…` o un fragmento genérico no alcanzan.
 - La aprobación, también la manual, vale para la configuración exacta que se probó.
 - Lo que creó otra persona no se edita, pausa ni borra sin incorporarlo antes con `gtm_adopt_entity`. Desde ahí pasa por el QA.
+- Un tag, trigger o variable del que otro todavía depende no se borra: el plugin se detiene y dice cuál lo usa. Antes de editar o pausar, `gtm_check_impact` muestra qué se afecta, y decide la persona. No ve el código del sitio ni los informes o audiencias de GA4.
 - Olvidar una propiedad no borra la lista de tags que gestiona el plugin en ese contenedor.
 
 ## Contenido ajeno

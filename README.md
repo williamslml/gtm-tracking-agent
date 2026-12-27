@@ -29,7 +29,7 @@ En Claude Code:
 
 1. Ejecuta `/gtm-tracking:setup`. Revisa el equipo, abre tu navegador para autorizar Tag Manager y Analytics (GA4), los dos mediante Stape y con la misma cuenta de Google, propone una carpeta para las notas y registra tu primera propiedad.
 2. Ejecuta `/gtm-tracking:audit` para saber cómo está el contenedor.
-3. Pide un cambio con tus palabras o usa `/gtm-tracking:create`.
+3. Pide un cambio con tus palabras o usa `/gtm-tracking:manage`.
 
 Antes del primer cambio en cada contenedor, confirmas en un diálogo la cuenta y el contenedor.
 
@@ -44,9 +44,9 @@ Un equipo técnico puede usar el SDK sin el plugin: se instala copiando un códi
 | Comando | Para qué sirve |
 |---|---|
 | `/gtm-tracking:setup` | Conectar, registrar propiedades y revisar que todo funcione. |
-| `/gtm-tracking:learn` | Aprender cómo etiqueta un cliente y guardar sus convenciones. |
+| `/gtm-tracking:client-context` | Ver y guardar lo que hay que saber de un cliente: cómo etiqueta, qué limita su sitio y qué se decidió. |
 | `/gtm-tracking:audit` | Auditar un contenedor sin modificarlo. |
-| `/gtm-tracking:create` | Crear, cambiar, pausar o borrar la medición de un evento. |
+| `/gtm-tracking:manage` | Crear, cambiar, pausar o borrar la medición de un evento. |
 | `/gtm-tracking:fix` | Encontrar por qué falla un evento y corregirlo. |
 | `/gtm-tracking:publish` | Probar los cambios, preparar la versión y publicarla con tu confirmación. |
 | `/gtm-tracking:rollback` | Volver a una versión anterior, con tu confirmación. |

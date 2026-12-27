@@ -32,7 +32,7 @@ Los campos exactos están en [generated/triggers.md](generated/triggers.md).
 
 ## Con el SDK propio del sitio
 
-Si el sitio tiene su propio SDK y envía eventos a la capa de datos, aprovéchalos en vez de medir lo mismo otra vez. `/gtm-tracking:learn` deja anotados esos eventos y sus parámetros.
+Si el sitio tiene su propio SDK y envía eventos a la capa de datos, aprovéchalos en vez de medir lo mismo otra vez. `/gtm-tracking:client-context` deja anotados esos eventos y sus parámetros.
 
 1. Haz la acción en el sitio y comprueba con `browser_get_datalayer` el nombre exacto del evento y sus datos. Si no puedes verlo, pide a la persona un ejemplo de lo que envía.
 2. Crea un trigger `CUSTOM_EVENT` con ese nombre y una variable de capa de datos por cada dato que necesites.

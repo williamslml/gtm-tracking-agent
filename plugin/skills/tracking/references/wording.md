@@ -99,7 +99,7 @@ Una sola, con opciones que la persona reconozca y la recomendada primero:
 Cuando el pedido no se entiende, muestra solo los comandos que vengan al caso:
 
 > No me quedó claro qué necesitas. Puedo ayudarte con esto:
-> - `/gtm-tracking:create` mide algo nuevo, lo cambia o lo quita. Por ejemplo, «mide el botón Cotizar».
+> - `/gtm-tracking:manage` mide algo nuevo, lo cambia o lo quita. Por ejemplo, «mide el botón Cotizar».
 > - `/gtm-tracking:fix` corrige lo que falla. Por ejemplo, «la compra dejó de llegar a GA4».
 >
 > ¿Cuál se acerca más?

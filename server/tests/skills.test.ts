@@ -10,7 +10,7 @@ const skillsDir = join(root, 'plugin/skills');
 const read = (path: string) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const readDoc = (path: string) => read(join(root, path));
 
-const COMMANDS = ['audit', 'create', 'events', 'fix', 'health', 'learn', 'publish', 'rollback', 'setup'];
+const COMMANDS = ['audit', 'client-context', 'events', 'fix', 'health', 'manage', 'publish', 'rollback', 'setup'];
 const MAIN = 'tracking';
 const TOOL_PREFIX = 'mcp__plugin_gtm-tracking_gtm__';
 

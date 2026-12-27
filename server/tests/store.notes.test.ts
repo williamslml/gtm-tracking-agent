@@ -108,12 +108,12 @@ describe('nombres peligrosos', () => {
 
   it('un informe queda dentro del cliente, y no reemplaza al del mismo día', async () => {
     await register('..');
-    const first = await reportPath('auditoria', '..');
+    const first = await reportPath('audit', '..');
     expect(dirname(first)).toBe(join(notesRoot(), 'Cliente', 'reports'));
     write(first, 'uno');
-    const second = await reportPath('auditoria', '..');
+    const second = await reportPath('audit', '..');
     expect(second).not.toBe(first);
-    expect(dirname(await reportPath('catalogo'))).toBe(join(notesRoot(), '_reports'));
+    expect(dirname(await reportPath('catalog'))).toBe(join(notesRoot(), '_reports'));
     expect(listClients()).toEqual(['Cliente']);
   });
 });

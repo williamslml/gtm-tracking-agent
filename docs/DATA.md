@@ -57,7 +57,7 @@ GTM Tracking Agent/
     catalog.md
     parameters.md
     monitoring.md
-    reports/<tipo>_<propiedad>_<fecha>.md
+    reports/audit_<propiedad>_<fecha>.md     también catalog_…
 ```
 
 `glossary.md` es Knowledge: el vocabulario propio de eventos y parámetros.

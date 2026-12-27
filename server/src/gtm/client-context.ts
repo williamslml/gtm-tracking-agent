@@ -197,7 +197,7 @@ const conventionsFile = (client: string) => clientNotePath(client, 'conventions'
 const recordsFile = (client: string, kind: RecordKind) => clientNotePath(client, kind === 'decision' ? 'decisions' : 'limitations');
 const eventsHeading = (alias: string) => `${alias} · eventos`;
 const CONVENTIONS_INTRO =
-  'Cómo etiqueta cada propiedad: nombres, estilo y de dónde salen los datos. Lo arma `/gtm-tracking:learn` con lo publicado en GTM y lo que llega a GA4. El plugin sigue estas convenciones al crear eventos nuevos. Puedes editar las tablas.';
+  'Cómo etiqueta cada propiedad: nombres, estilo y de dónde salen los datos. Lo arma `/gtm-tracking:client-context` con lo publicado en GTM y lo que llega a GA4. El plugin sigue estas convenciones al crear eventos nuevos. Puedes editar las tablas.';
 const KINDS = {
   limitation: { title: 'Limitaciones', intro: 'Lo que el sitio o el contenedor de cada propiedad impiden o complican. El plugin lo lee antes de trabajar para no descubrirlo otra vez. Puedes agregar, cambiar o quitar filas.' },
   decision: { title: 'Decisiones', intro: 'Decisiones tomadas en cada propiedad, con su motivo. El plugin las lee antes de trabajar para no volver a preguntar. Puedes agregar, cambiar o quitar filas.' },
@@ -264,7 +264,7 @@ export interface ClientRecord {
 }
 
 export interface ClientContext {
-  /** null: todavía no se analizó con `learn`. */
+  /** null: todavía no se analizó con `client-context`. */
   conventions: { summary: Array<{ aspect: string; value: string }>; events: Array<{ name: string; parameters: string[] }> } | null;
   records: ClientRecord[];
 }

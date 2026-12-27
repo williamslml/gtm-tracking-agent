@@ -12,7 +12,7 @@ Pedido de la persona: $ARGUMENTS
 
 Sin pedido, usa la falla que ya esté en la conversación. Si no hay ninguna, busca pruebas que fallaron con `gtm_list_pending_items` y pregunta qué está fallando.
 
-Si lo que pide no existe todavía, o funciona y solo quiere que sea distinto, sigue con `/gtm-tracking:create`.
+Si lo que pide no existe todavía, o funciona y solo quiere que sea distinto, sigue con `/gtm-tracking:manage`.
 
 ## Encontrar la causa
 
@@ -31,7 +31,7 @@ Si no encuentras la causa, dilo con lo que comprobaste y no cambies nada.
 1. Muestra el plan: la causa, cómo la comprobaste y qué vas a cambiar. Pide el permiso según las reglas comunes.
 2. Pide el workspace con `gtm_get_or_create_active_workspace`.
 3. Si el tag es de otra persona, dile que quedará a cargo del plugin y pasará por su QA. Incorpóralo con `gtm_adopt_entity` solo si pidió corregirlo.
-4. Cambia lo mínimo que resuelve la causa. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Si el trigger o la variable los usa otro tag, comprueba que no lo afecte.
+4. Cambia lo mínimo que resuelve la causa. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Mira antes con `gtm_check_impact` qué más usa lo que vas a cambiar o pausar, y dilo en el plan.
 5. Si hay duplicados, di cuál se queda y por qué, y pausa el otro. Bórralo solo si la persona lo pide.
 6. Registra el tag con `gtm_register_pending_item` y prueba con `gtm_run_qa`. Después de dos intentos sin éxito, detente y cuenta qué probaste.
 

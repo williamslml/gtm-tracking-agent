@@ -16,4 +16,4 @@ Solo trabajo sin terminar. Lo decidido está en `docs/`.
 | Hooks | Probarlos en los modos `plan` y `acceptEdits`, y la confirmación (`ask`) en una sesión interactiva. |
 | Cuota | Confirmar el formato real del error de cuota que devuelve Stape. |
 | Tag que reenvía un evento a GA4 | En un sitio que manda datos a su propio servidor al hacer clic, la prueba de lo publicado queda sin comprobar. Revisarlo a mano o afinar qué pedidos del sitio se bloquean. |
-| `learn` con dimensiones personalizadas | El análisis ya se probó con GTM y GA4 reales. Falta verlo en una propiedad de GA4 que tenga dimensiones personalizadas: la de prueba no tiene ninguna. |
+| `client-context` con dimensiones personalizadas | El análisis ya se probó con GTM y GA4 reales. Falta verlo en una propiedad de GA4 que tenga dimensiones personalizadas: la de prueba no tiene ninguna. |

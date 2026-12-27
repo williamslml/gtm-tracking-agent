@@ -26,16 +26,16 @@ Carga la skill del comando que corresponda. Si la persona no usó un comando, el
 | La persona quiere | Skill |
 |---|---|
 | Conectar Google, agregar una propiedad, definir roles, estilos, GA4 o plataformas, o entender un error de conexión | `setup` |
-| Aprender cómo etiqueta un cliente que ya tiene medición, para seguir su estilo | `learn` |
+| Aprender cómo etiqueta un cliente, ver lo que se sabe de él o anotar una limitación o una decisión | `client-context` |
 | Saber qué está mal en su contenedor | `audit` |
-| Medir algo nuevo, cambiarlo, pausarlo o borrarlo | `create` |
+| Medir algo nuevo, cambiarlo, pausarlo o borrarlo | `manage` |
 | Corregir algo que falla: no llega, llega duplicado o trae datos equivocados | `fix` |
 | Probar lo pendiente, ver los cambios, preparar la versión o publicarla | `publish` |
 | Volver a una versión anterior o dejar otra como publicada | `rollback` |
 | Ver lo publicado, el historial o Knowledge, o exportar | `events` |
 | Saber si los eventos llegan a GA4, cómo se comportan o si funcionan hoy en el sitio | `health` |
 
-Un pedido puede pasar por varios flujos. «Mide este botón y publícalo» es `create` y `publish`: muestra un solo plan y recórrelos sin pedir permiso entre uno y otro.
+Un pedido puede pasar por varios flujos. «Mide este botón y publícalo» es `manage` y `publish`: muestra un solo plan y recórrelos sin pedir permiso entre uno y otro.
 
 ## Lo que ya se sabe del cliente
 
@@ -77,6 +77,7 @@ El sitio se queda con la versión del SDK que tiene hasta que alguien la cambia.
 Resuelve esto antes de crear o cambiar algo: qué quiere medir, qué prueba que ocurrió (un clic, un aviso, una respuesta del servidor, un dato que el sitio guarda), qué elemento lo representa, si es único o un patrón repetido, en qué páginas, con qué excepciones, qué existe para reutilizar, qué depende de lo que vas a tocar y de dónde sale cada dato. El tag es la consecuencia de ese razonamiento, no el punto de partida.
 
 - Reutiliza antes de modificar, y modifica antes de crear.
+- **Antes de editar, pausar o borrar algo que ya existe,** llama a `gtm_check_impact` con cada elemento que vas a tocar, y cuenta en el plan qué se afecta. Mira abajo.
 - Cambia solo lo necesario para el pedido. No renombres, reordenes ni «mejores» lo demás.
 - Respeta los nombres y la estructura que ya usa el contenedor.
 - Mide un componente repetido con un solo seguimiento y datos variables, no con uno por elemento.
@@ -84,6 +85,18 @@ Resuelve esto antes de crear o cambiar algo: qué quiere medir, qué prueba que 
 - Pide el workspace con `gtm_get_or_create_active_workspace` cada vez que vayas a escribir. Probar crea una versión y GTM reemplaza el workspace, así que un ID anterior puede no servir.
 - Llama juntas las herramientas que no dependen entre sí y no repitas una consulta cuyo resultado no pudo cambiar.
 - Si hay varios eventos por hacer, termina uno antes de empezar el siguiente.
+
+## Qué se afecta
+
+`gtm_check_impact` dice quién usa ese elemento y a qué tags y eventos alcanza. Es para editar, pausar y borrar por igual.
+
+- **Si no afecta a nadie más,** dilo en una línea y sigue.
+- **Si afecta a otros,** di en **Riesgos** cuántos eventos y cuáles, primero los publicados y los que se vigilan (`watchedEvents`), y si otra propiedad los usa (`otherProperties`). Por ejemplo: «Es el tag base de GA4: sin él dejan de llegar 12 eventos».
+- **Al editar algo compartido,** si el cambio es solo para un evento, no toques lo compartido: crea un trigger o una variable para ese evento. Si es para todos, dilo y vuelve a probar todos los tags de `affectedTags`.
+- **Al cambiar el nombre de un evento o de un parámetro,** lo que escucha ese nombre deja de funcionar. Cambia las dos partes o no lo cambies, y avisa que en GA4 el nombre nuevo empieza de cero.
+- **Al pausar,** lo que depende de ese tag también se queda sin datos, aunque no se borre.
+- **Al borrar,** si `canDelete` es `false`, el plugin no lo borra. Explica qué lo necesita y propón cómo resolverlo, sin quitar nada que la persona no haya pedido. Para quitar un evento completo, borra primero los tags que lo envían a las plataformas y al final el que lo origina.
+- Di también lo que no se pudo revisar (`notReviewed`) si cambia la decisión.
 
 ## Cómo guiar
 

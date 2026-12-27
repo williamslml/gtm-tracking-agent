@@ -49,6 +49,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 |---|---|---|
 | `gtm_list_workspace_elements(propertyAlias, workspaceId)` | L | Tags, triggers y variables del workspace. |
 | `gtm_find_entity_by_name(propertyAlias, workspaceId, type, nameQuery)` | L | Busca una entidad para reutilizarla. Ante varias parecidas no elige. |
+| `gtm_check_impact(propertyAlias, workspaceId, entityType, entityId)` | L | Qué se afecta al borrar, pausar o editar algo: quién lo usa, los tags y eventos que alcanza, cuáles están publicados o vigilados y qué otra propiedad los usa. |
 | `gtm_scan_existing_container(propertyAlias)` | L | Cuenta lo que ya existía. |
 | `gtm_detect_tagging_style(propertyAlias)` | L | Cómo está etiquetado lo publicado y qué estilos admite la propiedad. |
 | `gtm_sync_agent_folder(propertyAlias, workspaceId)` | P | Encuentra lo que alguien movió a la carpeta del agente y olvida lo que se borró en GTM. |
@@ -75,9 +76,9 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | `gtm_update_tag(propertyAlias, workspaceId, tagId, patch)` | G | Edita un tag. |
 | `gtm_pause_tag(propertyAlias, workspaceId, tagId, reason)` | G | Pausa un tag y guarda el motivo. |
 | `gtm_unpause_tag(propertyAlias, workspaceId, tagId)` | G | Reactiva un tag. |
-| `gtm_delete_tag(propertyAlias, workspaceId, tagId)` | B | Borra un tag del workspace. |
-| `gtm_delete_trigger(propertyAlias, workspaceId, triggerId)` | B | Borra un trigger. Falla si un tag lo usa. |
-| `gtm_delete_variable(propertyAlias, workspaceId, variableId)` | B | Borra una variable. Falla si un tag la usa. |
+| `gtm_delete_tag(propertyAlias, workspaceId, tagId)` | B | Borra un tag del workspace. Falla si otro tag depende de él: va en secuencia, necesita su tag base o el SDK, o escucha su evento. |
+| `gtm_delete_trigger(propertyAlias, workspaceId, triggerId)` | B | Borra un trigger. Falla si lo usa un tag, también como excepción, u otro trigger que lo agrupa. |
+| `gtm_delete_variable(propertyAlias, workspaceId, variableId)` | B | Borra una variable. Falla si la lee un tag, un trigger u otra variable. |
 | `gtm_adopt_entity(propertyAlias, workspaceId, entityType, entityId)` | G | Pone bajo gestión algo que ya existía. Solo si la persona lo pide. |
 | `gtm_validate_custom_html(html)` | L | Revisa la sintaxis y los patrones peligrosos. |
 

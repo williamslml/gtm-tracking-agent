@@ -69,8 +69,11 @@ export async function deleteAgentEntity(propertyAlias: string, entityType: Entit
 }
 
 /** Lo que hizo otra persona no se toca hasta que alguien pida incorporarlo: sin registro, su cambio saldría sin pasar por el QA. */
+export const isManagedEntity = (propertyAlias: string, entityType: EntityType, gtmEntityId: string): boolean =>
+  readState().managedEntities.some((item) => isEntity(propertyAlias, gtmEntityId)(item) && item.entityType === entityType);
+
 export function assertManaged(propertyAlias: string, entityType: EntityType, gtmEntityId: string): void {
-  if (readState().managedEntities.some((item) => isEntity(propertyAlias, gtmEntityId)(item) && item.entityType === entityType)) return;
+  if (isManagedEntity(propertyAlias, entityType, gtmEntityId)) return;
   throw new AppError(
     'VALIDATION_ERROR',
     `El plugin no gestiona el elemento ${gtmEntityId} (${entityType}): ya existía o lo creó otra persona. Si la persona quiere que lo cambies, incorpóralo antes con gtm_adopt_entity.`
