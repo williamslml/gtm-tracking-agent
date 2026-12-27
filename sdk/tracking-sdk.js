@@ -53,7 +53,7 @@
     return;
   }
   global.__trackingSdkDispatcher = true;
-  global.__trackingSdkVersion = '2.1.0';
+  global.__trackingSdkVersion = '2.1.1';
 
   var debug = global.__trackerDebug || false;
   var dedupCache = {};
@@ -1270,6 +1270,15 @@
       _gatherCandidates: function (target, selector) {
         if (!selector || !target) return [];
         try {
+          // Un clic anterior al arranque puede apuntar a algo que la página ya quitó al cambiar
+          // de pantalla. Ya no está en el documento, así que se sube por su propio árbol.
+          if (target.isConnected === false) {
+            var detached = [];
+            for (var node = target; node && node.nodeType === 1; node = node.parentElement) {
+              if (node.matches && node.matches(selector)) detached.push(node);
+            }
+            return detached;
+          }
           var all = document.querySelectorAll(selector);
           var result = [];
           for (var i = 0; i < all.length; i++) {

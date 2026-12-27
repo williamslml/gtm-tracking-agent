@@ -62,6 +62,25 @@ describe('SDK - clics anteriores a la carga', () => {
     await page.context().close();
   }, 120_000);
 
+  it('mide el clic aunque la página haya quitado el botón al cambiar de pantalla antes de que llegue el SDK', async () => {
+    const { page, arrive, events } = await open(`<script>window.tracker.registerEvent(${EVENT.replace("selector: '#go'", "selector: 'main #go', selectorText: 'Ir'")});</script>`);
+    await page.evaluate(() => {
+      const main = document.createElement('main');
+      main.appendChild(document.getElementById('go')!);
+      document.body.appendChild(main);
+    });
+    await page.click('#go');
+    await page.evaluate(() => {
+      document.querySelector('main')!.remove();
+      history.pushState({}, '', '/otra');
+    });
+    await arrive();
+    const found = await events();
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ event_name: 'clic_ir' });
+    await page.context().close();
+  }, 120_000);
+
   it('un evento que se registra después del arranque también recibe el clic temprano, sin repetirlo', async () => {
     const { page, arrive, events } = await open('');
     await page.click('#go');

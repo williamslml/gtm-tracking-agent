@@ -29,7 +29,7 @@ window.tracker = window.tracker || {
 </script>
 ```
 
-El SDK procesa la cola al arrancar. La etiqueta que crea el plugin ya incluye la cola, avisa en la consola si el SDK no llegó en 5 segundos y anota los clics y envíos de formulario que ocurren mientras el archivo viaja: el SDK los mide al llegar, con la ruta en la que ocurrieron, si tienen menos de 30 segundos. Lo que pasa antes de que cargue GTM no se puede recuperar.
+El SDK procesa la cola al arrancar. La etiqueta que crea el plugin ya incluye la cola, avisa en la consola si el SDK no llegó en 5 segundos y anota los clics y envíos de formulario que ocurren mientras el archivo viaja: el SDK los mide al llegar, con la ruta en la que ocurrieron, si tienen menos de 30 segundos. También los mide si la página ya cambió de pantalla y quitó el elemento, siempre que el selector se pueda comprobar dentro de lo que se quitó. Lo que pasa antes de que cargue GTM no se puede recuperar.
 
 Para lo mismo con una instalación manual, agrega después de la cola:
 
