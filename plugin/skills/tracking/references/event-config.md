@@ -66,7 +66,7 @@ Es el objeto que recibe `window.tracker.registerEvent(...)`, y el mismo que se m
 - `postMessageConfig`: `{ messageType, typeKey, origins }`. `messageType` se compara con `type` del mensaje, o con el camino que diga `typeKey`, como `payload.eventType`. `origins` limita de qué sitios se acepta, con la dirección completa: `https://juegos.ejemplo.com`. Un mensaje que llega como texto JSON se lee igual.
 - `keyConfig`: `{ key }`, con el nombre de la tecla, como `Enter`.
 - `attributeChangeConfig`: `{ attribute, value }`. Sin `value`, vale cualquier cambio de ese atributo.
-- `visibleConfig`: `{ ms }`. `scrollConfig`: `{ percent }`. `timerConfig`: `{ ms }`.
+- `visibleConfig`: `{ ms }`. `scrollConfig`: `{ percent }`. `timerConfig`: `{ ms }`, desde que carga la página, también dentro de un flujo: para esperar después de un paso usa `delayMs`.
 - `storageChangeConfig`: `{ storageType, key, path, direction }`, con `storageType` en `localStorage`, `sessionStorage` o `cookie`. Con `path`, el evento sale solo si cambió ese dato dentro del valor guardado, por ejemplo `balance` en un JSON. Con `direction`, solo si es un número que subió (`'increase'`) o bajó (`'decrease'`). `path` y `direction` no valen con `cookie`.
 
 **Varios triggers para un evento.** Usa `triggers: [{ id, trigger, selector, ... }]` con `multiTriggerMode`: `'or'` (cualquiera), `'and'` (todos, en cualquier orden) o `'sequence'` (en ese orden). `sequenceConfig: { timeout }` fija el tiempo máximo entre pasos, en milisegundos; por defecto, 5 minutos. En los tres modos el evento se envía una sola vez por página, así que no sirve para contar clics repetidos. Deja también `trigger` con el del primero.

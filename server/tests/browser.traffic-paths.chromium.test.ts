@@ -235,10 +235,10 @@ describe('ningún envío llega a las plataformas', () => {
       id: 'flujo',
       name: 'Flujo Completo',
       eventType: 'custom',
-      steps: [{ trigger: 'click', selector: '#cta', remember: [{ as: 'ruta', source: 'pagePath' }] }, { trigger: 'timer', timerConfig: { ms: 300 } }],
+      steps: [{ trigger: 'click', selector: '#cta', remember: [{ as: 'ruta', source: 'pagePath' }] }, { trigger: 'click', selector: '#cta' }],
       parameters: [{ key: 'path', source: 'remembered', value: 'ruta' }],
     };
-    const done = await runEventConfigPreview({ baseUrl, eventConfig: flow, interactions: [...click, { type: 'wait', ms: 500 }], expectedEvent: 'Flujo Completo' }, launcher);
+    const done = await runEventConfigPreview({ baseUrl, eventConfig: flow, interactions: [...click, { type: 'wait', ms: 1000 }, ...click], expectedEvent: 'Flujo Completo' }, launcher);
     expect(done.error).toBeUndefined();
     expect(done.observedDataLayer).toContainEqual(expect.objectContaining({ event_name: 'flujo_completo', event_data: { path: new URL(baseUrl).pathname } }));
 
