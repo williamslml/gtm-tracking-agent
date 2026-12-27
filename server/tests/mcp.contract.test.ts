@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createServer } from '../src/mcp/server.js';
+import { createServer, INSTRUCTIONS } from '../src/mcp/server.js';
 
 const api = readFileSync(new URL('../../docs/API.md', import.meta.url), 'utf8');
 const LETTER = { read: 'L', local: 'P', write: 'G', delete: 'B' } as const;
@@ -40,6 +40,11 @@ describe('contrato de las herramientas', () => {
   it('publicar tiene una sola herramienta, con diálogo, y no hay otra para revertir', () => {
     expect(tools.map((tool) => tool.name).filter((name) => /publish(?!ed)|rollback|set_latest/.test(name))).toEqual(['gtm_explain_rollback', 'gtm_publish_version']);
     expect(withDialog.has('gtm_publish_version')).toBe(true);
+  });
+
+  it('las instrucciones del servidor nombran el camino para publicar y no lo niegan', () => {
+    expect(INSTRUCTIONS).toContain('gtm_publish_version');
+    expect(INSTRUCTIONS).not.toMatch(/nada de este servidor|web de GTM/i);
   });
 
   it('el nombre completo cabe en los 128 caracteres que admite Claude Code', () => {
