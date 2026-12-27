@@ -86,6 +86,18 @@ describe('analizar las convenciones', () => {
     expect(analysis.notReviewed.join(' ')).not.toContain('secreta');
   });
 
+  it('lee los parámetros de un evento del SDK, y no cuenta como evento un tag base ni uno que reenvía', async () => {
+    container.addTag({ name: 'Evento - plan', type: 'html', parameter: [{ type: 'template', key: 'html', value: `<script>window.tracker.registerEvent({"id":"plan","name":"plan_select","trigger":"click","selector":".plan","parameters":[{"key":"section","source":"fixed","value":"home"},{key: 'option', source: 'innerText'}]});</script>` }] });
+    container.addTag({ name: 'GA4 - Base', type: 'googtag', parameter: [{ type: 'template', key: 'tagId', value: 'G-ABC1234' }] });
+    container.addTag({ name: 'GA4 - Custom - Global', type: 'gaawe', parameter: [{ type: 'template', key: 'eventName', value: '{{DataLayer - event_name}}' }] });
+    container.publishWorkspace();
+    const analysis = await analyzeConventions(ALIAS);
+    expect(analysis.events).toEqual([expect.objectContaining({ name: 'plan_select', parameters: ['section', 'option'] })]);
+    expect(analysis.eventNaming).toEqual({ dominant: 'snake_case', counts: { snake_case: 1 }, total: 1 });
+    expect(analysis.style.sdkEvents).toBe(1);
+    expect(analysis.notReviewed.join(' ')).toMatch(/Nombres de 1 tag\(s\): toman el nombre del evento de una variable/);
+  });
+
   it('sin nada publicado lo declara', async () => {
     const analysis = await analyzeConventions(ALIAS);
     expect(analysis.eventNaming.dominant).toBeNull();

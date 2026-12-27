@@ -12,7 +12,7 @@ import { AppError } from '../lib/errors.js';
 import { parseTable, readSection, writeSectionTable } from '../store/markdown.js';
 import { clientNotePath, noteHeader, noteName, readNote, updateNote } from '../store/notes.js';
 import { getProperty, type GtmPropertyRecord } from './client.js';
-import { analyzeTaggingStyle, canonicalTriggerType, isSdkInstallTag } from './tagging-style.js';
+import { analyzeTaggingStyle, canonicalTriggerType, extractSdkEventName, extractTagEventName, isSdkInstallTag } from './tagging-style.js';
 
 const MAX_EVENTS = 100;
 const MAX_PARAMETERS = 60;
@@ -102,7 +102,7 @@ export interface ConventionAnalysis {
 function parameterNamesOf(tag: tagmanager_v2.Schema$Tag | undefined): string[] {
   const names = (tag?.parameter ?? []).flatMap((parameter) => {
     if (parameter.type === 'list') return (parameter.list ?? []).flatMap((row) => row.map?.find((entry) => entry.key === 'name')?.value ?? []);
-    if (parameter.key === 'html') return [...(parameter.value ?? '').matchAll(/\bkey\s*:\s*['"]([\w.-]{1,60})['"]/g)].map((match) => match[1]!);
+    if (parameter.key === 'html') return [...(parameter.value ?? '').matchAll(/["']?\bkey["']?\s*:\s*['"]([\w.-]{1,60})['"]/g)].map((match) => match[1]!);
     return [];
   });
   return [...new Set(names.map((name) => clip(name)))].filter(Boolean);
@@ -126,13 +126,22 @@ export async function analyzeConventions(propertyAlias: string): Promise<Convent
 
   const tagsById = new Map((live?.tag ?? []).map((tag) => [tag.tagId, tag]));
   const byEvent = new Map<string, { parameters: Set<string>; platforms: Set<string>; triggers: Set<string> }>();
+  // Un tag base no es un evento, y uno que toma el nombre de una variable solo reenvía los de otros.
+  const forwarders = (live?.tag ?? []).filter((tag) => tag.paused !== true && tag.type === 'gaawe' && !extractTagEventName(tag)).length;
+  let sdkEvents = 0;
   for (const row of rows) {
+    const tag = tagsById.get(row.tagId);
+    if (!tag || ['googtag', 'gaawc'].includes(tag.type ?? '')) continue;
+    const sdkName = extractSdkEventName(tag);
+    if (sdkName) sdkEvents += 1;
+    else if (!extractTagEventName(tag)) continue;
     const event = byEvent.get(row.eventName) ?? { parameters: new Set<string>(), platforms: new Set<string>(), triggers: new Set<string>() };
     for (const name of parameterNamesOf(tagsById.get(row.tagId))) event.parameters.add(name);
     event.platforms.add(clip(row.platform));
     if (row.triggerType) event.triggers.add(canonicalTriggerType(row.triggerType));
     byEvent.set(row.eventName, event);
   }
+  if (forwarders > 0) notReviewed.push(`Nombres de ${forwarders} tag(s): toman el nombre del evento de una variable, así que reenvían eventos que nacen en otro lado.`);
   if (byEvent.size > MAX_EVENTS) notReviewed.push(`Eventos: se muestran ${MAX_EVENTS} de ${byEvent.size}.`);
   const events = [...byEvent.entries()].slice(0, MAX_EVENTS).map(([name, event]) => ({
     name: clip(name),
@@ -172,7 +181,7 @@ export async function analyzeConventions(propertyAlias: string): Promise<Convent
     containerVersionId: live?.containerVersionId ?? null,
     eventNaming: summarizeNaming([...byEvent.keys()]),
     parameterNaming: summarizeNaming([...new Set(parameterNames)]),
-    style: { sdkInstalled: style?.sdkInstalled ?? false, sdkEvents: style?.sdkEventCount ?? 0, nativeEvents: style?.nativeEventCount ?? 0, siteEvents: live ? siteEventsOf(live) : [] },
+    style: { sdkInstalled: style?.sdkInstalled ?? false, sdkEvents: Math.max(style?.sdkEventCount ?? 0, sdkEvents), nativeEvents: style?.nativeEventCount ?? 0, siteEvents: live ? siteEventsOf(live) : [] },
     events,
     parameters: tally(parameterNames).slice(0, MAX_PARAMETERS),
     triggers: tally(activeTags.flatMap((tag) => (tag.firingTriggerId ?? []).map((id) => triggerTypes.get(id) ?? 'integrado'))),
