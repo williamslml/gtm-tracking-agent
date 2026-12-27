@@ -12,7 +12,7 @@ El commit completo fija el archivo: una rama o una etiqueta se pueden mover. La 
 
 | Orden | Qué hace |
 |---|---|
-| `node sdk/build.cjs` | Escribe `sdk/releases/<versión>/` y `server/src/config/sdk-release.json` (commit, versión, huella y tamaño). |
+| `node sdk/build.cjs` | Escribe `sdk/releases/<versión>/`, `server/src/config/sdk-release.json` (commit, versión, huella y tamaño) y el código de instalación de `sdk/README.md`. |
 | `--check` | Falla si algo no coincide con la fuente. No escribe. |
 | `--release` | Falla si el commit publicado no contiene ese mismo archivo. |
 
@@ -22,10 +22,13 @@ La misma fuente da siempre los mismos bytes. La construcción falla si el archiv
 
 La persona aprueba la versión antes de subirla. Son dos commits, porque el segundo necesita el identificador del primero:
 
-1. Cambia `sdk/tracking-sdk.js`, sube `__trackingSdkVersion` según semver y ejecuta `npm run sdk:build` y las pruebas. Haz el commit.
+1. Cambia `sdk/tracking-sdk.js`, sube `__trackingSdkVersion` según semver, agrega su novedad al comienzo de `sdk/changelog.json` y ejecuta `npm run sdk:build` y las pruebas. Haz el commit.
 2. En `sdk/release.json`, escribe en `published` la versión y el commit completo del paso anterior. Ejecuta `node sdk/build.cjs --release` y `node scripts/build-plugin.mjs`. Haz el segundo commit.
 3. Sube los dos juntos a `main`, sin reescribirlos ni combinarlos: cambiaría el identificador.
 4. Comprueba que la dirección responda. El plugin también descarga el archivo y compara la huella antes de instalarlo.
+5. Anúnciala en GitHub. `node scripts/announce-sdk.mjs` muestra el texto y `--publish` crea el release. También lo aprueba la persona.
+
+En `sdk/changelog.json`, `level` es `recommended` si la versión corrige algo que puede hacer perder o alterar eventos, y `optional` si solo agrega funciones. `note` es una frase para quien no conoce el código: qué gana el sitio. El aviso de la vista previa tarda hasta 12 horas en ver una versión nueva, porque jsDelivr guarda la lista ese tiempo.
 
 Publicar **no cambia ningún sitio**: cada uno sigue con el commit exacto que tiene su tag. Al actualizar el plugin, cada persona pasa sus propiedades a la versión nueva con `gtm_update_tracking_sdk`, la comprueba y publica en GTM.
 

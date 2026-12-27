@@ -26,8 +26,9 @@ Después de un cambio, empaqueta otra vez y ejecuta `/reload-plugins`. Usa una c
 | `npm run lint --workspace=server` | ESLint. |
 | `npm run test --workspace=server` | Pruebas ([TESTING](TESTING.md)). |
 | `node scripts/build-plugin.mjs` | Empaqueta el servidor en `plugin/server/`. Con `--check`, falla si no coincide con el código. |
-| `node scripts/generate-references.mjs` | Escribe las referencias de la skill que salen del código. Admite `--check`. |
+| `node scripts/generate-references.mjs` | Escribe las referencias de la skill que salen del código y la de configuración de eventos, que sale de `sdk/CONFIGURATION.md`. Admite `--check`. |
 | `npm run sdk:build` | Construye el SDK y su manifiesto. `node sdk/build.cjs --check` solo compara. |
+| `node scripts/announce-sdk.mjs` | Muestra el anuncio de la versión publicada del SDK. Con `--publish`, crea el release en GitHub. |
 | `claude plugin validate ./plugin --strict` | Valida el manifiesto, los hooks y las skills. |
 
 `plugin/server/` y las referencias generadas se versionan: van en el mismo commit que el código que las cambia.

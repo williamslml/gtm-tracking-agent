@@ -7,8 +7,9 @@
  * sirve cargado desde GTM (Custom HTML, trigger Initialization - All Pages),
  * desde el <head> del sitio o inyectado por cualquier otro medio. Cargarlo
  * dos veces es un no-op (gana la primera carga). Por consola deja
- * exactamente dos líneas posibles, nunca más: `activado` cuando el engine
- * queda en pie, y `carga duplicada ignorada` cuando esta carga fue un no-op.
+ * una de dos líneas: `activado` cuando el engine queda en pie, y `carga
+ * duplicada ignorada` cuando esta carga fue un no-op. Solo en la vista previa
+ * de GTM puede sumar otra: el aviso de que hay una versión nueva.
  * Opcional: si la página llama a `window.tracker.*` desde HTML propio antes
  * de que este script cargue, el snippet de cola (`sdk/README.md`) encola esas
  * llamadas y acá se procesan al arrancar; sin snippet, nada cambia.
@@ -53,7 +54,7 @@
     return;
   }
   global.__trackingSdkDispatcher = true;
-  global.__trackingSdkVersion = '2.3.0';
+  global.__trackingSdkVersion = '2.4.0';
 
   var debug = global.__trackerDebug || false;
   var dedupCache = {};
@@ -629,6 +630,12 @@
 // ─── 2. ENGINE — registro declarativo de eventos, detección, despacho ──────
 ;(function (global) {
   'use strict';
+
+  // Se guarda antes de interceptar la red: el pedido de novedades no puede contar como uno del sitio.
+  var nativeFetch = typeof global.fetch === 'function' ? global.fetch : null;
+  var NEWS_URL = 'https://cdn.jsdelivr.net/gh/williamslml/gtm-tracking-agent@main/sdk/changelog.json';
+  var NEWS_GUIDE = 'https://github.com/williamslml/gtm-tracking-agent/blob/main/sdk/README.md#actualizar';
+  var NEWS_DELAY_MS = 2000;
 
   if (global.__trackingSdkEngine) return;
   global.__trackingSdkEngine = true;
@@ -3418,6 +3425,58 @@
         '[tracking-sdk] activado v' + global.__trackingSdkVersion +
           ' (readyState=' + document.readyState + ', body=' + (document.body ? 'si' : 'no') + ')'
       );
+    } catch (e) {}
+
+    setTimeout(announceNewVersion, NEWS_DELAY_MS);
+  }
+
+  /** Las señales que usa gtm.js para reconocer su vista previa: parámetro, cookie, extensión y procedencia. */
+  function isGtmPreview() {
+    return (
+      /[?&]gtm_debug=[^&]/.test(location.search) ||
+      /(^|; )__TAG_ASSISTANT=[^;]/.test(document.cookie) ||
+      !!document.documentElement.getAttribute('data-tag-assistant-present') ||
+      /^https:\/\/tagassistant\.google\.com(\/|$)/.test(document.referrer)
+    );
+  }
+
+  function isNewer(candidate, current) {
+    var a = candidate.split('.');
+    var b = current.split('.');
+    for (var i = 0; i < 3; i++) if (+a[i] !== +b[i]) return +a[i] > +b[i];
+    return false;
+  }
+
+  /**
+   * Avisa a quien prueba el contenedor, nunca a un visitante: fuera de la vista previa no hay
+   * ningún pedido. Lee solo una lista de versiones y la muestra como texto; no carga código.
+   */
+  function announceNewVersion() {
+    try {
+      if (!nativeFetch || !isGtmPreview()) return;
+      nativeFetch
+        .call(global, NEWS_URL, { credentials: 'omit', referrerPolicy: 'no-referrer' })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (list) {
+          var current = global.__trackingSdkVersion;
+          var newest = null;
+          var reason = null;
+          var versions = (list && list.versions) || [];
+          for (var i = 0; i < versions.length; i++) {
+            var item = versions[i];
+            if (!/^\d+\.\d+\.\d+$/.test(item.version) || !isNewer(item.version, current)) continue;
+            if (!newest || isNewer(item.version, newest.version)) newest = item;
+            if (item.level === 'recommended' && (!reason || isNewer(item.version, reason.version))) reason = item;
+          }
+          if (!newest) return;
+          console.info(
+            '%s',
+            '[tracking-sdk] v' + current + ': hay una versión nueva, la ' + newest.version + '.\n' +
+              (reason ? 'Recomendada: ' : 'Opcional: ') + String((reason || newest).note).slice(0, 200) + '\n' +
+              'Cómo actualizar: ' + NEWS_GUIDE
+          );
+        })
+        .catch(function () {});
     } catch (e) {}
   }
 

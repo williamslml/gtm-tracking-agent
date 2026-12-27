@@ -27,6 +27,13 @@ export function setSdkReleaseForTests(replacement: SdkRelease | null): void {
   verified.clear();
 }
 
+/** Negativo si `a` es anterior a `b`. Solo para versiones X.Y.Z. */
+export function compareVersions(a: string, b: string): number {
+  const [left, right] = [a, b].map((version) => version.split('.').map(Number)) as [number[], number[]];
+  const index = left.findIndex((part, position) => part !== right[position]);
+  return index === -1 ? 0 : left[index]! - right[index]!;
+}
+
 /** El commit exacto fija el archivo: una rama o una etiqueta se pueden mover. */
 export const sdkUrl = ({ repository, commit, version, file }: SdkRelease = release) => (commit ? `${CDN}${repository}@${commit}/sdk/releases/${version}/${file}` : null);
 

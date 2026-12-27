@@ -197,6 +197,18 @@ La lógica de un evento se arma con bloques generales del SDK, que se combinan l
 
 El SDK arranca sin costo: interceptar la red, vigilar el DOM, el historial o el almacenamiento y escuchar cada tipo de interacción se activan recién con el primer evento que lo usa. Es el criterio de GTM, cuyo archivo no trae el código de los triggers que el contenedor no tiene, y de Sentry, que envuelve `fetch` solo si alguien lo escucha. Al llegar, primero registra los eventos en cola, después repite los clics anteriores y al final cuenta la vista de la página: en otro orden, un recorrido que empieza con un clic temprano se perdía.
 
+**Cómo se entera alguien de una versión nueva.** Los sitios no se actualizan solos: cargar siempre la última pondría cualquier error en todos a la vez, quitaría la huella que protege el archivo y `rollback` ya no devolvería el SDK anterior. En su lugar hay tres avisos que salen de una sola lista, `sdk/changelog.json`:
+
+| Aviso | Para quién |
+|---|---|
+| El plugin (`gtm_list_sdk_updates`), en `health`, `create`, `fix` y `publish` | Quien usa el plugin |
+| El propio SDK, en la consola y solo en la vista previa de GTM | Quien instaló el SDK a mano |
+| Un release de GitHub, que llega por correo a quien sigue el repositorio | Equipos técnicos |
+
+La vista previa se reconoce con las mismas señales que usa `gtm.js`. Fuera de ella no se hace ningún pedido.
+
+**Por qué el SDK está en este repositorio.** Se puede usar sin el plugin y tiene su propia guía en `sdk/`, pero los dos cambian juntos: el plugin arma y prueba lo que el SDK entiende. Plausible, Umami y Matomo lo hacen igual. Se separaría si el plugin pasa a ser privado o si el SDK tiene otro equipo a cargo; aun así, este repositorio tendría que seguir público para los sitios que ya lo cargan desde aquí.
+
 El tag de instalación no pide prioridad alta de descarga. Competiría con el contenido del sitio, y los clics anteriores a la carga ya se guardan.
 
 El SDK anota cada decisión (`getTrace`) para explicar por qué un evento no salió, y deja adelantar su reloj en una prueba (`advanceTime`) para verificar un vencimiento sin esperarlo.

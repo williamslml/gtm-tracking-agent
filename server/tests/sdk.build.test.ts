@@ -90,7 +90,7 @@ describe('línea de comandos', () => {
     copy = mkdtempSync(join(tmpdir(), 'gtm-agent-sdk-build-'));
     mkdirSync(join(copy, 'sdk'));
     cpSync(join(root, 'sdk', 'releases'), join(copy, 'sdk', 'releases'), { recursive: true });
-    for (const file of ['build.cjs', 'tracking-sdk.js', 'release.json']) cpSync(join(root, 'sdk', file), join(copy, 'sdk', file));
+    for (const file of ['build.cjs', 'tracking-sdk.js', 'release.json', 'changelog.json', 'README.md']) cpSync(join(root, 'sdk', file), join(copy, 'sdk', file));
     mkdirSync(join(copy, 'server', 'src', 'config'), { recursive: true });
     cpSync(join(root, 'server', 'src', 'config', 'sdk-release.json'), target());
     symlinkSync(join(root, 'node_modules'), join(copy, 'node_modules'), 'junction');
@@ -126,6 +126,26 @@ describe('línea de comandos', () => {
     expect(run('--check').status).toBe(0);
     const written = JSON.parse(readFileSync(target(), 'utf8')) as SdkManifest;
     expect(written.integrity).toBe(`sha384-${createHash('sha384').update(readFileSync(built())).digest('base64')}`);
+  });
+
+  it('al publicar, la guía muestra el código de instalación de esa versión; sin publicar, no cambia', () => {
+    const guide = () => readFileSync(join(copy, 'sdk', 'README.md'), 'utf8').replace(/\r\n/g, '\n');
+    const before = guide();
+    publish(null);
+    expect(run().status).toBe(0);
+    expect(guide()).toBe(before);
+    publish(COMMIT);
+    expect(run().status).toBe(0);
+    expect(guide()).toContain(`prueba/sdk@${COMMIT}/sdk/releases/${version}/${FILE_NAME}`);
+    expect(guide()).toContain(manifest.integrity);
+    expect(run('--check').status).toBe(0);
+    writeFileSync(join(copy, 'sdk', 'README.md'), guide().replace(COMMIT, 'b'.repeat(40)));
+    expect(run('--check').status).toBe(1);
+  });
+
+  it('no construye una versión sin su novedad', () => {
+    writeFileSync(join(copy, 'sdk', 'changelog.json'), JSON.stringify({ versions: [{ version: '1.0.0', level: 'optional', note: 'x' }] }));
+    expect(run()).toMatchObject({ status: 1, stderr: expect.stringContaining('Falta la novedad') });
   });
 
   it('una versión publicada no se reescribe', () => {

@@ -7,7 +7,7 @@
  */
 import type { tagmanager_v2 } from 'googleapis';
 import { APP_NAME } from '../config/app.js';
-import { readSdkSource, requirePublishedSdk, sdkRelease } from '../config/sdk-release.js';
+import { compareVersions, readSdkSource, requirePublishedSdk, sdkRelease } from '../config/sdk-release.js';
 import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
 import { validateCustomHTML } from '../security/validator.js';
@@ -138,6 +138,10 @@ export async function replaceTrackingSdk(propertyAlias: string, workspaceId: str
     throw new AppError('VALIDATION_ERROR', 'Este sitio carga el SDK desde otra dirección y no se modificó. Cambiarlo es una migración, que se confirma por separado.');
   }
   if (action === 'migrate' && current.state === 'other-version') throw new AppError('VALIDATION_ERROR', 'Este sitio ya usa jsDelivr: solo hace falta actualizar la versión.');
+
+  if (current.version && compareVersions(current.version, sdkRelease().version) > 0) {
+    throw new AppError('VALIDATION_ERROR', `Este sitio ya usa la versión ${current.version} del SDK, más nueva que la de este plugin. Actualiza el plugin.`);
+  }
 
   const html = await publishedHtml();
   const tag = tags.find((item) => item.tagId === current.tagId)!;

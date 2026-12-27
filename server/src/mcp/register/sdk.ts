@@ -1,6 +1,7 @@
 import { readLiveVersion } from '../../catalog/published.js';
 import { sdkRelease } from '../../config/sdk-release.js';
 import { getGtmClient, getProperty } from '../../gtm/client.js';
+import { listSdkUpdates } from '../../gtm/sdk-updates.js';
 import { getSdkRoleBlockReason, TRACKING_SDK_ROLE_MESSAGES } from '../../gtm/tracking-sdk-hub.js';
 import { readSdkInstallation, replaceTrackingSdk } from '../../gtm/tracking-sdk-install.js';
 import { checkTrackingSdk } from '../../qa/sdk-check.js';
@@ -40,6 +41,16 @@ export function registerSdkTools(tool: Registrar): void {
         lastCheck: propertyState(propertyAlias).sdkCheck,
       };
     },
+  });
+
+  tool('gtm_list_sdk_updates', {
+    title: 'Ver versiones nuevas del SDK',
+    description:
+      'Dice qué propiedades publican una versión anterior del SDK del plugin, si conviene actualizar (level: recommended u optional) y por qué, en reasons. Con propertyAlias revisa una y anota el aviso: si announce es false, ya se avisó y no se repite. Sin propertyAlias revisa todas. readyInWorkspace: la versión nueva ya está en el workspace y falta publicarla. pluginOutdated: primero hay que actualizar el plugin. No cambia GTM ni abre el sitio.',
+    input: { propertyAlias: aliasParam.optional() },
+    access: 'local',
+    idempotent: true,
+    run: ({ propertyAlias }, { operation }) => listSdkUpdates(propertyAlias, operation),
   });
 
   tool('gtm_ensure_tracking_sdk_installed', {

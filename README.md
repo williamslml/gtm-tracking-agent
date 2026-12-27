@@ -35,6 +35,10 @@ Antes del primer cambio en cada contenedor, confirmas en un diálogo la cuenta y
 
 El SDK de tracking del plugin es opcional: puedes usar el tuyo, instalado en GTM o en el código de tu sitio, o medir solo con tags nativos. El plugin te pregunta antes de instalar el suyo.
 
+## Usar solo el SDK
+
+Un equipo técnico puede usar el SDK sin el plugin: se instala copiando un código y cada evento es una configuración. La guía está en [`sdk/`](sdk/README.md), con [todos los campos](sdk/CONFIGURATION.md) y [ejemplos para copiar](sdk/EXAMPLES.md).
+
 ## Comandos
 
 | Comando | Para qué sirve |
@@ -47,7 +51,7 @@ El SDK de tracking del plugin es opcional: puedes usar el tuyo, instalado en GTM
 | `/gtm-tracking:publish` | Probar los cambios, preparar la versión y publicarla con tu confirmación. |
 | `/gtm-tracking:rollback` | Volver a una versión anterior, con tu confirmación. |
 | `/gtm-tracking:events` | Consultar, documentar y exportar los eventos publicados. |
-| `/gtm-tracking:health` | Ver si los eventos que vigilas llegan a GA4 y probarlos en el sitio. |
+| `/gtm-tracking:health` | Ver si los eventos que vigilas llegan a GA4, probarlos en el sitio y saber si el SDK tiene una versión nueva. |
 
 También puedes pedir lo mismo sin comandos.
 

@@ -47,6 +47,18 @@ Cada cliente y cada sitio tienen lo suyo. Para no descubrirlo ni preguntarlo otr
 - Anota hechos del cliente, cortos y sin datos personales. No anotes lo que vale solo para esta conversación.
 - Si una anotación ya no es cierta, dilo: la persona la corrige en `limitations.md` o en `decisions.md`.
 
+## Versión nueva del SDK
+
+El sitio se queda con la versión del SDK que tiene hasta que alguien la cambia. Para que la persona se entere:
+
+- **Al crear, corregir o publicar,** llama a `gtm_list_sdk_updates` con la propiedad, junto con `gtm_get_client_context`. Si hay una versión nueva y `announce` es `true`, avísalo una sola vez en la conversación, con el modelo de [references/wording.md](references/wording.md). Si es `false`, o no hay ninguna, no digas nada.
+- **El aviso no frena el pedido.** Al crear o corregir va al final, en **Avisos**. Al publicar va antes de preparar la versión, para que salga todo junto.
+- Di `Recomendada` u `Opcional` según `level`, y el motivo que trae `reasons`, en una frase. No lo exageres ni agregues otro.
+- Si `pluginOutdated` es `true`, lo que hay que actualizar primero es el plugin: `claude plugin update gtm-tracking@gtm-tracking-agent` y después `/reload-plugins`.
+- Si `blocked` trae un motivo, dilo: el plugin no puede actualizar esa propiedad.
+
+**Cuando acepte,** en cada propiedad: pide el workspace, llama a `gtm_update_tracking_sdk` si `readyInWorkspace` es `false`, compruébalo con `gtm_check_tracking_sdk`, prueba los eventos que usan el SDK y prepara la versión con `/gtm-tracking:publish`. Si eligió varias, termina una antes de empezar la siguiente. Si una falla, déjala como estaba, dilo y sigue con las demás. Cada publicación tiene su propio diálogo.
+
 ## Cómo decidir
 
 **Busca el dato antes de preguntarlo**, en este orden: lo que la persona ya dijo, las propiedades y la conexión, y lo que muestran el sitio y GTM. Úsalo sin pedir que lo confirme. Pregunta solo si falta algo indispensable, si hay dos interpretaciones que cambian el resultado, si dos datos se contradicen o si uno no es válido. Haz una pregunta por vez.

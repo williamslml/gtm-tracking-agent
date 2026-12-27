@@ -109,6 +109,8 @@ export interface PropertyState {
   qaEnvironmentId: string | null;
   trackingSdkTagId: string | null;
   sdkCheck: SdkCheck | null;
+  /** Última versión opcional del SDK de la que ya se avisó. */
+  sdkNotice: string | null;
   /** La persona confirmó cuenta y contenedor. Vale solo para esos mismos datos. */
   writeConfirmed: { accountId: string; containerId: string; email: string; at: string } | null;
   /** Huella de los roles confirmados: si alguien edita la nota, hay que confirmarlos otra vez. */
@@ -155,6 +157,7 @@ const emptyProperty = (): PropertyState => ({
   qaEnvironmentId: null,
   trackingSdkTagId: null,
   sdkCheck: null,
+  sdkNotice: null,
   writeConfirmed: null,
   rolesConfirmed: null,
   preparedVersions: [],

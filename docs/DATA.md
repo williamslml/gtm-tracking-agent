@@ -31,7 +31,7 @@ Se escribe completo y de una vez, con turno entre procesos.
 |---|---|
 | `version` | `1`. |
 | `notesFolder` | Carpeta de notas elegida. |
-| `properties` | Por propiedad: workspace activo, tag del SDK y su última comprobación, confirmación de escritura y de roles, versiones preparadas y publicaciones vistas (50 de cada una), validaciones y correcciones por tag. |
+| `properties` | Por propiedad: workspace activo, tag del SDK, su última comprobación y la última versión opcional que se avisó, confirmación de escritura y de roles, versiones preparadas y publicaciones vistas (50 de cada una), validaciones y correcciones por tag. |
 | `pendingItems` | Cambios por probar: entidad, prueba (`qaSpec`), estado, último resultado, huella aprobada y notas de aprobación o rechazo. |
 | `managedEntities` | IDs de lo que creó o adoptó el plugin en GTM. |
 | `consents` | Plataformas conectadas y quién aceptó su plantilla. |

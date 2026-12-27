@@ -1,136 +1,155 @@
 # SDK de tracking
 
-Motor declarativo de eventos para Google Tag Manager. Cada evento se describe con una configuración y el SDK detecta la interacción, lee los parámetros y envía el resultado a la capa de datos. Un solo archivo, sin dependencias, licencia MIT.
+Mide lo que pasa en un sitio y lo envía a la capa de datos, listo para Google Tag Manager. Cada evento se describe con una configuración, sin escribir código del DOM: qué lo activa, qué condiciones cumple y qué datos lleva.
 
-## Cargarlo
+Es un solo archivo, sin dependencias y con licencia MIT. Funciona solo: el plugin GTM Tracking Agent lo usa, pero no hace falta para nada de esta guía.
 
-Usa siempre el commit completo y la huella SRI. Los dos están en [`sdk-release.json`](../server/src/config/sdk-release.json). Nunca una rama ni `latest`: el navegador rechazaría un archivo distinto y el sitio dejaría de medir.
+| Guía | Qué trae |
+|---|---|
+| Esta página | Instalar, crear el primer evento, probarlo, actualizar |
+| [Configuración](CONFIGURATION.md) | Todos los campos, activadores, fuentes de datos y bloques de lógica |
+| [Ejemplos](EXAMPLES.md) | Eventos completos para copiar: clic, formulario, compra, servidor, iframe, flujos |
+| [Novedades](changelog.json) | Qué cambia en cada versión |
 
+## Instalar
+
+Copia este código completo. Ya trae la última versión publicada, con su dirección exacta y su huella: si el archivo cambiara, el navegador no lo ejecuta.
+
+<!-- instalar:inicio -->
 ```html
-<script async crossorigin="anonymous"
-  src="https://cdn.jsdelivr.net/gh/williamslml/gtm-tracking-agent@COMMIT/sdk/releases/VERSION/tracking-sdk.min.js"
-  integrity="sha384-HUELLA"></script>
-```
-
-Es opcional que lo instale el plugin GTM Tracking Agent. Si se lo pides, crea esta etiqueta con los valores correctos, en el activador Initialization. También puedes ponerlo en el código del sitio, antes de GTM: el plugin lo detecta y no instala otro. Si el sitio tiene una política de contenido, `script-src` debe permitir `https://cdn.jsdelivr.net`.
-
-### Cola de arranque
-
-El archivo carga de forma asíncrona. Para llamar a `window.tracker` antes de que llegue, define la cola primero:
-
-```html
-<script>
-window.trackerQueue = window.trackerQueue || [];
-window.tracker = window.tracker || {
-  registerEvent: function (cfg) { window.trackerQueue.push(['register', cfg]); },
-  track: function (name, data) { window.trackerQueue.push(['track', name, data]); },
-  ecommerce: function (name, data, eco) { window.trackerQueue.push(['ecommerce', name, data, eco]); }
-};
-</script>
-```
-
-El SDK procesa la cola al arrancar. La etiqueta que crea el plugin ya incluye la cola, avisa en la consola si el SDK no llegó en 5 segundos y anota los clics y envíos de formulario que ocurren mientras el archivo viaja: el SDK los mide al llegar, con la ruta en la que ocurrieron, si tienen menos de 30 segundos. También los mide si la página ya cambió de pantalla y quitó el elemento, siempre que el selector se pueda comprobar dentro de lo que se quitó. Lo que pasa antes de que cargue GTM no se puede recuperar.
-
-Para lo mismo con una instalación manual, agrega después de la cola:
-
-```html
+<!-- SDK de tracking 2.3.0 -->
 <script>
 (function () {
+  // Cola: guarda los eventos que se registran antes de que llegue el archivo.
+  var queue = window.trackerQueue = window.trackerQueue || [];
+  window.tracker = window.tracker || {
+    registerEvent: function (config) { queue.push(['register', config]); },
+    track: function (name, data) { queue.push(['track', name, data]); },
+    ecommerce: function (name, data, ecommerce) { queue.push(['ecommerce', name, data, ecommerce]); }
+  };
+
+  // Clics y envíos que ocurren mientras el archivo viaja: el SDK los mide al llegar.
   var count = 0;
   function note(e) {
     if (window.__trackingSdkDispatcher) return;
-    if (e.target && count++ < 20) window.trackerQueue.push(['early', e.type, e.target, location.pathname, Date.now()]);
+    if (e.target && count++ < 20) queue.push(['early', e.type, e.target, location.pathname, Date.now()]);
   }
   document.addEventListener('click', note, true);
   document.addEventListener('submit', note, true);
+
+  var script = document.createElement('script');
+  script.src = 'https://cdn.jsdelivr.net/gh/williamslml/gtm-tracking-agent@192c9dd2bfab26e794273b9e85d986a9a55dd8b4/sdk/releases/2.3.0/tracking-sdk.min.js';
+  script.integrity = 'sha384-ffH/nr2/ztgXtiF+PwtERWaWe8CYaFisirWlmjEpha3nySjDF/QoWE32PBafoe9D';
+  script.crossOrigin = 'anonymous';
+  script.async = true;
+  document.head.appendChild(script);
 })();
 </script>
 ```
+<!-- instalar:fin -->
 
-### Comprobar la carga
+Ponlo en uno de estos dos lugares, nunca en los dos:
 
-La consola muestra una de estas líneas:
+- **En GTM.** Una etiqueta HTML personalizada con el activador **Initialization - All Pages**.
+- **En el código del sitio.** En el `<head>`, antes del código de GTM. Es la forma de no perder los clics que ocurren antes de que cargue GTM.
 
-- `[tracking-sdk] activado vX.Y.Z (readyState=…, body=si|no)`
-- `[tracking-sdk] carga duplicada ignorada (ya activo: vX.Y.Z)`: gana la primera carga y la segunda no hace nada.
+No reemplaces la dirección por una rama ni por `latest`: la huella dejaría de coincidir y el sitio dejaría de medir. Si el sitio tiene una política de contenido, agrega `https://cdn.jsdelivr.net` a `script-src`.
 
-Con `window.__trackerDebug = true` se muestra el detalle de cada decisión.
+Abre la consola del navegador. Tiene que aparecer una sola vez:
 
-## Cómo se usa
+```
+[tracking-sdk] activado vX.Y.Z (readyState=…, body=si|no)
+```
 
-### Registrar un evento
+Si dice `carga duplicada ignorada`, el sitio ya lo cargaba por otro lado: deja uno.
+
+## Crear el primer evento
 
 ```html
 <script>
-(function () {
-  window.tracker.registerEvent({
-    id: 'cta_principal',
-    name: 'cta_click',
-    trigger: 'click',
-    selector: '.hero a.cta',
-    parameters: [
-      { key: 'link_text', source: 'innerText' },
-      { key: 'link_url', source: 'href' },
-      { key: 'section', source: 'fixed', value: 'hero' }
-    ]
-  });
-})();
+window.tracker.registerEvent({
+  id: 'cta_principal',
+  name: 'cta_click',
+  trigger: 'click',
+  selector: '.hero a.cta',
+  parameters: [
+    { key: 'link_text', source: 'innerText' },
+    { key: 'link_url', source: 'href' },
+    { key: 'section', source: 'fixed', value: 'hero' }
+  ]
+});
 </script>
 ```
 
-En GTM va en una etiqueta HTML personalizada con el activador Page View. En Initialization podría ejecutarse antes que la etiqueta del SDK, cuando `window.tracker` todavía no existe.
+En GTM va en una etiqueta HTML personalizada con el activador **Page View**. En Initialization podría ejecutarse antes que la etiqueta del SDK, cuando `window.tracker` todavía no existe.
 
-| Campo | Uso |
-|---|---|
-| `id` | Identificador único del evento. |
-| `name` | Nombre. Se envía en `snake_case` como `event_name`. |
-| `trigger` | Qué lo dispara (abajo). |
-| `selector` | Selector CSS. Obligatorio para interacciones y `element-visible`. |
-| `selectorText`, `selectorHref` | Limitan por texto o enlace. |
-| `eventType` | `'ecommerce'` para eventos de ecommerce. |
-| `parameters` | Lista de `{ key, source, value? }`. |
-| `filters` | `pageFilter` (`enabled`, `paths`, `matchType`: `contains`, `exact` o `regex`, y `spa`) y `sectionFilter` (`enabled`, `selectors`). |
-| `duplicateConfig` | Evita repetir: `enabled`, `timeout` en ms, `scope: 'page'` y `persistence` (`localStorage` o `sessionStorage`). |
-| `storageConfigs`, `deleteStorageConfigs` | Guardan o borran valores en el almacenamiento del navegador. |
+Cada evento necesita un `id` único en el sitio. Lo demás está en [Configuración](CONFIGURATION.md).
 
-**Activadores**
+## Recibirlo en GTM
 
-| Grupo | Valores |
-|---|---|
-| Interacción | `click`, `change`, `submit`, `form-submit`, `pointerdown` |
-| Página | `page-view`, `history-change`, `element-visible` |
-| Red | `http-request`, `xhr`, `fetch`, con `xhrConfig` (`endpoint`, `method`, `statusCodes`, `requestType`) |
-| Otros | `postmessage` con `postMessageConfig`, `storage-change` con `storageChangeConfig` |
-
-Para combinar varios, usa `triggers` y `multiTriggerMode`: `or`, `and` o `sequence`.
-
-**Fuentes de parámetros**
-
-`fixed`, `innerText`, `value`, `data-attribute`, `href`, `src`, `index`, `parent`, `grandparent`, `ancestor`, `localStorage`, `sessionStorage`, `cookie`, `urlParam`, `pathSegment`, `storageChangeDelta`, `storagePreviousValue`, `generatedId`, `postMessageData`, `httpResponseData`, `httpRequestPayload`, `pageUrl`, `pagePath` y `pageHostname`.
-
-En ecommerce, `paramType` indica dónde va cada uno: `event_data` (por defecto), `ecommerce` o `item`.
-
-### Lógica
-
-Un evento puede combinar bloques generales: `steps` (varias señales en orden), `when` (condiciones), `remember` y la fuente `remembered` (memoria), `computed` (cuentas), `delayMs` y `waitFor` (esperas), `within` y `otherwise` (plazo y vencimiento), `frequency` (cuántas veces cuenta), `cleanup` (borrar memoria, reiniciar flujos o quitar datos guardados) y `emit: false` (no enviar). El detalle de cada uno está en la referencia de configuración del plugin, `plugin/skills/tracking/references/event-config.md`.
-
-`window.tracker.getTrace()` devuelve las últimas decisiones del SDK, para saber por qué un evento no salió.
-
-### Enviar un evento desde el código
-
-```js
-window.tracker.track('cta_click', { section: 'hero' });
-window.tracker.ecommerce('add_to_cart', {}, { currency: 'USD', value: 17, items: [{ item_id: 'A1' }] });
-```
-
-### Qué llega a la capa de datos
+El SDK escribe en la capa de datos con una de estas dos formas:
 
 ```js
 { event: 'custom.track', event_name: 'cta_click', event_data: { section: 'hero' } }
 { event: 'ecommerce.track', event_name: 'add_to_cart', ecommerce: { … } }
 ```
 
-El valor de `event` es siempre uno de esos dos. Un activador de GTM debe comparar también `event_name`; si no, se dispara con cualquier evento.
+Para enviarlo a GA4 o a otra plataforma:
+
+1. Crea una variable de capa de datos para `event_name` y otra por cada dato, como `event_data.section`.
+2. Crea un activador de evento personalizado con `custom.track` y la condición **`event_name` es igual a `cta_click`**. Sin esa condición se activa con cualquier evento del SDK.
+3. Crea la etiqueta de la plataforma con ese activador.
+
+## Probar
+
+- **¿Salió?** Mira `window.dataLayer` en la consola o la vista previa de GTM.
+- **¿Por qué no salió?** `window.tracker.getTrace()` devuelve las últimas decisiones del SDK, con el `id` del evento y el motivo:
+
+| `reason` | Qué pasó |
+|---|---|
+| `emitted` | Se envió |
+| `done` | Se cumplió, pero lleva `emit: false` |
+| `when` | No cumplió una condición |
+| `frequency` | Ya contó las veces que permite `frequency` |
+| `duplicate` | Es una repetición |
+| `waitFor` | El dato esperado no apareció a tiempo |
+| `step` | Avanzó un paso del flujo |
+| `step-skipped` | Ocurrió un paso posterior sin haber pasado por los anteriores |
+| `expired` | El flujo venció |
+| `invalid` | La configuración tiene un error |
+
+  Si no hay ninguna nota de ese `id`, la señal no ocurrió: revisa el `selector` y el filtro de página.
+
+- **Un plazo largo.** `window.tracker.advanceTime(3600000)` adelanta una hora el reloj del SDK en esa página, para ver un vencimiento sin esperarlo.
+- **Más detalle.** Define `window.__trackerDebug = true` antes de cargar el SDK.
+
+Prueba también el caso que no debe contar.
+
+## Enviar un evento desde el código
+
+Si el sitio ya sabe que algo ocurrió, no hace falta una configuración:
+
+```js
+window.tracker.track('cta_click', { section: 'hero' });
+window.tracker.ecommerce('add_to_cart', {}, { currency: 'USD', value: 17, items: [{ item_id: 'A1' }] });
+```
+
+## Actualizar
+
+Un sitio se queda con la versión que tiene hasta que alguien la cambia, así una versión nueva nunca lo afecta sin probarla antes. No hace falta actualizar siempre: mira si la novedad dice **Recomendada**, que corrige algo que puede hacer perder eventos, u **Opcional**, que solo agrega funciones.
+
+**Cómo enterarte**
+
+- **En la vista previa de GTM.** Desde la versión 2.4.0, la consola avisa si hay una más nueva. Un visitante nunca lo ve ni descarga nada por eso.
+- **Por correo.** En el [repositorio](https://github.com/williamslml/gtm-tracking-agent), elige **Watch**, **Custom** y **Releases**: GitHub te escribe cuando se anuncia una versión.
+
+**Cómo hacerlo**
+
+1. Reemplaza el código de instalación completo por el de [Instalar](#instalar). La dirección y la huella cambian juntas.
+2. En la vista previa, comprueba que la consola muestre la versión nueva y que tus eventos principales sigan saliendo.
+3. Publica. Para volver atrás, publica la versión anterior del contenedor o repón el código que tenías.
+
+Los eventos no se tocan: la configuración de una versión sigue valiendo en las siguientes con el mismo primer número.
 
 ## Qué hace con los datos
 
@@ -143,7 +162,7 @@ El valor de `event` es siempre uno de esos dos. Un activador de GTM debe compara
 
 ## Comportamientos que conviene conocer
 
-- **Arranque.** Empieza a escuchar al ejecutarse, sin esperar al DOM.
+- **Arranque.** Empieza a escuchar al ejecutarse, sin esperar al DOM. Un clic anterior se mide si tiene menos de 30 segundos, con la ruta en la que ocurrió, aunque la página ya haya quitado el elemento.
 - **`page-view`.** Se dispara en `DOMContentLoaded`, o en `load` si algún parámetro lee el contenido de la página.
 - **SPA.** Con `pageFilter.spa: true` cuentan `pushState`, `replaceState` y `popstate`. Un sitio que usa `replaceState` para sus filtros generará una vista por cada cambio. Escribir de nuevo la misma dirección no cuenta.
 - **Volver con «Atrás».** Si el navegador muestra la página guardada sin recargarla, cuenta como otra vista.
@@ -153,4 +172,4 @@ El valor de `event` es siempre uno de esos dos. Un activador de GTM debe compara
 
 ## Construcción y publicación
 
-La fuente es `sdk/tracking-sdk.js`, en el [repositorio](https://github.com/williamslml/gtm-tracking-agent). El proceso para publicar está en [docs/SDK_RELEASE.md](https://github.com/williamslml/gtm-tracking-agent/blob/main/docs/SDK_RELEASE.md).
+La fuente es [`tracking-sdk.js`](tracking-sdk.js). El proceso para publicar está en [docs/SDK_RELEASE.md](../docs/SDK_RELEASE.md).

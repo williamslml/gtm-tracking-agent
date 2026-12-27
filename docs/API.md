@@ -116,6 +116,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
 | `gtm_get_sdk_status(propertyAlias, workspaceId?)` | L | Qué SDK carga lo publicado y el workspace, y si corresponde tenerlo. Si el contenedor no lo carga, mira si el sitio ya trae uno (`site`). |
+| `gtm_list_sdk_updates(propertyAlias?)` | P | Qué propiedades publican una versión anterior del SDK del plugin, si conviene actualizar y por qué. Sin `propertyAlias`, revisa todas. |
 | `gtm_ensure_tracking_sdk_installed(propertyAlias, workspaceId)` | G D | Instala el SDK del plugin si falta. La persona lo confirma: es opcional. |
 | `gtm_update_tracking_sdk(propertyAlias, workspaceId)` | G | Pasa a la versión que trae el plugin. |
 | `gtm_migrate_tracking_sdk(propertyAlias, workspaceId)` | G D | Cambia por jsDelivr la dirección desde la que carga el SDK. La persona lo confirma. |
@@ -123,6 +124,9 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 
 - `site.state` es `same-sdk` (el mismo motor, en el código del sitio o en otro contenedor), `name-taken` (otra herramienta usa `window.tracker`) o `none`. `dataLayerEvents` trae los eventos que la página envía sola. `siteNotChecked` dice por qué no se pudo mirar. Solo se revisa la página de inicio.
 - Con `same-sdk` o `name-taken` no se instala otro.
+- `level` es `recommended` si alguna versión intermedia corrige algo que puede hacer perder eventos, y `optional` si solo agrega funciones. Con `propertyAlias`, un aviso opcional sale una sola vez por versión: después `announce` es `false`.
+- `pluginOutdated` compara con la lista de versiones de GitHub. `null`: no se pudo saber.
+- `gtm_update_tracking_sdk` no baja de versión: si el sitio tiene una más nueva que el plugin, pide actualizar el plugin.
 
 `gtm_check_tracking_sdk` informa su progreso y se puede cancelar. Una comprobación cancelada no guarda resultado.
 

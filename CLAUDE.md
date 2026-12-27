@@ -56,6 +56,8 @@ No las reabras sin que se pida. El porqué está en `docs/ARCHITECTURE.md`. Si e
 - **Roles** constructor y distribuidor, con alcance por dominio, subdominio o rutas. Los confirma la persona.
 - **Estilos** `sdk`, `native` o los dos, elegidos por evento. El SDK va solo en constructores confirmados que admiten `sdk`.
 - **El SDK del plugin es opcional.** Se pregunta siempre si la persona usa el suyo (en GTM o en el código del sitio), el del plugin o ninguno. Uno propio no se instala, migra ni modifica.
+- **El SDK vive en este repositorio** y se puede usar sin el plugin: su guía está en `sdk/` y es la fuente de `event-config.md`.
+- **Las versiones nuevas del SDK se avisan, no se aplican solas.** Avisan el plugin, la vista previa de GTM y un release de GitHub, desde `sdk/changelog.json`.
 - **El SDK del plugin, solo por jsDelivr**, desde este repositorio de GitHub, con el commit exacto y SRI. Pasa por la misma revisión que cualquier cambio.
 - **Plantillas oficiales de la galería**, con consentimiento guardado. Única excepción: `luratic/TikTok` para la base de TikTok, fijada por `sha`.
 - **Nueve comandos:** `setup`, `learn`, `audit`, `create`, `fix`, `publish`, `rollback`, `events` y `health`. Probar no es un comando: lo hacen `create`, `fix` y `publish` con lo pendiente, y `health` con lo publicado.

@@ -1,3 +1,5 @@
+<!-- Generado desde sdk/CONFIGURATION.md. No lo edites a mano. -->
+
 # Configuración de un evento del SDK
 
 Es el objeto que recibe `window.tracker.registerEvent(...)`, y el mismo que se manda en `browser_preview_event_config` y en `qaSpec.eventConfig`.
@@ -67,7 +69,7 @@ Es el objeto que recibe `window.tracker.registerEvent(...)`, y el mismo que se m
 - `visibleConfig`: `{ ms }`. `scrollConfig`: `{ percent }`. `timerConfig`: `{ ms }`.
 - `storageChangeConfig`: `{ storageType, key, path, direction }`, con `storageType` en `localStorage`, `sessionStorage` o `cookie`. Con `path`, el evento sale solo si cambió ese dato dentro del valor guardado, por ejemplo `balance` en un JSON. Con `direction`, solo si es un número que subió (`'increase'`) o bajó (`'decrease'`). `path` y `direction` no valen con `cookie`.
 
-**Varios triggers para un evento.** Usa `triggers: [{ id, trigger, selector, ... }]` con `multiTriggerMode`: `'or'` (cualquiera), `'and'` (todos, en cualquier orden) o `'sequence'` (en ese orden). `sequenceConfig: { timeout }` fija el tiempo máximo entre pasos, en milisegundos; por defecto, 5 minutos. En los tres modos el evento se envía una sola vez por página, así que no sirve para contar clics repetidos. Deja también `trigger` con el del primero, porque la prueba lo exige.
+**Varios triggers para un evento.** Usa `triggers: [{ id, trigger, selector, ... }]` con `multiTriggerMode`: `'or'` (cualquiera), `'and'` (todos, en cualquier orden) o `'sequence'` (en ese orden). `sequenceConfig: { timeout }` fija el tiempo máximo entre pasos, en milisegundos; por defecto, 5 minutos. En los tres modos el evento se envía una sola vez por página, así que no sirve para contar clics repetidos. Deja también `trigger` con el del primero.
 
 ## Filtros
 
@@ -117,20 +119,20 @@ Cada uno lleva `key`, `source` y, según la fuente, `value`.
 - `elementSelector` lee el dato de un contenedor del elemento en vez del propio, por ejemplo `.product-card` desde su botón. Busca solo hacia arriba.
 - `childSelector` lee de un elemento dentro de ese contenedor, como `.name` dentro de la tarjeta. `targetSelector` lee de cualquier elemento de la página, como el campo del monto al hacer clic en «Pagar». Los tres valen con `innerText`, `value`, `data-attribute`, `href`, `src`, `attribute`, `selectedText` y `checked`.
 - `transform` deja el dato en la forma que sirve, con pasos en orden: `[{ extract: '/planes/(\\w+)' }, { map: { pro: 'Profesional' }, otherwise: 'otro' }]`. Los pasos son `extract` (un patrón; toma el primer grupo, o el que diga `group`), `replace` (`{ pattern, with }`), `map` (una tabla, con `otherwise` para lo que no esté), `split` (`{ by, pick }`), `slice`, `trim`, `lower`, `upper`, `number`, `round` y `hash`.
-- `hash` convierte el dato en un código que no se puede revertir. Úsalo si el pedido necesita distinguir personas sin identificarlas.
+- `hash` convierte el dato en un código que no se puede revertir. Úsalo si necesitas distinguir personas sin identificarlas.
 - `default` es el valor que se envía cuando no hay dato.
 - `computed` lleva `operation` (`add`, `subtract`, `multiply`, `divide`, `min`, `max` o `concat`) y `operands`, una lista de valores fijos, fuentes o datos recordados: `{ key: 'total', source: 'computed', operation: 'add', operands: [{ source: 'value', targetSelector: '#monto' }, { remembered: 'envio' }] }`. `concat` une textos con `separator`.
 - `dataLayer` admite `dataLayerEvent` para leer solo de los envíos con ese `event`.
 - `windowVariable` recorre propiedades y nunca llama a una función del sitio.
 - `paramType` ubica el dato en un evento `ecommerce`: `'event_data'` (por defecto), `'ecommerce'` (`currency`, `value`, `transaction_id`) o `'item'` (datos de cada producto).
-- Con `'item'`, una acción dentro de un producto envía solo ese producto. Una lista o un carrito envía todos si cada uno tiene la clase `product`, `item`, `cart-item`, `product-card` o `product-item`, o el atributo `data-product`. Con otras clases envía uno solo: dilo y busca el dato en otra fuente.
+- Con `'item'`, una acción dentro de un producto envía solo ese producto. Una lista o un carrito envía todos si cada uno tiene la clase `product`, `item`, `cart-item`, `product-card` o `product-item`, o el atributo `data-product`. Con otras clases envía uno solo: busca el dato en otra fuente.
 - Los elementos dentro de un componente web con shadow DOM no se pueden elegir: usa el selector del componente que los contiene.
 
 **Cómo llegan los datos.** El SDK descarta los vacíos, los nulos y los ceros, convierte los textos con número a número («S/ 20.50» llega como 20.5) y pasa las claves a snake_case. Un precio 0 no se envía. Las claves que contienen `id` no se convierten a número. Los demás textos van en minúsculas y sin tildes; solo conservan las mayúsculas `id`, `item_id`, `transaction_id`, `sku`, `ref`, `coupon`, `affiliation` y los códigos postales.
 
 ## Bloques de lógica
 
-Se combinan libremente y ninguno está hecho para un caso. Úsalos solo cuando el pedido lo necesite: un clic simple no lleva ninguno.
+Se combinan libremente y ninguno está hecho para un caso. Úsalos solo cuando el caso lo necesite: un clic simple no lleva ninguno.
 
 **Condiciones.** `when` es una lista: el evento sale solo si se cumplen todas.
 

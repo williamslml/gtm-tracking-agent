@@ -60,6 +60,29 @@ En **Avisos** va lo que diste por supuesto, lo que se apagaría y lo que no se p
 > **Siguiente**
 > - Comprueba el evento en el sitio con `/gtm-tracking:health`.
 
+## Versión nueva del SDK
+
+**En un sitio**
+
+> Hay una versión nueva del SDK para tu sitio.
+>
+> **Avisos**
+> - Recomendada: evita perder clics hechos antes de que termine de cargar la página.
+> - Tu sitio sigue funcionando con la que tiene.
+>
+> ¿La actualizo ahora?
+
+**En varios**
+
+> 2 de 5 sitios tienen una versión anterior del SDK.
+>
+> | Sitio | Actualización | Motivo |
+> |---|---|---|
+> | Tienda | Recomendada | Se pueden perder clics |
+> | Blog | Opcional | Solo agrega funciones |
+>
+> ¿Cuáles actualizo? Recomiendo empezar por Tienda.
+
 ## Preguntas
 
 Una sola, con opciones que la persona reconozca y la recomendada primero:

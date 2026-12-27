@@ -30,11 +30,12 @@ Si solo pidió probar, termina aquí.
 1. Llama a `gtm_review_changes`. Resume qué se agrega, qué cambia y qué se quita, en palabras. Muestra aparte lo que queda en espera y por qué.
 2. Si pidió publicar o preparar, sigue en el mismo turno con lo que pasó la prueba. Si solo quería ver los cambios, termina aquí. Detente si nada está listo, si hay conflictos o si se apagaría algo que hoy funciona.
 3. Lo que no pasó la prueba queda en espera: no detiene lo demás. Dilo.
-4. Prepara la versión con `gtm_prepare_version` y un nombre que diga qué cambia, por ejemplo «Medición de cotizaciones». Usa `itemIds` si eligió solo algunos.
-5. Si hay conflictos, explica las dos opciones y deja que la persona decida.
-6. Si la herramienta avisa que se apagaría algo que hoy funciona, di qué es. Usa `allowPausingLive` solo después de una aceptación clara de ese punto. Si cambia un tag publicado que el plugin no gestiona, se abre un diálogo: explícalo antes.
-7. **Si pidió publicar,** di qué versión vas a publicar y resume qué cambia, porque el diálogo solo muestra cantidades, y llama a `gtm_publish_version` con esa versión. Ella lo confirma en el diálogo. Si cancela, no insistas: deja el enlace y los pasos.
-8. **Si solo pidió prepararla,** entrega el enlace y pregunta si la publicas tú o la publica ella en GTM.
+4. Si `gtm_list_sdk_updates` muestra una versión nueva del SDK para avisar, ofrécela ahora, según las reglas comunes. Si no la quiere, sigue sin ella.
+5. Prepara la versión con `gtm_prepare_version` y un nombre que diga qué cambia, por ejemplo «Medición de cotizaciones». Usa `itemIds` si eligió solo algunos.
+6. Si hay conflictos, explica las dos opciones y deja que la persona decida.
+7. Si la herramienta avisa que se apagaría algo que hoy funciona, di qué es. Usa `allowPausingLive` solo después de una aceptación clara de ese punto. Si cambia un tag publicado que el plugin no gestiona, se abre un diálogo: explícalo antes.
+8. **Si pidió publicar,** di qué versión vas a publicar y resume qué cambia, porque el diálogo solo muestra cantidades, y llama a `gtm_publish_version` con esa versión. Ella lo confirma en el diálogo. Si cancela, no insistas: deja el enlace y los pasos.
+9. **Si solo pidió prepararla,** entrega el enlace y pregunta si la publicas tú o la publica ella en GTM.
 
 Nunca publiques una versión `agent-qa-…` ni el workspace. Di «publicado» solo cuando la herramienta lo confirme.
 

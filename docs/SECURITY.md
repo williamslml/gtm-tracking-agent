@@ -87,6 +87,7 @@ El SDK del plugin es opcional y lo confirma la persona. Estas reglas son para el
 - Antes de instalarlo, el plugin lo descarga y compara la huella.
 - Nunca se usa una rama, una etiqueta ni `latest`: se pueden mover.
 - Se publica con un commit en `main` que aprueba una persona. Una versión publicada no se reescribe ([SDK_RELEASE](SDK_RELEASE.md)). Quien pueda escribir en el repositorio puede proponer una versión nueva, pero no cambiar la que ya usan los sitios.
+- Los avisos de versión nueva leen `sdk/changelog.json` de la rama `main`. Es una lista de texto: se valida, se muestra como texto y nunca decide qué archivo se carga. El SDK la pide solo en la vista previa de GTM, sin cookies ni dirección de origen.
 - Si la política de contenido del sitio no permite `cdn.jsdelivr.net`, se agrega ahí o se usa etiquetado nativo. No se busca otra forma de cargarlo.
 
 ## Datos personales

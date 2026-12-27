@@ -1,6 +1,6 @@
 ---
 name: health
-description: Revisa la salud de la medición. Compara en GA4 los eventos que la persona eligió vigilar con el período anterior, explica qué dejó de llegar, qué bajó y desde cuándo, y prueba en el sitio los eventos publicados. Úsala para saber si los eventos funcionan, entender una caída o subida, o ver una tendencia.
+description: Revisa la salud de la medición. Compara en GA4 los eventos que la persona eligió vigilar con el período anterior, explica qué dejó de llegar, qué bajó y desde cuándo, prueba en el sitio los eventos publicados y avisa qué sitios tienen una versión anterior del SDK. Úsala para saber si los eventos funcionan, entender una caída o subida, o ver una tendencia.
 argument-hint: "[propiedad o evento] [días]"
 allowed-tools: mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_monitor_events, mcp__plugin_gtm-tracking_gtm__gtm_get_event_trend, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog
 ---
@@ -20,6 +20,12 @@ El monitoreo revisa solo los eventos de `monitoring.md`, no todo el catálogo. S
 5. Ante una caída clara, busca la causa: compara la fecha con las versiones publicadas y prueba el evento en el sitio, como se indica abajo.
 6. `notPublished` son eventos elegidos que ya no están publicados: trátalos como una caída, salvo que los hayan quitado a propósito.
 7. Di lo que no se pudo revisar, como una propiedad sin GA4 vinculado, y sugiere `/gtm-tracking:setup`.
+
+## Versión del SDK
+
+Llama a `gtm_list_sdk_updates` junto con el monitoreo: sin propiedad si la revisión es de todas, con ella si es de una. Muestra las propiedades atrasadas con su nivel y su motivo, primero las recomendadas, y pregunta cuáles actualizar, según las reglas comunes. Si todas están al día, va en la línea de lo sano. Una versión anterior no es una falla: el sitio sigue midiendo.
+
+Si hay eventos caídos y también versiones nuevas, primero va la caída.
 
 ## Probar en el sitio
 

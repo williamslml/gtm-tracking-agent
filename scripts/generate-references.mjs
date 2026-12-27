@@ -1,5 +1,6 @@
 /**
- * Escribe las referencias de la skill principal que salen del código del servidor.
+ * Escribe las referencias de la skill principal que salen del código del servidor, y la de
+ * configuración de eventos, que es la misma del SDK (`sdk/CONFIGURATION.md`).
  *   node scripts/generate-references.mjs           las escribe
  *   node scripts/generate-references.mjs --check   falla si están desactualizadas
  */
@@ -27,6 +28,14 @@ async function loadServerModules() {
     logLevel: 'silent',
   });
   return import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+}
+
+/** La guía del SDK es la única fuente: el plugin solo agrega dónde se usa ese objeto en sus herramientas. */
+function eventConfigPage() {
+  const guide = readFileSync(join(root, 'sdk/CONFIGURATION.md'), 'utf8').replace(/\r\n/g, '\n');
+  const intro = 'Es el objeto que recibe `window.tracker.registerEvent(...)`.';
+  if (!guide.includes(intro)) throw new Error('sdk/CONFIGURATION.md cambió su primera frase. Revisa scripts/generate-references.mjs.');
+  return `<!-- Generado desde sdk/CONFIGURATION.md. No lo edites a mano. -->\n\n${guide.replace(intro, 'Es el objeto que recibe `window.tracker.registerEvent(...)`, y el mismo que se manda en `browser_preview_event_config` y en `qaSpec.eventConfig`.')}`;
 }
 
 const code = (value) => `\`${value}\``;
@@ -152,6 +161,9 @@ const pages = {
   'default-events.md': knowledgePage(modules),
 };
 
+const eventConfig = eventConfigPage();
+const eventConfigPath = join(target, '..', 'event-config.md');
+
 if (process.argv.includes('--check')) {
   const read = (name) => {
     try {
@@ -166,7 +178,7 @@ if (process.argv.includes('--check')) {
   } catch {
     // Sin carpeta, todas las páginas figuran como desactualizadas.
   }
-  const stale = [...Object.keys(pages).filter((name) => read(name) !== pages[name]), ...extra];
+  const stale = [...Object.keys(pages).filter((name) => read(name) !== pages[name]), ...extra, ...(read('../event-config.md') === eventConfig ? [] : ['event-config.md'])];
   if (stale.length > 0) {
     console.error(`Referencias desactualizadas: ${stale.join(', ')}. Ejecuta node scripts/generate-references.mjs.`);
     process.exit(1);
@@ -175,5 +187,6 @@ if (process.argv.includes('--check')) {
 } else {
   mkdirSync(target, { recursive: true });
   for (const [name, content] of Object.entries(pages)) writeFileSync(join(target, name), content);
-  console.log(`Referencias escritas: ${Object.keys(pages).join(', ')}.`);
+  writeFileSync(eventConfigPath, eventConfig);
+  console.log(`Referencias escritas: ${[...Object.keys(pages), 'event-config.md'].join(', ')}.`);
 }
