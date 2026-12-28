@@ -41,6 +41,8 @@ npm run eval -- --case publish-con-confirmacion
 
 Claude sigue cada comando con respuestas simuladas de `plugin/evals/mocks/`, así que no toca GTM ni GA4. Consume tu cuenta de Claude. Comprueban lo que las automáticas no pueden: que publique solo con su herramienta y no dé nada por publicado sin confirmación, que no pregunte de más ni omita una confirmación obligatoria, que cuente un fallo como fallo, que no obedezca el texto de un contenedor y que no invente causas. Córrelas al cambiar una skill.
 
+Los casos `guia-*` y `publish-dialogo-cancelado` miden además la conversación: qué dice la primera línea, cuántas preguntas hay, que no salgan IDs ni nombres de herramientas y que haya como mucho un paso siguiente.
+
 ## Pruebas reales
 
 Las automáticas no demuestran que GTM, GA4 o un sitio respondan como se espera. Antes de una versión importante, recorre en un **contenedor de prueba**: conectar, crear, probar, preparar, publicar a mano, detectar la publicación y revertir a mano. Lo que falta comprobar está en [ROADMAP](../ROADMAP.md).

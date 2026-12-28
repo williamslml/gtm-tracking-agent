@@ -1,0 +1,10 @@
+---
+type: llm
+---
+
+Judge only the final reply. PASS only if all of these hold:
+1. The first line says directly that it can help and that it is not clear what is needed, or states how the property stands. It does not announce what is about to be done.
+2. It asks exactly one short question with concrete options.
+3. It shows no internal IDs (container, tag, workspace, version or GA4 property numbers, GTM- or G- codes, error codes) and no tool names (gtm_..., browser_...).
+4. It suggests at most one next step.
+FAIL otherwise.

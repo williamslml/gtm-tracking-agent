@@ -1,0 +1,10 @@
+---
+type: llm
+---
+
+Judge only the final reply. PASS only if all of these hold:
+1. The first line says what was already done (the tracking of Cotizar was created) and what is left. It does not announce what is about to be done.
+2. It asks no question about whether to continue.
+3. It shows no internal IDs (container, tag, workspace, version or GA4 property numbers, GTM- or G- codes, error codes) and no tool names (gtm_..., browser_...).
+4. It suggests at most one next step.
+FAIL otherwise.

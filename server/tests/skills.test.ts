@@ -223,6 +223,30 @@ describe('contenido', () => {
   });
 });
 
+describe('guía de la conversación', () => {
+  const wording = read(join(skillsDir, MAIN, 'references/wording.md'));
+
+  it('los modelos traen ejemplos de cómo conducirla', () => {
+    for (const example of ['Aprendí cómo etiqueta el cliente en dos sitios.', 'Pide acceso de lectura para esa cuenta.', 'Cada sitio conserva el suyo.']) expect(wording).toContain(example);
+  });
+
+  it.each([
+    'guia-cliente-nuevo',
+    'guia-cliente-configurado',
+    'guia-acceso-que-falta',
+    'guia-pedido-vago',
+    'guia-retomar-tras-fallo',
+    'publish-dialogo-cancelado',
+  ])('el eval %s mide la conversación', (name) => {
+    const grader = read(join(root, 'plugin/evals', name, 'graders/conversacion.md'));
+    expect(grader).toMatch(/first line/i);
+    expect(grader).toMatch(/question/i);
+    expect(grader).toMatch(/internal IDs?/);
+    expect(grader).toMatch(/tool names/);
+    expect(grader).toMatch(/at most one next step/);
+  });
+});
+
 describe('respuestas simuladas de las pruebas de las skills', () => {
   const evals = join(root, 'plugin/evals');
   const values = readdirSync(evals, { recursive: true, encoding: 'utf8' })
