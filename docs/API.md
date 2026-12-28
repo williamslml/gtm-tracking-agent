@@ -5,9 +5,9 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 ## Reglas comunes
 
 - **Permisos.** Cada herramienta es de lectura (`L`), de datos del plugin (`P`), de escritura en el workspace de GTM (`G`) o de borrado (`B`). Las anotaciones MCP salen de esa letra.
-- **Primera escritura.** Antes de la primera `G` o `B` en un contenedor, la persona confirma la cuenta y el contenedor en un diálogo. Se vuelve a pedir si cambia la cuenta de Google.
+- **Primera escritura.** Antes de la primera `G` o `B` en un contenedor, la persona confirma la cuenta y el contenedor en un diálogo. Los contenedores de una misma llamada van juntos en uno. Al confirmar los roles se confirma en el mismo diálogo, así que después no se pide. Se vuelve a pedir si cambia la cuenta de Google o el contenedor.
 - **Diálogos (`D`).** Los responde la persona. No hay un parámetro que los reemplace. Si el cliente no admite diálogos, o la persona cancela, no se hace nada.
-- **Publicar y revertir.** Solo con `gtm_publish_version`, que la persona confirma en un diálogo cada vez. Revertir es publicar una versión anterior.
+- **Publicar y revertir.** Solo con `gtm_publish_version`, que la persona confirma en un diálogo cada vez, uno para todas las versiones de la llamada. Revertir es publicar una versión anterior, de una en una.
 - **Turnos.** Las escrituras toman el turno de la propiedad, así dos sesiones no se pisan.
 - **Resultados.** JSON. Las listas largas se piden por partes con `offset` y `limit`; lo que aun así no cabe se guarda en un archivo y se devuelve su ruta.
 - **Errores.** Una frase con qué pasó y qué hacer.
@@ -22,7 +22,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | `gtm_disconnect(service)` | P | Borra el acceso guardado en este equipo y explica cómo quitar el permiso en Google. |
 | `gtm_list_accounts(refresh?)` | L | Cuentas y contenedores de GTM y propiedades de GA4 a las que llega la conexión. |
 | `gtm_diagnose()` | L | Node, navegador, carpeta de datos, notas, conexión, SDK y versión del plugin. |
-| `gtm_set_notes_folder(folder?)` | P D | Sin `folder`, propone dónde guardar las notas. Con `folder`, la usa. |
+| `gtm_set_notes_folder(folder?)` | P | Sin `folder`, propone dónde guardar las notas. Con `folder`, la usa y la crea si falta. |
 
 ## Propiedades y roles
 
@@ -35,7 +35,9 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | `gtm_remove_property(propertyAlias, forget?)` | P D | La quita del plugin. Con `forget`, la persona confirma que se borren también su ficha y sus pruebas. El contenedor no cambia. |
 | `gtm_get_container_roles(client?)` | L | Roles, alcance y relaciones de los contenedores, con sus conflictos. |
 | `gtm_detect_container_roles(client, urls)` | L | Abre de 1 a 6 páginas y sugiere el rol de cada contenedor. |
-| `gtm_confirm_container_roles(propertyAlias, roles, scope?, receivesFrom?, taggingStyles?)` | P D | La persona confirma los roles (`builder`, `tracking`, o ninguno). |
+| `gtm_confirm_container_roles(containers)` | P D | La persona confirma en un diálogo los roles (`builder`, `tracking`, o ninguno) de uno o varios contenedores y, en los que tienen rol, la primera escritura. |
+
+`containers` tiene de 1 a 10 elementos `{ propertyAlias, roles, scope?, receivesFrom?, taggingStyles? }`, sin propiedades repetidas. Si uno no es válido, no se guarda ninguno.
 
 `taggingStyles` admite `sdk`, `native` o los dos. `scope` es `{ type: 'domain' \| 'subdomain' \| 'routes', host?, routes? }`; gana el más específico.
 
@@ -76,11 +78,15 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | `gtm_update_tag(propertyAlias, workspaceId, tagId, patch)` | G | Edita un tag. |
 | `gtm_pause_tag(propertyAlias, workspaceId, tagId, reason)` | G | Pausa un tag y guarda el motivo. |
 | `gtm_unpause_tag(propertyAlias, workspaceId, tagId)` | G | Reactiva un tag. |
-| `gtm_delete_tag(propertyAlias, workspaceId, tagId)` | B | Borra un tag del workspace. Falla si otro tag depende de él: va en secuencia, necesita su tag base o el SDK, o escucha su evento. |
-| `gtm_delete_trigger(propertyAlias, workspaceId, triggerId)` | B | Borra un trigger. Falla si lo usa un tag, también como excepción, u otro trigger que lo agrupa. |
-| `gtm_delete_variable(propertyAlias, workspaceId, variableId)` | B | Borra una variable. Falla si la lee un tag, un trigger u otra variable. |
+| `gtm_delete_elements(elements)` | B D | Borra del workspace tags, triggers y variables. La persona confirma en un solo diálogo la lista completa, con sus nombres. |
 | `gtm_adopt_entity(propertyAlias, workspaceId, entityType, entityId)` | G | Pone bajo gestión algo que ya existía. Solo si la persona lo pide. |
 | `gtm_validate_custom_html(html)` | L | Revisa la sintaxis y los patrones peligrosos. |
+
+`gtm_delete_elements` recibe de 1 a 50 elementos `{ propertyAlias, workspaceId, type, id }`, con `type` `tag`, `trigger` o `variable`, de una o varias propiedades.
+
+- Antes de preguntar comprueba todos: que el plugin los gestione y que nada fuera de la lista dependa de ellos. No se puede borrar un tag del que depende otro tag (va en secuencia, necesita su tag base o el SDK, o escucha su evento), un trigger que usa un tag (también como excepción) u otro trigger que lo agrupa, ni una variable que lee un tag, un trigger u otra variable. Los que no pasan se muestran en el diálogo como fuera de la lista.
+- Borra primero los tags, después los triggers y al final las variables. Si uno falla, sigue con los que no dependen de él.
+- Devuelve `deleted`, `excluded` y `failed`, cada uno con su motivo. Sin diálogo, o si la persona cancela, no borra nada.
 
 ### Triggers
 
@@ -103,12 +109,14 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | `gtm_get_platform_status(propertyAlias, workspaceId)` | L | Por plataforma: consentimiento, plantilla, base y publicación. |
 | `gtm_suggest_platforms(propertyAlias)` | L | IDs de plataformas que ya usa lo publicado. |
 | `gtm_list_platform_connections(client?)` | L | Destinos conectados, su alcance y los repetidos. |
-| `gtm_connect_platform(propertyAlias, platform, platformId, alias?, scope?)` | P D | Conecta un destino. La persona acepta la plantilla de terceros. |
-| `gtm_update_platform_connection(connectionId, platformId?, alias?, scope?)` | P | Cambia los datos de un destino. |
+| `gtm_connect_platform(propertyAlias, platforms)` | P D | Conecta destinos. En un solo diálogo, la persona confirma cada ID y las plantillas de terceros que usen. |
+| `gtm_update_platform_connection(connectionId, platformId?, alias?, scope?)` | P D | Cambia los datos de un destino. Si cambia el ID, la persona lo confirma. |
 | `gtm_disconnect_platform(connectionId)` | P | Quita el consentimiento. No borra tags. |
 | `gtm_list_templates(propertyAlias, workspaceId)` | L | Plantillas de la galería instaladas. |
 | `gtm_get_template(propertyAlias, workspaceId, templateId)` | L | Campos que declara una plantilla. |
 | `gtm_ensure_template_installed(propertyAlias, workspaceId, platform, galleryOwner?, galleryRepository?)` | G | Instala la plantilla. Exige el consentimiento guardado. La revisión la decide el catálogo; si fija una, no usa una plantilla instalada con otra o modificada. |
+
+`platforms` tiene de 1 a 15 elementos `{ platform, platformId, alias?, scope? }` de una propiedad. Un ID inválido o repetido queda en `excluded` y se ve en el diálogo; lo que ya está conectado igual va en `alreadyConnected` y no se pregunta. Cancelar no guarda nada, y si no queda nada que confirmar no hay diálogo. Devuelve `connected`, `alreadyConnected`, `excluded`, `failed` y `warnings`.
 
 Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clarity`, `linkedin`, `x_ads`.
 
@@ -121,7 +129,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `gtm_ensure_tracking_sdk_installed(propertyAlias, workspaceId)` | G D | Instala el SDK del plugin si falta. La persona lo confirma: es opcional. |
 | `gtm_update_tracking_sdk(propertyAlias, workspaceId)` | G | Pasa a la versión que trae el plugin. |
 | `gtm_migrate_tracking_sdk(propertyAlias, workspaceId)` | G D | Cambia por jsDelivr la dirección desde la que carga el SDK. La persona lo confirma. |
-| `gtm_check_tracking_sdk(propertyAlias, workspaceId?)` | G | Comprueba en el sitio que cargue. Sin `workspaceId`, revisa lo publicado. |
+| `gtm_check_tracking_sdk(propertyAlias, workspaceId?)` | G | Comprueba en el sitio que cargue. Sin `workspaceId`, revisa lo publicado: no escribe en GTM y no pide la primera escritura. |
 
 - `site.state` es `same-sdk` (el mismo motor, en el código del sitio o en otro contenedor), `name-taken` (otra herramienta usa `window.tracker`) o `none`. `dataLayerEvents` trae los eventos que la página envía sola. `siteNotChecked` dice por qué no se pudo mirar. Solo se revisa la página de inicio.
 - Con `same-sdk` o `name-taken` no se instala otro.
@@ -139,7 +147,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `gtm_list_pending_items(propertyAlias, workspaceId?, offset?, limit?)` | L | Pendientes y su estado. |
 | `gtm_get_pending_item(itemId)` | L | Detalle, evidencia y último resultado. |
 | `gtm_run_qa(propertyAlias, workspaceId?, itemIds?)` | G | QA completo. Sin `itemIds`, todos los pendientes sin aprobar. |
-| `gtm_approve_blocked_qa(propertyAlias, itemId)` | P D | La persona aprueba con una nota lo que el sitio no dejó probar. |
+| `gtm_approve_blocked_qa(propertyAlias, itemIds)` | P D | La persona aprueba con una nota, en un solo diálogo, lo que el sitio no dejó probar. |
 | `gtm_reject_pending_items(propertyAlias, note, workspaceId?, itemIds?)` | P | Rechaza pendientes con un motivo. |
 | `gtm_quick_preview_check(propertyAlias, workspaceId)` | L | Comprueba que el workspace compile. |
 | `gtm_bind_qa_environment(propertyAlias, containerVersionId)` | L | Prepara el environment `latest` en solo lectura. |
@@ -151,6 +159,8 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `browser_get_network_calls(sessionId, filter)` | L | Pedidos de red de una sesión. |
 | `browser_screenshot(sessionId)` | L | Captura de una sesión. |
 
+- `gtm_approve_blocked_qa` recibe de 1 a 20 pendientes de una propiedad. El diálogo describe cada prueba y pide una nota para todas. Lo que no está en `manual_required`, es de otra propiedad o cambió queda en `excluded` con su motivo; si no queda ninguno, no hay diálogo. Vuelve a comprobar cada uno después de la respuesta y devuelve `approved`, `excluded` y la nota.
+- Toda herramienta que abre una dirección (las tres `browser_*` de arriba, `browser_run_qa_suite`, `gtm_register_pending_item` y `gtm_detect_container_roles`) abre sin preguntar solo los sitios de las propiedades registradas; para otro, incluido el de un `goto`, muestra un diálogo (ver [SECURITY](SECURITY.md#direcciones-que-abre-el-navegador)).
 - `browser_observe_page` nunca devuelve valores guardados: solo las claves, los caminos dentro de un JSON (`user.balance`) y su tipo. De un cambio dice si es nuevo, se quitó, cambió, subió o bajó. Los pedidos van sin parámetros de la dirección.
 - `interactions` admite `goto`, `click`, `fill`, `wait` y `advance`, que adelanta el reloj del SDK en esa página para probar un vencimiento. Cuando una prueba previa falla, `sdkTrace` trae las últimas decisiones del SDK: qué paso se cumplió y qué frenó el evento.
 - `gtm_bind_qa_environment` devuelve en `authorizationCode` una referencia que solo sirve dentro de este servidor. El código real no se muestra.
@@ -175,8 +185,8 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
 | `gtm_review_changes(propertyAlias, workspaceId?)` | L | Qué cambió frente a lo publicado, con el antes y el después, qué está listo y qué queda en espera. |
-| `gtm_prepare_version(propertyAlias, name, workspaceId?, itemIds?, allowPausingLive?)` | G D | Crea la versión que se va a publicar, con los pasos. No la publica. |
-| `gtm_publish_version(propertyAlias, containerVersionId)` | G D | Publica una versión que ya existe: la preparada, o una anterior para volver atrás. La persona lo confirma en un diálogo. |
+| `gtm_prepare_version(propertyAlias, name, workspaceId?, itemIds?, allowPausingLive?)` | G | Crea la versión que se va a publicar, con los pasos. No la publica. |
+| `gtm_publish_version(versions)` | G D | Publica versiones que ya existen: las preparadas, o una anterior para volver atrás. La persona lo confirma en un solo diálogo. |
 | `gtm_sync_published(propertyAlias)` | P | Detecta publicaciones y reversiones hechas en GTM. |
 | `gtm_list_publications(propertyAlias)` | L | Historial de lo que el plugin vio publicado. |
 | `gtm_explain_rollback(propertyAlias, targetVersionId?)` | L | Pasos y diferencias para volver a una versión. |
@@ -185,9 +195,16 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `gtm_list_discarded_versions(propertyAlias)` | L | Versiones de prueba que ya se pueden borrar. |
 | `gtm_cleanup_discarded_versions(propertyAlias, versionIds)` | B | Borra varias versiones de prueba. |
 
-`gtm_publish_version` es el único camino que cambia el sitio. Se usa solo si la persona pidió publicar o revertir. El diálogo es una pregunta («¿Publicar la versión 5 en sitio.com?» o «¿Volver a…?», con el contenedor entre paréntesis si el sitio tiene más de uno) y, debajo, solo las líneas que tienen algo: `Tags nuevos`, `Tags modificados`, `Tags eliminados` y `Tags pausados`, con su cantidad, y `QA` con `Aprobado`, `Con pendientes`, `Sin probar` o `Ya publicada`. No lista nombres: mide lo mismo con 2 cambios que con 200. El detalle se muestra antes, en la conversación. No publica una versión `agent-qa-…` ni la que ya está publicada. Una versión preparada se vuelve a comprobar antes: si una aprobación de QA venció, no sale. Una que no preparó el plugin ni estuvo publicada se puede publicar, con un aviso de que no pasó el QA. Después comprueba que GTM la sirva.
+`gtm_publish_version` es el único camino que cambia el sitio. Se usa solo si la persona pidió publicar o revertir.
 
-`gtm_prepare_version` se niega a apagar algo que hoy está publicado, por pausarlo o por borrarlo. Con `allowPausingLive`, la persona lo confirma en un diálogo. También confirma si cambia un tag publicado que el plugin no gestiona, aunque el cambio venga de su trigger o de una variable. «Vinculación de conversiones» no envía datos, así que sale sin prueba propia y con un aviso.
+- `versions` tiene de 1 a 10 elementos `{ propertyAlias, containerVersionId }`, en el orden de publicación: la distribuidora primero. No admite dos del mismo contenedor. Una versión anterior a la publicada va sola.
+- Valida todas antes de preguntar. No publica una versión `agent-qa-…`, la que ya está publicada ni una preparada con una aprobación de QA vencida: el diálogo la muestra como fuera, con su motivo. Si ninguna se puede publicar, no hay diálogo.
+- El diálogo es una pregunta («¿Publicar 2 versiones?», «¿Publicar la versión 5 en sitio.com?» o «¿Volver a…?») y, por contenedor, sitio, contenedor y versión, con lo que se agrega, cambia y quita, lo que deja de medir, los IDs de destino nuevos y si no pasó por las pruebas. Muestra hasta 5 nombres por línea y después «y N más» (20 en los destinos nuevos); lo que deja de medir se lista completo. Una línea sin nada no aparece.
+- Un botón publica todo y el otro cancela.
+- Publica en orden. Antes de cada una comprueba que lo publicado no haya cambiado desde el diálogo, y después que GTM la sirva. Si una falla, se detiene.
+- Devuelve `published`, `failed` (con `unconfirmed` si no se pudo saber), `excluded` y `notAttempted`.
+
+`gtm_prepare_version` se niega a apagar algo que hoy está publicado, por pausarlo o por borrarlo. Con `allowPausingLive` lo acepta y avisa en `warnings` qué se apaga: no abre diálogo, porque nada llega al sitio hasta publicar, y el diálogo de publicar lo lista. Se usa si la persona pidió apagarlo o publicar; si solo pidió preparar, se le pregunta antes. Si cancela la publicación, el sitio sigue igual; los tags que quedaron en pausa en el workspace se reactivan solos al aprobarse. Si cambia un tag publicado que el plugin no gestiona, aunque el cambio venga de su trigger o de una variable, lo dice en `warnings` y el diálogo de publicar lo muestra como sin probar. «Vinculación de conversiones» no envía datos, así que sale sin prueba propia y con un aviso.
 
 Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo gestione: lo creó o se incorporó con `gtm_adopt_entity`.
 
@@ -214,7 +231,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
 | `gtm_analyze_conventions(propertyAlias)` | L | Resume cómo etiqueta la propiedad, con lo publicado en GTM y lo que llega a GA4. |
-| `gtm_save_conventions(propertyAlias, rules?)` | P | Deja al día `conventions.md` con el análisis y las reglas que la persona confirmó. |
+| `gtm_save_conventions(propertyAlias, rules?)` | P | Deja al día `conventions.md` con el análisis y las reglas de la persona o que resumen el análisis. |
 | `gtm_get_client_context(propertyAlias)` | L | Convenciones guardadas, limitaciones y decisiones de la propiedad. |
 | `gtm_record_client_note(propertyAlias, kind, text, reason?)` | P | Anota una limitación (`limitation`) en `limitations.md` o una decisión (`decision`) en `decisions.md`. |
 

@@ -2,7 +2,7 @@
 
 Plugin de Claude Code para trabajar con Google Tag Manager y GA4. Audita contenedores, crea, edita, pausa y borra tags, triggers y variables, los prueba en el sitio con un navegador, prepara la versión y compara lo publicado con lo que llega a GA4.
 
-**Publica y revierte solo con tu confirmación.** Cuando pides publicar o volver a una versión anterior, te muestra en un diálogo qué cambia en el sitio y espera tu respuesta. También puedes publicar tú en [Google Tag Manager](https://tagmanager.google.com).
+**Publica y revierte solo con tu confirmación.** Cuando pides publicar o volver a una versión anterior, te muestra en un solo diálogo qué cambia en cada sitio y espera tu respuesta. También puedes publicar tú en [Google Tag Manager](https://tagmanager.google.com).
 
 ## Requisitos
 
@@ -33,7 +33,28 @@ En Claude Code:
 
 Antes del primer cambio en cada contenedor, confirmas en un diálogo la cuenta y el contenedor.
 
+Pides algo una vez y el plugin lo hace de corrido. Solo te pregunta si cambia tu sitio, si no se puede deshacer, si algo dejaría de medir, si una prueba enviaría un formulario o haría una compra, o si le falta un dato.
+
 El SDK de tracking del plugin es opcional: puedes usar el tuyo, instalado en GTM o en el código de tu sitio, o medir solo con tags nativos. El plugin te pregunta antes de instalar el suyo.
+
+## Permitir las herramientas
+
+Los comandos ya traen permiso para sus herramientas hasta tu siguiente mensaje. Después, Claude Code puede pedirte permiso cada vez que el plugin usa una herramienta. Es de Claude Code, no del plugin: el plugin no cambia tus permisos. Si quieres dejar de confirmar cada paso, agrega esta regla en `%USERPROFILE%\.claude\settings.json` (todos tus proyectos) o en `.claude/settings.local.json` (solo uno):
+
+```json
+{
+  "permissions": {
+    "allow": ["mcp__plugin_gtm-tracking_gtm__*", "Skill(gtm-tracking:*)"]
+  }
+}
+```
+
+Qué implica:
+
+- Claude lee, crea, edita y pausa en el workspace, prueba en tu sitio y prepara versiones sin que Claude Code te pregunte. Las pruebas visitan el sitio de verdad.
+- Los diálogos del plugin siguen apareciendo: publicar, borrar tags, triggers y variables, el primer cambio en un contenedor y los demás. Borrar versiones de prueba también se sigue preguntando.
+- Publicar y borrar quedan con una sola confirmación, la del diálogo. Si prefieres dos, agrega en `permissions` la regla `"ask": ["mcp__plugin_gtm-tracking_gtm__gtm_publish_version", "mcp__plugin_gtm-tracking_gtm__gtm_delete_elements"]`.
+- Si tienes un hook que contesta diálogos, podría confirmarlos sin que los veas. Lee [Seguridad](docs/SECURITY.md#riesgo-aceptado-publicar-tiene-una-sola-confirmación).
 
 ## Usar solo el SDK
 

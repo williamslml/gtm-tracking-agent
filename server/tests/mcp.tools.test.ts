@@ -76,7 +76,7 @@ describe('primera escritura', () => {
 
 describe('diálogos que no se reemplazan con un parámetro', () => {
   const cases: Array<[string, Record<string, unknown>]> = [
-    ['gtm_confirm_container_roles', { propertyAlias: 'sitio', roles: ['builder'], confirmed: true }],
+    ['gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'] }], confirmed: true }],
     ['gtm_set_tag_placement_policy', { mode: 'independent', confirmed: true }],
   ];
   it.each(cases)('%s no hace nada sin la respuesta de la persona', async (name, args) => {
@@ -148,7 +148,7 @@ describe('respuestas', () => {
 });
 
 describe('carpeta de notas', () => {
-  it('copia lo que ya había a una carpeta con tildes, después de confirmarlo', async () => {
+  it('copia lo que ya había a una carpeta con tildes, sin preguntar', async () => {
     const folder = join(process.env.GTM_AGENT_DATA_DIR!, 'Mi unidad', 'Medición ñ');
     mkdirSync(join(folder, '..'), { recursive: true });
     const { call, questions } = await connect(accept);
@@ -156,7 +156,7 @@ describe('carpeta de notas', () => {
     const { error, text } = await call('gtm_set_notes_folder', { folder });
     expect(text).not.toMatch(/error/i);
     expect(error).toBe(false);
-    expect(questions).toHaveLength(1);
+    expect(questions).toEqual([]);
     expect(readFileSync(join(folder, 'glossary.md'), 'utf8')).toContain('pedir_cotizacion');
     expect((await call('gtm_get_knowledge', { search: 'pedir_cotizacion' })).data.events).toHaveLength(1);
   });

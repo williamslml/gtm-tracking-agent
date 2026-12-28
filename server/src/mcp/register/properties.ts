@@ -1,10 +1,14 @@
 import { z } from 'zod';
+import { dialogText } from '../../lib/dialog.js';
+import { withProcessLock } from '../../lib/process-lock.js';
 import { withCancellableBrowser } from '../../browser/cancellable.js';
 import { detectContainerRoles } from '../../gtm/container-detection.js';
-import { describeScopeText, findBuilderConflicts, getContainerRole, listContainerRoles, setContainerRole } from '../../gtm/container-roles.js';
+import { describeScopeText, findBuilderConflicts, getContainerRole, listContainerRoles, normalizeHost, planContainerRoles } from '../../gtm/container-roles.js';
 import {
+  confirmWrites,
   forgetProperty,
   getProperty,
+  isWriteConfirmed,
   listProperties,
   registerProperty,
   renameProperty,
@@ -18,15 +22,21 @@ import { AppError } from '../../lib/errors.js';
 import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
 import { googleSync } from '../../stape/sync.js';
 import { propertyState } from '../../store/state.js';
-import { aliasParam, idParam, type Registrar } from '../tool.js';
+import { findPropertyNote } from '../../store/properties.js';
+import { confirmSites, isOwnHost } from '../sites.js';
+import { aliasParam, assertConnected, idParam, type Registrar } from '../tool.js';
 
 const urlParam = z.string().url().max(2_000);
 const stylesParam = z.array(z.enum(['sdk', 'native'])).min(1).max(2);
+/** Sin saltos de línea ni caracteres invisibles: el alcance se muestra en un diálogo. */
+const isPrintable = (text: string) => /^[^\p{Cc}\p{Cf}\u2028\u2029]*$/u.test(text);
+const NOT_PRINTABLE = 'No uses saltos de línea ni caracteres invisibles.';
+
 export const scopeParam = z
   .object({
     type: z.enum(['domain', 'subdomain', 'routes']),
-    host: z.string().max(253).nullish(),
-    routes: z.array(z.string().max(300)).max(50).optional(),
+    host: z.string().max(253).refine(isPrintable, NOT_PRINTABLE).nullish(),
+    routes: z.array(z.string().max(300).refine(isPrintable, NOT_PRINTABLE)).max(50).optional(),
   })
   .describe('Dónde aplica: todo el dominio, un subdominio o unas rutas. Gana lo más específico.');
 
@@ -78,7 +88,10 @@ export function registerPropertyTools(tool: Registrar): void {
     },
     access: 'local',
     idempotent: true,
-    run: async (input) => {
+    run: async (input, context) => {
+      // Volver a registrar una propiedad con otro sitio es cambiarle la dirección.
+      const saved = findPropertyNote(input.alias)?.baseUrl;
+      if (saved && normalizeHost(saved) !== normalizeHost(input.baseUrl)) await confirmSites(context, [input.baseUrl]);
       await assertPublicHttpUrl(input.baseUrl);
       const container = await findContainer(input.accountId, input.containerId);
       await registerProperty({ ...input, containerPublicId: container.publicId });
@@ -93,8 +106,12 @@ export function registerPropertyTools(tool: Registrar): void {
     input: { propertyAlias: aliasParam, baseUrl: urlParam.optional(), description: z.string().max(300).optional(), taggingStyles: stylesParam.optional() },
     access: 'local',
     idempotent: true,
-    run: async ({ propertyAlias, ...patch }, { ask }) => {
-      if (patch.baseUrl) await assertPublicHttpUrl(patch.baseUrl);
+    run: async ({ propertyAlias, ...patch }, context) => {
+      const { ask } = context;
+      if (patch.baseUrl) {
+        await confirmSites(context, [patch.baseUrl]);
+        await assertPublicHttpUrl(patch.baseUrl);
+      }
       if (patch.taggingStyles) {
         const property = await getProperty(propertyAlias);
         const before = normalizeTaggingStyles(property.taggingStyles);
@@ -162,7 +179,9 @@ export function registerPropertyTools(tool: Registrar): void {
     description: 'Abre de 1 a 6 páginas y sugiere el rol de cada contenedor que carga. Es una sugerencia: la persona confirma.',
     input: { client: z.string().trim().min(1).max(80), urls: z.array(urlParam).min(1).max(6) },
     access: 'read',
-    run: async ({ client, urls }, { operation }) => {
+    run: async ({ client, urls }, context) => {
+      const { operation } = context;
+      await confirmSites(context, urls);
       for (const url of urls) await assertPublicHttpUrl(url);
       return withCancellableBrowser('validation', operation.signal, () => detectContainerRoles(client, urls, operation));
     },
@@ -171,34 +190,73 @@ export function registerPropertyTools(tool: Registrar): void {
   tool('gtm_confirm_container_roles', {
     title: 'Confirmar roles',
     description:
-      'Guarda el rol de un contenedor después de que la persona lo confirme en un diálogo. roles: builder, tracking, los dos, o [] si el plugin no lo gestiona. Un contenedor tracking indica en receivesFrom de qué constructores recibe. taggingStyles define cómo se construyen sus eventos. warnings avisa si lo publicado sigue cargando el SDK y ya no corresponde.',
+      'Guarda el rol de uno o varios contenedores después de que la persona lo confirme en un diálogo, que cubre también la primera escritura en los que el plugin gestiona. Manda juntos todos los que haya que confirmar. roles: builder, tracking, los dos, o [] si el plugin no lo gestiona. Un contenedor tracking indica en receivesFrom de qué constructores recibe. taggingStyles define cómo se construyen sus eventos. warnings avisa si lo publicado sigue cargando el SDK y ya no corresponde.',
     input: {
-      propertyAlias: aliasParam,
-      roles: z.array(z.enum(['builder', 'tracking'])).max(2),
-      scope: scopeParam.optional(),
-      receivesFrom: z.array(aliasParam).max(10).optional(),
-      taggingStyles: stylesParam.optional(),
+      containers: z
+        .array(
+          z.object({
+            propertyAlias: aliasParam,
+            roles: z.array(z.enum(['builder', 'tracking'])).max(2),
+            scope: scopeParam.optional(),
+            receivesFrom: z.array(aliasParam).max(10).optional(),
+            taggingStyles: stylesParam.optional(),
+          })
+        )
+        .min(1)
+        .max(10),
     },
     access: 'local',
     idempotent: true,
-    run: async ({ propertyAlias, taggingStyles, ...input }, { ask, email }) => {
-      const property = await getProperty(propertyAlias);
+    run: async ({ containers }, { ask, email, signal }) => {
+      const aliases = containers.map((item) => item.propertyAlias);
+      if (new Set(aliases).size !== aliases.length) throw new AppError('VALIDATION_ERROR', 'Hay una propiedad repetida en la lista.');
+      const properties = await Promise.all(aliases.map(assertConnected));
+      const items = containers.map(({ propertyAlias, taggingStyles: _styles, ...input }) => ({ alias: propertyAlias, input }));
+      const { scopes } = await planContainerRoles(items);
       const by = await email();
-      const styles = taggingStyles ?? property.taggingStyles;
-      const where = input.scope ? describeScopeText({ type: input.scope.type, host: input.scope.host ?? null, routes: input.scope.routes ?? [] }) : 'el mismo que tiene hoy';
-      await ask({
-        message: [
-          `Propiedad: ${propertyAlias} (${property.containerPublicId ?? property.containerId})`,
+      // Con un rol el plugin va a escribir ahí: ese permiso se pide ahora, no en otro diálogo después.
+      const toConfirm = properties.filter((property, index) => containers[index]!.roles.length > 0 && !isWriteConfirmed(property, by));
+      // El host de un alcance nuevo pasa a abrirse sin preguntar: va en su propia línea, que no se recorta.
+      const newHosts = await Promise.all(
+        containers.map(async (item, index) => {
+          const host = item.scope ? scopes[index]!.host?.replace(/^\*\./, '') : undefined;
+          return host && !(await isOwnHost(host)) ? host : null;
+        })
+      );
+      const blocks = containers.map(({ propertyAlias, taggingStyles, ...input }, index) => {
+        const property = properties[index]!;
+        const styles = taggingStyles ?? property.taggingStyles;
+        const scope = scopes[index]!;
+        const where = input.scope ? dialogText(describeScopeText(scope), 300) : 'el mismo que tiene hoy';
+        return [
+          `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})`,
           `Rol: ${input.roles.map((role) => ROLE[role]).join(' y ') || 'no lo gestiona el plugin'}`,
           `Alcance: ${where}`,
-          ...(input.receivesFrom?.length ? [`Recibe eventos de: ${input.receivesFrom.join(', ')}`] : []),
+          ...(newHosts[index] ? [`El navegador del plugin abrirá sin preguntar: ${dialogText(newHosts[index]!, 260)}`] : []),
+          ...(input.receivesFrom?.length ? [`Recibe eventos de: ${input.receivesFrom.map((alias) => dialogText(alias, 80)).join(', ')}`] : []),
           ...(input.roles.includes('builder') || taggingStyles ? [`Estilos: ${stylesText(styles)}`] : []),
-        ].join('\n'),
-        confirm: 'Los datos son correctos',
+          ...(toConfirm.includes(property) ? [`Cuenta de GTM: ${property.accountId}`, 'El plugin podrá modificar su workspace.'] : []),
+        ].join('\n');
       });
-      const saved = await setContainerRole(propertyAlias, input, by);
-      if (taggingStyles) await updateProperty(propertyAlias, { taggingStyles });
-      return { ...saved, taggingStyles: styles, warnings: await publishedSdkWarnings([propertyAlias]) };
+      const isOne = toConfirm.length === 1;
+      await ask({
+        message: [
+          containers.length > 1 ? '¿Guardar los roles de estos contenedores?' : '¿Guardar el rol de este contenedor?',
+          ...blocks,
+          ...(toConfirm.length > 0 ? [`Tu cuenta de Google: ${by}\nLos cambios quedan en el workspace. Nada se publica sin ti.`] : []),
+        ].join('\n\n'),
+        confirm:
+          toConfirm.length === 0 ? 'Los datos son correctos' : `Los datos son correctos y puedes modificar ${isOne ? 'su workspace' : 'sus workspaces'}`,
+      });
+      // Otra sesión pudo confirmar roles mientras el diálogo estaba abierto: se vuelve a validar antes de guardar.
+      await withProcessLock('container-roles', async () => (await planContainerRoles(items)).save(by), { signal });
+      for (const property of toConfirm) confirmWrites(property, by);
+      const saved = [];
+      for (const [index, { propertyAlias, taggingStyles }] of containers.entries()) {
+        if (taggingStyles) await updateProperty(propertyAlias, { taggingStyles });
+        saved.push({ ...(await getContainerRole(propertyAlias)), taggingStyles: taggingStyles ?? properties[index]!.taggingStyles });
+      }
+      return { containers: saved, warnings: await publishedSdkWarnings(aliases) };
     },
   });
 }

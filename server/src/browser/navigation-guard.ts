@@ -153,7 +153,8 @@ export async function gotoPublicUrl(page: Page, url: string): Promise<void> {
   };
   page.on('request', onRequest);
   try {
-    await page.goto(url);
+    // La misma lectura que comprueba `mcp/sites.ts`.
+    await page.goto(new URL(url).href);
   } catch (error) {
     // Redirección a `file://` y similares: la corta el propio Chromium.
     if (error instanceof Error && error.message.includes('ERR_UNSAFE_REDIRECT')) {

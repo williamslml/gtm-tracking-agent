@@ -519,7 +519,7 @@ describe('runQaSuite', () => {
       launcher
     );
 
-    expect(page.goto).toHaveBeenCalledWith('https://ejemplo.com');
+    expect(page.goto).toHaveBeenCalledWith('https://ejemplo.com/');
     expect(page.click).toHaveBeenCalledWith('#btn-demo');
     expect(waitForDataLayerEvent).toHaveBeenCalledWith(page, 'generate_lead', expect.any(Number));
     expect(results).toHaveLength(1);
@@ -999,7 +999,7 @@ describe('runLiveCheck (validación en vivo del Catálogo)', () => {
       launcher
     );
     expect(result.passed).toBe(true);
-    expect(page.goto).toHaveBeenCalledWith('https://ejemplo.com');
+    expect(page.goto).toHaveBeenCalledWith('https://ejemplo.com/');
     expect(page.click).toHaveBeenCalledWith('#comprar');
     // Ninguna ruta sobre gtm.js: sin gtm_auth ni gtm_preview.
     expect(context.route).not.toHaveBeenCalledWith(expect.stringContaining('gtm.js'), expect.anything());

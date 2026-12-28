@@ -2,6 +2,7 @@
 name: fix
 description: Corrige la medición que falla en Google Tag Manager. Busca por qué un evento, tag o píxel dejó de llegar, llega duplicado o trae datos equivocados, cambia lo mínimo y lo vuelve a probar en el sitio. Úsala cuando algo que ya existe no funciona, cuando falla una prueba, o para resolver un hallazgo de la auditoría o una caída del monitoreo.
 argument-hint: "[qué está fallando]"
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_record_client_note, mcp__plugin_gtm-tracking_gtm__gtm_list_sdk_updates, mcp__plugin_gtm-tracking_gtm__gtm_get_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_detect_tagging_style, mcp__plugin_gtm-tracking_gtm__gtm_get_tag_placement_policy, mcp__plugin_gtm-tracking_gtm__gtm_get_or_create_active_workspace, mcp__plugin_gtm-tracking_gtm__gtm_create_isolated_workspace, mcp__plugin_gtm-tracking_gtm__gtm_get_workspace_status, mcp__plugin_gtm-tracking_gtm__gtm_sync_workspace, mcp__plugin_gtm-tracking_gtm__gtm_list_workspace_elements, mcp__plugin_gtm-tracking_gtm__gtm_find_entity_by_name, mcp__plugin_gtm-tracking_gtm__gtm_scan_existing_container, mcp__plugin_gtm-tracking_gtm__gtm_check_impact, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_save_knowledge_event, mcp__plugin_gtm-tracking_gtm__gtm_list_event_contracts, mcp__plugin_gtm-tracking_gtm__gtm_record_event_contract, mcp__plugin_gtm-tracking_gtm__gtm_get_platform_status, mcp__plugin_gtm-tracking_gtm__gtm_list_platform_connections, mcp__plugin_gtm-tracking_gtm__gtm_suggest_platforms, mcp__plugin_gtm-tracking_gtm__gtm_connect_platform, mcp__plugin_gtm-tracking_gtm__gtm_list_templates, mcp__plugin_gtm-tracking_gtm__gtm_get_template, mcp__plugin_gtm-tracking_gtm__gtm_ensure_template_installed, mcp__plugin_gtm-tracking_gtm__gtm_enable_built_in_variables, mcp__plugin_gtm-tracking_gtm__gtm_create_variable, mcp__plugin_gtm-tracking_gtm__gtm_create_trigger, mcp__plugin_gtm-tracking_gtm__gtm_create_tag, mcp__plugin_gtm-tracking_gtm__gtm_update_tag, mcp__plugin_gtm-tracking_gtm__gtm_update_trigger, mcp__plugin_gtm-tracking_gtm__gtm_pause_tag, mcp__plugin_gtm-tracking_gtm__gtm_unpause_tag, mcp__plugin_gtm-tracking_gtm__gtm_delete_elements, mcp__plugin_gtm-tracking_gtm__gtm_validate_custom_html, mcp__plugin_gtm-tracking_gtm__gtm_get_sdk_status, mcp__plugin_gtm-tracking_gtm__gtm_update_tracking_sdk, mcp__plugin_gtm-tracking_gtm__gtm_check_tracking_sdk, mcp__plugin_gtm-tracking_gtm__gtm_register_pending_item, mcp__plugin_gtm-tracking_gtm__gtm_list_pending_items, mcp__plugin_gtm-tracking_gtm__gtm_get_pending_item, mcp__plugin_gtm-tracking_gtm__gtm_run_qa, mcp__plugin_gtm-tracking_gtm__gtm_quick_preview_check, mcp__plugin_gtm-tracking_gtm__browser_find_element, mcp__plugin_gtm-tracking_gtm__browser_observe_page, mcp__plugin_gtm-tracking_gtm__browser_preview_event_config, mcp__plugin_gtm-tracking_gtm__browser_screenshot, mcp__plugin_gtm-tracking_gtm__browser_get_datalayer, mcp__plugin_gtm-tracking_gtm__browser_get_network_calls, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_start_correction, mcp__plugin_gtm-tracking_gtm__gtm_validate_catalog_events
 ---
 
 # Corregir
@@ -28,11 +29,11 @@ Si no encuentras la causa, dilo con lo que comprobaste y no cambies nada.
 
 ## Corregir
 
-1. Muestra el plan: la causa, cómo la comprobaste y qué vas a cambiar. Pide el permiso según las reglas comunes.
+1. Con la causa comprobada, corrige sin pedir permiso. Si la persona solo preguntó qué pasa, explica la causa y el arreglo y cierra preguntando si lo aplicas. Pregunta también antes si el arreglo deja sin medir algo que hoy funciona.
 2. Pide el workspace con `gtm_get_or_create_active_workspace`.
 3. Si el tag es de otra persona, dile que quedará a cargo del plugin y pasará por su QA. Incorpóralo con `gtm_adopt_entity` solo si pidió corregirlo.
-4. Cambia lo mínimo que resuelve la causa. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Mira antes con `gtm_check_impact` qué más usa lo que vas a cambiar o pausar, y dilo en el plan.
-5. Si hay duplicados, di cuál se queda y por qué, y pausa el otro. Bórralo solo si la persona lo pide.
+4. Cambia lo mínimo que resuelve la causa. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Mira antes con `gtm_check_impact` qué más usa lo que vas a cambiar o pausar, y dilo.
+5. Si hay duplicados, pausa la copia y di cuál quedó y por qué. Bórrala solo si la persona lo pide, con `gtm_delete_elements`.
 6. Registra el tag con `gtm_register_pending_item` y prueba con `gtm_run_qa`. Después de dos intentos sin éxito, detente y cuenta qué probaste.
 
 Si no hay nada que cambiar en GTM, dilo: la corrección de un evento publicado se cierra solo con un cambio real.
@@ -41,6 +42,6 @@ Si la falla empezó con una versión y afecta a muchos eventos, volver atrás pu
 
 ## Al terminar
 
-Di cuál era la causa, qué cambiaste y si pasó la prueba. El sitio sigue fallando hasta que se publique con `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
+Di cuál era la causa, cómo la comprobaste, qué cambiaste y si pasó la prueba. El sitio sigue fallando hasta que se publique con `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
 
 Sugiere un solo paso. Si pasó, `/gtm-tracking:publish`. Si el sitio bloqueó la prueba, los pasos de la vista previa.

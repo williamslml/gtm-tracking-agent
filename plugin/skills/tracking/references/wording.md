@@ -1,25 +1,10 @@
 # Cómo escribir
 
-## Plan
+## Antes de un diálogo
 
-Antes de cambiar algo en GTM:
+No hay plan que aprobar. Antes de borrar o publicar, di en una o dos líneas qué va a pasar y llama a la herramienta:
 
-> Voy a medir los clics en «Cotizar» en todo el sitio y enviarlos a GA4.
->
-> **Cambios**
-> - Un tag nuevo que envía el evento `cotizar_click` con el nombre del plan.
-> - Reutilizo el trigger de clics que ya tienes.
->
-> **Avisos**
-> - En el teléfono el botón está en otro menú. También lo incluyo.
->
-> Tu sitio no cambia hasta que publiques.
->
-> ¿Lo hago? Responde sí, no o qué quieres cambiar.
-
-En **Avisos** va lo que diste por supuesto, lo que se apagaría y lo que no se puede medir.
-
-Si la prueba necesita algo de la persona, como una cuenta o una página de pruebas, dilo en **Pendiente** y pídelo cuando llegue ese momento. El plan cierra solo con el permiso.
+> Borro «GA4 Formulario de boletín». Con eso deja de medirse la suscripción al boletín cuando publiques. Te pido la confirmación en un diálogo.
 
 ## Resumen
 
@@ -44,10 +29,14 @@ Si la prueba necesita algo de la persona, como una cuenta o una página de prueb
 
 > El evento quedó creado, pero todavía no funciona.
 >
-> **Pruebas**
-> - El clic se detecta y GA4 no recibe el envío, porque falta el tag base en esta propiedad.
+> **Cambios**
+> - Agregué el tag base, que faltaba en esta propiedad.
 >
-> ¿Agrego el tag base y repito la prueba?
+> **Pruebas**
+> - El clic se detecta y GA4 todavía no recibe el envío.
+>
+> **Siguiente**
+> - Revisa que el ID de medición sea el de tu flujo web, con `/gtm-tracking:setup`.
 
 **Piden publicar**
 
@@ -64,30 +53,21 @@ Si la prueba necesita algo de la persona, como una cuenta o una página de prueb
 
 ## Versión nueva del SDK
 
+Va en una línea al final, sin pregunta.
+
 **En un sitio**
 
-> Hay una versión nueva del SDK para tu sitio.
->
 > **Avisos**
-> - Recomendada: evita perder clics hechos antes de que termine de cargar la página.
-> - Tu sitio sigue funcionando con la que tiene.
->
-> ¿La actualizo ahora?
+> - Hay una versión nueva del SDK, recomendada: evita perder clics hechos antes de que termine de cargar la página. Pídeme actualizarla cuando quieras.
 
 **En varios**
 
-> 2 de 5 sitios tienen una versión anterior del SDK.
->
-> | Sitio | Actualización | Motivo |
-> |---|---|---|
-> | Tienda | Recomendada | Se pueden perder clics |
-> | Blog | Opcional | Solo agrega funciones |
->
-> ¿Cuáles actualizo? Recomiendo empezar por Tienda.
+> **Avisos**
+> - 2 de 5 sitios tienen una versión anterior del SDK: Tienda (recomendada, se pueden perder clics) y Blog (opcional). Pídeme actualizarlos cuando quieras.
 
 ## Preguntas
 
-Una sola, con opciones que la persona reconozca y la recomendada primero:
+Solo cuando hace falta, todas juntas y al inicio, con opciones que la persona reconozca y la recomendada primero:
 
 > Encontré dos botones «Comprar». ¿Cuál quieres medir?
 > 1. El del banner principal (recomendado, es el más visible)
@@ -108,7 +88,7 @@ Cuando el pedido no se entiende, muestra solo los comandos que vengan al caso:
 
 - «Se creó exitosamente el trigger cssSelector con filtro en .btn-cta__v2 (ID 48)».
 - «Debería funcionar» cuando no se probó.
-- «¿Quieres que continúe?» después de que la persona aceptó el plan.
+- «¿Quieres que continúe?» o «¿Lo hago?» sobre algo que se puede deshacer.
 
 ## Palabras
 
@@ -131,5 +111,5 @@ Tag, trigger, variable, workspace, versión, QA y Knowledge se escriben así.
 
 - Errores: qué pasó y qué hacer, sin disculpas ni culpas.
 - Sin «exitosamente» ni «correctamente». Si salió bien, basta con decir qué quedó.
-- Una pregunta por mensaje, con opciones concretas cuando se pueda.
+- Las preguntas van juntas, con opciones concretas cuando se pueda.
 - Si la persona es técnica y usa los términos de GTM, responde en ese nivel y muestra el detalle que pida.

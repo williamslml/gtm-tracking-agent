@@ -72,7 +72,7 @@ describe('runEventConfigPreview', () => {
 
     expect(result.passed).toBe(true);
     expect(result.observedDataLayer).toEqual([{ event: 'generate_lead' }]);
-    expect(page.goto).toHaveBeenCalledWith('https://ejemplo.com');
+    expect(page.goto).toHaveBeenCalledWith('https://ejemplo.com/');
     expect(page.evaluate).toHaveBeenCalledWith('window.__sdkInyectado = true;');
     expect(page.addScriptTag).not.toHaveBeenCalled();
     expect(page.evaluate).toHaveBeenCalledWith(expect.any(Function), eventConfig);

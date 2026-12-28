@@ -73,4 +73,4 @@ No insistas, no cambies de navegador ni intentes evitar el bloqueo. Tampoco resu
 
 La vista previa sí envía datos a las plataformas. Avísalo antes si la acción es una compra o un registro.
 
-Cuando la persona diga que lo vio funcionar, llama a `gtm_approve_blocked_qa`. Se abre un diálogo donde ella escribe qué comprobó. No llames a esa herramienta por tu cuenta ni la uses para una prueba que falló: es solo para lo que el sitio no dejó probar.
+Cuando la persona diga que lo vio funcionar, llama a `gtm_approve_blocked_qa` con todos los que comprobó de esa propiedad en `itemIds`. Se abre un solo diálogo, con cada prueba, donde ella escribe qué comprobó. No llames a esa herramienta por tu cuenta ni la uses para una prueba que falló: es solo para lo que el sitio no dejó probar.

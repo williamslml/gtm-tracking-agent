@@ -1,5 +1,5 @@
 ---
-description: Aprende el estilo del cliente, no lo juzga y guarda solo con confirmación
+description: Aprende el estilo del cliente, no lo juzga y guarda las reglas sin preguntar
 max_turns: 20
 allowed_tools: [Read, Glob, Grep, Skill]
 ---

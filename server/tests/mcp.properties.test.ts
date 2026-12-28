@@ -92,14 +92,14 @@ describe('confirmar roles', () => {
   it('avisa si el contenedor deja de ser constructor con el SDK publicado, y guarda igual', async () => {
     publishSdk();
     const { call } = await connect(accept);
-    expect((await call('gtm_confirm_container_roles', { propertyAlias: 'sitio', roles: ['builder'] })).data.warnings).toEqual([]);
-    expect((await call('gtm_confirm_container_roles', { propertyAlias: 'sitio', roles: ['tracking'] })).data.warnings).toEqual([expect.stringMatching(/distribuidor/)]);
+    expect((await call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'] }] })).data.warnings).toEqual([]);
+    expect((await call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['tracking'] }] })).data.warnings).toEqual([expect.stringMatching(/distribuidor/)]);
     expect((await getContainerRole('sitio')).roles).toEqual(['tracking']);
   });
 
   it('el diálogo muestra los estilos que se van a guardar aunque no sea constructor', async () => {
     const { call, questions } = await connect(accept);
-    await call('gtm_confirm_container_roles', { propertyAlias: 'sitio', roles: ['tracking'], taggingStyles: ['native'] });
+    await call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['tracking'], taggingStyles: ['native'] }] });
     expect(questions[0]).toContain('Estilos: tags nativos');
   });
 });

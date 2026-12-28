@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { confirmWrites, getProperty, isWriteConfirmed } from '../gtm/client.js';
 import { resolveWorkspaceId } from '../gtm/workspace-resolution.js';
+import { dialogText } from '../lib/dialog.js';
 import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
 import type { Operation } from '../lib/operation.js';
@@ -28,8 +29,8 @@ export interface ToolContext {
   ask(question: Question): Promise<{ note: string }>;
   /** Cuenta de Google de la persona: queda anotada en lo que confirma. */
   email(): Promise<string>;
-  /** Pide confirmar cuenta y contenedor si todavía no se escribió en esa propiedad. */
-  allowWrites(propertyAlias: string): Promise<void>;
+  /** Pide confirmar cuenta y contenedor de las propiedades en las que todavía no se escribió, en un solo diálogo. */
+  allowWrites(...propertyAliases: string[]): Promise<void>;
   server: McpServer;
 }
 
@@ -43,6 +44,8 @@ export interface ToolSpec<S extends z.ZodRawShape> {
   destructive?: boolean;
   /** La operación toma por su cuenta los turnos que necesita. */
   ownLock?: boolean;
+  /** La operación llama por su cuenta a `allowWrites` con todos sus contenedores. */
+  ownConfirmation?: boolean;
   /** Sirve también para una propiedad que se quitó del plugin. */
   allowRemoved?: boolean;
   run(input: z.output<z.ZodObject<S>>, context: ToolContext): Promise<unknown>;
@@ -72,6 +75,14 @@ function errorText(name: string, error: unknown, signal: AbortSignal): string {
   if (signal.aborted) return 'La operación se canceló.';
   if (error instanceof AppError) return redactSecrets(error.message);
   return `Ocurrió un error inesperado en ${name}. Vuelve a intentarlo; si se repite, usa gtm_diagnose.`;
+}
+
+const removedError = (alias: string) => new AppError('VALIDATION_ERROR', `"${alias}" se quitó del plugin. Regístrala de nuevo con /gtm-tracking:setup.`);
+
+export async function assertConnected(alias: string) {
+  const property = await getProperty(alias);
+  if (property.disconnected) throw removedError(alias);
+  return property;
 }
 
 export function createRegistrar(server: McpServer) {
@@ -118,28 +129,32 @@ export function createRegistrar(server: McpServer) {
           },
           ask: (question) => askPerson(server, question, signal),
           email: () => connections.requireGtmEmail(),
-          allowWrites: async (alias) => {
-            const property = await getProperty(alias);
+          allowWrites: async (...aliases) => {
+            const properties = [];
+            for (const alias of new Set(aliases)) properties.push(await assertConnected(alias));
             const email = await connections.requireGtmEmail();
-            if (isWriteConfirmed(property, email)) return;
+            const pending = properties.filter((property) => !isWriteConfirmed(property, email));
+            if (pending.length === 0) return;
+            const isOne = pending.length === 1;
+            const blocks = pending.map(
+              (property) => `Propiedad: ${dialogText(property.alias, 80)}\nContenedor: ${dialogText(property.containerPublicId ?? property.containerId)}\nCuenta de GTM: ${dialogText(property.accountId)}`
+            );
             await context.ask({
               message:
-                `Es el primer cambio que se hará en este contenedor.\n\nPropiedad: ${alias}\nContenedor: ${property.containerPublicId ?? property.containerId}\n` +
-                `Cuenta de GTM: ${property.accountId}\nTu cuenta de Google: ${email}\n\nLos cambios quedan en el workspace. Nada se publica sin ti.`,
-              confirm: 'Es el contenedor correcto y puedes modificar su workspace',
+                `Es el primer cambio que se hará en ${isOne ? 'este contenedor' : `estos ${pending.length} contenedores`}.\n\n${blocks.join('\n\n')}` +
+                `\nTu cuenta de Google: ${email}\n\nLos cambios quedan en el workspace. Nada se publica sin ti.`,
+              confirm: isOne ? 'Es el contenedor correcto y puedes modificar su workspace' : 'Son los contenedores correctos y puedes modificar sus workspaces',
             });
-            confirmWrites(property, email);
+            for (const property of pending) confirmWrites(property, email);
           },
         };
 
         try {
           const input = raw as z.output<z.ZodObject<S>>;
           const alias = typeof raw.propertyAlias === 'string' ? raw.propertyAlias : null;
-          if (alias && !spec.allowRemoved && (await getProperty(alias)).disconnected) {
-            throw new AppError('VALIDATION_ERROR', `"${alias}" se quitó del plugin. Regístrala de nuevo con /gtm-tracking:setup.`);
-          }
+          if (alias && !spec.allowRemoved) await assertConnected(alias);
           if (writes && alias) {
-            await context.allowWrites(alias);
+            if (!spec.ownConfirmation) await context.allowWrites(alias);
             if (typeof raw.workspaceId === 'string') await resolveWorkspaceId(alias, raw.workspaceId);
           }
           const run = () => spec.run(input, context);

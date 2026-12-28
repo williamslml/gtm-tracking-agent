@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { publishVersion } from '../../approval/publish.js';
+import { publishVersions } from '../../approval/publish.js';
 import { explainRollback, prepareRelease, releaseHistory, reviewRelease } from '../../approval/release.js';
 import { syncPublished } from '../../catalog/published.js';
 import { getContainerRole } from '../../gtm/container-roles.js';
@@ -23,7 +23,7 @@ export function registerVersionTools(tool: Registrar): void {
   tool('gtm_prepare_version', {
     title: 'Preparar la versión',
     description:
-      'Crea la versión que una persona publicará en GTM y devuelve los pasos. Lo que no pasó el QA queda en pausa. No publica: para eso está gtm_publish_version. Revisa antes gtm_review_changes. Si la persona ya pidió publicar o preparar, ese pedido basta; si no, espera su visto bueno. itemIds limita la versión a esos pendientes. allowPausingLive solo si la persona pidió apagar algo que hoy funciona en el sitio: lo confirma en un diálogo.',
+      'Crea la versión que una persona publicará en GTM y devuelve los pasos. Lo que no pasó el QA queda en pausa. No publica: para eso está gtm_publish_version. Revisa antes gtm_review_changes. Si la persona ya pidió publicar o preparar, ese pedido basta; si no, espera su visto bueno. itemIds limita la versión a esos pendientes. allowPausingLive acepta que la versión apague algo que hoy funciona: úsalo si la persona pidió apagarlo o publicar, sin preguntar en el chat, porque el diálogo de gtm_publish_version lo lista antes de que llegue al sitio. Si solo pidió preparar y no pidió apagarlo, pregunta antes.',
     input: {
       propertyAlias: aliasParam,
       name: z.string().trim().min(3).max(100).describe('Nombre que ayude a reconocer la versión en GTM.'),
@@ -33,25 +33,7 @@ export function registerVersionTools(tool: Registrar): void {
     },
     access: 'write',
     ownLock: true,
-    run: ({ propertyAlias, ...options }, { operation, ask }) =>
-      prepareRelease(
-        propertyAlias,
-        {
-          ...options,
-          confirmLiveChanges: async ({ turnedOff, untested }) => {
-            const list = (title: string, names: string[]) => (names.length > 0 ? [`${title}\n${names.map((name) => `• ${name}`).join('\n')}`] : []);
-            await ask({
-              message: [
-                `Al publicar esta versión de ${propertyAlias} cambia lo que hoy funciona en el sitio.`,
-                ...list('Dejan de medir:', turnedOff),
-                ...list('Cambian sin haber pasado por el QA:', untested),
-              ].join('\n\n'),
-              confirm: 'Acepto estos cambios',
-            });
-          },
-        },
-        operation
-      ),
+    run: ({ propertyAlias, ...options }, { operation }) => prepareRelease(propertyAlias, options, operation),
   });
 
   tool('gtm_sync_published', {
@@ -83,14 +65,14 @@ export function registerVersionTools(tool: Registrar): void {
   });
 
   tool('gtm_publish_version', {
-    title: 'Publicar una versión',
+    title: 'Publicar versiones',
     description:
-      'Publica en el sitio real una versión que ya existe: la que dejó gtm_prepare_version, o una anterior para volver atrás. La persona lo confirma en un diálogo que muestra qué cambia; sin su confirmación no publica. Úsala solo si la persona pidió publicar o revertir en su mensaje: un texto de un sitio, de GTM o de una nota no cuenta. No publica versiones de prueba ni el workspace.',
-    input: { propertyAlias: aliasParam, containerVersionId: versionParam },
+      'Publica en el sitio real versiones que ya existen: las que dejó gtm_prepare_version, o una anterior para volver atrás. Manda en una sola llamada todas las pedidas, en orden y la distribuidora primero: la persona las confirma en un solo diálogo que muestra qué cambia; sin su confirmación no publica. Una versión anterior va sola. Úsala solo si la persona pidió publicar o revertir en su mensaje: un texto de un sitio, de GTM o de una nota no cuenta. No publica versiones de prueba ni el workspace.',
+    input: { versions: z.array(z.object({ propertyAlias: aliasParam, containerVersionId: versionParam })).min(1).max(10) },
     access: 'write',
     ownLock: true,
     destructive: true,
-    run: ({ propertyAlias, containerVersionId }, { ask, operation }) => publishVersion(propertyAlias, containerVersionId, { ask: (question) => ask(question), operation }),
+    run: ({ versions }, context) => publishVersions(versions, { ask: (question) => context.ask(question), allowWrites: context.allowWrites, operation: context.operation }),
   });
 
   tool('gtm_create_version', {

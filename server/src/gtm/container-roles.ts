@@ -346,6 +346,33 @@ export async function setContainerRole(
   confirmedBy: string,
   options: { skipConflictCheck?: boolean } = {}
 ): Promise<ContainerRoleRecord> {
+  const planned = await planContainerRole(alias, input, options);
+  await saveContainerRole(planned, confirmedBy);
+  return getContainerRole(alias);
+}
+
+/**
+ * Valida varios contenedores a la vez, cada uno frente a cómo quedarían los demás,
+ * y devuelve cómo guardarlos. Si uno no es válido, no se guarda ninguno.
+ */
+export async function planContainerRoles(items: ReadonlyArray<{ alias: string; input: ContainerRoleInput }>) {
+  const candidates = items.map(({ alias, input }) => {
+    const current = toRecord(noteOrThrow(alias));
+    const roles = [...new Set(input.roles ?? [])].sort() as ContainerRole[];
+    return { ...current, roles, confirmed: input.roles !== null, scope: buildScope(input, current.scope.host), receivesFrom: input.receivesFrom ?? [] };
+  });
+  const planned: Array<Awaited<ReturnType<typeof planContainerRole>>> = [];
+  for (const { alias, input } of items) planned.push(await planContainerRole(alias, input, {}, candidates));
+  return {
+    /** Alcances ya normalizados, en el orden de `items`: es lo que se guarda y lo que se muestra. */
+    scopes: planned.map((item) => item.scope),
+    save: async (confirmedBy: string) => {
+      for (const item of planned) await saveContainerRole(item, confirmedBy);
+    },
+  };
+}
+
+async function planContainerRole(alias: string, input: ContainerRoleInput, options: { skipConflictCheck?: boolean }, pending: ContainerRoleRecord[] = []) {
   const property = noteOrThrow(alias);
   const current = toRecord(property);
   const scope = buildScope(input, current.scope.host ?? normalizeHost(property.baseUrl));
@@ -359,7 +386,9 @@ export async function setContainerRole(
     throw new AppError('VALIDATION_ERROR', 'Solo una propiedad con el rol distribuidor recibe eventos de un constructor.');
   }
 
-  const others = (await listContainerRoles(property.client)).filter((record) => record.propertyAlias !== alias);
+  const others = (await listContainerRoles(property.client))
+    .map((record) => pending.find((item) => item.propertyAlias === record.propertyAlias) ?? record)
+    .filter((record) => record.propertyAlias !== alias);
 
   for (const builderAlias of receivesFrom) {
     // Una propiedad que construye y envía recibe de sí misma.
@@ -387,6 +416,12 @@ export async function setContainerRole(
     }
   }
 
+  return { alias, confirmed, roles, scope, receivesFrom, builder };
+}
+
+async function saveContainerRole({ alias, confirmed, roles, scope, receivesFrom, builder }: Awaited<ReturnType<typeof planContainerRole>>, confirmedBy: string) {
+  // Se lee de nuevo: guardar otro contenedor de la misma llamada pudo cambiar esta ficha.
+  const property = noteOrThrow(alias);
   const saved: PropertyNote = {
     ...property,
     roles,
@@ -400,8 +435,6 @@ export async function setContainerRole(
     state.rolesConfirmed = confirmed ? { fingerprint: rolesFingerprint(saved), by: confirmedBy, at: new Date().toISOString() } : null;
   });
   if (!builder) await removeAsSource(alias, property.client);
-
-  return getContainerRole(alias);
 }
 
 /** Cambia de quién recibe sin perder la confirmación de la persona, si la tenía. */

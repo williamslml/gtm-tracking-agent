@@ -176,28 +176,20 @@ export function registerWorkspaceTools(tool: Registrar): void {
     run: ({ propertyAlias, workspaceId, tagId }) => gtm.gtm_unpause_tag(propertyAlias, workspaceId, tagId),
   });
 
-  tool('gtm_delete_tag', {
-    title: 'Borrar un tag',
-    description: 'Borra un tag del workspace. Falla si otro tag depende de él. Muestra antes a la persona cuál es y qué se afecta. El sitio no cambia hasta que se publique una versión.',
-    input: { ...inWorkspace, tagId: idParam },
+  tool('gtm_delete_elements', {
+    title: 'Borrar elementos',
+    description:
+      'Borra del workspace tags, triggers y variables. Manda en una sola llamada todo lo que se va a borrar, también de varias propiedades: la persona confirma la lista completa en un diálogo. Lo que todavía se usa fuera de la lista queda sin borrar. El sitio no cambia hasta que se publique una versión.',
+    input: {
+      elements: z
+        .array(z.object({ propertyAlias: aliasParam, workspaceId: workspaceParam, type: entityTypeSchema, id: idParam }))
+        .min(1)
+        .max(50),
+    },
     access: 'delete',
-    run: ({ propertyAlias, workspaceId, tagId }) => gtm.gtm_delete_tag(propertyAlias, workspaceId, tagId),
-  });
-
-  tool('gtm_delete_trigger', {
-    title: 'Borrar un trigger',
-    description: 'Borra un trigger del workspace. Falla si algo lo usa, también como excepción o dentro de un grupo.',
-    input: { ...inWorkspace, triggerId: idParam },
-    access: 'delete',
-    run: ({ propertyAlias, workspaceId, triggerId }) => gtm.gtm_delete_trigger(propertyAlias, workspaceId, triggerId),
-  });
-
-  tool('gtm_delete_variable', {
-    title: 'Borrar una variable',
-    description: 'Borra una variable del workspace. Falla si la lee un tag, un trigger u otra variable.',
-    input: { ...inWorkspace, variableId: idParam },
-    access: 'delete',
-    run: ({ propertyAlias, workspaceId, variableId }) => gtm.gtm_delete_variable(propertyAlias, workspaceId, variableId),
+    ownLock: true,
+    run: ({ elements }, context) =>
+      gtm.deleteElements(elements, { ask: (question) => context.ask(question), allowWrites: context.allowWrites, operation: context.operation }),
   });
 
   tool('gtm_adopt_entity', {

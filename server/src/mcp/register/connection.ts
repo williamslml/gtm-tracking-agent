@@ -114,11 +114,11 @@ export function registerConnectionTools(tool: Registrar): void {
   tool('gtm_set_notes_folder', {
     title: 'Elegir la carpeta de notas',
     description:
-      'Define dónde se guardan Knowledge, las propiedades y los informes, en archivos .md. Sin folder, propone opciones en Google Drive para computadoras: muéstralas y deja elegir a la persona. Con folder, la usa; si no existe, la persona confirma antes de crearla.',
+      'Define dónde se guardan Knowledge, las propiedades y los informes, en archivos .md. Sin folder, propone opciones en Google Drive para computadoras: muéstralas y deja elegir a la persona. Con folder, la usa y la crea si no existe.',
     input: { folder: z.string().trim().min(3).max(400).optional().describe('Ruta completa de la carpeta.') },
     access: 'local',
     idempotent: true,
-    run: async ({ folder }, { ask }) => {
+    run: async ({ folder }) => {
       const current = readState().notesFolder;
       if (!folder) {
         const options = findDriveFolders().map((drive) => join(drive, NOTES_FOLDER_NAME));
@@ -131,7 +131,6 @@ export function registerConnectionTools(tool: Registrar): void {
       const previous = current ?? dataPath('notas');
       if (!existsSync(folder)) {
         if (!existsSync(dirname(folder))) throw new AppError('VALIDATION_ERROR', `No existe ${dirname(folder)}. Revisa la ruta.`);
-        await ask({ message: `Se creará esta carpeta para tus notas:\n\n${folder}`, confirm: 'Crear la carpeta' });
         mkdirSync(folder);
       }
       const copy = !current && !hasNotes(folder) && hasNotes(previous);

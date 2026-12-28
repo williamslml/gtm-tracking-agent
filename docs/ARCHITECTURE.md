@@ -38,9 +38,11 @@ El contrato de las herramientas está en [API.md](API.md) y lo que se guarda, en
 
 ## 2. Cómo se ejecuta una herramienta
 
-Todas pasan por `mcp/tool.ts`, que resuelve lo común: anotaciones según el tipo de acceso, confirmación de la primera escritura en cada contenedor, turno de la propiedad, progreso, cancelación, ocultamiento de secretos y errores breves. Una respuesta de más de 60.000 caracteres se guarda en un archivo.
+Todas pasan por `mcp/tool.ts`, que resuelve lo común: anotaciones según el tipo de acceso, confirmación de la primera escritura en cada contenedor (los de una misma llamada, en un solo diálogo; el de roles ya la cubre), turno de la propiedad, progreso, cancelación, ocultamiento de secretos y errores breves. Una respuesta de más de 60.000 caracteres se guarda en un archivo.
 
 Los diálogos (`mcp/ask.ts`) los responde la persona. Si el cliente no los admite, no se hace nada.
+
+El plugin trabaja de corrido: el pedido autoriza lo que se puede deshacer (leer, probar, crear, editar, pausar en el workspace y preparar versiones). Se pregunta solo si cambia el sitio, si no se puede deshacer, si algo dejaría de medir, si una prueba tendría efectos reales o si falta un dato. Las confirmaciones del mismo tipo se juntan cuando la herramienta recibe una lista: publicar, borrar, confirmar roles, aprobar pruebas bloqueadas y conectar plataformas.
 
 ## 3. Conexión
 
@@ -137,12 +139,12 @@ Se conservan las dos últimas versiones de prueba. Las publicadas y las preparad
 `gtm_review_changes` compara el workspace con lo publicado. `gtm_prepare_version` crea la versión:
 
 - Lo que no pasó el QA, cambió después o fue rechazado queda en pausa. Una pausa puesta por una persona no se deshace.
-- Si eso apagaría algo que hoy funciona, se detiene, salvo que la persona lo acepte.
+- Si eso apagaría algo que hoy funciona, se detiene, salvo que se acepte con `allowPausingLive`. La persona lo decide en el diálogo de publicar, que lo lista.
 - Después vuelve a leer la versión. Si quedó activo un tag gestionado sin probar, borra esa versión y falla.
 
 GTM versiona el workspace entero: los triggers, las variables y los borrados viajan siempre, aunque se elijan solo algunos tags. Los cambios hechos fuera del plugin también, y se avisa.
 
-Se publica **la versión indicada**, no el workspace ni una `agent-qa-…`. La persona elige: confirma el diálogo de `gtm_publish_version` o la publica ella en la web de GTM. Publicar desde el plugin se decidió para cerrar el recorrido sin salir de la conversación; a cambio, cada publicación pide su propia confirmación y nunca sale por un pedido que venga de un sitio, de GTM o de una nota. Después, `gtm_sync_published` detecta la publicación. Reconoce también las hechas fuera del plugin y las reversiones, pero puede no ver una publicación que ocurrió entre dos comprobaciones. Revertir es publicar una versión anterior, con la misma herramienta y el mismo diálogo; el workspace no cambia. Tiene su propio comando, `rollback`, para que volver atrás no se confunda con publicar cambios nuevos.
+Se publica **la versión indicada**, no el workspace ni una `agent-qa-…`. La persona elige: confirma el diálogo de `gtm_publish_version`, uno para todas las versiones pedidas juntas, o la publica ella en la web de GTM. Publicar desde el plugin se decidió para cerrar el recorrido sin salir de la conversación; a cambio, cada llamada pide su propia confirmación y nunca sale por un pedido que venga de un sitio, de GTM o de una nota. Después, `gtm_sync_published` detecta la publicación. Reconoce también las hechas fuera del plugin y las reversiones, pero puede no ver una publicación que ocurrió entre dos comprobaciones. Revertir es publicar una versión anterior, de una en una, con la misma herramienta y su propio diálogo; el workspace no cambia. Tiene su propio comando, `rollback`, para que volver atrás no se confunda con publicar cambios nuevos.
 
 ## 10. Catálogo
 
@@ -177,7 +179,7 @@ Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4
 
 Cada cliente etiqueta distinto y cada sitio tiene sus límites. Para no descubrirlo ni preguntarlo en cada conversación, se guarda en tres notas de su carpeta:
 
-- **`conventions.md`.** `gtm_analyze_conventions` lee lo publicado en GTM y lo que llega a GA4 y resume el estilo de nombres, los eventos con sus parámetros, el estilo de etiquetado y las fuentes de los datos. La persona confirma unas pocas reglas y `gtm_save_conventions` las guarda. Sirve sobre todo cuando el cliente no usa el SDK del plugin.
+- **`conventions.md`.** `gtm_analyze_conventions` lee lo publicado en GTM y lo que llega a GA4 y resume el estilo de nombres, los eventos con sus parámetros, el estilo de etiquetado y las fuentes de los datos. `gtm_save_conventions` guarda el análisis con unas pocas reglas y la persona se entera al final; si alguna no es así, la corrige. Sirve sobre todo cuando el cliente no usa el SDK del plugin.
 - **`limitations.md`.** Lo que el sitio o el contenedor impiden o complican.
 - **`decisions.md`.** Lo que la persona decidió, con fecha y motivo.
 

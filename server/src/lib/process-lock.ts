@@ -90,6 +90,13 @@ export async function withProcessLock<T>(name: string, run: () => Promise<T>, op
   }
 }
 
+/** Los cerrojos de varias propiedades, siempre en el mismo orden para que dos sesiones no se bloqueen entre sí. */
+export function withPropertyLocks<T>(propertyAliases: readonly string[], run: () => Promise<T>, options: LockOptions = {}): Promise<T> {
+  const [first, ...rest] = [...new Set(propertyAliases)].sort();
+  if (first === undefined) return run();
+  return withPropertyLock(first, () => withPropertyLocks(rest, run, options), options);
+}
+
 /** Un solo QA, sincronización o escritura a la vez por propiedad. */
 export function withPropertyLock<T>(propertyAlias: string, run: () => Promise<T>, options: LockOptions = {}): Promise<T> {
   return withProcessLock(`property:${propertyAlias}`, run, {

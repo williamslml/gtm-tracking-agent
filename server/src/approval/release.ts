@@ -105,15 +105,9 @@ export interface PreparedRelease {
   warnings: string[];
 }
 
-/** Lo que la persona tiene que aceptar porque cambia algo que hoy funciona en el sitio sin haberlo probado. */
-export interface LiveChanges {
-  turnedOff: string[];
-  untested: string[];
-}
-
 export async function prepareRelease(
   propertyAlias: string,
-  options: { workspaceId?: string; itemIds?: string[]; name: string; allowPausingLive?: boolean; confirmLiveChanges?: (changes: LiveChanges) => Promise<void> },
+  options: { workspaceId?: string; itemIds?: string[]; name: string; allowPausingLive?: boolean },
   operation: Operation = {}
 ): Promise<PreparedRelease> {
   const name = options.name.trim();
@@ -143,7 +137,6 @@ export async function prepareRelease(
       assertSplitIsSafe(split, options);
       const turnedOff = tagsTurnedOff(split).map((entry) => entry.entityName);
       const untested = split.untestedLive.map((entry) => entry.entityName);
-      if (turnedOff.length > 0 || untested.length > 0) await options.confirmLiveChanges?.({ turnedOff, untested });
       await applyPublishSplit(propertyAlias, workspaceId, split);
 
       operation.signal?.throwIfAborted();

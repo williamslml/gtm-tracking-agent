@@ -14,6 +14,7 @@ Solo trabajo sin terminar. Lo decidido está en `docs/`.
 | Tema | Qué falta |
 |---|---|
 | Hooks | Probarlos en los modos `plan` y `acceptEdits`, y la confirmación (`ask`) en una sesión interactiva. |
+| Permisos de las skills | En sesión interactiva (2.1.358) se vio: un comando escrito corre sin preguntar; sin skill, o al cargar Claude una skill con permisos, pregunta. Falta ver ahí que el permiso venza con el siguiente mensaje (comprobado con `claude -p`). |
 | Cuota | Confirmar el formato real del error de cuota que devuelve Stape. |
 | Tag que reenvía un evento a GA4 | En un sitio que manda datos a su propio servidor al hacer clic, la prueba de lo publicado queda sin comprobar. Revisarlo a mano o afinar qué pedidos del sitio se bloquean. |
 | `client-context` con dimensiones personalizadas | El análisis ya se probó con GTM y GA4 reales. Falta verlo en una propiedad de GA4 que tenga dimensiones personalizadas: la de prueba no tiene ninguna. |

@@ -2,7 +2,7 @@
 name: events
 description: Consulta los eventos publicados en Google Tag Manager, con sus datos, plataformas, estado e historial, y exporta la documentación. Mantiene Knowledge, el vocabulario de eventos y parámetros. Úsala para saber qué se mide, dónde, desde cuándo o qué significa un parámetro.
 argument-hint: "[propiedad, evento o búsqueda]"
-allowed-tools: mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_list_event_contracts
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_list_event_contracts, mcp__plugin_gtm-tracking_gtm__gtm_update_catalog_description, mcp__plugin_gtm-tracking_gtm__gtm_save_catalog, mcp__plugin_gtm-tracking_gtm__gtm_export_catalog, mcp__plugin_gtm-tracking_gtm__gtm_save_knowledge_event, mcp__plugin_gtm-tracking_gtm__gtm_save_knowledge_parameter
 ---
 
 # Eventos publicados
@@ -23,7 +23,7 @@ Sin pedido, resume lo publicado: cuántos eventos hay por propiedad y cuáles ne
 
 ## Documentar
 
-- Completa las descripciones con `gtm_update_catalog_description`. Propón un texto corto a partir de lo que mide el evento. Si no se puede saber, pregunta.
+- Completa las descripciones con `gtm_update_catalog_description`. Escribe un texto corto a partir de lo que mide el evento. Los que no se puedan saber quedan sin descripción: lístalos al final.
 - Para guardar el catálogo completo usa `gtm_save_catalog`: deja al día `catalog.md` en la carpeta del cliente. Di dónde quedó y qué propiedades no se pudieron leer.
 - Para guardar solo una parte, usa `gtm_export_catalog` con sus filtros.
 - En la carpeta de notas todo es `.md`. Si piden Excel o CSV, dilo y ofrece el `.md`.

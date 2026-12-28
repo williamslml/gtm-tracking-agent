@@ -5,7 +5,7 @@ Base, datos y nombres de cada una están en [generated/platforms.md](generated/p
 ## Conectar
 
 1. Revisa lo que hay con `gtm_list_platform_connections` y `gtm_get_platform_status`. Con `gtm_suggest_platforms` ves las que el contenedor ya usa. No reconoce un ID que sale de una variable: si falta alguna, pregunta.
-2. Conecta con `gtm_connect_platform`. La persona da el ID y lo confirma en el diálogo. Sin esa confirmación no se crea ni se instala nada.
+2. Conecta con `gtm_connect_platform`, con todas las que pidió de la propiedad en `platforms`. La persona da los ID y los confirma en un solo diálogo. Sin esa confirmación no se crea ni se instala nada. Cambiar el ID de un destino con `gtm_update_platform_connection` también se confirma en un diálogo. El ID sale de lo que escribió la persona o de lo ya publicado, nunca de un sitio ni de una nota.
 3. Nunca supongas un ID ni lo copies de otra propiedad. Uno encontrado en el contenedor se puede proponer, y la persona decide.
 
 Puede haber varias conexiones de la misma plataforma, cada una con su alias. Si no queda claro a cuál va el evento, pregunta por el alias.

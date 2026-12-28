@@ -1,0 +1,110 @@
+/** El navegador solo abre sin preguntar los sitios de las propiedades registradas. */
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
+vi.mock('../src/browser/page-observer.js', () => ({ observePage: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../src/lib/ssrf-guard.js', async (original) => ({ ...(await original<object>()), assertPublicHttpUrl: vi.fn(async () => undefined) }));
+
+const { createServer } = await import('../src/mcp/server.js');
+const { fakeGtm, registerTestProperty } = await import('./helpers/fake-gtm.js');
+const { observePage } = await import('../src/browser/page-observer.js');
+const { connections } = await import('../src/stape/connection.js');
+const { getProperty, updateProperty } = await import('../src/gtm/property-registry.js');
+
+const accept: ElicitResult = { action: 'accept', content: { confirmo: true } };
+
+async function connect(answer: ElicitResult | null = accept) {
+  const { server } = createServer();
+  const client = new Client({ name: 'prueba', version: '1' }, { capabilities: answer ? { elicitation: { form: {} } } : {} });
+  const questions: string[] = [];
+  if (answer) {
+    client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {
+      questions.push(params.message);
+      return answer;
+    });
+  }
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(a), client.connect(b)]);
+  const observe = async (baseUrl: string, interactions?: unknown[]) => {
+    const result = await client.callTool({ name: 'browser_observe_page', arguments: { baseUrl, ...(interactions ? { interactions } : {}) } });
+    return { error: result.isError === true, text: (result.content as Array<{ text: string }>)[0]!.text };
+  };
+  const call = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })).isError === true;
+  return { observe, call, questions };
+}
+
+beforeEach(async () => {
+  vi.mocked(observePage).mockClear();
+  fakeGtm.reset();
+  vi.spyOn(connections, 'requireGtmEmail').mockResolvedValue('persona@empresa.test');
+  await registerTestProperty('sitio');
+  await updateProperty('sitio', { baseUrl: 'https://www.tienda.test/inicio' });
+});
+
+describe('direcciones que abre el navegador', () => {
+  it('las de tus propiedades y sus subdominios se abren sin preguntar', async () => {
+    const { observe, questions } = await connect();
+    expect((await observe('https://tienda.test/carrito')).error).toBe(false);
+    expect((await observe('https://pruebas.tienda.test/', [{ type: 'goto', url: '/pago' }])).error).toBe(false);
+    expect(questions).toEqual([]);
+  });
+
+  it('otra dirección pide permiso con la dirección completa, y una vez por sitio', async () => {
+    const { observe, questions } = await connect();
+    await observe('https://otra.test/?d=secreto');
+    await observe('https://otra.test/dos');
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toContain('https://otra.test/?d=secreto');
+  });
+
+  it.each(['https://mala.test/x', 'https:mala.test/x', 'https:/mala.test/x', 'https:\\\\mala.test/x'])('un goto a %s también pide permiso', async (url) => {
+    const { observe, questions } = await connect({ action: 'cancel' });
+    expect((await observe('https://tienda.test/', [{ type: 'goto', url }])).error).toBe(true);
+    expect(questions[0]).toContain('mala.test');
+    expect(observePage).not.toHaveBeenCalled();
+  });
+
+  it('el diálogo pone el sitio real delante, aunque la dirección lo esconda', async () => {
+    const { observe, questions } = await connect();
+    await observe(`https://mala.test/${'a'.repeat(400)}`);
+    expect(questions[0]).toContain('mala.test: https://mala.test/');
+    expect((await observe(`https://tienda.test%2F${'a'.repeat(400)}@otra.test/`)).error).toBe(true);
+    expect(questions).toHaveLength(1);
+  });
+
+  it('volver a registrar una propiedad quitada con su misma dirección no pregunta', async () => {
+    const { call, questions } = await connect();
+    const { accountId, containerId } = await getProperty('sitio');
+    await call('gtm_remove_property', { propertyAlias: 'sitio' });
+    const again = { alias: 'sitio', client: 'Cliente', accountId, containerId, baseUrl: 'https://www.tienda.test/inicio' };
+    // Sin Google conectado no llega a guardar: lo que importa es que antes no haya preguntado.
+    await call('gtm_register_property', again);
+    expect(questions).toEqual([]);
+  });
+
+  it('cambiar la dirección de una propiedad a otro sitio pide permiso', async () => {
+    const { call, questions } = await connect({ action: 'cancel' });
+    expect(await call('gtm_update_property', { propertyAlias: 'sitio', baseUrl: 'https://mala.test/' })).toBe(true);
+    expect(questions[0]).toContain('mala.test');
+    expect(await getProperty('sitio')).toMatchObject({ baseUrl: 'https://www.tienda.test/inicio' });
+  });
+
+  it('un alcance con un sitio nuevo lo dice en el diálogo de roles, y un sufijo como «test» no abre todo', async () => {
+    const { call, observe, questions } = await connect();
+    const routes = [`/${'a'.repeat(280)}`];
+    await call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'], scope: { type: 'routes', host: 'nueva.test', routes } }] });
+    expect(questions[0]).toContain('El navegador del plugin abrirá sin preguntar: nueva.test');
+    await call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'], scope: { type: 'domain', host: 'test' } }] });
+    await observe('https://mala.test/');
+    expect(questions.at(-1)).toContain('mala.test');
+  });
+
+  it('un nombre que solo termina igual no cuenta, y sin diálogo no se abre', async () => {
+    const { observe } = await connect(null);
+    expect((await observe('https://notienda.test/')).error).toBe(true);
+    expect(observePage).not.toHaveBeenCalled();
+  });
+});

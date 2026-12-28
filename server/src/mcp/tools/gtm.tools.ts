@@ -10,7 +10,7 @@ import { childLogger } from '../../lib/logger.js';
 import { detectTaggingStyle, type TaggingStyleDetection } from '../../gtm/tagging-style-detection.js';
 import { isSimilarName } from '../../lib/similarity.js';
 export { gtm_create_trigger, gtm_update_trigger, gtm_enable_built_in_variables, gtm_create_variable, missingExtraBases, ensurePlatformExtraBases, gtm_create_tag, gtm_register_pending_item, gtm_update_tag, gtm_pause_tag, gtm_unpause_tag } from './gtm-write.tools.js';
-export { gtm_delete_tag, gtm_delete_trigger, gtm_delete_variable, gtm_adopt_entity } from './gtm-delete.tools.js';
+export { gtm_delete_tag, gtm_delete_trigger, gtm_delete_variable, deleteElements, gtm_adopt_entity } from './gtm-delete.tools.js';
 export { gtm_list_templates, gtm_ensure_template_installed, gtm_get_template, gtm_get_platform_status } from './gtm-templates.tools.js';
 export { gtm_create_version, gtm_delete_version, gtm_list_discarded_versions, gtm_cleanup_discarded_versions } from './gtm-versions.tools.js';
 export { gtm_get_workspace_status, gtm_sync_workspace, gtm_resolve_conflict } from './gtm-workspace-sync.tools.js';
