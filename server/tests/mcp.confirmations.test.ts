@@ -212,6 +212,28 @@ describe('aprobar a mano varias pruebas', () => {
     expect(await statusOf(pending.itemId)).toBe('pending');
   });
 
+  it('lo que se volvió a probar mientras se respondía no se aprueba: el diálogo mostraba otra cosa', async () => {
+    const { container, events } = await blocked(['compra', 'registro']);
+    const [changed, same] = events;
+    const { call } = await connect(note, async () => {
+      container.workspace().tag.find((tag) => tag.tagId === changed!.tagId)!.parameter!.push({ type: 'template', key: 'extra', value: 'x' });
+      await updatePendingItemQaResult(changed!.itemId, 'manual_required', { passed: false, reason: 'bloqueado' }, fingerprintOf(container, changed!.tagId));
+    });
+    const { data } = await approve(call, [changed!.itemId, same!.itemId]);
+    expect(data.approved.map((item: { itemId: string }) => item.itemId)).toEqual([same!.itemId]);
+    expect(data.excluded[0].reason).toMatch(/cambió/);
+    expect(await statusOf(changed!.itemId)).toBe('manual_required');
+  });
+
+  it('de una propiedad ajena no dice ni el nombre', async () => {
+    const { events } = await blocked(['compra']);
+    await registerTestProperty('otro');
+    const { call } = await connect(note);
+    const result = await call('gtm_approve_blocked_qa', { propertyAlias: 'otro', itemIds: [events[0]!.itemId] });
+    expect(result.error).toBe(true);
+    expect(result.text).not.toContain('compra');
+  });
+
   it('si no queda ninguna, no hay diálogo', async () => {
     const { container } = await blocked([]);
     const pending = await addEvent(container, 'contacto');

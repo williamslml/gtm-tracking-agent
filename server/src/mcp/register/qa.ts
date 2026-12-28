@@ -129,7 +129,7 @@ export function registerQaTools(tool: Registrar): void {
         confirm: isOne ? 'La probé y funciona' : 'Las probé todas y funcionan',
         note: 'Cómo lo comprobaste',
       });
-      const result = await approveBlockedItems(propertyAlias, ready.map((item) => item.itemId), note, by);
+      const result = await approveBlockedItems(propertyAlias, ready, note, by);
       return { approved: result.approved, excluded: [...excluded, ...result.excluded], note };
     },
   });
