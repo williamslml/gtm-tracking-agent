@@ -101,7 +101,7 @@ La persona confirma en un diálogo:
 
 Lo que una misma llamada necesita confirmar del mismo tipo va en un solo diálogo. La confirmación de escritura vale para esa cuenta de Google y ese contenedor: si algo cambia, se pide otra vez.
 
-Apagar algo que hoy está publicado se confirma en el diálogo de publicar, que lo lista (hasta 20 nombres). Preparar la versión no abre otro.
+Apagar algo que hoy está publicado se confirma en el diálogo de publicar, que lista todos los nombres. Preparar la versión no abre otro.
 
 Riesgo aceptado: si una versión preparada se publica desde la web de GTM, el plugin no muestra ese diálogo. El aviso queda en la respuesta al prepararla y en la comparación de versiones de GTM. Para deshacerlo se vuelve a la versión anterior.
 

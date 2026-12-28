@@ -101,6 +101,18 @@ describe('el diálogo', () => {
       'QA: Con pendientes',
     ]);
   });
+
+  it('lista todo lo que deja de medir, aunque sea mucho: es el único aviso', async () => {
+    const names = Array.from({ length: 24 }, (_, index) => `evento${index}`);
+    for (const name of names) await addEvent(container, name, { qa: true });
+    container.publishWorkspace('Base');
+    container.workspace().tag.splice(0);
+    const { containerVersionId } = await prepareRelease(ALIAS, { name: 'Limpieza', allowPausingLive: true });
+    await publish(containerVersionId);
+    const line = ask.mock.calls[0]![0].message.split('\n').find((row) => row.startsWith('Deja de medir'))!;
+    for (const name of names) expect(line).toContain(`GA4 ${name}`);
+    expect(line).not.toContain(' más');
+  });
 });
 
 describe('varias versiones', () => {

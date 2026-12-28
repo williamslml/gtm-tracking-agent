@@ -199,7 +199,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 
 - `versions` tiene de 1 a 10 elementos `{ propertyAlias, containerVersionId }`, en el orden de publicación: la distribuidora primero. No admite dos del mismo contenedor. Una versión anterior a la publicada va sola.
 - Valida todas antes de preguntar. No publica una versión `agent-qa-…`, la que ya está publicada ni una preparada con una aprobación de QA vencida: el diálogo la muestra como fuera, con su motivo. Si ninguna se puede publicar, no hay diálogo.
-- El diálogo es una pregunta («¿Publicar 2 versiones?», «¿Publicar la versión 5 en sitio.com?» o «¿Volver a…?») y, por contenedor, sitio, contenedor y versión, con lo que se agrega, cambia y quita, lo que deja de medir, los IDs de destino nuevos y si no pasó por las pruebas. Muestra hasta 5 nombres por línea (20 en lo que deja de medir) y después «y N más». Una línea sin nada no aparece.
+- El diálogo es una pregunta («¿Publicar 2 versiones?», «¿Publicar la versión 5 en sitio.com?» o «¿Volver a…?») y, por contenedor, sitio, contenedor y versión, con lo que se agrega, cambia y quita, lo que deja de medir, los IDs de destino nuevos y si no pasó por las pruebas. Muestra hasta 5 nombres por línea y después «y N más» (20 en los destinos nuevos); lo que deja de medir se lista completo. Una línea sin nada no aparece.
 - Un botón publica todo y el otro cancela.
 - Publica en orden. Antes de cada una comprueba que lo publicado no haya cambiado desde el diálogo, y después que GTM la sirva. Si una falla, se detiene.
 - Devuelve `published`, `failed` (con `unconfirmed` si no se pudo saber), `excluded` y `notAttempted`.
