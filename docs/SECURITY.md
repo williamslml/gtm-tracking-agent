@@ -79,11 +79,13 @@ Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin
 
 `client-context` y `events` preaprueban anotar convenciones, notas del cliente y Knowledge. Un texto ajeno podría dejar algo anotado que después influya en nombres o datos; son archivos `.md` que puedes leer y corregir.
 
-Con la regla del servidor para toda la sesión tampoco se pregunta antes de borrar notas, desconectar Google, incorporar algo ajeno o registrar una dirección nueva, que desde entonces se abre sin diálogo.
+Con la regla del servidor para toda la sesión tampoco se pregunta antes de borrar notas, desconectar Google, incorporar algo ajeno o registrar una propiedad nueva, cuya dirección desde entonces se abre sin diálogo.
 
 ## Direcciones que abre el navegador
 
-El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance, con los subdominios). Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con la dirección completa, porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre.
+El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance, con los subdominios). Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con el sitio y la dirección (hasta 300 caracteres), porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre. Una dirección con usuario o contraseña se rechaza.
+
+Cambiar la dirección de una propiedad a un sitio que no es de ninguna pasa por el mismo diálogo, y el de roles dice en una línea aparte qué sitio nuevo se abrirá sin preguntar.
 
 No cubre lo que la propia página pida ni adónde redirija, ni lo que se escriba en un formulario de un sitio tuyo.
 

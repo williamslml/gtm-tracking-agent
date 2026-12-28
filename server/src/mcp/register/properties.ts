@@ -22,7 +22,8 @@ import { AppError } from '../../lib/errors.js';
 import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
 import { googleSync } from '../../stape/sync.js';
 import { propertyState } from '../../store/state.js';
-import { confirmSites } from '../sites.js';
+import { findPropertyNote } from '../../store/properties.js';
+import { confirmSites, isOwnHost } from '../sites.js';
 import { aliasParam, assertConnected, idParam, type Registrar } from '../tool.js';
 
 const urlParam = z.string().url().max(2_000);
@@ -87,7 +88,9 @@ export function registerPropertyTools(tool: Registrar): void {
     },
     access: 'local',
     idempotent: true,
-    run: async (input) => {
+    run: async (input, context) => {
+      // Volver a registrar una propiedad con otro sitio es cambiarle la dirección.
+      if (findPropertyNote(input.alias)?.baseUrl) await confirmSites(context, [input.baseUrl]);
       await assertPublicHttpUrl(input.baseUrl);
       const container = await findContainer(input.accountId, input.containerId);
       await registerProperty({ ...input, containerPublicId: container.publicId });
@@ -102,8 +105,12 @@ export function registerPropertyTools(tool: Registrar): void {
     input: { propertyAlias: aliasParam, baseUrl: urlParam.optional(), description: z.string().max(300).optional(), taggingStyles: stylesParam.optional() },
     access: 'local',
     idempotent: true,
-    run: async ({ propertyAlias, ...patch }, { ask }) => {
-      if (patch.baseUrl) await assertPublicHttpUrl(patch.baseUrl);
+    run: async ({ propertyAlias, ...patch }, context) => {
+      const { ask } = context;
+      if (patch.baseUrl) {
+        await confirmSites(context, [patch.baseUrl]);
+        await assertPublicHttpUrl(patch.baseUrl);
+      }
       if (patch.taggingStyles) {
         const property = await getProperty(propertyAlias);
         const before = normalizeTaggingStyles(property.taggingStyles);
@@ -208,6 +215,13 @@ export function registerPropertyTools(tool: Registrar): void {
       const by = await email();
       // Con un rol el plugin va a escribir ahí: ese permiso se pide ahora, no en otro diálogo después.
       const toConfirm = properties.filter((property, index) => containers[index]!.roles.length > 0 && !isWriteConfirmed(property, by));
+      // El host de un alcance nuevo pasa a abrirse sin preguntar: va en su propia línea, que no se recorta.
+      const newHosts = await Promise.all(
+        containers.map(async (item, index) => {
+          const host = item.scope ? scopes[index]!.host?.replace(/^\*\./, '') : undefined;
+          return host && !(await isOwnHost(host)) ? host : null;
+        })
+      );
       const blocks = containers.map(({ propertyAlias, taggingStyles, ...input }, index) => {
         const property = properties[index]!;
         const styles = taggingStyles ?? property.taggingStyles;
@@ -217,6 +231,7 @@ export function registerPropertyTools(tool: Registrar): void {
           `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})`,
           `Rol: ${input.roles.map((role) => ROLE[role]).join(' y ') || 'no lo gestiona el plugin'}`,
           `Alcance: ${where}`,
+          ...(newHosts[index] ? [`El navegador del plugin abrirá sin preguntar: ${dialogText(newHosts[index]!, 260)}`] : []),
           ...(input.receivesFrom?.length ? [`Recibe eventos de: ${input.receivesFrom.map((alias) => dialogText(alias, 80)).join(', ')}`] : []),
           ...(input.roles.includes('builder') || taggingStyles ? [`Estilos: ${stylesText(styles)}`] : []),
           ...(toConfirm.includes(property) ? [`Cuenta de GTM: ${property.accountId}`, 'El plugin podrá modificar su workspace.'] : []),

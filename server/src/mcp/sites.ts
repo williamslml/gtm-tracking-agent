@@ -7,6 +7,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { listContainerRoles, normalizeHost } from '../gtm/container-roles.js';
 import { listProperties } from '../gtm/property-registry.js';
 import { dialogText } from '../lib/dialog.js';
+import { AppError } from '../lib/errors.js';
 import type { ToolContext } from './tool.js';
 
 const confirmed = new WeakMap<McpServer, Set<string>>();
@@ -20,9 +21,16 @@ async function ownHosts(): Promise<string[]> {
   );
 }
 
-/** `interactions` aporta las direcciones de sus `goto`, relativas a `baseUrl`. */
+/** Sin punto no hay subdominios: «com» no puede volver propio todo lo que termine así. */
+const covers = (own: string, host: string) => host === own || (own.includes('.') && host.endsWith(`.${own}`));
+
+export async function isOwnHost(host: string): Promise<boolean> {
+  return (await ownHosts()).some((own) => covers(own, host));
+}
+
+/** Un `goto` se lee sin base, como lo hace el navegador: con ella, `https:otro.sitio` parecería propio. */
 export function visitedUrls(baseUrl: string, interactions: ReadonlyArray<{ type: string; url?: string }> = []): string[] {
-  return [baseUrl, ...interactions.flatMap((step) => (step.type === 'goto' && step.url ? [URL.parse(step.url, baseUrl)?.href ?? step.url] : []))];
+  return [baseUrl, ...interactions.flatMap((step) => (step.type === 'goto' && step.url ? [step.url] : []))];
 }
 
 export async function confirmSites({ server, ask }: ToolContext, urls: readonly string[]): Promise<void> {
@@ -31,16 +39,18 @@ export async function confirmSites({ server, ask }: ToolContext, urls: readonly 
   const unknown = new Map<string, string>();
   for (const url of urls) {
     // Lo que no es una dirección lo rechaza después el navegador.
-    const host = normalizeHost(URL.parse(url)?.hostname);
-    if (!host || session.has(host) || own.some((known) => host === known || host.endsWith(`.${known}`))) continue;
-    if (!unknown.has(host)) unknown.set(host, url);
+    const parsed = URL.parse(url);
+    if (parsed?.username || parsed?.password) throw new AppError('VALIDATION_ERROR', 'Una dirección con usuario o contraseña no se abre.');
+    const host = normalizeHost(parsed?.hostname);
+    if (!parsed || !host || session.has(host) || own.some((known) => covers(known, host))) continue;
+    if (!unknown.has(host)) unknown.set(host, parsed.href);
   }
   if (unknown.size === 0) return;
   const isOne = unknown.size === 1;
   await ask({
     message: [
       isOne ? '¿Abrir un sitio que no es de tus propiedades?' : `¿Abrir ${unknown.size} sitios que no son de tus propiedades?`,
-      [...unknown.values()].map((url) => dialogText(url, 300)).join('\n'),
+      [...unknown].map(([host, url]) => `${host}: ${dialogText(url, 300)}`).join('\n'),
       'El navegador del plugin lo abrirá, y lo que va en la dirección le llega a ese sitio.',
     ].join('\n\n'),
     confirm: isOne ? 'Conozco la dirección y quiero abrirla' : 'Conozco las direcciones y quiero abrirlas',
