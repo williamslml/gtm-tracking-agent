@@ -38,7 +38,7 @@ El contrato de las herramientas está en [API.md](API.md) y lo que se guarda, en
 
 ## 2. Cómo se ejecuta una herramienta
 
-Todas pasan por `mcp/tool.ts`, que resuelve lo común: anotaciones según el tipo de acceso, confirmación de la primera escritura en cada contenedor (los de una misma llamada, en un solo diálogo; el de roles ya la cubre), turno de la propiedad, progreso, cancelación, ocultamiento de secretos y errores breves. Una respuesta de más de 60.000 caracteres se guarda en un archivo.
+Todas pasan por `mcp/tool.ts`, que resuelve lo común: anotaciones según el tipo de acceso, confirmación de la primera escritura en cada contenedor (los de una misma llamada, en un solo diálogo), turno de la propiedad, progreso, cancelación, ocultamiento de secretos y errores breves. Una respuesta de más de 60.000 caracteres se guarda en un archivo.
 
 Los diálogos (`mcp/ask.ts`) los responde la persona. Si el cliente no los admite, no se hace nada.
 

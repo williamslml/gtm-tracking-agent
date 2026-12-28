@@ -28,7 +28,7 @@ Es obligatoria al cambiar cualquiera de estas piezas:
 
 **Confirmaciones**
 
-- [ ] Cada publicación, cada borrado de tags, triggers y variables, la primera escritura en un contenedor, los roles, las plataformas y el cambio de su ID, la instalación y la migración del SDK y la aprobación de una prueba bloqueada las confirma la persona en un diálogo. Varias del mismo tipo en una llamada pueden ir juntas, y el diálogo de roles confirma además la primera escritura, con las cuentas y el contenedor a la vista. Ningún parámetro lo reemplaza.
+- [ ] Cada publicación, cada borrado de tags, triggers y variables, la primera escritura en un contenedor, los roles, las plataformas y el cambio de su ID, la instalación y la migración del SDK y la aprobación de una prueba bloqueada las confirma la persona en un diálogo. Varias del mismo tipo en una llamada pueden ir juntas. Ningún parámetro lo reemplaza.
 - [ ] Sin diálogo disponible, o si la persona cancela, no se hace nada.
 - [ ] Una aprobación de QA vale solo para la configuración que se probó.
 

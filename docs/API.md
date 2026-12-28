@@ -5,7 +5,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 ## Reglas comunes
 
 - **Permisos.** Cada herramienta es de lectura (`L`), de datos del plugin (`P`), de escritura en el workspace de GTM (`G`) o de borrado (`B`). Las anotaciones MCP salen de esa letra.
-- **Primera escritura.** Antes de la primera `G` o `B` en un contenedor, la persona confirma la cuenta y el contenedor en un diálogo. Los contenedores de una misma llamada van juntos en uno. Al confirmar los roles se confirma en el mismo diálogo, así que después no se pide. Se vuelve a pedir si cambia la cuenta de Google o el contenedor.
+- **Primera escritura.** Antes de la primera `G` o `B` en un contenedor, la persona confirma la cuenta y el contenedor en un diálogo. Los contenedores de una misma llamada van juntos en uno. Se vuelve a pedir si cambia la cuenta de Google o el contenedor.
 - **Diálogos (`D`).** Los responde la persona. No hay un parámetro que los reemplace. Si el cliente no admite diálogos, o la persona cancela, no se hace nada.
 - **Publicar y revertir.** Solo con `gtm_publish_version`, que la persona confirma en un diálogo cada vez, uno para todas las versiones de la llamada. Revertir es publicar una versión anterior, de una en una.
 - **Turnos.** Las escrituras toman el turno de la propiedad, así dos sesiones no se pisan.
@@ -35,7 +35,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | `gtm_remove_property(propertyAlias, forget?)` | P D | La quita del plugin. Con `forget`, la persona confirma que se borren también su ficha y sus pruebas. El contenedor no cambia. |
 | `gtm_get_container_roles(client?)` | L | Roles, alcance y relaciones de los contenedores, con sus conflictos. |
 | `gtm_detect_container_roles(client, urls)` | L | Abre de 1 a 6 páginas y sugiere el rol de cada contenedor. |
-| `gtm_confirm_container_roles(containers)` | P D | La persona confirma en un diálogo los roles (`builder`, `tracking`, o ninguno) de uno o varios contenedores y, en los que tienen rol, la primera escritura. |
+| `gtm_confirm_container_roles(containers)` | P D | La persona confirma en un diálogo los roles (`builder`, `tracking`, o ninguno) de uno o varios contenedores. |
 
 `containers` tiene de 1 a 10 elementos `{ propertyAlias, roles, scope?, receivesFrom?, taggingStyles? }`, sin propiedades repetidas. Si uno no es válido, no se guarda ninguno.
 

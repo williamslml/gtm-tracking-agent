@@ -5,10 +5,8 @@ import { withCancellableBrowser } from '../../browser/cancellable.js';
 import { detectContainerRoles } from '../../gtm/container-detection.js';
 import { describeScopeText, findBuilderConflicts, getContainerRole, listContainerRoles, normalizeHost, planContainerRoles } from '../../gtm/container-roles.js';
 import {
-  confirmWrites,
   forgetProperty,
   getProperty,
-  isWriteConfirmed,
   listProperties,
   registerProperty,
   renameProperty,
@@ -190,7 +188,7 @@ export function registerPropertyTools(tool: Registrar): void {
   tool('gtm_confirm_container_roles', {
     title: 'Confirmar roles',
     description:
-      'Guarda el rol de uno o varios contenedores después de que la persona lo confirme en un diálogo, que cubre también la primera escritura en los que el plugin gestiona. Manda juntos todos los que haya que confirmar. roles: builder, tracking, los dos, o [] si el plugin no lo gestiona. Un contenedor tracking indica en receivesFrom de qué constructores recibe. taggingStyles define cómo se construyen sus eventos. warnings avisa si lo publicado sigue cargando el SDK y ya no corresponde.',
+      'Guarda el rol de uno o varios contenedores después de que la persona lo confirme en un diálogo. Manda juntos todos los que haya que confirmar. roles: builder, tracking, los dos, o [] si el plugin no lo gestiona. Un contenedor tracking indica en receivesFrom de qué constructores recibe. taggingStyles define cómo se construyen sus eventos. warnings avisa si lo publicado sigue cargando el SDK y ya no corresponde.',
     input: {
       containers: z
         .array(
@@ -214,8 +212,6 @@ export function registerPropertyTools(tool: Registrar): void {
       const items = containers.map(({ propertyAlias, taggingStyles: _styles, ...input }) => ({ alias: propertyAlias, input }));
       const { scopes } = await planContainerRoles(items);
       const by = await email();
-      // Con un rol el plugin va a escribir ahí: ese permiso se pide ahora, no en otro diálogo después.
-      const toConfirm = properties.filter((property, index) => containers[index]!.roles.length > 0 && !isWriteConfirmed(property, by));
       // El host de un alcance nuevo pasa a abrirse sin preguntar: va en su propia línea, que no se recorta.
       const newHosts = await Promise.all(
         containers.map(async (item, index) => {
@@ -235,22 +231,17 @@ export function registerPropertyTools(tool: Registrar): void {
           ...(newHosts[index] ? [`El navegador del plugin abrirá sin preguntar: ${dialogText(newHosts[index]!, 260)}`] : []),
           ...(input.receivesFrom?.length ? [`Recibe eventos de: ${input.receivesFrom.map((alias) => dialogText(alias, 80)).join(', ')}`] : []),
           ...(input.roles.includes('builder') || taggingStyles ? [`Estilos: ${stylesText(styles)}`] : []),
-          ...(toConfirm.includes(property) ? [`Cuenta de GTM: ${property.accountId}`, 'El plugin podrá modificar su workspace.'] : []),
         ].join('\n');
       });
-      const isOne = toConfirm.length === 1;
       await ask({
         message: [
           containers.length > 1 ? '¿Guardar los roles de estos contenedores?' : '¿Guardar el rol de este contenedor?',
           ...blocks,
-          ...(toConfirm.length > 0 ? [`Tu cuenta de Google: ${by}\nLos cambios quedan en el workspace. Nada se publica sin ti.`] : []),
         ].join('\n\n'),
-        confirm:
-          toConfirm.length === 0 ? 'Los datos son correctos' : `Los datos son correctos y puedes modificar ${isOne ? 'su workspace' : 'sus workspaces'}`,
+        confirm: 'Los datos son correctos',
       });
       // Otra sesión pudo confirmar roles mientras el diálogo estaba abierto: se vuelve a validar antes de guardar.
       await withProcessLock('container-roles', async () => (await planContainerRoles(items)).save(by), { signal });
-      for (const property of toConfirm) confirmWrites(property, by);
       const saved = [];
       for (const [index, { propertyAlias, taggingStyles }] of containers.entries()) {
         if (taggingStyles) await updateProperty(propertyAlias, { taggingStyles });
