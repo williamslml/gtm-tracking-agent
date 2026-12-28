@@ -75,6 +75,16 @@ describe('direcciones que abre el navegador', () => {
     expect(questions).toHaveLength(1);
   });
 
+  it('volver a registrar una propiedad quitada con su misma dirección no pregunta', async () => {
+    const { call, questions } = await connect();
+    const { accountId, containerId } = await getProperty('sitio');
+    await call('gtm_remove_property', { propertyAlias: 'sitio' });
+    const again = { alias: 'sitio', client: 'Cliente', accountId, containerId, baseUrl: 'https://www.tienda.test/inicio' };
+    // Sin Google conectado no llega a guardar: lo que importa es que antes no haya preguntado.
+    await call('gtm_register_property', again);
+    expect(questions).toEqual([]);
+  });
+
   it('cambiar la dirección de una propiedad a otro sitio pide permiso', async () => {
     const { call, questions } = await connect({ action: 'cancel' });
     expect(await call('gtm_update_property', { propertyAlias: 'sitio', baseUrl: 'https://mala.test/' })).toBe(true);

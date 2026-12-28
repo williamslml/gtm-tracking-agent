@@ -3,7 +3,7 @@ import { dialogText } from '../../lib/dialog.js';
 import { withProcessLock } from '../../lib/process-lock.js';
 import { withCancellableBrowser } from '../../browser/cancellable.js';
 import { detectContainerRoles } from '../../gtm/container-detection.js';
-import { describeScopeText, findBuilderConflicts, getContainerRole, listContainerRoles, planContainerRoles } from '../../gtm/container-roles.js';
+import { describeScopeText, findBuilderConflicts, getContainerRole, listContainerRoles, normalizeHost, planContainerRoles } from '../../gtm/container-roles.js';
 import {
   confirmWrites,
   forgetProperty,
@@ -90,7 +90,8 @@ export function registerPropertyTools(tool: Registrar): void {
     idempotent: true,
     run: async (input, context) => {
       // Volver a registrar una propiedad con otro sitio es cambiarle la dirección.
-      if (findPropertyNote(input.alias)?.baseUrl) await confirmSites(context, [input.baseUrl]);
+      const saved = findPropertyNote(input.alias)?.baseUrl;
+      if (saved && normalizeHost(saved) !== normalizeHost(input.baseUrl)) await confirmSites(context, [input.baseUrl]);
       await assertPublicHttpUrl(input.baseUrl);
       const container = await findContainer(input.accountId, input.containerId);
       await registerProperty({ ...input, containerPublicId: container.publicId });
