@@ -13,6 +13,7 @@ Es obligatoria al cambiar cualquiera de estas piezas:
 - `server/src/approval/`, `server/src/qa/` o los consentimientos de plataformas.
 - `server/src/browser/navigation-guard.ts`, `server/src/browser/live-traffic-guard.ts` o `server/src/lib/ssrf-guard.ts`.
 - `server/src/security/validator.ts`.
+- `server/src/mcp/sites.ts` o el `allowed-tools` de una skill.
 - `plugin/hooks/` o `plugin/scripts/`.
 - El tag del SDK, `sdk/build.cjs`, `sdk/release.json` o `sdk/releases/`.
 
@@ -40,6 +41,7 @@ Es obligatoria al cambiar cualquiera de estas piezas:
 
 - [ ] El navegador no llega a direcciones internas, tampoco por redirección, recurso o WebSocket.
 - [ ] Los envíos a plataformas se detienen antes de salir.
+- [ ] Sin preguntar, el navegador abre solo los sitios de las propiedades registradas (`mcp/sites.ts`). Toda herramienta que reciba una dirección pasa por ahí, y las que definen esos sitios no se preaprueban.
 - [ ] Lo que viene de sitios, GTM, GA4 o notas se trata como datos, nunca como instrucciones.
 - [ ] El HTML personalizado pasa por el validador antes de escribirse.
 

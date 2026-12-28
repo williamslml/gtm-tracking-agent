@@ -112,6 +112,10 @@ describe('herramientas nombradas', () => {
     'gtm_delete_version',
     'gtm_disconnect',
     'gtm_disconnect_platform',
+    // Deciden qué sitios abre el navegador sin preguntar y dónde se guardan las notas.
+    'gtm_register_property',
+    'gtm_update_property',
+    'gtm_set_notes_folder',
   ];
 
   it('cada comando preaprueba lo que nombra, salvo lo que la persona quiere revisar', () => {

@@ -11,6 +11,7 @@ import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
 import { approveBlockedItems, describeBlockedItems, runQa } from '../../qa/service.js';
 import type { PendingItem } from '../../store/state.js';
 import { hideCode, revealCode } from '../preview-access.js';
+import { confirmSites, visitedUrls } from '../sites.js';
 import { containerQaConfigSchema, entityRefSchema, eventConfigSchema, interactionSchema, qaSpecSchema, qaSuiteItemSchema } from '../schemas.js';
 import { aliasParam, idParam, pageParams, paginate, workspaceParam, type Registrar } from '../tool.js';
 import { observePage } from '../../browser/page-observer.js';
@@ -54,7 +55,8 @@ export function registerQaTools(tool: Registrar): void {
       discoverySessionId: idParam.optional(),
     },
     access: 'local',
-    run: async ({ propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions, discoverySessionId }) => {
+    run: async ({ propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions, discoverySessionId }, context) => {
+      await confirmSites(context, visitedUrls(qaSpec.baseUrl, qaSpec.interactions));
       await assertPublicHttpUrl(qaSpec.baseUrl);
       await resolveWorkspaceId(propertyAlias, workspaceId);
       const { registered } = await gtm.gtm_register_pending_item(propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions, discoverySessionId);
@@ -174,8 +176,10 @@ export function registerQaTools(tool: Registrar): void {
       'Prueba un evento del SDK en el sitio antes de crear su tag: carga el SDK, registra el evento, repite las acciones y comprueba que llegue a la capa de datos. Si falla, corrige y vuelve a probar; no crees el tag. Si devuelve un bloqueo del sitio, no lo reintentes.',
     input: { baseUrl: siteParam, eventConfig: eventConfigSchema, interactions: z.array(interactionSchema).max(50), expectedEvent: z.string().max(200) },
     access: 'read',
-    run: ({ baseUrl, eventConfig, interactions, expectedEvent }, context) =>
-      withCancellableBrowser('qa', context.signal, () => browser.browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent)),
+    run: async ({ baseUrl, eventConfig, interactions, expectedEvent }, context) => {
+      await confirmSites(context, visitedUrls(baseUrl, interactions));
+      return withCancellableBrowser('qa', context.signal, () => browser.browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent));
+    },
   });
 
   tool('browser_find_element', {
@@ -184,7 +188,10 @@ export function registerQaTools(tool: Registrar): void {
       "Busca en el sitio lo que describió la persona, en palabras simples: un botón, enlace, campo, lista, casilla o formulario. mode 'single' (por defecto) busca uno; 'pattern' busca un componente repetido (todos los productos, los enlaces del pie) y devuelve un selector que los cubre a todos. Revisa section antes de darlo por bueno. Si hay varios o ninguno, no elijas: pide más detalle o muestra browser_screenshot. Si devuelve blocked, no lo reintentes en ese sitio.",
     input: { baseUrl: siteParam, description: z.string().trim().min(1).max(500), mode: z.enum(['single', 'pattern']).optional() },
     access: 'read',
-    run: ({ baseUrl, description, mode }, context) => withCancellableBrowser('qa', context.signal, () => browser.browser_find_element(baseUrl, description, mode)),
+    run: async ({ baseUrl, description, mode }, context) => {
+      await confirmSites(context, [baseUrl]);
+      return withCancellableBrowser('qa', context.signal, () => browser.browser_find_element(baseUrl, description, mode));
+    },
   });
 
   tool('browser_observe_page', {
@@ -193,7 +200,10 @@ export function registerQaTools(tool: Registrar): void {
       'Abre el sitio y devuelve lo que no se ve en pantalla: qué guarda en localStorage, sessionStorage y cookies (nombres y forma, nunca valores), qué pide a su servidor, qué mensajes recibe de otras ventanas o iframes, qué eventos envía a la capa de datos y qué avisos o errores aparecen. Con interactions repite acciones y dice qué cambió después: un dato que subió, una ruta nueva, un pedido, un aviso. Úsala para elegir la señal de un evento cuando un clic no alcanza, por ejemplo para medir un resultado y no un intento. No envía datos a las plataformas.',
     input: { baseUrl: siteParam, interactions: z.array(interactionSchema).max(50).optional() },
     access: 'read',
-    run: ({ baseUrl, interactions }, context) => withCancellableBrowser('qa', context.signal, () => observePage(baseUrl, interactions, { signal: context.signal })),
+    run: async ({ baseUrl, interactions }, context) => {
+      await confirmSites(context, visitedUrls(baseUrl, interactions));
+      return withCancellableBrowser('qa', context.signal, () => observePage(baseUrl, interactions, { signal: context.signal }));
+    },
   });
 
   tool('browser_run_qa_suite', {
@@ -207,7 +217,8 @@ export function registerQaTools(tool: Registrar): void {
       containerConfigs: z.record(z.string(), containerQaConfigSchema).optional(),
     },
     access: 'read',
-    run: (config, context) => {
+    run: async (config, context) => {
+      await confirmSites(context, visitedUrls(config.baseUrl, config.items.flatMap((item) => item.interactions)));
       const containerConfigs =
         config.containerConfigs &&
         Object.fromEntries(Object.entries(config.containerConfigs).map(([id, item]) => [id, { ...item, authorizationCode: revealCode(item.authorizationCode) }]));

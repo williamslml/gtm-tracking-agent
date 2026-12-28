@@ -69,10 +69,18 @@ Se sigue preguntando, además de lo que no sea del plugin:
 | `gtm_delete_knowledge_event`, `gtm_delete_knowledge_parameter` | Borran notas tuyas, sin diálogo. |
 | `gtm_disconnect`, `gtm_disconnect_platform` | Quitan un acceso o un consentimiento. |
 | `gtm_adopt_entity` | Pone bajo gestión algo de otra persona, y no hay cómo devolverlo. |
+| `gtm_register_property`, `gtm_update_property` | Su dirección decide qué sitios abre el navegador sin preguntar. |
+| `gtm_set_notes_folder` | Cambia de dónde se leen y dónde se escriben las notas. |
 | Cargar una skill que Claude eligió | Es de Claude Code. Desaparece con la regla `Skill(gtm-tracking:*)`. |
 | Cualquier herramienta después de que respondes | El permiso de la skill ya venció. Desaparece con la regla del servidor ([README](../README.md#permitir-las-herramientas)). |
 
-Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin esa pregunta. Lo que impide enviar un formulario o comprar es el acuerdo previo que exige la skill, no el permiso de Claude Code. Publicar queda preaprobado en `publish` y `rollback`: la confirmación es su diálogo.
+Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin esa pregunta. Lo que impide enviar un formulario o comprar en tu sitio es el acuerdo previo que exige la skill, no el permiso de Claude Code. Publicar queda preaprobado en `publish` y `rollback`: la confirmación es su diálogo.
+
+## Direcciones que abre el navegador
+
+El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance, con los subdominios). Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con la dirección completa, porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre.
+
+No cubre lo que la propia página pida ni adónde redirija, ni lo que se escriba en un formulario de un sitio tuyo.
 
 ## Confirmaciones
 
@@ -87,6 +95,7 @@ La persona confirma en un diálogo:
 - la política de ubicación;
 - el cambio de estilo de una propiedad confirmada;
 - olvidar una propiedad;
+- abrir con el navegador un sitio que no es de ninguna propiedad;
 - la aprobación de las pruebas que el sitio bloqueó, cada una descrita, con una nota.
 
 Lo que una misma llamada necesita confirmar del mismo tipo va en un solo diálogo. La confirmación de escritura vale para esa cuenta de Google y ese contenedor: si algo cambia, se pide otra vez.

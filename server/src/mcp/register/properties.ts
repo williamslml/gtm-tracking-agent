@@ -22,6 +22,7 @@ import { AppError } from '../../lib/errors.js';
 import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
 import { googleSync } from '../../stape/sync.js';
 import { propertyState } from '../../store/state.js';
+import { confirmSites } from '../sites.js';
 import { aliasParam, assertConnected, idParam, type Registrar } from '../tool.js';
 
 const urlParam = z.string().url().max(2_000);
@@ -170,7 +171,9 @@ export function registerPropertyTools(tool: Registrar): void {
     description: 'Abre de 1 a 6 páginas y sugiere el rol de cada contenedor que carga. Es una sugerencia: la persona confirma.',
     input: { client: z.string().trim().min(1).max(80), urls: z.array(urlParam).min(1).max(6) },
     access: 'read',
-    run: async ({ client, urls }, { operation }) => {
+    run: async ({ client, urls }, context) => {
+      const { operation } = context;
+      await confirmSites(context, urls);
       for (const url of urls) await assertPublicHttpUrl(url);
       return withCancellableBrowser('validation', operation.signal, () => detectContainerRoles(client, urls, operation));
     },
