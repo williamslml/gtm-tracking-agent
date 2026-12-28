@@ -424,18 +424,27 @@ describe('comprobar el SDK', () => {
   });
 });
 
-describe('apagar algo publicado', () => {
-  it('preparar la versión pide aceptarlo y, si se cancela, no crea nada', async () => {
+describe('apagar algo publicado se pregunta una vez', () => {
+  it('preparar no abre diálogo; el de publicar lo dice, y cancelar no cambia el sitio', async () => {
     const container = await registerTestProperty('sitio');
-    const { tagId } = await addEvent(container, 'compra', { qa: true });
+    const names = Array.from({ length: 8 }, (_, index) => `evento${index}`);
+    const events = [];
+    for (const name of names) events.push(await addEvent(container, name, { qa: true }));
     container.publishWorkspace();
-    await gtm_pause_tag('sitio', container.workspace().workspaceId, tagId, 'Terminó');
-    const versions = container.versions.length;
+    const live = container.liveVersionId;
+    const workspaceId = container.workspace().workspaceId;
+    for (const { tagId } of events) await gtm_pause_tag('sitio', workspaceId, tagId, 'Terminó');
     const { call, questions } = await connect({ action: 'cancel' });
+    // La primera escritura ya estaba confirmada: solo cuenta el diálogo de cada paso.
     confirmWrites(await getProperty('sitio'), 'persona@empresa.test');
     const prepared = await call('gtm_prepare_version', { propertyAlias: 'sitio', name: 'Apagar eventos', allowPausingLive: true });
-    expect(prepared.error).toBe(true);
-    expect(questions[0]).toContain('GA4 compra');
-    expect(container.versions).toHaveLength(versions);
+    expect(prepared.error, prepared.text).toBe(false);
+    expect(questions).toEqual([]);
+    const versions = [{ propertyAlias: 'sitio', containerVersionId: prepared.data.containerVersionId }];
+    expect((await call('gtm_publish_version', { versions })).error).toBe(true);
+    expect(questions).toHaveLength(1);
+    for (const name of names) expect(questions[0]).toContain(`GA4 ${name}`);
+    expect(questions[0]).toMatch(/Deja de medir: /);
+    expect(container.liveVersionId).toBe(live);
   });
 });

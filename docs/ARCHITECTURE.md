@@ -139,7 +139,7 @@ Se conservan las dos últimas versiones de prueba. Las publicadas y las preparad
 `gtm_review_changes` compara el workspace con lo publicado. `gtm_prepare_version` crea la versión:
 
 - Lo que no pasó el QA, cambió después o fue rechazado queda en pausa. Una pausa puesta por una persona no se deshace.
-- Si eso apagaría algo que hoy funciona, se detiene, salvo que la persona lo acepte.
+- Si eso apagaría algo que hoy funciona, se detiene, salvo que se acepte con `allowPausingLive`. La persona lo decide en el diálogo de publicar, que lo lista.
 - Después vuelve a leer la versión. Si quedó activo un tag gestionado sin probar, borra esa versión y falla.
 
 GTM versiona el workspace entero: los triggers, las variables y los borrados viajan siempre, aunque se elijan solo algunos tags. Los cambios hechos fuera del plugin también, y se avisa.

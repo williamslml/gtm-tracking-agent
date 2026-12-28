@@ -39,7 +39,7 @@ Toca solo lo que cambió en el pedido. Comprueba antes qué se afecta con `gtm_c
 2. Mira qué se afecta con `gtm_check_impact`.
 3. Si pidió dejar de medir, pausa con `gtm_pause_tag`, que se puede deshacer con `gtm_unpause_tag`. Pregunta antes solo si la pausa apaga además algo que no pidió, como los eventos que dependen de un tag base.
 4. Si pidió borrar, di en una o dos líneas qué deja de medirse y si está publicado, y llama a `gtm_delete_elements` una sola vez, con todo: los tags pedidos y los triggers y variables que creó el plugin para ellos y ya nadie usa. Deja lo compartido y lo que ya existía. El diálogo es la confirmación; si lo cancela, no insistas.
-5. El sitio no cambia hasta que se publique. Si estaba publicado, sigue con `/gtm-tracking:publish`, que le pide a la persona confirmar que se apaga.
+5. El sitio no cambia hasta que se publique. Si estaba publicado, sigue con `/gtm-tracking:publish`: su diálogo lista lo que deja de medir.
 
 Un tag reactivado pasa por la prueba si cambió o si nunca la pasó.
 
