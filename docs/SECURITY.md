@@ -86,11 +86,14 @@ La persona confirma en un diálogo:
 - la instalación y la migración del SDK;
 - la política de ubicación;
 - el cambio de estilo de una propiedad confirmada;
-- apagar algo que hoy está publicado;
 - olvidar una propiedad;
 - la aprobación de una prueba que el sitio bloqueó.
 
 Lo que una misma llamada necesita confirmar del mismo tipo va en un solo diálogo. La confirmación de escritura vale para esa cuenta de Google y ese contenedor: si algo cambia, se pide otra vez.
+
+Apagar algo que hoy está publicado se confirma en el diálogo de publicar, que lo lista (hasta 20 nombres). Preparar la versión no abre otro.
+
+Riesgo aceptado: si una versión preparada se publica desde la web de GTM, el plugin no muestra ese diálogo. El aviso queda en la respuesta al prepararla y en la comparación de versiones de GTM. Para deshacerlo se vuelve a la versión anterior.
 
 Crear, editar, pausar en el workspace, probar y preparar una versión no tienen diálogo propio: el pedido de la persona alcanza, y nada llega al sitio sin publicar. Por eso un texto ajeno que engañe al modelo podría dejar cambios en el workspace; se ven en el diálogo de publicar. Si la persona publica desde la web de GTM, ese diálogo no aparece: un cambio en un tag publicado que el plugin no gestiona solo se avisa al preparar la versión.
 

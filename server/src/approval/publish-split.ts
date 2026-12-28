@@ -164,7 +164,7 @@ export function assertSplitIsSafe(split: PublishSplit, options: { allowPausingLi
   if (turnedOff.length > 0 && !options.allowPausingLive) {
     throw new AppError(
       'VALIDATION_ERROR',
-      `No se creó ninguna versión: dejaría de medir tags que hoy están publicados (${quoted(turnedOff)}). Pruébalos con el QA o deshaz esos cambios. Si la persona quiere apagarlos, vuelve a prepararla indicándolo.`
+      `No se creó ninguna versión: dejaría de medir tags que hoy están publicados (${quoted(turnedOff)}). Pruébalos con el QA o deshaz esos cambios. Si la persona pidió apagarlos o pidió publicar, vuelve a prepararla con allowPausingLive: el diálogo de publicar los lista antes de que lleguen al sitio.`
     );
   }
 }

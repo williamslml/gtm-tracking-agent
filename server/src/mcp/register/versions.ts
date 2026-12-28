@@ -6,7 +6,6 @@ import { getContainerRole } from '../../gtm/container-roles.js';
 import { listEventContracts, recordEventContract } from '../../gtm/contracts.js';
 import { getTagPlacementPolicy, setTagPlacementPolicy } from '../../gtm/tag-placement-policy.js';
 import { QA_VERSION_PREFIX } from '../../gtm/versions.js';
-import { dialogText } from '../../lib/dialog.js';
 import { aliasParam, idParam, workspaceParam, type Registrar } from '../tool.js';
 import * as gtm from '../tools/gtm.tools.js';
 
@@ -24,7 +23,7 @@ export function registerVersionTools(tool: Registrar): void {
   tool('gtm_prepare_version', {
     title: 'Preparar la versión',
     description:
-      'Crea la versión que una persona publicará en GTM y devuelve los pasos. Lo que no pasó el QA queda en pausa. No publica: para eso está gtm_publish_version. Revisa antes gtm_review_changes. Si la persona ya pidió publicar o preparar, ese pedido basta; si no, espera su visto bueno. itemIds limita la versión a esos pendientes. allowPausingLive solo si la persona pidió apagar algo que hoy funciona en el sitio: lo confirma en un diálogo.',
+      'Crea la versión que una persona publicará en GTM y devuelve los pasos. Lo que no pasó el QA queda en pausa. No publica: para eso está gtm_publish_version. Revisa antes gtm_review_changes. Si la persona ya pidió publicar o preparar, ese pedido basta; si no, espera su visto bueno. itemIds limita la versión a esos pendientes. allowPausingLive acepta que la versión apague algo que hoy funciona: úsalo si la persona pidió apagarlo o publicar, sin preguntar en el chat, porque el diálogo de gtm_publish_version lo lista antes de que llegue al sitio. Si solo pidió preparar y no pidió apagarlo, pregunta antes.',
     input: {
       propertyAlias: aliasParam,
       name: z.string().trim().min(3).max(100).describe('Nombre que ayude a reconocer la versión en GTM.'),
@@ -34,23 +33,7 @@ export function registerVersionTools(tool: Registrar): void {
     },
     access: 'write',
     ownLock: true,
-    run: ({ propertyAlias, ...options }, { operation, ask }) =>
-      prepareRelease(
-        propertyAlias,
-        {
-          ...options,
-          confirmLiveChanges: async ({ turnedOff }) => {
-            await ask({
-              message: [
-                `Al publicar esta versión de ${propertyAlias} cambia lo que hoy funciona en el sitio.`,
-                `Dejan de medir:\n${turnedOff.map((name) => `• ${dialogText(name, 80)}`).join('\n')}`,
-              ].join('\n\n'),
-              confirm: 'Acepto estos cambios',
-            });
-          },
-        },
-        operation
-      ),
+    run: ({ propertyAlias, ...options }, { operation }) => prepareRelease(propertyAlias, options, operation),
   });
 
   tool('gtm_sync_published', {

@@ -104,7 +104,8 @@ function describe(live: Version | null, version: Version, managed: ReadonlySet<s
     ['Cambia', changed.map(nameOf)],
     ['Quita', removed.map(nameOf)],
     ['Queda en pausa', addedPaused.map(nameOf)],
-    ['Deja de medir', stopped.map(nameOf)],
+    // Es el único aviso antes de que se apague en el sitio: se muestran más nombres.
+    ['Deja de medir', stopped.map(nameOf), 20],
     ['También cambia', others],
     ['Destinos nuevos', fresh, 20],
     ['Cambian sin probar', untested.map(nameOf)],

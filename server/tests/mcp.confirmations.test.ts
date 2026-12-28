@@ -15,6 +15,8 @@ const { addEvent } = await import('./helpers/release.js');
 const { getContainerRole } = await import('../src/gtm/container-roles.js');
 const { deleteElements } = await import('../src/mcp/tools/gtm-delete.tools.js');
 const published = await import('../src/catalog/published.js');
+const { gtm_pause_tag } = await import('../src/mcp/tools/gtm-write.tools.js');
+const { confirmWrites, getProperty } = await import('../src/gtm/client.js');
 const { setSdkReleaseForTests, sdkUrl } = await import('../src/config/sdk-release.js');
 const { buildTrackingSdkTagHtml } = await import('../src/gtm/tracking-sdk-install.js');
 
@@ -42,6 +44,7 @@ async function connect(answer: ElicitResult | null = accept, before?: () => Prom
 }
 
 beforeEach(() => {
+  vi.restoreAllMocks();
   fakeGtm.reset();
   vi.spyOn(connections, 'requireGtmEmail').mockResolvedValue('persona@empresa.test');
 });
@@ -229,5 +232,30 @@ describe('comprobar el SDK', () => {
     const { call } = await connect({ action: 'cancel' });
     expect((await call('gtm_check_tracking_sdk', { propertyAlias: 'sitio', workspaceId })).error).toBe(true);
     expect(container.versions).toHaveLength(0);
+  });
+});
+
+describe('apagar algo publicado se pregunta una vez', () => {
+  it('preparar no abre diálogo; el de publicar lo dice, y cancelar no cambia el sitio', async () => {
+    const container = await registerTestProperty('sitio');
+    const names = Array.from({ length: 8 }, (_, index) => `evento${index}`);
+    const events = [];
+    for (const name of names) events.push(await addEvent(container, name, { qa: true }));
+    container.publishWorkspace();
+    const live = container.liveVersionId;
+    const workspaceId = container.workspace().workspaceId;
+    for (const { tagId } of events) await gtm_pause_tag('sitio', workspaceId, tagId, 'Terminó');
+    const { call, questions } = await connect({ action: 'cancel' });
+    // La primera escritura ya estaba confirmada: solo cuenta el diálogo de cada paso.
+    confirmWrites(await getProperty('sitio'), 'persona@empresa.test');
+    const prepared = await call('gtm_prepare_version', { propertyAlias: 'sitio', name: 'Apagar eventos', allowPausingLive: true });
+    expect(prepared.error, prepared.text).toBe(false);
+    expect(questions).toEqual([]);
+    const versions = [{ propertyAlias: 'sitio', containerVersionId: prepared.data.containerVersionId }];
+    expect((await call('gtm_publish_version', { versions })).error).toBe(true);
+    expect(questions).toHaveLength(1);
+    for (const name of names) expect(questions[0]).toContain(`GA4 ${name}`);
+    expect(questions[0]).toMatch(/Deja de medir: /);
+    expect(container.liveVersionId).toBe(live);
   });
 });
