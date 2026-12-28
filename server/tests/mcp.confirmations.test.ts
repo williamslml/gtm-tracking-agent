@@ -1,10 +1,12 @@
 /** Un solo diálogo para una lista: borrar, confirmar roles, cambiar un destino y la primera escritura. */
+import { createHash } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
+vi.mock('../src/browser/sdk-check.js', () => ({ checkSdkInBrowser: vi.fn(async () => ({ passed: true, problem: null, loadedVersion: '9.9.9', detail: 'Cargado.' })) }));
 
 const { createServer } = await import('../src/mcp/server.js');
 const { fakeGtm, registerTestProperty } = await import('./helpers/fake-gtm.js');
@@ -13,6 +15,8 @@ const { addEvent } = await import('./helpers/release.js');
 const { getContainerRole } = await import('../src/gtm/container-roles.js');
 const { deleteElements } = await import('../src/mcp/tools/gtm-delete.tools.js');
 const published = await import('../src/catalog/published.js');
+const { setSdkReleaseForTests, sdkUrl } = await import('../src/config/sdk-release.js');
+const { buildTrackingSdkTagHtml } = await import('../src/gtm/tracking-sdk-install.js');
 
 const accept: ElicitResult = { action: 'accept', content: { confirmo: true } };
 
@@ -182,5 +186,48 @@ describe('borrar con contratiempos', () => {
     const ask = vi.fn(deps.ask);
     await deleteElements([element('tag', tagId)] as Parameters<typeof deleteElements>[0], { ...deps, ask });
     expect((ask.mock.calls[0] as unknown as [{ message: string }])[0].message).toContain('No se pudo comprobar qué está publicado.');
+  });
+});
+
+describe('comprobar el SDK', () => {
+  const content = 'window.tracker={}';
+  const integrity = `sha384-${createHash('sha384').update(content).digest('base64')}`;
+  const release = { repository: 'prueba/sdk', commit: 'a'.repeat(40), version: '9.9.9', file: 'tracking-sdk.min.js', integrity };
+  const withSdk = async () => {
+    const container = await registerTestProperty('sitio');
+    container.addTag({ name: 'SDK', type: 'html', parameter: [{ type: 'template', key: 'html', value: buildTrackingSdkTagHtml({ url: sdkUrl()!, integrity }) }], firingTriggerId: ['1'] });
+    return { container, workspaceId: container.workspace().workspaceId };
+  };
+
+  beforeEach(() => {
+    setSdkReleaseForTests(release);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(content)));
+  });
+  afterEach(() => {
+    setSdkReleaseForTests(null);
+    vi.unstubAllGlobals();
+  });
+
+  it('lo publicado se comprueba sin diálogo y sin crear una versión', async () => {
+    const { container } = await withSdk();
+    const { call, questions } = await connect();
+    expect((await call('gtm_check_tracking_sdk', { propertyAlias: 'sitio' })).error).toBe(false);
+    expect(questions).toEqual([]);
+    expect(container.versions).toHaveLength(0);
+  });
+
+  it('el workspace de un contenedor sin confirmar pide la primera escritura', async () => {
+    const { container, workspaceId } = await withSdk();
+    const { call, questions } = await connect();
+    expect((await call('gtm_check_tracking_sdk', { propertyAlias: 'sitio', workspaceId })).error).toBe(false);
+    expect(questions).toHaveLength(1);
+    expect(container.versions).toHaveLength(1);
+  });
+
+  it('si la persona cancela no se crea ninguna versión', async () => {
+    const { container, workspaceId } = await withSdk();
+    const { call } = await connect({ action: 'cancel' });
+    expect((await call('gtm_check_tracking_sdk', { propertyAlias: 'sitio', workspaceId })).error).toBe(true);
+    expect(container.versions).toHaveLength(0);
   });
 });
