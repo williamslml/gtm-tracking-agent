@@ -29,13 +29,15 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
 | `gtm_list_properties()` | L | Propiedades registradas, con sus roles, estilos y vínculos. |
-| `gtm_register_property(alias, client, accountId, containerId, baseUrl, description?)` | P | Registra un contenedor web. Comprueba que la conexión llegue a él. |
+| `gtm_register_property(client, properties)` | P | Registra de 1 a 10 contenedores web de un cliente. Comprueba que la conexión llegue a ellos. |
 | `gtm_update_property(propertyAlias, baseUrl?, description?, taggingStyles?)` | P D | Cambia los datos de una propiedad. Con los roles confirmados, la persona confirma el cambio de estilos. |
 | `gtm_rename_property(propertyAlias, newAlias)` | P | Cambia el nombre en el plugin, no en GTM. |
 | `gtm_remove_property(propertyAlias, forget?)` | P D | La quita del plugin. Con `forget`, la persona confirma que se borren también su ficha y sus pruebas. El contenedor no cambia. |
 | `gtm_get_container_roles(client?)` | L | Roles, alcance y relaciones de los contenedores, con sus conflictos. |
 | `gtm_detect_container_roles(client, urls)` | L | Abre de 1 a 6 páginas y sugiere el rol de cada contenedor. |
 | `gtm_confirm_container_roles(containers)` | P D | La persona confirma en un diálogo los roles (`builder`, `tracking`, o ninguno) de uno o varios contenedores y, en los que tienen rol, la primera escritura. |
+
+`properties` tiene elementos `{ alias, accountId, containerId, baseUrl, description? }`. Se revisan todos antes de guardar: si uno no es válido, no se registra ninguno.
 
 `containers` tiene de 1 a 10 elementos `{ propertyAlias, roles, scope?, receivesFrom?, taggingStyles? }`, sin propiedades repetidas. Si uno no es válido, no se guarda ninguno.
 

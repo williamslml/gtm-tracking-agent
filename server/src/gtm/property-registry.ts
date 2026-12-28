@@ -68,15 +68,8 @@ export async function findPropertyByGtmLocation(accountId: string, containerId: 
   return note ? toRecord(note) : null;
 }
 
-export async function registerProperty(input: {
-  alias: string;
-  client: string;
-  accountId: string;
-  containerId: string;
-  containerPublicId?: string | null;
-  baseUrl?: string | null;
-  description?: string | null;
-}): Promise<GtmPropertyRecord> {
+/** Lanza si ese registro chocaría con lo que ya hay. No guarda nada. */
+export async function assertCanRegister(input: { alias: string; client: string; accountId: string; containerId: string }) {
   const alias = assertAlias(input.alias);
   const client = assertClientName(input.client);
   const sameName = findPropertyNote(alias);
@@ -90,6 +83,19 @@ export async function registerProperty(input: {
   if (sameName && sameName.client !== client) {
     throw new AppError('VALIDATION_ERROR', `"${alias}" ya está en las notas de ${sameName.client}.`);
   }
+  return { alias, client, sameName };
+}
+
+export async function registerProperty(input: {
+  alias: string;
+  client: string;
+  accountId: string;
+  containerId: string;
+  containerPublicId?: string | null;
+  baseUrl?: string | null;
+  description?: string | null;
+}): Promise<GtmPropertyRecord> {
+  const { alias, client, sameName } = await assertCanRegister(input);
   savePropertyNote({
     taggingStyles: ['sdk'],
     roles: [],

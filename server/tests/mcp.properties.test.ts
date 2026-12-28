@@ -15,6 +15,7 @@ import { getContainerRole, setContainerRole } from '../src/gtm/container-roles.j
 import { buildTrackingSdkTagHtml } from '../src/gtm/tracking-sdk-install.js';
 import { createServer } from '../src/mcp/server.js';
 import { connections } from '../src/stape/connection.js';
+import { googleSync } from '../src/stape/sync.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
 
 const EMAIL = 'persona@ejemplo.com';
@@ -152,5 +153,36 @@ describe('detectar contenedores', () => {
     await expect(run).rejects.toThrow();
     await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
     finish();
+  });
+});
+
+describe('registrar varios contenedores', () => {
+  const seen = () => {
+    const second = fakeGtm.addContainer();
+    const third = fakeGtm.addContainer();
+    vi.spyOn(googleSync, 'snapshot').mockResolvedValue({
+      syncedAt: '2026-12-28T00:00:00.000Z',
+      gtm: [{ accountId: '100', name: 'Cuenta', containers: [second, third].map((item) => ({ containerId: item.containerId, publicId: item.publicId, name: item.name })) }],
+      ga4: [],
+    });
+    const row = (alias: string, item: FakeContainer) => ({ alias, accountId: item.accountId, containerId: item.containerId, baseUrl: `https://${alias}.tienda.test` });
+    return { second: row('blog', second), third: row('ayuda', third) };
+  };
+
+  it('los registra todos con una sola llamada y sin diálogos', async () => {
+    const { second, third } = seen();
+    const { call, questions } = await connect(accept);
+    const { data } = await call('gtm_register_property', { client: 'Cliente', properties: [second, third] });
+    expect(data.properties.map((item: { alias: string }) => item.alias)).toEqual(['blog', 'ayuda']);
+    expect(questions).toEqual([]);
+  });
+
+  it('si uno no es válido, no registra ninguno', async () => {
+    const { second, third } = seen();
+    const { call } = await connect(accept);
+    for (const bad of [{ ...third, containerId: '999' }, { ...third, alias: 'sitio' }, second]) {
+      expect((await call('gtm_register_property', { client: 'Cliente', properties: [second, bad] })).error).toBe(true);
+    }
+    await expect(getProperty('blog')).rejects.toThrow('no está registrada');
   });
 });
