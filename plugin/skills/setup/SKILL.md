@@ -66,7 +66,7 @@ Lo que carga GTM:
 
 El plugin no cambia tus permisos y tú tampoco: no agregues la regla por tu cuenta.
 
-Al terminar una configuración completa, ofrécela **una sola vez**, en una línea antes del paso siguiente y sin preguntar, por ejemplo: «Para que Claude Code no pida permiso en toda la sesión, agrega `mcp__plugin_gtm-tracking_gtm` y `Skill(gtm-tracking:*)` a tus permisos: dejará de preguntar antes de cualquier herramienta del plugin, incluidas las que cambian el workspace; publicar y borrar tags conservan su diálogo.» No la repitas en la misma conversación ni en un pedido suelto, como conectar una plataforma.
+Al terminar una configuración completa, ofrécela **una sola vez**, en una línea antes del paso siguiente y sin preguntar, por ejemplo: «Para que Claude Code no pida permiso en toda la sesión, agrega `mcp__plugin_gtm-tracking_gtm` y `Skill(gtm-tracking:*)` a tus permisos: dejará de preguntar antes de cualquier herramienta del plugin, incluidas las que cambian el workspace, borran notas de Knowledge, desconectan Google, incorporan algo ajeno o cambian la dirección de una propiedad; publicar y borrar tags conservan su diálogo.» No la repitas en la misma conversación ni en un pedido suelto, como conectar una plataforma.
 
 Si la persona pregunta cómo hacerlo, se agregan con `/permissions` o en `~/.claude/settings.json`:
 
@@ -74,7 +74,7 @@ Si la persona pregunta cómo hacerlo, se agregan con `/permissions` o en `~/.cla
 { "permissions": { "allow": ["mcp__plugin_gtm-tracking_gtm", "Skill(gtm-tracking:*)"] } }
 ```
 
-Con la regla tampoco pregunta antes de borrar notas de Knowledge, desconectar Google o incorporar algo ajeno. Siguen igual los diálogos del plugin y sus hooks, como el que pregunta antes de borrar versiones de prueba. Para volver atrás, basta con quitar la regla.
+Con la regla siguen igual los diálogos del plugin y sus hooks, como el que pregunta antes de borrar versiones de prueba. Para volver atrás, basta con quitar la regla.
 
 ## Al terminar
 

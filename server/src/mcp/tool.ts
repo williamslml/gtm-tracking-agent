@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { confirmWrites, getProperty, isWriteConfirmed } from '../gtm/client.js';
 import { resolveWorkspaceId } from '../gtm/workspace-resolution.js';
+import { dialogText } from '../lib/dialog.js';
 import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
 import type { Operation } from '../lib/operation.js';
@@ -136,7 +137,7 @@ export function createRegistrar(server: McpServer) {
             if (pending.length === 0) return;
             const isOne = pending.length === 1;
             const blocks = pending.map(
-              (property) => `Propiedad: ${property.alias}\nContenedor: ${property.containerPublicId ?? property.containerId}\nCuenta de GTM: ${property.accountId}`
+              (property) => `Propiedad: ${dialogText(property.alias, 80)}\nContenedor: ${dialogText(property.containerPublicId ?? property.containerId)}\nCuenta de GTM: ${dialogText(property.accountId)}`
             );
             await context.ask({
               message:
