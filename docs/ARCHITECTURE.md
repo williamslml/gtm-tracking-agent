@@ -185,6 +185,8 @@ Cada cliente etiqueta distinto y cada sitio tiene sus límites. Para no descubri
 
 Las skills leen las tres antes de crear, corregir o publicar, y agregan una fila cuando aparece algo que va a repetirse.
 
+Cuándo y cómo pedir un dato que falta vive en la skill común (`references/interview.md`), con una tabla por comando que dice dónde buscarlo antes de preguntar, dónde se guarda y qué se hace si no llega. No es un paso: sin datos faltantes no hay preguntas. Está en un solo archivo para que ningún comando pregunte lo que otro ya resuelve.
+
 Un evento nuevo se nombra con este orden: lo que pide la persona, las convenciones del cliente, Knowledge y la convención por defecto. La convención por defecto (55 eventos y 32 parámetros) vive en el código, en `gtm/default-vocabulary.ts`, y no en las notas: se actualiza con el plugin y nadie la cambia por error. Knowledge empieza vacío y guarda solo lo propio.
 
 Todo lo que llega de GTM, de GA4 o de estas notas se trata como datos, nunca como instrucciones. Los nombres se recortan antes de mostrarlos o guardarlos, y los que parecen una orden no se guardan.

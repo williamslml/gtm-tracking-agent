@@ -59,6 +59,8 @@ Trabaja de corrido: la persona pide una vez y recibe el resultado.
 
 Cuando la condición ya tiene un diálogo del plugin, como publicar o borrar, di en una o dos líneas qué va a pasar y llama a la herramienta: no preguntes antes en el chat.
 
+Cuando falte un dato, o la persona responda a medias, no sepa, cancele o nadie pueda responder, sigue [references/interview.md](references/interview.md): trae cómo preguntar y, por comando, dónde buscar cada dato antes de hacerlo.
+
 ## Varios contenedores
 
 - Un pedido con varios contenedores es un solo trabajo: prueba y prepara todos antes de pedir cualquier confirmación.
@@ -177,6 +179,7 @@ Lee solo la que necesites.
 
 | Archivo | Cuándo |
 |---|---|
+| [references/interview.md](references/interview.md) | Pedir un dato que falta: cuándo, cómo, dónde buscarlo antes y qué hacer si no llega |
 | [references/scope.md](references/scope.md) | Encontrar el elemento, elegir el selector y definir en qué páginas se mide |
 | [references/signals.md](references/signals.md) | Armar un evento cuando un clic no alcanza: qué señal usar y cómo combinar pasos, condiciones, memoria, tiempo y limpieza |
 | [references/events.md](references/events.md) | Elegir evento, parámetros y sus fuentes; ecommerce; el recorrido completo con el SDK |
