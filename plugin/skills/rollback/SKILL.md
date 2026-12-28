@@ -2,6 +2,7 @@
 name: rollback
 description: Vuelve a una versión anterior de Google Tag Manager, o deja otra versión como la publicada, cuando la persona lo pide y lo confirma en un diálogo. Antes muestra el historial y lo que se perdería. Úsala cuando pidan revertir, volver atrás, deshacer una publicación o restaurar una versión.
 argument-hint: "[propiedad o versión]"
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_explain_rollback, mcp__plugin_gtm-tracking_gtm__gtm_publish_version, mcp__plugin_gtm-tracking_gtm__gtm_sync_published, mcp__plugin_gtm-tracking_gtm__gtm_save_catalog
 ---
 
 # Volver a una versión anterior

@@ -59,7 +59,27 @@ Con el borrado de tags, triggers y variables pasa lo mismo: el único paso de la
 
 ## Permisos de Claude Code
 
-Los comandos preaprueban solo herramientas de lectura del plugin. Para las demás, Claude Code pregunta, salvo que agregues la regla del servidor ([README](../README.md#permitir-las-herramientas)). Con esa regla tampoco pregunta antes de borrar notas, desconectar Google, incorporar algo ajeno o registrar una propiedad, cuya dirección desde entonces se abre sin diálogo.
+Cada comando declara en `allowed-tools` las herramientas que usa, así Claude Code no pregunta una por una. El permiso dura hasta tu siguiente mensaje. Si escribes el comando, no hay ninguna pregunta; si Claude carga la skill por su cuenta, Claude Code pregunta una vez si puede usarla (comprobado en la 2.1.358). También preaprueban leer los archivos de sus skills (`Read(${CLAUDE_PLUGIN_ROOT}/skills/**)`), que están fuera de tu proyecto, y nada más. La skill principal no declara ninguna. Los diálogos del plugin, sus hooks y tus reglas `ask` y `deny` siguen igual.
+
+Se sigue preguntando, además de lo que no sea del plugin:
+
+| Qué | Por qué |
+|---|---|
+| `gtm_delete_version`, `gtm_cleanup_discarded_versions` | Borran sin diálogo del servidor y no se deshacen. |
+| `gtm_delete_knowledge_event`, `gtm_delete_knowledge_parameter` | Borran notas tuyas, sin diálogo. |
+| `gtm_disconnect`, `gtm_disconnect_platform` | Quitan un acceso o un consentimiento. |
+| `gtm_adopt_entity` | Pone bajo gestión algo de otra persona, y no hay cómo devolverlo. |
+| `gtm_resolve_conflict` | Descarta una de las dos versiones de un cambio, sin diálogo. |
+| `gtm_register_property`, `gtm_update_property` | Su dirección decide qué sitios abre el navegador sin preguntar. |
+| `gtm_set_notes_folder` | Cambia de dónde se leen y dónde se escriben las notas. |
+| Cargar una skill que Claude eligió | Es de Claude Code. Desaparece con la regla `Skill(gtm-tracking:*)`. |
+| Cualquier herramienta después de que respondes | El permiso de la skill ya venció. Desaparece con la regla del servidor ([README](../README.md#permitir-las-herramientas)). |
+
+Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin esa pregunta. Lo que impide enviar un formulario o comprar en tu sitio es el acuerdo previo que exige la skill, no el permiso de Claude Code. Publicar queda preaprobado en `publish` y `rollback`: la confirmación es su diálogo.
+
+`client-context` y `events` preaprueban anotar convenciones, notas del cliente y Knowledge. Un texto ajeno podría dejar algo anotado que después influya en nombres o datos; son archivos `.md` que puedes leer y corregir.
+
+Con la regla del servidor para toda la sesión tampoco se pregunta antes de borrar notas, desconectar Google, incorporar algo ajeno o registrar una propiedad nueva, cuya dirección desde entonces se abre sin diálogo.
 
 ## Direcciones que abre el navegador
 
