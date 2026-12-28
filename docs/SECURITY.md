@@ -57,6 +57,23 @@ Con el borrado de tags, triggers y variables pasa lo mismo: el único paso de la
 | Modos `plan` y `acceptEdits` | Sin comprobar. |
 | `ask` en una sesión interactiva | Sin comprobar. |
 
+## Permisos de Claude Code
+
+Cada comando declara en `allowed-tools` las herramientas que usa, así Claude Code no pregunta una por una. El permiso dura hasta tu siguiente mensaje. Si escribes el comando, no hay ninguna pregunta; si Claude carga la skill por su cuenta, Claude Code pregunta una vez si puede usarla (comprobado en la 2.1.358). La skill principal no declara ninguna. Los diálogos del plugin, sus hooks y tus reglas `ask` y `deny` siguen igual.
+
+Se sigue preguntando, además de lo que no sea del plugin:
+
+| Qué | Por qué |
+|---|---|
+| `gtm_delete_version`, `gtm_cleanup_discarded_versions` | Borran sin diálogo del servidor y no se deshacen. |
+| `gtm_delete_knowledge_event`, `gtm_delete_knowledge_parameter` | Borran notas tuyas, sin diálogo. |
+| `gtm_disconnect`, `gtm_disconnect_platform` | Quitan un acceso o un consentimiento. |
+| `gtm_adopt_entity` | Pone bajo gestión algo de otra persona, y no hay cómo devolverlo. |
+| Cargar una skill que Claude eligió | Es de Claude Code. Desaparece con la regla `Skill(gtm-tracking:*)`. |
+| Cualquier herramienta después de que respondes | El permiso de la skill ya venció. Desaparece con la regla del servidor ([README](../README.md#permitir-las-herramientas)). |
+
+Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin esa pregunta. Lo que impide enviar un formulario o comprar es el acuerdo previo que exige la skill, no el permiso de Claude Code. Publicar queda preaprobado en `publish` y `rollback`: la confirmación es su diálogo.
+
 ## Confirmaciones
 
 La persona confirma en un diálogo:

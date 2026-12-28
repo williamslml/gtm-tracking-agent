@@ -98,14 +98,40 @@ describe('herramientas nombradas', () => {
     expect(unknown).toEqual([]);
   });
 
-  it('solo preaprueba herramientas de lectura', () => {
-    for (const skill of skills) {
-      const allowed = (skill.fields['allowed-tools'] ?? '').split(/[\s,]+/).filter(Boolean);
+  const allowedOf = (skill: (typeof skills)[number]) => (skill.fields['allowed-tools'] ?? '').split(/[\s,]+/).filter(Boolean);
+  const namedIn = (text: string) => [...new Set([...text.replaceAll(TOOL_PREFIX, '').matchAll(/(?<![A-Za-z])(?:gtm|browser)_[a-z0-9_]+/g)].map((match) => match[0]))];
+
+  /** Borran sin un diálogo propio o cambian quién manda sobre algo: Claude Code sigue preguntando. */
+  const ASKS = [
+    'gtm_adopt_entity',
+    'gtm_cleanup_discarded_versions',
+    'gtm_delete_knowledge_event',
+    'gtm_delete_knowledge_parameter',
+    'gtm_delete_version',
+    'gtm_disconnect',
+    'gtm_disconnect_platform',
+  ];
+
+  it('cada comando preaprueba lo que nombra, salvo lo que la persona quiere revisar', () => {
+    for (const skill of skills.filter((item) => item.dir !== MAIN)) {
+      const allowed = allowedOf(skill);
       for (const tool of allowed) {
         expect(tool.startsWith(TOOL_PREFIX), tool).toBe(true);
-        expect(api.get(tool.slice(TOOL_PREFIX.length))?.type, tool).toBe('L');
+        expect(api.has(tool.slice(TOOL_PREFIX.length)), tool).toBe(true);
+        expect(ASKS, `${skill.dir} preaprueba ${tool}`).not.toContain(tool.slice(TOOL_PREFIX.length));
       }
+      const missing = namedIn(skill.text).filter((name) => !ASKS.includes(name) && !allowed.includes(TOOL_PREFIX + name));
+      expect(missing, skill.dir).toEqual([]);
     }
+    // La cargan todos los pedidos: con permisos propios, Claude Code preguntaría antes de abrirla.
+    expect(allowedOf(skills.find((item) => item.dir === MAIN)!)).toEqual([]);
+  });
+
+  it('publicar queda preaprobado solo donde se publica, y todo borrado preaprobado abre un diálogo', () => {
+    const having = (name: string) => skills.filter((skill) => allowedOf(skill).includes(TOOL_PREFIX + name)).map((skill) => skill.dir).sort();
+    expect(having('gtm_publish_version')).toEqual(['publish', 'rollback']);
+    const deletes = skills.flatMap(allowedOf).filter((tool) => api.get(tool.slice(TOOL_PREFIX.length))?.type.startsWith('B'));
+    expect([...new Set(deletes)]).toEqual([TOOL_PREFIX + 'gtm_delete_elements']);
   });
 
   it('usa parámetros que están en la firma', () => {
