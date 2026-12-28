@@ -112,6 +112,8 @@ describe('herramientas nombradas', () => {
     'gtm_delete_version',
     'gtm_disconnect',
     'gtm_disconnect_platform',
+    // Cambia cuál de dos versiones de un cambio se conserva.
+    'gtm_resolve_conflict',
     // Deciden qué sitios abre el navegador sin preguntar y dónde se guardan las notas.
     'gtm_register_property',
     'gtm_update_property',

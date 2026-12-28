@@ -69,6 +69,7 @@ Se sigue preguntando, además de lo que no sea del plugin:
 | `gtm_delete_knowledge_event`, `gtm_delete_knowledge_parameter` | Borran notas tuyas, sin diálogo. |
 | `gtm_disconnect`, `gtm_disconnect_platform` | Quitan un acceso o un consentimiento. |
 | `gtm_adopt_entity` | Pone bajo gestión algo de otra persona, y no hay cómo devolverlo. |
+| `gtm_resolve_conflict` | Descarta una de las dos versiones de un cambio, sin diálogo. |
 | `gtm_register_property`, `gtm_update_property` | Su dirección decide qué sitios abre el navegador sin preguntar. |
 | `gtm_set_notes_folder` | Cambia de dónde se leen y dónde se escriben las notas. |
 | Cargar una skill que Claude eligió | Es de Claude Code. Desaparece con la regla `Skill(gtm-tracking:*)`. |
