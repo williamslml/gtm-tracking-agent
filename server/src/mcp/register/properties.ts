@@ -5,8 +5,10 @@ import { withCancellableBrowser } from '../../browser/cancellable.js';
 import { detectContainerRoles } from '../../gtm/container-detection.js';
 import { describeScopeText, findBuilderConflicts, getContainerRole, listContainerRoles, planContainerRoles } from '../../gtm/container-roles.js';
 import {
+  confirmWrites,
   forgetProperty,
   getProperty,
+  isWriteConfirmed,
   listProperties,
   registerProperty,
   renameProperty,
@@ -177,7 +179,7 @@ export function registerPropertyTools(tool: Registrar): void {
   tool('gtm_confirm_container_roles', {
     title: 'Confirmar roles',
     description:
-      'Guarda el rol de uno o varios contenedores después de que la persona lo confirme en un diálogo. Manda juntos todos los que haya que confirmar. roles: builder, tracking, los dos, o [] si el plugin no lo gestiona. Un contenedor tracking indica en receivesFrom de qué constructores recibe. taggingStyles define cómo se construyen sus eventos. warnings avisa si lo publicado sigue cargando el SDK y ya no corresponde.',
+      'Guarda el rol de uno o varios contenedores después de que la persona lo confirme en un diálogo, que cubre también la primera escritura en los que el plugin gestiona. Manda juntos todos los que haya que confirmar. roles: builder, tracking, los dos, o [] si el plugin no lo gestiona. Un contenedor tracking indica en receivesFrom de qué constructores recibe. taggingStyles define cómo se construyen sus eventos. warnings avisa si lo publicado sigue cargando el SDK y ya no corresponde.',
     input: {
       containers: z
         .array(
@@ -201,6 +203,8 @@ export function registerPropertyTools(tool: Registrar): void {
       const items = containers.map(({ propertyAlias, taggingStyles: _styles, ...input }) => ({ alias: propertyAlias, input }));
       const { scopes } = await planContainerRoles(items);
       const by = await email();
+      // Con un rol el plugin va a escribir ahí: ese permiso se pide ahora, no en otro diálogo después.
+      const toConfirm = properties.filter((property, index) => containers[index]!.roles.length > 0 && !isWriteConfirmed(property, by));
       const blocks = containers.map(({ propertyAlias, taggingStyles, ...input }, index) => {
         const property = properties[index]!;
         const styles = taggingStyles ?? property.taggingStyles;
@@ -212,11 +216,22 @@ export function registerPropertyTools(tool: Registrar): void {
           `Alcance: ${where}`,
           ...(input.receivesFrom?.length ? [`Recibe eventos de: ${input.receivesFrom.map((alias) => dialogText(alias, 80)).join(', ')}`] : []),
           ...(input.roles.includes('builder') || taggingStyles ? [`Estilos: ${stylesText(styles)}`] : []),
+          ...(toConfirm.includes(property) ? [`Cuenta de GTM: ${property.accountId}`, 'El plugin podrá modificar su workspace.'] : []),
         ].join('\n');
       });
-      await ask({ message: blocks.join('\n\n'), confirm: 'Los datos son correctos' });
+      const isOne = toConfirm.length === 1;
+      await ask({
+        message: [
+          containers.length > 1 ? '¿Guardar los roles de estos contenedores?' : '¿Guardar el rol de este contenedor?',
+          ...blocks,
+          ...(toConfirm.length > 0 ? [`Tu cuenta de Google: ${by}\nLos cambios quedan en el workspace. Nada se publica sin ti.`] : []),
+        ].join('\n\n'),
+        confirm:
+          toConfirm.length === 0 ? 'Los datos son correctos' : `Los datos son correctos y puedes modificar ${isOne ? 'su workspace' : 'sus workspaces'}`,
+      });
       // Otra sesión pudo confirmar roles mientras el diálogo estaba abierto: se vuelve a validar antes de guardar.
       await withProcessLock('container-roles', async () => (await planContainerRoles(items)).save(by), { signal });
+      for (const property of toConfirm) confirmWrites(property, by);
       const saved = [];
       for (const [index, { propertyAlias, taggingStyles }] of containers.entries()) {
         if (taggingStyles) await updateProperty(propertyAlias, { taggingStyles });

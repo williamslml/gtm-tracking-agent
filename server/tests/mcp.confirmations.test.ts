@@ -16,7 +16,7 @@ const { getContainerRole } = await import('../src/gtm/container-roles.js');
 const { deleteElements } = await import('../src/mcp/tools/gtm-delete.tools.js');
 const published = await import('../src/catalog/published.js');
 const { gtm_pause_tag } = await import('../src/mcp/tools/gtm-write.tools.js');
-const { confirmWrites, getProperty } = await import('../src/gtm/client.js');
+const { confirmWrites, getProperty, isWriteConfirmed } = await import('../src/gtm/client.js');
 const { setSdkReleaseForTests, sdkUrl } = await import('../src/config/sdk-release.js');
 const { buildTrackingSdkTagHtml } = await import('../src/gtm/tracking-sdk-install.js');
 
@@ -118,6 +118,64 @@ describe('roles de varios contenedores', () => {
     expect((await call('gtm_confirm_container_roles', { containers: bad })).error).toBe(true);
     expect(questions).toEqual([]);
     expect((await getContainerRole('sitio')).confirmed).toBe(false);
+  });
+});
+
+describe('los roles y la primera escritura', () => {
+  const write = (call: Awaited<ReturnType<typeof connect>>['call']) => call('gtm_get_or_create_active_workspace', { propertyAlias: 'sitio' });
+  const confirm = (call: Awaited<ReturnType<typeof connect>>['call'], roles: string[] = ['builder']) =>
+    call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles }] });
+  const isConfirmed = async (email = 'persona@empresa.test') => isWriteConfirmed(await getProperty('sitio'), email);
+
+  it('un solo diálogo, con la cuenta de GTM, la de Google y que se modificará el workspace', async () => {
+    const container = await registerTestProperty('sitio');
+    const { call, questions } = await connect();
+    expect((await confirm(call)).error).toBe(false);
+    expect(questions[0]).toContain(`Cuenta de GTM: ${container.accountId}`);
+    expect(questions[0]).toContain('persona@empresa.test');
+    expect(questions[0]).toMatch(/podrá modificar/);
+    expect((await write(call)).error).toBe(false);
+    expect(questions).toHaveLength(1);
+  });
+
+  it('un contenedor que el plugin no gestiona no confirma la escritura', async () => {
+    await registerTestProperty('sitio');
+    const { call, questions } = await connect();
+    await confirm(call, []);
+    expect(questions[0]).not.toMatch(/podrá modificar/);
+    expect(await isConfirmed()).toBe(false);
+  });
+
+  it('cancelar no guarda el rol ni confirma la escritura', async () => {
+    await registerTestProperty('sitio');
+    const { call } = await connect({ action: 'cancel' });
+    expect((await confirm(call)).error).toBe(true);
+    expect((await getContainerRole('sitio')).confirmed).toBe(false);
+    expect(await isConfirmed()).toBe(false);
+  });
+
+  it('si los roles dejan de ser válidos con el diálogo abierto, no confirma la escritura', async () => {
+    await registerTestProperty('sitio');
+    await registerTestProperty('otra');
+    const first = await connect();
+    let raced = false;
+    const second = await connect(accept, async () => {
+      if (raced) return;
+      raced = true;
+      await first.call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'otra', roles: ['builder'] }] });
+    });
+    expect((await confirm(second.call)).error).toBe(true);
+    expect(await isConfirmed()).toBe(false);
+  });
+
+  it('con otra cuenta de Google se vuelve a pedir', async () => {
+    await registerTestProperty('sitio');
+    const { call, questions } = await connect();
+    await confirm(call);
+    vi.spyOn(connections, 'requireGtmEmail').mockResolvedValue('otra@empresa.test');
+    await write(call);
+    expect(questions).toHaveLength(2);
+    expect(questions[1]).toContain('otra@empresa.test');
   });
 });
 

@@ -78,8 +78,8 @@ Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin
 
 La persona confirma en un diálogo:
 
-- la primera escritura en cada contenedor;
-- los roles;
+- los roles y, en el mismo diálogo, la primera escritura en los contenedores con rol, con la cuenta de GTM y la de Google;
+- la primera escritura en un contenedor sin roles confirmados;
 - cada plataforma que conecta, con su ID y, si la usa, la plantilla de terceros, y cada cambio de ese ID;
 - cada publicación;
 - borrar tags, triggers y variables, con la lista completa;
