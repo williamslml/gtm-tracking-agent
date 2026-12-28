@@ -400,11 +400,11 @@ describe('comprobar el SDK', () => {
     vi.unstubAllGlobals();
   });
 
-  it('comprobar lo publicado pide antes la primera escritura', async () => {
+  it('lo publicado se comprueba sin diálogo y sin crear una versión', async () => {
     const { container } = await withSdk();
     const { call, questions } = await connect();
     expect((await call('gtm_check_tracking_sdk', { propertyAlias: 'sitio' })).error).toBe(false);
-    expect(questions).toHaveLength(1);
+    expect(questions).toEqual([]);
     expect(container.versions).toHaveLength(0);
   });
 
