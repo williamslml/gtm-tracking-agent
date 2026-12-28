@@ -42,7 +42,7 @@ Todas pasan por `mcp/tool.ts`, que resuelve lo común: anotaciones según el tip
 
 Los diálogos (`mcp/ask.ts`) los responde la persona. Si el cliente no los admite, no se hace nada.
 
-El plugin trabaja de corrido: el pedido autoriza lo que se puede deshacer (leer, probar, crear, editar, pausar en el workspace y preparar versiones). Se pregunta solo si cambia el sitio, si no se puede deshacer, si algo dejaría de medir, si una prueba tendría efectos reales o si falta un dato. Las confirmaciones del mismo tipo se juntan cuando la herramienta recibe una lista: publicar, borrar y confirmar roles.
+El plugin trabaja de corrido: el pedido autoriza lo que se puede deshacer (leer, probar, crear, editar, pausar en el workspace y preparar versiones). Se pregunta solo si cambia el sitio, si no se puede deshacer, si algo dejaría de medir, si una prueba tendría efectos reales o si falta un dato. Las confirmaciones del mismo tipo se juntan cuando la herramienta recibe una lista: publicar, borrar, confirmar roles, aprobar pruebas bloqueadas y conectar plataformas.
 
 ## 3. Conexión
 
