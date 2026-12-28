@@ -225,14 +225,16 @@ describe('comparación con lo publicado', () => {
     ]);
   });
 
-  it('para apagar algo publicado hace falta allowPausingLive, y el resultado avisa qué se apaga', async () => {
+  it('para apagar algo publicado pregunta a la persona; si no acepta, no crea la versión', async () => {
     const { tagId } = await addEvent(container, 'compra', { qa: true });
     container.publishWorkspace();
     await gtm_pause_tag(ALIAS, container.workspace().workspaceId, tagId, 'Terminó');
     const versions = container.versions.length;
-    await expect(prepare()).rejects.toThrow(/dejaría de medir.*compra.*diálogo de publicar/);
+    const confirmLiveChanges = vi.fn().mockRejectedValueOnce(new Error('cancelado')).mockResolvedValue(undefined);
+    await expect(prepare({ allowPausingLive: true, confirmLiveChanges })).rejects.toThrow(/cancelado/);
     expect(container.versions).toHaveLength(versions);
-    const release = await prepare({ allowPausingLive: true });
+    const release = await prepare({ allowPausingLive: true, confirmLiveChanges });
+    expect(confirmLiveChanges).toHaveBeenLastCalledWith({ turnedOff: ['GA4 compra'] });
     expect(release.warnings.join(' ')).toContain('dejan de medir: GA4 compra');
   });
 
@@ -243,8 +245,9 @@ describe('comparación con lo publicado', () => {
     const live = container.liveVersionId;
     await gtm_delete_tag(ALIAS, container.workspace().workspaceId, gone.tagId);
     await expect(prepare()).rejects.toThrow(/dejaría de medir.*compra/);
-    const release = await prepare({ allowPausingLive: true });
-    expect(release.warnings.join(' ')).toContain('dejan de medir: GA4 compra');
+    const confirmLiveChanges = vi.fn().mockResolvedValue(undefined);
+    const release = await prepare({ allowPausingLive: true, confirmLiveChanges });
+    expect(confirmLiveChanges).toHaveBeenCalledWith({ turnedOff: ['GA4 compra'] });
     expect(activeIn(container.version(release.containerVersionId)!)).toEqual([kept.tagId]);
     expect(release.changes).toContainEqual(expect.objectContaining({ type: 'tag', id: gone.tagId, change: 'removed' }));
     expect(container.liveVersionId).toBe(live);
@@ -259,16 +262,19 @@ describe('comparación con lo publicado', () => {
     expect(release.readyToPublish.map((item) => item.tagId)).toEqual([kept.tagId]);
   });
 
-  it('un tag ajeno publicado que cambia o se apaga por fuera necesita allowPausingLive', async () => {
+  it('un tag ajeno publicado que cambia o se apaga por fuera también lo decide la persona', async () => {
     const outside = container.addTag({ name: 'Ajeno', type: 'gaawe', parameter: [{ type: 'template', key: 'eventName', value: 'uno' }] });
     container.publishWorkspace();
     tag(outside.tagId!).parameter = [{ type: 'template', key: 'eventName', value: 'dos' }];
-    const release = await prepare();
+    const confirmLiveChanges = vi.fn().mockResolvedValue(undefined);
+    const release = await prepare({ confirmLiveChanges });
+    expect(confirmLiveChanges).not.toHaveBeenCalled();
     expect(release.warnings.join(' ')).toContain('Cambian sin haber pasado por el QA: Ajeno');
 
     tag(outside.tagId!).paused = true;
     await expect(prepare()).rejects.toThrow(/Ajeno/);
-    expect((await prepare({ allowPausingLive: true })).warnings.join(' ')).toContain('dejan de medir: Ajeno');
+    await prepare({ allowPausingLive: true, confirmLiveChanges });
+    expect(confirmLiveChanges).toHaveBeenLastCalledWith({ turnedOff: ['Ajeno'] });
   });
 
   it('«Vinculación de conversiones» sale sin prueba propia, con su aviso', async () => {

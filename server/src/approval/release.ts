@@ -105,9 +105,14 @@ export interface PreparedRelease {
   warnings: string[];
 }
 
+/** Lo que hoy funciona en el sitio y la persona tiene que aceptar apagar. */
+export interface LiveChanges {
+  turnedOff: string[];
+}
+
 export async function prepareRelease(
   propertyAlias: string,
-  options: { workspaceId?: string; itemIds?: string[]; name: string; allowPausingLive?: boolean },
+  options: { workspaceId?: string; itemIds?: string[]; name: string; allowPausingLive?: boolean; confirmLiveChanges?: (changes: LiveChanges) => Promise<void> },
   operation: Operation = {}
 ): Promise<PreparedRelease> {
   const name = options.name.trim();
@@ -137,6 +142,7 @@ export async function prepareRelease(
       assertSplitIsSafe(split, options);
       const turnedOff = tagsTurnedOff(split).map((entry) => entry.entityName);
       const untested = split.untestedLive.map((entry) => entry.entityName);
+      if (turnedOff.length > 0) await options.confirmLiveChanges?.({ turnedOff });
       await applyPublishSplit(propertyAlias, workspaceId, split);
 
       operation.signal?.throwIfAborted();

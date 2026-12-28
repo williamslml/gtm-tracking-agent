@@ -185,7 +185,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
 | `gtm_review_changes(propertyAlias, workspaceId?)` | L | Qué cambió frente a lo publicado, con el antes y el después, qué está listo y qué queda en espera. |
-| `gtm_prepare_version(propertyAlias, name, workspaceId?, itemIds?, allowPausingLive?)` | G | Crea la versión que se va a publicar, con los pasos. No la publica. |
+| `gtm_prepare_version(propertyAlias, name, workspaceId?, itemIds?, allowPausingLive?)` | G D | Crea la versión que se va a publicar, con los pasos. No la publica. |
 | `gtm_publish_version(versions)` | G D | Publica versiones que ya existen: las preparadas, o una anterior para volver atrás. La persona lo confirma en un solo diálogo. |
 | `gtm_sync_published(propertyAlias)` | P | Detecta publicaciones y reversiones hechas en GTM. |
 | `gtm_list_publications(propertyAlias)` | L | Historial de lo que el plugin vio publicado. |
@@ -204,7 +204,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 - Publica en orden. Antes de cada una comprueba que lo publicado no haya cambiado desde el diálogo, y después que GTM la sirva. Si una falla, se detiene.
 - Devuelve `published`, `failed` (con `unconfirmed` si no se pudo saber), `excluded` y `notAttempted`.
 
-`gtm_prepare_version` se niega a apagar algo que hoy está publicado, por pausarlo o por borrarlo. Con `allowPausingLive` lo acepta y avisa en `warnings` qué se apaga: no abre diálogo, porque nada llega al sitio hasta publicar, y el diálogo de publicar lo lista. Se usa si la persona pidió apagarlo o publicar; si solo pidió preparar, se le pregunta antes. Si cancela la publicación, el sitio sigue igual; los tags que quedaron en pausa en el workspace se reactivan solos al aprobarse. Si cambia un tag publicado que el plugin no gestiona, aunque el cambio venga de su trigger o de una variable, lo dice en `warnings` y el diálogo de publicar lo muestra como sin probar. «Vinculación de conversiones» no envía datos, así que sale sin prueba propia y con un aviso.
+`gtm_prepare_version` se niega a apagar algo que hoy está publicado, por pausarlo o por borrarlo. Con `allowPausingLive`, la persona lo confirma en un diálogo. Si cambia un tag publicado que el plugin no gestiona, aunque el cambio venga de su trigger o de una variable, lo dice en `warnings` y el diálogo de publicar lo muestra como sin probar. «Vinculación de conversiones» no envía datos, así que sale sin prueba propia y con un aviso.
 
 Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo gestione: lo creó o se incorporó con `gtm_adopt_entity`.
 
