@@ -39,12 +39,12 @@ El SDK de tracking del plugin es opcional: puedes usar el tuyo, instalado en GTM
 
 ## Permitir las herramientas
 
-Claude Code puede pedirte permiso cada vez que el plugin usa una herramienta. Es de Claude Code, no del plugin: el plugin no cambia tus permisos. Si quieres dejar de confirmar cada paso, agrega esta regla en `%USERPROFILE%\.claude\settings.json` (todos tus proyectos) o en `.claude/settings.local.json` (solo uno):
+Los comandos ya traen permiso para sus herramientas hasta tu siguiente mensaje. Después, Claude Code puede pedirte permiso cada vez que el plugin usa una herramienta. Es de Claude Code, no del plugin: el plugin no cambia tus permisos. Si quieres dejar de confirmar cada paso, agrega esta regla en `%USERPROFILE%\.claude\settings.json` (todos tus proyectos) o en `.claude/settings.local.json` (solo uno):
 
 ```json
 {
   "permissions": {
-    "allow": ["mcp__plugin_gtm-tracking_gtm__*"]
+    "allow": ["mcp__plugin_gtm-tracking_gtm__*", "Skill(gtm-tracking:*)"]
   }
 }
 ```

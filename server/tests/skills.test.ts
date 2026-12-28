@@ -182,6 +182,14 @@ describe('contenido', () => {
     }
   });
 
+  it('setup ofrece una vez la regla de la sesión, con lo que implica, sin agregarla', () => {
+    const setup = skills.find((skill) => skill.dir === 'setup')!.text;
+    expect(setup).toContain('mcp__plugin_gtm-tracking_gtm');
+    expect(setup).toContain('Skill(gtm-tracking:*)');
+    expect(setup).toMatch(/una sola vez\*\*, en una línea antes del paso siguiente y sin preguntar/);
+    expect(setup).toMatch(/no agregues la regla por tu cuenta/);
+  });
+
   it('publicar se menciona solo donde se explica cuándo hacerlo', () => {
     const named = handwritten.filter((file) => file.text.includes('gtm_publish_version')).map((file) => file.name).sort();
     expect(named).toEqual(['publish/SKILL.md', 'rollback/SKILL.md', 'tracking/SKILL.md']);
