@@ -10,6 +10,7 @@ import { findConfirmedContractForItem } from '../gtm/contracts.js';
 import { approveManually, getPendingItem, listPendingItemsForWorkspace, reopenPendingItem, type PendingItemRecord } from '../gtm/pending-items.js';
 import { QA_VERSION_PREFIX } from '../gtm/versions.js';
 import { resolveWorkspaceId } from '../gtm/workspace-resolution.js';
+import { dialogText, nameList } from '../lib/dialog.js';
 import { AppError } from '../lib/errors.js';
 import { pause, type Operation } from '../lib/operation.js';
 import { withPropertyLock } from '../lib/process-lock.js';
@@ -125,13 +126,29 @@ export async function runQa(
   );
 }
 
+type Workspace = Awaited<ReturnType<typeof readWorkspace>>;
+
+/** Lee cada workspace una sola vez, aunque se revisen muchos pendientes. */
+function workspaceReader(propertyAlias: string): (workspaceId: string) => Promise<Workspace> {
+  const read = new Map<string, Promise<Workspace>>();
+  return (workspaceId) => {
+    const found = read.get(workspaceId) ?? getProperty(propertyAlias).then((property) => readWorkspace(getGtmClient(), property, workspaceId));
+    read.set(workspaceId, found);
+    return found;
+  };
+}
+
 /** Comprueba que se pueda aprobar a mano y describe qué configuración se probó. */
-export async function describeBlockedItem(propertyAlias: string, itemId: string): Promise<{ item: PendingItemRecord; fingerprint: string; summary: string }> {
+export async function describeBlockedItem(
+  propertyAlias: string,
+  itemId: string,
+  read = workspaceReader(propertyAlias)
+): Promise<{ item: PendingItemRecord; fingerprint: string; summary: string }> {
   const item = requireOwn(await getPendingItem(itemId), propertyAlias);
   if (item.qaStatus !== 'manual_required') {
     throw new AppError('VALIDATION_ERROR', 'Solo se aprueba a mano un evento que el QA no pudo probar porque el sitio lo bloqueó.');
   }
-  const { tags, triggers, variables, templates } = await readWorkspace(getGtmClient(), await getProperty(propertyAlias), item.workspaceId);
+  const { tags, triggers, variables, templates } = await read(item.workspaceId);
   const content = { tag: tags, trigger: triggers, variable: variables, customTemplate: templates };
   const fingerprint = testedFingerprint(content, item.entityId);
   const tag = tags.find((candidate) => candidate.tagId === item.entityId);
@@ -139,23 +156,80 @@ export async function describeBlockedItem(propertyAlias: string, itemId: string)
   if (fingerprint !== item.testedFingerprint) {
     throw new AppError('VALIDATION_ERROR', `"${item.entityName}" cambió después de la prueba. Corre el QA otra vez antes de aprobarlo.`);
   }
-  const firesOn = triggers.filter((trigger) => tag.firingTriggerId?.includes(trigger.triggerId ?? '')).map((trigger) => trigger.name);
+  const firesOn = triggers.filter((trigger) => tag.firingTriggerId?.includes(trigger.triggerId ?? '')).map((trigger) => trigger.name ?? '');
+  // Van en un diálogo: un nombre de GTM no puede agregar líneas ni esconder el resto.
   const summary = [
-    `Evento: ${extractTagEventName(tag) ?? item.qaSpec?.expectedEvent ?? 'sin nombre'}`,
-    `Tipo de tag: ${tag.type ?? 'desconocido'}`,
-    `Se activa con: ${firesOn.join(', ') || 'sin trigger'}`,
-    `Página: ${item.qaSpec?.baseUrl ?? 'sin página'}`,
+    `Evento: ${dialogText(extractTagEventName(tag) ?? item.qaSpec?.expectedEvent ?? 'sin nombre', 80)}`,
+    `Tipo de tag: ${dialogText(tag.type ?? 'desconocido')}`,
+    `Se activa con: ${nameList(firesOn) || 'sin trigger'}`,
+    `Página: ${dialogText(item.qaSpec?.baseUrl ?? 'sin página', 120)}`,
   ].join('\n');
   return { item, fingerprint, summary };
 }
 
+export interface ExcludedApproval {
+  itemId: string;
+  entityName: string | null;
+  reason: string;
+}
+
+async function excludedApproval(itemId: string, error: unknown): Promise<ExcludedApproval> {
+  const entityName = await getPendingItem(itemId).then(
+    (item) => item.entityName,
+    () => null
+  );
+  return { itemId, entityName, reason: error instanceof AppError ? error.message : 'No se pudo revisar en GTM. Vuelve a intentarlo.' };
+}
+
+/** Separa los que se pueden aprobar a mano de los que no, con el motivo. */
+export async function describeBlockedItems(propertyAlias: string, itemIds: readonly string[]) {
+  const read = workspaceReader(propertyAlias);
+  const ready: Array<{ itemId: string; entityName: string; summary: string }> = [];
+  const excluded: ExcludedApproval[] = [];
+  for (const itemId of new Set(itemIds)) {
+    try {
+      const { item, summary } = await describeBlockedItem(propertyAlias, itemId, read);
+      ready.push({ itemId, entityName: item.entityName, summary });
+    } catch (error) {
+      excluded.push(await excludedApproval(itemId, error));
+    }
+  }
+  return { ready, excluded };
+}
+
+async function approve(propertyAlias: string, itemId: string, note: string, approvedBy: string, read = workspaceReader(propertyAlias)): Promise<string> {
+  const { item, fingerprint } = await describeBlockedItem(propertyAlias, itemId, read);
+  if (!(await approveManually(itemId, note, approvedBy, fingerprint))) {
+    throw new AppError('VALIDATION_ERROR', 'Ese evento ya se resolvió desde otra sesión.');
+  }
+  return item.entityName;
+}
+
+const requireNote = (note: string): string => {
+  if (!note.trim()) throw new AppError('VALIDATION_ERROR', 'Falta la nota que explica cómo se comprobó.');
+  return note.trim();
+};
+
 /** Quien llama ya obtuvo la confirmación y la nota de la persona. Vuelve a comprobar que nada haya cambiado mientras respondía. */
 export async function approveBlockedItem(propertyAlias: string, itemId: string, note: string, approvedBy: string): Promise<void> {
-  if (!note.trim()) throw new AppError('VALIDATION_ERROR', 'Falta la nota que explica cómo se comprobó.');
-  await withPropertyLock(propertyAlias, async () => {
-    const { fingerprint } = await describeBlockedItem(propertyAlias, itemId);
-    if (!(await approveManually(itemId, note.trim(), approvedBy, fingerprint))) {
-      throw new AppError('VALIDATION_ERROR', 'Ese evento ya se resolvió desde otra sesión.');
+  const clean = requireNote(note);
+  await withPropertyLock(propertyAlias, () => approve(propertyAlias, itemId, clean, approvedBy));
+}
+
+/** Como `approveBlockedItem`, con la misma nota para todos: si uno ya no se puede, los demás siguen. */
+export async function approveBlockedItems(propertyAlias: string, itemIds: readonly string[], note: string, approvedBy: string) {
+  const clean = requireNote(note);
+  return withPropertyLock(propertyAlias, async () => {
+    const read = workspaceReader(propertyAlias);
+    const approved: Array<{ itemId: string; entityName: string }> = [];
+    const excluded: ExcludedApproval[] = [];
+    for (const itemId of itemIds) {
+      try {
+        approved.push({ itemId, entityName: await approve(propertyAlias, itemId, clean, approvedBy, read) });
+      } catch (error) {
+        excluded.push(await excludedApproval(itemId, error));
+      }
     }
+    return { approved, excluded };
   });
 }

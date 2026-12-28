@@ -5,9 +5,10 @@ import { getProperty } from '../../gtm/client.js';
 import { findConfirmedContractForItem } from '../../gtm/contracts.js';
 import { getPendingItem, listPendingItemsForWorkspace } from '../../gtm/pending-items.js';
 import { resolveWorkspaceId } from '../../gtm/workspace-resolution.js';
+import { dialogText } from '../../lib/dialog.js';
 import { AppError } from '../../lib/errors.js';
 import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
-import { approveBlockedItem, describeBlockedItem, runQa } from '../../qa/service.js';
+import { approveBlockedItems, describeBlockedItems, runQa } from '../../qa/service.js';
 import type { PendingItem } from '../../store/state.js';
 import { hideCode, revealCode } from '../preview-access.js';
 import { containerQaConfigSchema, entityRefSchema, eventConfigSchema, interactionSchema, qaSpecSchema, qaSuiteItemSchema } from '../schemas.js';
@@ -105,19 +106,29 @@ export function registerQaTools(tool: Registrar): void {
   tool('gtm_approve_blocked_qa', {
     title: 'Aprobar a mano',
     description:
-      'Para un pendiente que el QA no pudo probar porque el sitio lo bloqueó. La persona lo comprueba con la vista previa de GTM y escribe en un diálogo cómo lo hizo. No sirve para uno que falló.',
-    input: { propertyAlias: aliasParam, itemId: idParam },
+      'Para pendientes que el QA no pudo probar porque el sitio los bloqueó. Manda en una sola llamada todos los que la persona comprobó con la vista previa de GTM: en un diálogo ve cada prueba y escribe una vez cómo lo hizo. Lo que no se puede aprobar queda en excluded, con su motivo. No sirve para uno que falló.',
+    input: { propertyAlias: aliasParam, itemIds: z.array(idParam).min(1).max(20) },
     access: 'local',
-    run: async ({ propertyAlias, itemId }, { ask, email }) => {
-      const { item, summary: tested } = await describeBlockedItem(propertyAlias, itemId);
+    run: async ({ propertyAlias, itemIds }, { ask, email }) => {
+      const { ready, excluded } = await describeBlockedItems(propertyAlias, itemIds);
+      const reasons = excluded.map((item) => `${item.entityName ? `«${dialogText(item.entityName)}»` : dialogText(item.itemId)}: ${dialogText(item.reason, 200)}`);
+      if (ready.length === 0) throw new AppError('VALIDATION_ERROR', `No hay ninguna prueba para aprobar. ${reasons.join(' ')}`);
       const by = await email();
+      const property = await getProperty(propertyAlias);
+      const isOne = ready.length === 1;
       const { note } = await ask({
-        message: `«${item.entityName}», en ${propertyAlias}\n\n${tested}\n\nEl sitio bloqueó la prueba automática. Apruébalo solo si lo comprobaste con la vista previa de GTM.`,
-        confirm: 'Lo probé y funciona',
+        message: [
+          isOne ? '¿Aprobar 1 prueba que el sitio bloqueó?' : `¿Aprobar ${ready.length} pruebas que el sitio bloqueó?`,
+          `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})`,
+          ...ready.map((item) => `«${dialogText(item.entityName)}»\n${item.summary}`),
+          ...(reasons.length > 0 ? [`Quedan fuera:\n${reasons.join('\n')}`] : []),
+          isOne ? 'Apruébala solo si la comprobaste con la vista previa de GTM.' : 'Aprueba solo si comprobaste cada una con la vista previa de GTM. La nota vale para todas.',
+        ].join('\n\n'),
+        confirm: isOne ? 'La probé y funciona' : 'Las probé todas y funcionan',
         note: 'Cómo lo comprobaste',
       });
-      await approveBlockedItem(propertyAlias, itemId, note, by);
-      return { approved: itemId, note };
+      const result = await approveBlockedItems(propertyAlias, ready.map((item) => item.itemId), note, by);
+      return { approved: result.approved, excluded: [...excluded, ...result.excluded], note };
     },
   });
 

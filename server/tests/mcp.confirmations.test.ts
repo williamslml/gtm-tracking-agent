@@ -11,7 +11,8 @@ vi.mock('../src/browser/sdk-check.js', () => ({ checkSdkInBrowser: vi.fn(async (
 const { createServer } = await import('../src/mcp/server.js');
 const { fakeGtm, registerTestProperty } = await import('./helpers/fake-gtm.js');
 const { connections } = await import('../src/stape/connection.js');
-const { addEvent } = await import('./helpers/release.js');
+const { addEvent, fingerprintOf } = await import('./helpers/release.js');
+const { getPendingItem, updatePendingItemQaResult } = await import('../src/gtm/pending-items.js');
 const { getContainerRole } = await import('../src/gtm/container-roles.js');
 const { deleteElements } = await import('../src/mcp/tools/gtm-delete.tools.js');
 const published = await import('../src/catalog/published.js');
@@ -176,6 +177,67 @@ describe('los roles y la primera escritura', () => {
     await write(call);
     expect(questions).toHaveLength(2);
     expect(questions[1]).toContain('otra@empresa.test');
+  });
+});
+
+describe('aprobar a mano varias pruebas', () => {
+  const note: ElicitResult = { action: 'accept', content: { confirmo: true, nota: 'Lo vi en la vista previa' } };
+  const blocked = async (names: string[]) => {
+    const container = await registerTestProperty('sitio');
+    const events = [];
+    for (const name of names) {
+      const event = await addEvent(container, name);
+      await updatePendingItemQaResult(event.itemId, 'manual_required', { passed: false, reason: 'bloqueado' }, fingerprintOf(container, event.tagId));
+      events.push(event);
+    }
+    return { container, events };
+  };
+  const approve = (call: Awaited<ReturnType<typeof connect>>['call'], itemIds: string[]) => call('gtm_approve_blocked_qa', { propertyAlias: 'sitio', itemIds });
+  const statusOf = async (itemId: string) => (await getPendingItem(itemId)).qaStatus;
+
+  it('un diálogo describe cada prueba y deja fuera, con su motivo, lo que no se puede aprobar', async () => {
+    const { container, events } = await blocked(['compra', 'registro']);
+    const pending = await addEvent(container, 'contacto');
+    const { call, questions } = await connect(note);
+    const { data } = await approve(call, [events[0]!.itemId, events[1]!.itemId, pending.itemId, 'no-existe']);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toMatch(/^¿Aprobar 2 pruebas que el sitio bloqueó\?/);
+    expect(questions[0]).toContain('«compra»');
+    expect(questions[0]).toContain('«registro»');
+    expect(questions[0]).toMatch(/Quedan fuera:[\s\S]*«contacto»[\s\S]*bloqueó/);
+    expect(data.approved.map((item: { itemId: string }) => item.itemId)).toEqual([events[0]!.itemId, events[1]!.itemId]);
+    expect(data.excluded).toHaveLength(2);
+    expect(await statusOf(events[0]!.itemId)).toBe('approved');
+    expect(await statusOf(pending.itemId)).toBe('pending');
+  });
+
+  it('si no queda ninguna, no hay diálogo', async () => {
+    const { container } = await blocked([]);
+    const pending = await addEvent(container, 'contacto');
+    const { call, questions } = await connect(note);
+    const result = await approve(call, [pending.itemId]);
+    expect(result.error).toBe(true);
+    expect(result.text).toContain('«contacto»');
+    expect(questions).toEqual([]);
+  });
+
+  it('cancelar no aprueba ninguna', async () => {
+    const { events } = await blocked(['compra', 'registro']);
+    const { call } = await connect({ action: 'cancel' });
+    expect((await approve(call, events.map((event) => event.itemId))).error).toBe(true);
+    for (const { itemId } of events) expect(await statusOf(itemId)).toBe('manual_required');
+  });
+
+  it('lo que cambia con el diálogo abierto queda fuera y lo demás se aprueba', async () => {
+    const { container, events } = await blocked(['compra', 'registro']);
+    const { call } = await connect(note, async () => {
+      container.workspace().tag.find((tag) => tag.tagId === events[0]!.tagId)!.name = 'otro';
+      container.workspace().tag.find((tag) => tag.tagId === events[0]!.tagId)!.parameter = [{ type: 'template', key: 'eventName', value: 'cambiado' }];
+    });
+    const { data } = await approve(call, events.map((event) => event.itemId));
+    expect(data.approved).toHaveLength(1);
+    expect(data.excluded).toMatchObject([{ itemId: events[0]!.itemId, reason: expect.stringMatching(/cambió/) }]);
+    expect(await statusOf(events[0]!.itemId)).toBe('manual_required');
   });
 });
 

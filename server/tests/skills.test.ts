@@ -141,6 +141,7 @@ describe('herramientas nombradas', () => {
       ['gtm_audit_container', 'offset'],
       ['gtm_query_catalog', 'offset'],
       ['gtm_run_qa', 'itemIds'],
+      ['gtm_approve_blocked_qa', 'itemIds'],
       ['gtm_validate_catalog_events', 'tagIds'],
       ['gtm_prepare_version', 'itemIds'],
       ['gtm_prepare_version', 'allowPausingLive'],
