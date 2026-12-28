@@ -129,7 +129,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `gtm_ensure_tracking_sdk_installed(propertyAlias, workspaceId)` | G D | Instala el SDK del plugin si falta. La persona lo confirma: es opcional. |
 | `gtm_update_tracking_sdk(propertyAlias, workspaceId)` | G | Pasa a la versión que trae el plugin. |
 | `gtm_migrate_tracking_sdk(propertyAlias, workspaceId)` | G D | Cambia por jsDelivr la dirección desde la que carga el SDK. La persona lo confirma. |
-| `gtm_check_tracking_sdk(propertyAlias, workspaceId?)` | G | Comprueba en el sitio que cargue. Sin `workspaceId`, revisa lo publicado: no escribe en GTM y no pide la primera escritura. |
+| `gtm_check_tracking_sdk(propertyAlias, workspaceId?)` | G | Comprueba en el sitio que cargue. Sin `workspaceId`, revisa lo publicado. |
 
 - `site.state` es `same-sdk` (el mismo motor, en el código del sitio o en otro contenedor), `name-taken` (otra herramienta usa `window.tracker`) o `none`. `dataLayerEvents` trae los eventos que la página envía sola. `siteNotChecked` dice por qué no se pudo mirar. Solo se revisa la página de inicio.
 - Con `same-sdk` o `name-taken` no se instala otro.

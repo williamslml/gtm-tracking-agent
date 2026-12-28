@@ -100,13 +100,7 @@ export function registerSdkTools(tool: Registrar): void {
     input: { propertyAlias: aliasParam, workspaceId: workspaceParam.optional() },
     access: 'write',
     ownLock: true,
-    // Sin workspaceId solo abre el sitio: no escribe en GTM, así que no hay nada que confirmar.
-    ownConfirmation: true,
     idempotent: true,
-    run: async ({ propertyAlias, workspaceId }, { operation, allowWrites }) => {
-      if (!workspaceId) return checkTrackingSdk(propertyAlias, 'published', operation);
-      await allowWrites(propertyAlias);
-      return checkTrackingSdk(propertyAlias, { workspaceId }, operation);
-    },
+    run: ({ propertyAlias, workspaceId }, { operation }) => checkTrackingSdk(propertyAlias, workspaceId ? { workspaceId } : 'published', operation),
   });
 }
