@@ -2,7 +2,7 @@
 name: health
 description: Revisa la salud de la medición. Compara en GA4 los eventos que la persona eligió vigilar con el período anterior, explica qué dejó de llegar, qué bajó y desde cuándo, prueba en el sitio los eventos publicados y avisa qué sitios tienen una versión anterior del SDK. Úsala para saber si los eventos funcionan, entender una caída o subida, o ver una tendencia.
 argument-hint: "[propiedad o evento] [días]"
-allowed-tools: mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_monitor_events, mcp__plugin_gtm-tracking_gtm__gtm_get_event_trend, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_set_monitored_events, mcp__plugin_gtm-tracking_gtm__gtm_list_sdk_updates, mcp__plugin_gtm-tracking_gtm__gtm_validate_catalog_events, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_monitor_events, mcp__plugin_gtm-tracking_gtm__gtm_get_event_trend, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_set_monitored_events, mcp__plugin_gtm-tracking_gtm__gtm_list_sdk_updates, mcp__plugin_gtm-tracking_gtm__gtm_validate_catalog_events, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context
 ---
 
 # Salud de la medición

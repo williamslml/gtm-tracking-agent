@@ -101,6 +101,8 @@ describe('herramientas nombradas', () => {
   const allowedOf = (skill: (typeof skills)[number]) => (skill.fields['allowed-tools'] ?? '').split(/[\s,]+/).filter(Boolean);
   const namedIn = (text: string) => [...new Set([...text.replaceAll(TOOL_PREFIX, '').matchAll(/(?<![A-Za-z])(?:gtm|browser)_[a-z0-9_]+/g)].map((match) => match[0]))];
 
+  const READ_PLUGIN = 'Read(${CLAUDE_PLUGIN_ROOT}/skills/**)';
+
   /** Borran sin un diálogo propio o cambian quién manda sobre algo: Claude Code sigue preguntando. */
   const ASKS = [
     'gtm_adopt_entity',
@@ -115,7 +117,9 @@ describe('herramientas nombradas', () => {
   it('cada comando preaprueba lo que nombra, salvo lo que la persona quiere revisar', () => {
     for (const skill of skills.filter((item) => item.dir !== MAIN)) {
       const allowed = allowedOf(skill);
-      for (const tool of allowed) {
+      // Las referencias se leen en casi cada comando y están fuera del proyecto: sin la regla, se pregunta.
+      expect(allowed, skill.dir).toContain(READ_PLUGIN);
+      for (const tool of allowed.filter((item) => item !== READ_PLUGIN)) {
         expect(tool.startsWith(TOOL_PREFIX), tool).toBe(true);
         expect(api.has(tool.slice(TOOL_PREFIX.length)), tool).toBe(true);
         expect(ASKS, `${skill.dir} preaprueba ${tool}`).not.toContain(tool.slice(TOOL_PREFIX.length));

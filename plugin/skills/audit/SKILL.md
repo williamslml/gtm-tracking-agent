@@ -2,7 +2,7 @@
 name: audit
 description: Revisa un contenedor de Google Tag Manager y explica qué está mal, qué riesgo tiene y cómo corregirlo, separando lo publicado de los cambios sin publicar. No cambia nada. Úsala para auditar, buscar duplicados, tags rotos o datos personales, o antes de tomar un contenedor ajeno.
 argument-hint: "[propiedad]"
-allowed-tools: mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_audit_container, mcp__plugin_gtm-tracking_gtm__gtm_scan_existing_container, mcp__plugin_gtm-tracking_gtm__gtm_get_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_check_impact, mcp__plugin_gtm-tracking_gtm__gtm_list_workspace_elements
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_audit_container, mcp__plugin_gtm-tracking_gtm__gtm_scan_existing_container, mcp__plugin_gtm-tracking_gtm__gtm_get_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_check_impact, mcp__plugin_gtm-tracking_gtm__gtm_list_workspace_elements
 ---
 
 # Auditar
