@@ -47,7 +47,7 @@ El alcance sale de las páginas que dio la persona, no de dónde podría ocurrir
 | Varias páginas | Solo esas: una condición que las cubra a todas, sin volverse global |
 | «Todo el sitio», «todas las páginas» | Sin condición de página |
 | Nada sobre la página, elemento de una sola página | La página donde lo encontraste. Dilo en la respuesta |
-| Nada sobre la página, componente compartido | El menú de navegación se mide en todo el sitio. Para los demás (header, footer), pregunta si es en todo el sitio o solo en esa página |
+| Nada sobre la página, componente compartido | El menú de navegación se mide en todo el sitio. Para los demás (header, footer), elige según lo que muestre el sitio y dilo al final |
 
 - Usa expresión regular solo si la ruta lo exige, por ejemplo con barra final opcional.
 - Varias condiciones en `filter` se cumplen todas a la vez. Para «esta ruta o aquella» usa una sola condición `matchRegex`, no varias `equals`.

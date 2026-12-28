@@ -119,10 +119,22 @@ export function registerPlatformTools(tool: Registrar): void {
     input: { connectionId: idParam, platformId: idParam.optional(), alias: shortName.optional(), scope: scopeParam.nullable().optional() },
     access: 'local',
     idempotent: true,
-    run: async ({ connectionId, ...patch }) => {
+    run: async ({ connectionId, ...patch }, { ask }) => {
       const current = await getPlatformConsentById(connectionId);
       if (!current || current.revokedAt) throw new AppError('VALIDATION_ERROR', 'Esa conexión no existe. Revisa la lista con gtm_list_platform_connections.');
       if (patch.platformId) assertPlatformId(current.platform as PlatformId, patch.platformId);
+      // El ID decide a qué cuenta llegan los datos.
+      if (patch.platformId && patch.platformId !== current.platformId) {
+        const property = await getProperty(current.propertyAlias);
+        await ask({
+          message: [
+            `${getPlatformSpec(current.platform as PlatformId)?.label ?? current.platform} en ${current.propertyAlias} (${property.containerPublicId ?? property.containerId})`,
+            `ID de hoy: ${current.platformId}`,
+            `ID nuevo: ${patch.platformId}`,
+          ].join('\n'),
+          confirm: 'Cambiar el ID de este destino',
+        });
+      }
       await updatePlatformConsent(connectionId, patch);
       const { client } = await getProperty(current.propertyAlias);
       return { connection: await getPlatformConsentById(connectionId), warnings: await duplicates(client, current.propertyAlias) };

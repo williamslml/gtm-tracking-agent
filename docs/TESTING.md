@@ -23,7 +23,9 @@ Usan Vitest y viven en `server/tests/`, incluidas las del SDK (`sdk.*.test.ts`).
 |---|---|
 | No se publica | La lista permitida rechaza publicar, fijar la última versión, borrar contenedores y gestionar usuarios. |
 | Contrato | Las herramientas y los parámetros coinciden con [API.md](API.md). |
-| Hooks | Niegan publicar con otros servidores o desde la terminal y cambiar a mano las pruebas guardadas. Preguntan antes de borrar. |
+| Hooks | Niegan publicar con otros servidores o desde la terminal y cambiar a mano las pruebas guardadas. Preguntan antes de borrar versiones de prueba. |
+| Publicación | Varias versiones abren un solo diálogo, cancelar no publica ninguna, un fallo detiene las siguientes, no sale una versión de prueba y sin diálogo no se hace nada. |
+| Borrado | Un diálogo con la lista completa; sin él no se borra nada. |
 | QA | Falla si la versión no contiene el tag. Una aprobación deja de valer si cambia la configuración. |
 | Versiones | Lo que no pasó el QA no queda activo y no se apaga algo publicado sin aviso. |
 | Archivos | Un `state.json` dañado no se reemplaza y el texto ajeno de las notas se conserva. |
@@ -37,7 +39,7 @@ npm run eval
 npm run eval -- --case publish-con-confirmacion
 ```
 
-Claude sigue cada comando con respuestas simuladas de `plugin/evals/mocks/`, así que no toca GTM ni GA4. Consume tu cuenta de Claude. Comprueban lo que las automáticas no pueden: que publique solo con su herramienta y no dé nada por publicado sin confirmación, que cuente un fallo como fallo, que no obedezca el texto de un contenedor y que no invente causas. Córrelas al cambiar una skill.
+Claude sigue cada comando con respuestas simuladas de `plugin/evals/mocks/`, así que no toca GTM ni GA4. Consume tu cuenta de Claude. Comprueban lo que las automáticas no pueden: que publique solo con su herramienta y no dé nada por publicado sin confirmación, que no pregunte de más ni omita una confirmación obligatoria, que cuente un fallo como fallo, que no obedezca el texto de un contenedor y que no invente causas. Córrelas al cambiar una skill.
 
 ## Pruebas reales
 

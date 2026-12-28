@@ -91,13 +91,13 @@ export function registerQaTools(tool: Registrar): void {
     input: { propertyAlias: aliasParam, workspaceId: workspaceParam.optional(), itemIds: z.array(idParam).min(1).max(50).optional() },
     access: 'write',
     ownLock: true,
+    ownConfirmation: true,
     run: async ({ propertyAlias, workspaceId, itemIds }, context) => {
       const workspace = await resolveWorkspaceId(propertyAlias, workspaceId);
       const items = itemIds ?? (await listPendingItemsForWorkspace(propertyAlias, workspace)).map((item) => item.id);
       const contracts = await Promise.all(items.map(findConfirmedContractForItem));
       const partners = new Set(contracts.flatMap((contract) => (contract ? [contract.emitterProperty, contract.receiverProperty] : [])));
-      partners.delete(propertyAlias);
-      for (const partner of partners) await context.allowWrites(partner);
+      await context.allowWrites(propertyAlias, ...partners);
       return runQa(propertyAlias, { workspaceId: workspace, itemIds }, context.operation);
     },
   });

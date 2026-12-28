@@ -22,12 +22,12 @@ Es obligatoria al cambiar cualquiera de estas piezas:
 
 - [ ] `stape/policy.ts` permite publicar solo en el camino `publish`, que usa únicamente `approval/publish.ts`. No permite fijar la última versión, reescribir versiones, crear ni cambiar environments, borrar contenedores ni gestionar usuarios. GA4 sigue en solo lectura.
 - [ ] Toda llamada a Stape sale por `stape/gateway.ts`. El transporte no se exporta y ninguna herramienta acepta una acción libre de Stape.
-- [ ] `gtm_publish_version` abre el diálogo en cada publicación, no publica versiones `agent-qa-…` y comprueba que GTM sirva la versión.
-- [ ] El hook niega publicar con otros servidores MCP de GTM, pide confirmar la publicación del plugin y conserva `onFailure: "block"`.
+- [ ] `gtm_publish_version` abre un diálogo en cada llamada, que muestra cada versión de la lista; no publica versiones `agent-qa-…`, no mezcla una vuelta atrás con otras y comprueba que GTM sirva cada versión.
+- [ ] El hook niega publicar con otros servidores MCP de GTM, por la terminal o por la web, y conserva `onFailure: "block"`. La publicación del plugin tiene una sola confirmación: su diálogo.
 
 **Confirmaciones**
 
-- [ ] Cada publicación, la primera escritura en un contenedor, los roles, las plataformas, la instalación y la migración del SDK y la aprobación de una prueba bloqueada las confirma la persona en un diálogo. Ningún parámetro lo reemplaza.
+- [ ] Cada publicación, cada borrado de tags, triggers y variables, la primera escritura en un contenedor, los roles, las plataformas y el cambio de su ID, la instalación y la migración del SDK y la aprobación de una prueba bloqueada las confirma la persona en un diálogo. Varias del mismo tipo en una llamada pueden ir juntas. Ningún parámetro lo reemplaza.
 - [ ] Sin diálogo disponible, o si la persona cancela, no se hace nada.
 - [ ] Una aprobación de QA vale solo para la configuración que se probó.
 

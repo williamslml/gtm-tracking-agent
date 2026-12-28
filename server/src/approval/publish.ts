@@ -1,55 +1,115 @@
 /**
- * Publica una versión que ya existe: la preparada, o una anterior para volver atrás. Es el único
+ * Publica versiones que ya existen: las preparadas, o una anterior para volver atrás. Es el único
  * camino que cambia el sitio, y solo avanza si la persona lo confirma en un diálogo.
  */
+import type { tagmanager_v2 } from 'googleapis';
+import { testedFingerprint } from '../catalog/config-fingerprint.js';
 import { readLiveVersion, syncPublished } from '../catalog/published.js';
-import { getGtmClient, getProperty } from '../gtm/client.js';
+import { stripAgentPrefix } from '../gtm/attribution.js';
+import { getGtmClient, getProperty, type GtmPropertyRecord } from '../gtm/client.js';
+import { suggestPlatforms } from '../gtm/platform-suggestions.js';
 import { listProperties } from '../gtm/property-registry.js';
 import { QA_VERSION_PREFIX } from '../gtm/versions.js';
+import { dialogText, nameList } from '../lib/dialog.js';
 import { AppError } from '../lib/errors.js';
-import type { tagmanager_v2 } from 'googleapis';
 import type { Operation } from '../lib/operation.js';
-import { withPropertyLock } from '../lib/process-lock.js';
+import { withPropertyLocks } from '../lib/process-lock.js';
 import type { Question } from '../mcp/ask.js';
+import { assertConnected } from '../mcp/tool.js';
 import { callStape } from '../stape/gateway.js';
 import { propertyState, updatePropertyState } from '../store/state.js';
-import { ALL_KINDS, listChanges, type EntityChange } from './changes.js';
+import { ALL_KINDS, listChanges } from './changes.js';
 import { assertVersionIsPublishable, managedKeys } from './release.js';
-
 
 export type PublishKind = 'prepared' | 'published-before' | 'unknown';
 
-export interface PublishedVersion {
-  published: { containerVersionId: string; name: string | null };
+export interface VersionRef {
+  propertyAlias: string;
+  containerVersionId: string;
+}
+
+export interface PublishedVersion extends VersionRef {
+  name: string | null;
   previous: { containerVersionId: string; name: string | null } | null;
   kind: PublishKind;
   /** Vuelve a una versión con un número menor que la que estaba publicada. */
   isRollback: boolean;
+}
+
+export interface PublishResult {
+  published: PublishedVersion[];
+  /** `unconfirmed`: no se pudo saber si GTM la publicó. */
+  failed: (VersionRef & { reason: string; unconfirmed: boolean }) | null;
+  excluded: Array<VersionRef & { reason: string }>;
+  notAttempted: VersionRef[];
   warnings: string[];
 }
 
 type Version = tagmanager_v2.Schema$ContainerVersion;
+type Tag = tagmanager_v2.Schema$Tag;
 
-/**
- * Líneas del diálogo: solo cantidades y solo las que tienen algo, para que mida lo mismo con 2 cambios
- * que con 200. El detalle va en la conversación.
- */
-function summarize(live: Version | null, version: Version, changes: EntityChange[], kind: PublishKind): string[] {
-  const before = new Map((live?.tag ?? []).map((tag) => [tag.tagId, tag]));
+interface Candidate extends VersionRef {
+  property: GtmPropertyRecord;
+  version: Version;
+  live: Version | null;
+  kind: PublishKind;
+  isRollback: boolean;
+  lines: string[];
+}
+
+const nameOf = (tag: Tag) => stripAgentPrefix(tag.name ?? tag.tagId ?? '');
+
+/** Cuentas a las que envían los tags, también si el ID sale de una constante. */
+function destinations(content: Version | null): Set<string> {
+  const constants = new Map(
+    (content?.variable ?? []).filter((item) => item.type === 'c').map((item) => [`{{${item.name}}}`, item.parameter?.find((entry) => entry.key === 'value')?.value ?? ''])
+  );
+  const resolve = (parameters: tagmanager_v2.Schema$Parameter[] | undefined): tagmanager_v2.Schema$Parameter[] | undefined =>
+    parameters?.map((item) => ({ ...item, value: item.value ? (constants.get(item.value) ?? item.value) : item.value, list: resolve(item.list), map: resolve(item.map) }));
+  // Solo las variables que algún tag lee, también a través de otra: una sin usar no envía nada.
+  const used = new Set<tagmanager_v2.Schema$Variable>();
+  const queue: unknown[] = [...(content?.tag ?? [])];
+  while (queue.length > 0) {
+    const text = JSON.stringify(queue.pop());
+    for (const item of content?.variable ?? []) {
+      if (used.has(item) || !text.includes(`{{${item.name}}}`)) continue;
+      used.add(item);
+      queue.push(item);
+    }
+  }
+  const all = [...(content?.tag ?? []), ...([...used] as Tag[])].map((tag) => ({ ...tag, parameter: resolve(tag.parameter) }));
+  return new Set(suggestPlatforms(all, content?.customTemplate ?? []).map((item) => item.platformId));
+}
+
+/** Lo que el diálogo dice de una versión. Solo salen las líneas que tienen algo. */
+function describe(live: Version | null, version: Version, managed: ReadonlySet<string>, kind: PublishKind): string[] {
+  const before = new Map((live?.tag ?? []).map((tag) => [tag.tagId!, tag]));
   const after = version.tag ?? [];
   const afterIds = new Set(after.map((tag) => tag.tagId));
-  const changed = new Set(changes.filter((item) => item.type === 'tag' && item.change === 'changed').map((item) => item.id));
-  // Un tag que queda en pausa no funciona en el sitio, sea nuevo o ya publicado.
-  const paused = after.filter((tag) => tag.paused === true && before.get(tag.tagId)?.paused !== true);
-  const pausedIds = new Set(paused.map((tag) => tag.tagId));
-  const counts: Array<[string, number]> = [
-    ['Tags nuevos', after.filter((tag) => !before.has(tag.tagId) && !pausedIds.has(tag.tagId)).length],
-    ['Tags modificados', after.filter((tag) => changed.has(tag.tagId ?? '') && !pausedIds.has(tag.tagId)).length],
-    ['Tags eliminados', [...before.keys()].filter((id) => !afterIds.has(id)).length],
-    ['Tags pausados', paused.length],
+  const changes = listChanges(live, version, managed, ALL_KINDS);
+  const differs = (tag: Tag) => testedFingerprint(live!, tag.tagId!) !== testedFingerprint(version, tag.tagId!);
+  const added = after.filter((tag) => !before.has(tag.tagId!) && tag.paused !== true);
+  const changed = after.filter((tag) => before.has(tag.tagId!) && tag.paused !== true && (differs(tag) || before.get(tag.tagId!)!.paused === true));
+  const removed = [...before.values()].filter((tag) => !afterIds.has(tag.tagId));
+  const addedPaused = after.filter((tag) => !before.has(tag.tagId!) && tag.paused === true);
+  const stopped = [...removed.filter((tag) => tag.paused !== true), ...after.filter((tag) => tag.paused === true && before.has(tag.tagId!) && before.get(tag.tagId!)!.paused !== true)];
+  const others = changes.filter((item) => item.type !== 'tag' && (item.travelsAlone || !['trigger', 'variable'].includes(item.type))).map((item) => item.name);
+  const known = destinations(live);
+  const fresh = [...destinations(version)].filter((id) => !known.has(id));
+  // Una versión preparada ya comprobó el QA de lo que gestiona el plugin; lo demás no pasó por él.
+  const untested = kind === 'prepared' ? [...added, ...changed].filter((tag) => !managed.has(`tag:${tag.tagId}`)) : [];
+  const qa = kind === 'published-before' ? 'Ya publicada' : kind === 'unknown' ? 'Sin probar' : addedPaused.length + stopped.length + untested.length > 0 ? 'Con pendientes' : 'Aprobado';
+  const rows: Array<[string, string[], number?]> = [
+    ['Agrega', added.map(nameOf)],
+    ['Cambia', changed.map(nameOf)],
+    ['Quita', removed.map(nameOf)],
+    ['Queda en pausa', addedPaused.map(nameOf)],
+    ['Deja de medir', stopped.map(nameOf)],
+    ['También cambia', others],
+    ['Destinos nuevos', fresh, 20],
+    ['Cambian sin probar', untested.map(nameOf)],
   ];
-  const qa = kind === 'published-before' ? 'Ya publicada' : kind === 'unknown' ? 'Sin probar' : paused.length > 0 ? 'Con pendientes' : 'Aprobado';
-  return [...counts.filter(([, total]) => total > 0).map(([label, total]) => `${label}: ${total}`), `QA: ${qa}`];
+  return [...rows.filter(([, names]) => names.length > 0).map(([label, names, max]) => `${label}: ${nameList(names, max)}`), `QA: ${qa}`];
 }
 
 const siteOf = (baseUrl: string | null | undefined, fallback: string) => {
@@ -60,77 +120,189 @@ const siteOf = (baseUrl: string | null | undefined, fallback: string) => {
   }
 };
 
-export async function publishVersion(
-  propertyAlias: string,
-  containerVersionId: string,
-  { ask, operation = {} }: { ask: (question: Question) => Promise<unknown>; operation?: Operation }
-): Promise<PublishedVersion> {
-  return withPropertyLock(
-    propertyAlias,
-    async () => {
-      const property = await getProperty(propertyAlias);
-      operation.progress?.(0, 3, 'Revisando la versión');
-      const [live, version] = await Promise.all([readLiveVersion(propertyAlias), getGtmClient().getVersion(property, containerVersionId)]);
-      if (live?.containerVersionId === containerVersionId) throw new AppError('VALIDATION_ERROR', `La versión ${containerVersionId} ya es la publicada.`);
-      if (version.name?.startsWith(QA_VERSION_PREFIX)) {
-        throw new AppError('VALIDATION_ERROR', 'Esa versión es de una prueba de QA: tiene activos cambios sin aprobar y no se publica. Prepara una con gtm_prepare_version.');
-      }
-      if (!version.fingerprint) throw new AppError('GTM_API_ERROR', 'GTM no devolvió la huella de la versión, así que no se publicó.');
-      const state = propertyState(propertyAlias);
-      const kind: PublishKind = state.publications.some((item) => item.containerVersionId === containerVersionId)
-        ? 'published-before'
-        : state.preparedVersions.some((item) => item.containerVersionId === containerVersionId)
-          ? 'prepared'
-          : 'unknown';
-      // Una aprobación de QA pudo vencer desde que se preparó.
-      if (kind === 'prepared') await assertVersionIsPublishable(propertyAlias, version);
-      const isRollback = live !== null && Number(containerVersionId) < Number(live.containerVersionId);
-      const changes = listChanges(live, version, await managedKeys(propertyAlias), ALL_KINDS);
+const containerOf = (property: GtmPropertyRecord) => property.containerPublicId ?? property.containerId;
+const refOf = ({ propertyAlias, containerVersionId }: VersionRef): VersionRef => ({ propertyAlias, containerVersionId });
+const reasonOf = (error: unknown) => (error instanceof AppError ? error.message : 'GTM no respondió como se esperaba.');
 
+/** Lee y comprueba una versión. Lanza si no se puede publicar. */
+async function inspect(ref: VersionRef, property: GtmPropertyRecord, live: Version | null): Promise<Candidate> {
+  const { propertyAlias, containerVersionId } = ref;
+  if (live?.containerVersionId === containerVersionId) throw new AppError('VALIDATION_ERROR', `La versión ${containerVersionId} ya es la publicada.`);
+  const version = await getGtmClient().getVersion(property, containerVersionId);
+  if (version.name?.startsWith(QA_VERSION_PREFIX)) {
+    throw new AppError('VALIDATION_ERROR', 'Esa versión es de una prueba de QA: tiene activos cambios sin aprobar y no se publica. Prepara una con gtm_prepare_version.');
+  }
+  if (!version.fingerprint) throw new AppError('GTM_API_ERROR', 'GTM no devolvió la huella de la versión, así que no se publicó.');
+  const state = propertyState(propertyAlias);
+  const kind: PublishKind = state.publications.some((item) => item.containerVersionId === containerVersionId)
+    ? 'published-before'
+    : state.preparedVersions.some((item) => item.containerVersionId === containerVersionId)
+      ? 'prepared'
+      : 'unknown';
+  // Una aprobación de QA pudo vencer desde que se preparó.
+  if (kind === 'prepared') await assertVersionIsPublishable(propertyAlias, version);
+  const isRollback = live !== null && Number(containerVersionId) < Number(live.containerVersionId);
+  return { ...ref, property, version, live, kind, isRollback, lines: describe(live, version, await managedKeys(propertyAlias), kind) };
+}
+
+/** Publica una y comprueba que GTM la sirva. No lanza: lo que pasó se cuenta. */
+async function publishOne(item: Candidate): Promise<{ done: PublishedVersion; warning?: string } | { reason: string; unconfirmed: boolean }> {
+  const { propertyAlias, containerVersionId, property, version } = item;
+  try {
+    const now = await readLiveVersion(propertyAlias);
+    if (now?.containerVersionId !== item.live?.containerVersionId) {
+      return { reason: `Lo publicado cambió mientras confirmabas: ahora es la versión ${now?.containerVersionId ?? 'ninguna'}. No se publicó.`, unconfirmed: false };
+    }
+    if (item.kind === 'prepared') await assertVersionIsPublishable(propertyAlias, version);
+  } catch (error) {
+    return { reason: reasonOf(error), unconfirmed: false };
+  }
+  let failure: unknown;
+  try {
+    await callStape('publish', 'gtm', 'gtm_version_write', {
+      action: 'publish',
+      accountId: property.accountId,
+      containerId: property.containerId,
+      containerVersionId,
+      fingerprint: version.fingerprint!,
+    });
+  } catch (error) {
+    // La respuesta pudo perderse después de publicar: decide lo que sirve GTM.
+    failure = error;
+  }
+  let live: Version | null;
+  let previous: Awaited<ReturnType<typeof syncPublished>>['previous'];
+  try {
+    ({ live, previous } = await syncPublished(propertyAlias));
+  } catch (error) {
+    return { reason: `No se pudo comprobar si quedó publicada: ${reasonOf(failure ?? error)} Revísalo en Google Tag Manager.`, unconfirmed: true };
+  }
+  if (live?.containerVersionId !== containerVersionId) {
+    const cause = failure ? reasonOf(failure) : 'GTM no confirmó la publicación.';
+    return { reason: `${cause} Sigue publicada la versión ${live?.containerVersionId ?? 'anterior'}.`, unconfirmed: false };
+  }
+  let warning: string | undefined;
+  try {
+    updatePropertyState(propertyAlias, (draft) => {
+      const last = draft.publications.at(-1);
+      if (last?.containerVersionId === containerVersionId) last.viaPlugin = true;
+    });
+  } catch {
+    // Ya está en el sitio: un fallo al anotarlo no puede esconderlo.
+    warning = `La versión ${containerVersionId} de ${propertyAlias} quedó publicada, pero no se pudo anotar en el historial.`;
+  }
+  return {
+    warning,
+    done: {
+      propertyAlias,
+      containerVersionId,
+      name: version.name ?? null,
+      previous: previous && { containerVersionId: previous.containerVersionId, name: previous.versionName },
+      kind: item.kind,
+      isRollback: item.isRollback,
+    },
+  };
+}
+
+export async function publishVersions(
+  versions: readonly VersionRef[],
+  {
+    ask,
+    allowWrites,
+    operation = {},
+  }: { ask: (question: Question) => Promise<unknown>; allowWrites?: (...aliases: string[]) => Promise<void>; operation?: Operation }
+): Promise<PublishResult> {
+  // Una propiedad quitada o que no existe queda fuera; las demás siguen.
+  const connected = await Promise.allSettled(versions.map((item) => assertConnected(item.propertyAlias)));
+  const unavailable = connected.flatMap((result, index) => (result.status === 'rejected' ? [{ index, error: result.reason as unknown }] : []));
+  const requested = versions;
+  versions = requested.filter((_item, index) => connected[index]!.status === 'fulfilled');
+  if (versions.length === 0 && unavailable.length === 1) throw unavailable[0]!.error;
+  await allowWrites?.(...versions.map((item) => item.propertyAlias));
+  return withPropertyLocks(
+    versions.map((item) => item.propertyAlias),
+    async () => {
+      const properties = await Promise.all(versions.map((item) => getProperty(item.propertyAlias)));
+      if (new Set(properties.map((property) => `${property.accountId}/${property.containerId}`)).size !== versions.length) {
+        throw new AppError('VALIDATION_ERROR', 'Hay dos versiones del mismo contenedor. Publica una sola por contenedor.');
+      }
+      operation.progress?.(0, versions.length, 'Revisando las versiones');
+      const lives = await Promise.allSettled(versions.map((item) => readLiveVersion(item.propertyAlias)));
+      const isAnyRollback = versions.some((item, index) => {
+        const live = lives[index]!;
+        return live.status === 'fulfilled' && live.value !== null && Number(item.containerVersionId) < Number(live.value.containerVersionId);
+      });
+      if (versions.length > 1 && isAnyRollback) {
+        throw new AppError('VALIDATION_ERROR', 'Volver a una versión anterior va de una en una, sin otras versiones en la misma llamada.');
+      }
+      const inspected = await Promise.allSettled(
+        versions.map((item, index) => {
+          const live = lives[index]!;
+          return live.status === 'fulfilled' ? inspect(refOf(item), properties[index]!, live.value) : Promise.reject(live.reason);
+        })
+      );
       operation.signal?.throwIfAborted();
-      const container = property.containerPublicId ?? property.containerId;
-      const site = siteOf(property.baseUrl, container);
+      const ready = inspected.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+      const rejected = inspected.flatMap((result, index) => (result.status === 'rejected' ? [{ index, error: result.reason as unknown }] : []));
+      const excluded = [
+        ...rejected.map(({ index, error }) => ({ ...refOf(versions[index]!), reason: reasonOf(error) })),
+        ...unavailable.map(({ index, error }) => ({ ...refOf(requested[index]!), reason: reasonOf(error) })),
+      ];
+      if (ready.length === 0) {
+        if (rejected.length === 1 && unavailable.length === 0) throw rejected[0]!.error;
+        throw new AppError('VALIDATION_ERROR', `No se publicó nada. ${excluded.map((item) => `${item.propertyAlias}, versión ${item.containerVersionId}: ${item.reason}`).join(' ')}`);
+      }
+
+      const all = await listProperties();
+      const siteName = (property: GtmPropertyRecord) => siteOf(property.baseUrl, containerOf(property));
       // Con dos contenedores en el mismo sitio, el sitio solo no dice cuál se publica.
-      const isShared = (await listProperties()).some((other) => other.alias !== property.alias && siteOf(other.baseUrl, '') === site);
-      const where = isShared && site !== container ? `${site} (${container})` : site;
+      const where = (property: GtmPropertyRecord) => {
+        const site = siteName(property);
+        const isShared = all.some((other) => other.alias !== property.alias && siteOf(other.baseUrl, '') === site);
+        return isShared && site !== containerOf(property) ? `${site} (${containerOf(property)})` : site;
+      };
+      const title = (property: GtmPropertyRecord, id: string) => `${siteName(property)} · ${containerOf(property)} · versión ${id}`;
+      const [first] = ready;
+      const isRollback = first!.isRollback;
+      const question =
+        ready.length > 1
+          ? `¿Publicar ${ready.length} versiones?`
+          : `¿${isRollback ? 'Volver a' : 'Publicar'} la versión ${first!.containerVersionId} en ${where(first!.property)}?`;
       await ask({
         message: [
-          `¿${isRollback ? 'Volver a' : 'Publicar'} la versión ${containerVersionId} en ${where}?`,
-          '',
-          ...summarize(live, version, changes, kind),
-        ].join('\n'),
-        confirm: isRollback ? 'Sí, volver' : 'Sí, publicar',
+          question,
+          ...ready.map((item) => [title(item.property, item.containerVersionId), ...item.lines].join('\n')),
+          ...rejected.map(({ index }, position) => `No se publica ${title(properties[index]!, versions[index]!.containerVersionId)}: ${dialogText(excluded[position]!.reason, 200)}`),
+          ...excluded.slice(rejected.length).map((item) => `No se publica ${dialogText(item.propertyAlias, 80)}, versión ${item.containerVersionId}: ${dialogText(item.reason, 200)}`),
+        ].join('\n\n'),
+        confirm: isRollback ? 'Sí, volver' : ready.length > 1 ? 'Sí, publicar todo' : 'Sí, publicar',
       });
-
       operation.signal?.throwIfAborted();
-      operation.progress?.(1, 3, 'Publicando');
-      await callStape('publish', 'gtm', 'gtm_version_write', {
-        action: 'publish',
-        accountId: property.accountId,
-        containerId: property.containerId,
-        containerVersionId,
-        fingerprint: version.fingerprint,
-      });
 
-      operation.progress?.(2, 3, 'Comprobando lo publicado');
-      const { live: now, previous } = await syncPublished(propertyAlias);
-      if (now?.containerVersionId !== containerVersionId) {
-        throw new AppError('GTM_API_ERROR', `GTM no confirmó la publicación: sigue publicada la versión ${now?.containerVersionId ?? 'anterior'}. Revísalo en Google Tag Manager.`);
+      const published: PublishedVersion[] = [];
+      let failed: PublishResult['failed'] = null;
+      const unrecorded: string[] = [];
+      for (const [index, item] of ready.entries()) {
+        if (failed || operation.signal?.aborted) break;
+        operation.progress?.(index, ready.length, 'Publicando');
+        const outcome = await publishOne(item);
+        if ('done' in outcome) {
+          published.push(outcome.done);
+          if (outcome.warning) unrecorded.push(outcome.warning);
+        } else failed = { ...refOf(item), ...outcome };
       }
-      updatePropertyState(propertyAlias, (draft) => {
-        const last = draft.publications.at(-1);
-        if (last?.containerVersionId === containerVersionId) last.viaPlugin = true;
-      });
-      operation.progress?.(3, 3, 'Publicada');
+      operation.progress?.(ready.length, ready.length, failed ? 'Publicación detenida' : 'Publicadas');
+      const attempted = published.length + (failed ? 1 : 0);
       return {
-        published: { containerVersionId, name: version.name ?? null },
-        previous: previous && { containerVersionId: previous.containerVersionId, name: previous.versionName },
-        kind,
-        isRollback,
+        published,
+        failed,
+        excluded,
+        notAttempted: ready.slice(attempted).map(refOf),
         warnings: [
-          'Los sitios tardan unos minutos en recibir la versión nueva.',
-          ...(isRollback ? ['El workspace no cambió: los cambios que causaron el problema siguen ahí hasta corregirlos.'] : []),
-          ...(kind === 'unknown' ? ['Esta versión no pasó por el QA del plugin: pruébala en el sitio.'] : []),
+          ...unrecorded,
+          ...(published.length > 0 ? ['Los sitios tardan unos minutos en recibir la versión nueva.'] : []),
+          ...(published.some((item) => item.isRollback) ? ['El workspace no cambió: los cambios que causaron el problema siguen ahí hasta corregirlos.'] : []),
+          ...published.filter((item) => item.kind === 'unknown').map((item) => `La versión ${item.containerVersionId} de ${item.propertyAlias} no pasó por el QA del plugin: pruébala en el sitio.`),
         ],
       };
     },

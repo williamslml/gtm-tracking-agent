@@ -47,13 +47,13 @@ Los nombres de herramientas y parámetros se escriben como código y no se tradu
 - **Vacío:** «Todavía no hay …».
 - **Éxito:** el hecho, sin «exitosamente» ni «correctamente».
 - **Sin comprobar:** se dice. Nunca se presenta como si estuviera bien.
-- **Confirmación:** la propiedad, qué va a cambiar y qué no. Empieza por la pregunta, sigue con una línea por dato (`Etiqueta: valor`), solo los que tienen algo, y usa valores de dos palabras como máximo. Sin listas de nombres.
+- **Confirmación:** la propiedad, qué va a cambiar y qué no. Empieza por la pregunta, sigue con una línea por dato (`Etiqueta: valor`), solo los que tienen algo, y usa valores de dos palabras como máximo. Sin listas de nombres, salvo al publicar y al borrar: al publicar, hasta 5 nombres por línea y «y N más»; al borrar, la lista completa.
 
 ## Respuestas
 
 Las skills guían la conversación. El detalle está en `tracking/SKILL.md` y los modelos en `references/wording.md`.
 
-- **Plan** antes de escribir en GTM, con un solo permiso. Se resume y no se pregunta si la persona ya pidió dejarlo hecho y no hubo que suponer nada. Para borrar se pregunta siempre.
+- **Sin plan que aprobar.** El pedido autoriza lo que se puede deshacer. Se pregunta solo si cambia el sitio, no se puede deshacer, algo dejaría de medir, una prueba tendría efectos reales o falta un dato; todas las preguntas van juntas al inicio. Lo opcional se menciona en una línea.
 - **Bloques** con título de una palabra, en este orden y solo los que tengan algo: Cambios, Pruebas, Hallazgos, Avisos, Riesgos, Pendiente, Siguiente.
 - **Cierre** con una sola recomendación en Siguiente o una sola pregunta, nunca las dos.
 

@@ -55,11 +55,15 @@ describe('bloqueo de publicación', () => {
   ])('no se mete con %s', (name, input) => expect(outcome(name, input)).toBe('normal'));
 });
 
-describe('confirmación antes de borrar o publicar', () => {
-  it('pide confirmar cada herramienta de borrado del plugin, la de publicar y ninguna otra', () => {
+describe('confirmación antes de borrar', () => {
+  it('pide confirmar el borrado de versiones del plugin y ninguna otra herramienta propia', () => {
     const asked = createServer().tools.filter(({ name }) => outcome(own(name)) !== 'normal');
-    expect(asked.map(({ name }) => name).sort()).toEqual(createServer().tools.filter(({ access, name }) => access === 'delete' || name === 'gtm_publish_version').map(({ name }) => name).sort());
+    expect(asked.map(({ name }) => name).sort()).toEqual(['gtm_cleanup_discarded_versions', 'gtm_delete_version']);
     expect(asked.every(({ name }) => outcome(own(name)) === 'ask')).toBe(true);
+  });
+
+  it.each(['gtm_publish_version', 'gtm_delete_elements'])('%s no se niega ni se pregunta: ya abre su diálogo', (name) => {
+    expect(outcome(own(name), { versions: [{ propertyAlias: 'sitio', containerVersionId: '3' }] })).toBe('normal');
   });
 
   it.each(['remove', 'delete'])('pide confirmar «%s» en otro servidor de GTM', (action) => {

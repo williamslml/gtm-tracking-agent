@@ -105,10 +105,9 @@ export interface PreparedRelease {
   warnings: string[];
 }
 
-/** Lo que la persona tiene que aceptar porque cambia algo que hoy funciona en el sitio sin haberlo probado. */
+/** Lo que hoy funciona en el sitio y la persona tiene que aceptar apagar. */
 export interface LiveChanges {
   turnedOff: string[];
-  untested: string[];
 }
 
 export async function prepareRelease(
@@ -143,7 +142,7 @@ export async function prepareRelease(
       assertSplitIsSafe(split, options);
       const turnedOff = tagsTurnedOff(split).map((entry) => entry.entityName);
       const untested = split.untestedLive.map((entry) => entry.entityName);
-      if (turnedOff.length > 0 || untested.length > 0) await options.confirmLiveChanges?.({ turnedOff, untested });
+      if (turnedOff.length > 0) await options.confirmLiveChanges?.({ turnedOff });
       await applyPublishSplit(propertyAlias, workspaceId, split);
 
       operation.signal?.throwIfAborted();

@@ -8,7 +8,7 @@
 | Distribuidor (`tracking`) | Envía los eventos a las plataformas | Los tags de GA4, Ads, Meta y demás |
 
 - Una propiedad puede tener los dos, uno o ninguno. Con ninguno, solo se consulta.
-- La persona confirma los roles en un diálogo. `gtm_detect_container_roles` los sugiere, no los asigna.
+- La persona confirma los roles en un diálogo, el de todos los contenedores en una sola llamada a `gtm_confirm_container_roles`. `gtm_detect_container_roles` los sugiere, no los asigna.
 - El alcance limita dónde manda cada propiedad: dominio, subdominio o rutas. Si dos coinciden, gana la más específica.
 - Si una propiedad no tiene el rol que pide la tarea, busca la que sí lo tiene en ese sitio. Si no hay, explica qué falta y sugiere `setup`.
 - Dos contenedores que envían el mismo evento a destinos distintos no están duplicados. Sí lo están si envían el mismo evento al mismo ID.
@@ -28,8 +28,8 @@ Cuando la constructora y la distribuidora son distintas:
 
 1. Crea el evento en la constructora y el tag de la plataforma en la distribuidora.
 2. Registra los dos para el QA con `gtm_register_pending_item`.
-3. Resume qué evento pasa y con qué datos, y espera la confirmación de la persona.
-4. Guarda el acuerdo con `gtm_record_event_contract`, con los dos `itemId`. Así el QA prueba el recorrido completo.
+3. Guarda el acuerdo con `gtm_record_event_contract`, con los dos `itemId`. Así el QA prueba el recorrido completo.
+4. Di en el resumen qué evento pasa y con qué datos.
 
 Antes de cambiar un evento compartido, revisa `gtm_list_event_contracts`: el otro lado depende de ese nombre y de esos datos. Cada propiedad necesita su propia versión publicada, y la distribuidora va primero.
 
@@ -37,12 +37,12 @@ Antes de cambiar un evento compartido, revisa `gtm_list_event_contracts`: el otr
 
 - Trabaja en el workspace que devuelve `gtm_get_or_create_active_workspace`. Los cambios se acumulan ahí.
 - Usa `gtm_create_isolated_workspace` solo si la persona pide separar un trabajo.
-- Si hay un conflicto con lo publicado, muestra las dos versiones en palabras y pregunta cuál conservar. Resuélvelo con `gtm_resolve_conflict`. No elijas tú.
+- Si hay conflictos con lo publicado, muestra las dos versiones de cada uno en palabras y pregunta, todos juntos, cuál conservar. Resuélvelo con `gtm_resolve_conflict`. No elijas tú.
 
 ## Lo que ya existía
 
 - `gtm_list_workspace_elements` muestra lo que hay y `gtm_scan_existing_container` lo cuenta. Leer y reutilizar no necesita permiso.
 - Modificar, pausar o borrar algo ajeno exige adoptarlo antes con `gtm_adopt_entity`, y solo con un pedido claro de la persona.
 - Antes de tocar un trigger o una variable, comprueba quién más lo usa.
-- Para dejar de medir algo, pausa con `gtm_pause_tag` en vez de borrar. Borra solo si la persona lo pide, y dile antes qué se pierde.
+- Para dejar de medir algo, pausa con `gtm_pause_tag` en vez de borrar. Borra solo si la persona lo pide, con `gtm_delete_elements`, y di antes qué se pierde.
 - Si hay un duplicado, avisa. No lo arregles por tu cuenta.

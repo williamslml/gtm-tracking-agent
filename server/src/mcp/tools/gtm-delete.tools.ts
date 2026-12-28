@@ -1,10 +1,19 @@
 /**
  * Herramientas gtm_* de eliminación de entidades y de adopción de entidades creadas a mano.
  */
-import { assertUnused } from '../../audit/impact.js';
+import type { tagmanager_v2 } from 'googleapis';
+import { assertUnused, dependentsOf, readWorkspaceContent, usedByText } from '../../audit/impact.js';
+import { readLiveVersion } from '../../catalog/published.js';
 import { getGtmClient, getProperty } from '../../gtm/client.js';
 import { discardPendingItemsForEntity } from '../../gtm/pending-items.js';
-import { assertManaged, deleteAgentEntity, ensureAgentFolder, recordAgentEntity } from '../../gtm/attribution.js';
+import { assertManaged, deleteAgentEntity, ensureAgentFolder, recordAgentEntity, stripAgentPrefix } from '../../gtm/attribution.js';
+import { resolveWorkspaceId } from '../../gtm/workspace-resolution.js';
+import { dialogText } from '../../lib/dialog.js';
+import { AppError } from '../../lib/errors.js';
+import { withPropertyLocks } from '../../lib/process-lock.js';
+import type { Operation } from '../../lib/operation.js';
+import type { Question } from '../ask.js';
+import { assertConnected } from '../tool.js';
 import type { EntityType } from '../../gtm/types.js';
 import { childLogger } from '../../lib/logger.js';
 
@@ -69,6 +78,169 @@ export async function gtm_delete_variable(
   await assertUnused(property, workspaceId, 'variable', variableId);
   await client.deleteVariable(property, workspaceId, variableId);
   await deleteAgentEntity(propertyAlias, 'variable', variableId);
+}
+
+// --- Borrado de una lista ---
+
+export interface ElementRef {
+  propertyAlias: string;
+  workspaceId: string;
+  type: EntityType;
+  id: string;
+}
+
+type Named = ElementRef & { name: string };
+export type ElementProblem = Named & { reason: string };
+
+export interface DeleteResult {
+  deleted: Named[];
+  excluded: ElementProblem[];
+  failed: ElementProblem[];
+}
+
+const LABEL: Record<EntityType, string> = { tag: 'Tag', trigger: 'Trigger', variable: 'Variable' };
+const ORDER: Record<EntityType, number> = { tag: 0, trigger: 1, variable: 2 };
+const ID_KEY = { tag: 'tagId', trigger: 'triggerId', variable: 'variableId' } as const;
+const DELETE = { tag: gtm_delete_tag, trigger: gtm_delete_trigger, variable: gtm_delete_variable };
+const reasonOf = (error: unknown) => (error instanceof AppError ? error.message : 'GTM no respondió como se esperaba.');
+
+type Content = tagmanager_v2.Schema$ContainerVersion;
+type Entity = { name?: string | null } & Record<string, unknown>;
+
+const find = (content: Content, { type, id }: ElementRef) => ((content[type] ?? []) as Entity[]).find((item) => item[ID_KEY[type]] === id);
+
+/**
+ * Qué se puede borrar y en qué orden. Simula los borrados uno a uno: algo de la lista
+ * se borra cuando lo que dependía de ello, también de la lista, ya no está.
+ */
+function planDeletion(content: Content, elements: readonly ElementRef[]) {
+  const excluded: ElementProblem[] = [];
+  const order: Named[] = [];
+  let pending: Named[] = [];
+  for (const element of elements) {
+    const entity = find(content, element);
+    const named = { ...element, name: stripAgentPrefix(entity?.name ?? element.id) };
+    try {
+      if (!entity) throw new AppError('VALIDATION_ERROR', 'No existe en el workspace.');
+      assertManaged(element.propertyAlias, element.type, element.id);
+      pending.push(named);
+    } catch (error) {
+      excluded.push({ ...named, reason: reasonOf(error) });
+    }
+  }
+  pending.sort((a, b) => ORDER[a.type] - ORDER[b.type]);
+  let rest = content;
+  for (let isProgress = true; isProgress; ) {
+    isProgress = false;
+    for (const element of pending) {
+      if (dependentsOf(rest, element).length > 0) continue;
+      order.push(element);
+      rest = { ...rest, [element.type]: ((rest[element.type] ?? []) as Entity[]).filter((item) => item[ID_KEY[element.type]] !== element.id) };
+      pending = pending.filter((item) => item !== element);
+      isProgress = true;
+    }
+  }
+  for (const element of pending) excluded.push({ ...element, reason: `Todavía depende de esto ${usedByText(dependentsOf(rest, element))}.` });
+  order.sort((a, b) => ORDER[a.type] - ORDER[b.type] || 0);
+  return { order, excluded };
+}
+
+/** `undefined`: no se pudo leer. `null`: todavía no hay nada publicado. */
+const published = async (alias: string) => readLiveVersion(alias).catch(() => undefined);
+
+/** Borra una lista con un solo diálogo. Lo que no se puede borrar queda fuera y se muestra ahí. */
+export async function deleteElements(
+  elements: readonly ElementRef[],
+  { ask, allowWrites, operation = {} }: { ask: (question: Question) => Promise<unknown>; allowWrites: (...aliases: string[]) => Promise<void>; operation?: Operation }
+): Promise<DeleteResult> {
+  const unique = [...new Map(elements.map((item) => [`${item.propertyAlias}\u0000${item.type}\u0000${item.id}`, item])).values()];
+  // Una propiedad quitada o que no existe queda fuera; las demás siguen.
+  const unavailable: ElementProblem[] = [];
+  const aliases: string[] = [];
+  for (const alias of new Set(unique.map((item) => item.propertyAlias))) {
+    try {
+      await assertConnected(alias);
+      aliases.push(alias);
+    } catch (error) {
+      unavailable.push(...unique.filter((item) => item.propertyAlias === alias).map((item) => ({ ...item, name: item.id, reason: reasonOf(error) })));
+    }
+  }
+  await allowWrites(...aliases);
+  return withPropertyLocks(
+    aliases,
+    async () => {
+      const order: Named[] = [];
+      const excluded: ElementProblem[] = [...unavailable];
+      const blocks: string[] = [];
+      for (const alias of aliases) {
+        const own = unique.filter((item) => item.propertyAlias === alias);
+        const mine: Named[] = [];
+        let property: Awaited<ReturnType<typeof getProperty>>;
+        try {
+          property = await getProperty(alias);
+          const resolved: ElementRef[] = [];
+          for (const item of own) resolved.push({ ...item, workspaceId: await resolveWorkspaceId(alias, item.workspaceId) });
+          for (const workspaceId of new Set(resolved.map((item) => item.workspaceId))) {
+            const content = await readWorkspaceContent(property, workspaceId);
+            const plan = planDeletion(content, resolved.filter((item) => item.workspaceId === workspaceId));
+            mine.push(...plan.order);
+            excluded.push(...plan.excluded);
+          }
+        } catch (error) {
+          operation.signal?.throwIfAborted();
+          excluded.push(...own.map((item) => ({ ...item, name: item.id, reason: reasonOf(error) })));
+          continue;
+        }
+        if (mine.length === 0) continue;
+        order.push(...mine);
+        const live = await published(alias);
+        const isLive = (item: Named) => {
+          const found = live && find(live, item);
+          return Boolean(found) && found!.paused !== true;
+        };
+        blocks.push(
+          [
+            `${dialogText(alias)} (${property.containerPublicId ?? property.containerId})`,
+            ...mine.map((item) => `• ${LABEL[item.type]} «${dialogText(item.name, 80)}»${isLive(item) ? ' (publicado)' : ''}`),
+            ...(live === undefined ? ['No se pudo comprobar qué está publicado.'] : []),
+          ].join('\n')
+        );
+      }
+      const line = (item: ElementProblem) => `• ${LABEL[item.type]} «${dialogText(item.name, 80)}»: ${dialogText(item.reason, 200)}`;
+      if (order.length === 0) {
+        throw new AppError('VALIDATION_ERROR', `No se borró nada. ${excluded.map((item) => `«${item.name}»: ${item.reason}`).join(' ')}`);
+      }
+      operation.signal?.throwIfAborted();
+      await ask({
+        message: [
+          `¿Borrar ${order.length === 1 ? 'este elemento' : `estos ${order.length} elementos`}? No se puede deshacer desde el plugin.`,
+          ...blocks,
+          ...(excluded.length > 0 ? [['No se borran:', ...excluded.map(line)].join('\n')] : []),
+          'El sitio no cambia hasta que publiques.',
+        ].join('\n\n'),
+        confirm: 'Sí, borrar',
+      });
+      const deleted: Named[] = [];
+      const failed: ElementProblem[] = [];
+      for (const [index, item] of order.entries()) {
+        // Al cancelar a mitad se cuenta lo que ya se borró.
+        if (operation.signal?.aborted) {
+          failed.push(...order.slice(index).map((rest) => ({ ...rest, reason: 'Se canceló antes de borrarlo.' })));
+          break;
+        }
+        operation.progress?.(index, order.length, 'Borrando');
+        // Cada borrado vuelve a comprobar que nada lo use, también lo que no se pudo borrar antes.
+        try {
+          await DELETE[item.type](item.propertyAlias, item.workspaceId, item.id);
+          deleted.push(item);
+        } catch (error) {
+          failed.push({ ...item, reason: reasonOf(error) });
+        }
+      }
+      return { deleted, excluded, failed };
+    },
+    { signal: operation.signal }
+  );
 }
 
 // --- Atribución ---

@@ -28,11 +28,11 @@ Si no encuentras la causa, dilo con lo que comprobaste y no cambies nada.
 
 ## Corregir
 
-1. Muestra el plan: la causa, cómo la comprobaste y qué vas a cambiar. Pide el permiso según las reglas comunes.
+1. Con la causa comprobada, corrige sin pedir permiso. Si la persona solo preguntó qué pasa, explica la causa y el arreglo y cierra preguntando si lo aplicas. Pregunta también antes si el arreglo deja sin medir algo que hoy funciona.
 2. Pide el workspace con `gtm_get_or_create_active_workspace`.
 3. Si el tag es de otra persona, dile que quedará a cargo del plugin y pasará por su QA. Incorpóralo con `gtm_adopt_entity` solo si pidió corregirlo.
-4. Cambia lo mínimo que resuelve la causa. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Mira antes con `gtm_check_impact` qué más usa lo que vas a cambiar o pausar, y dilo en el plan.
-5. Si hay duplicados, di cuál se queda y por qué, y pausa el otro. Bórralo solo si la persona lo pide.
+4. Cambia lo mínimo que resuelve la causa. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Mira antes con `gtm_check_impact` qué más usa lo que vas a cambiar o pausar, y dilo.
+5. Si hay duplicados, pausa la copia y di cuál quedó y por qué. Bórrala solo si la persona lo pide, con `gtm_delete_elements`.
 6. Registra el tag con `gtm_register_pending_item` y prueba con `gtm_run_qa`. Después de dos intentos sin éxito, detente y cuenta qué probaste.
 
 Si no hay nada que cambiar en GTM, dilo: la corrección de un evento publicado se cierra solo con un cambio real.
@@ -41,6 +41,6 @@ Si la falla empezó con una versión y afecta a muchos eventos, volver atrás pu
 
 ## Al terminar
 
-Di cuál era la causa, qué cambiaste y si pasó la prueba. El sitio sigue fallando hasta que se publique con `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
+Di cuál era la causa, cómo la comprobaste, qué cambiaste y si pasó la prueba. El sitio sigue fallando hasta que se publique con `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
 
 Sugiere un solo paso. Si pasó, `/gtm-tracking:publish`. Si el sitio bloqueó la prueba, los pasos de la vista previa.

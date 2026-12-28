@@ -1,6 +1,6 @@
 /**
  * Hook PreToolUse. Evita que algo se publique o se borre en GTM por fuera del
- * plugin, pide confirmar la publicación que hace el plugin, y que se cambien a mano las pruebas y los permisos guardados.
+ * plugin, pide confirmar el borrado de versiones de prueba, y que se cambien a mano las pruebas y los permisos guardados.
  * Lo que no reconoce sigue su curso normal. Si falla, `onFailure: "block"`
  * detiene la llamada.
  */
@@ -32,7 +32,8 @@ const ask = (reason) => ({ permissionDecision: 'ask', permissionDecisionReason: 
 
 const ONLY_A_PERSON =
   'Publicar o volver a una versión anterior en Google Tag Manager se hace solo con /gtm-tracking:publish o /gtm-tracking:rollback, que le piden la confirmación a la persona en un diálogo. No uses otro medio.';
-const OWN_PUBLISH = 'mcp__plugin_gtm-tracking_gtm__gtm_publish_version';
+/** Ya abren su propio diálogo: preguntar otra vez no agrega nada. */
+const OWN_WITH_DIALOG = new Set(['gtm_publish_version', 'gtm_delete_elements'].map((tool) => `mcp__plugin_gtm-tracking_gtm__${tool}`));
 
 const snake = (text) => text.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[\s-]+/g, '_').toLowerCase();
 
@@ -157,7 +158,7 @@ function decideFile(filePath, dataDir) {
 export function decide(toolName, input, dataDir = process.env.CLAUDE_PLUGIN_DATA) {
   if (toolName === 'Bash' || toolName === 'PowerShell') return decideTerminal(String(input?.command ?? ''));
   if (toolName === 'Write' || toolName === 'Edit' || toolName === 'NotebookEdit') return decideFile(String(input?.file_path ?? input?.notebook_path ?? ''), dataDir);
-  if (toolName === OWN_PUBLISH) return ask('Esto publica una versión en Google Tag Manager y cambia tu sitio real. Permítelo solo si pediste publicar o revertir.');
+  if (OWN_WITH_DIALOG.has(toolName)) return null;
   const [, server = '', ...rest] = toolName.split('__');
   const tool = snake(rest.join('__'));
   if (/gtm|tag[ _-]?manager|stape/i.test(server) || /gtm|tag_?manager/.test(tool)) return decideGtmServer(tool, input);

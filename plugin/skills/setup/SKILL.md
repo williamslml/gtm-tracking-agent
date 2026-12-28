@@ -10,7 +10,7 @@ Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`
 
 Pedido de la persona: $ARGUMENTS
 
-Con un pedido concreto, haz solo esa parte. Sin pedido, revisa el estado y sigue desde el primer paso que falte. No repitas lo que ya está listo. Di en la primera línea qué está listo, deja lo que falta en **Pendiente** y avanza de a un paso, sin títulos propios: una línea con el paso en que va («Paso 2 de 5.») y para qué sirve, y una sola pregunta al final. Lo opcional se puede dejar para después.
+Con un pedido concreto, haz solo esa parte. Sin pedido, revisa el estado y sigue desde el primer paso que falte. No repitas lo que ya está listo. Haz todos los pasos que no necesiten datos y pregunta lo que falte en un solo mensaje, numerado, sin títulos propios: deduce antes lo que muestren la dirección, el contenedor y el sitio. Di en la primera línea qué está listo y deja lo que falta en **Pendiente**. Lo opcional se menciona en una línea al final, sin preguntar.
 
 ## Pasos
 
@@ -18,11 +18,11 @@ Con un pedido concreto, haz solo esa parte. Sin pedido, revisa el estado y sigue
 2. **Conexión.** Son dos, y las dos pasan por Stape: Tag Manager y Analytics. Llama a `gtm_connect` con `gtm` y después con `ga4`, en este mismo paso. Cada una abre el navegador y la persona autoriza. Avísale que use la misma cuenta de Google en las dos y que esa cuenta necesita acceso al contenedor y a la propiedad de GA4. Si prefiere dejar GA4 para después, dile qué no va a funcionar hasta conectarlo: `/gtm-tracking:health`, la llegada de eventos en la auditoría y los datos de GA4 al corregir.
 3. **Notas.** Llama a `gtm_set_notes_folder` sin carpeta para ver las opciones. La persona elige, de preferencia una carpeta de Google Drive para tenerla en todos sus equipos. Ahí se guardan las propiedades, Knowledge y los informes, en archivos de texto.
 4. **Propiedad.** Muestra los contenedores web de `gtm_list_accounts` que no estén registrados y deja elegir. Pide solo lo que falte: un nombre corto, el cliente y la dirección del sitio. Regístrala con `gtm_register_property`, con los ID que devolvió la herramienta.
-5. **Roles y estilo.** Pide de 1 a 6 páginas representativas, o usa la dirección del sitio, y llama a `gtm_detect_container_roles`. Explica la sugerencia en una frase y confirma con `gtm_confirm_container_roles`, que abre un diálogo. Propón el estilo según lo que ya usa el contenedor.
-6. **GA4.** Muestra las propiedades de GA4 disponibles y vincula la elegida con `gtm_link_ga4`. Pide el ID de medición (G-…) del flujo web, que está en GA4, en Administrar, Flujos de datos. Si `warnings` dice que el contenedor envía a otro ID, no sigas hasta aclararlo.
-7. **Monitoreo.** Si ya hay eventos publicados, pregunta cuáles quiere vigilar y agrégalos con `gtm_set_monitored_events`. Son los pocos que importan, no todo el catálogo.
-8. **Plataformas.** Con `gtm_suggest_platforms` ves las que reconoce en lo publicado. Pregunta si falta alguna. Conecta con `gtm_connect_platform` solo las que la persona quiera.
-9. **SDK.** Opcional, y solo en propiedades constructoras. Pregunta siempre cuál usar. Mira abajo.
+5. **Roles y estilo.** Llama a `gtm_detect_container_roles` con la dirección del sitio, o con las páginas que ya haya dado. Explica la sugerencia en una frase y confirma con `gtm_confirm_container_roles`, con todos los contenedores en `containers`: abre un solo diálogo. Toma el estilo que ya usa el contenedor.
+6. **GA4.** Muestra las propiedades de GA4 disponibles y vincula la elegida con `gtm_link_ga4`. Toma el ID de medición (G-…) de lo publicado; si no está, pídelo: está en GA4, en Administrar, Flujos de datos. Si `warnings` dice que el contenedor envía a otro ID, no sigas hasta aclararlo.
+7. **Monitoreo.** Opcional. Si ya hay eventos publicados, di en una línea cuáles conviene vigilar, los pocos que importan. Agrégalos con `gtm_set_monitored_events` solo si la persona los pide.
+8. **Plataformas.** Opcional. Con `gtm_suggest_platforms` ves las que reconoce en lo publicado: dilas en una línea. Conecta con `gtm_connect_platform` solo las que la persona pida.
+9. **SDK.** Opcional, y solo en propiedades constructoras. Pregunta siempre cuál usar, junto con las demás dudas. Mira abajo.
 
 ## SDK
 
@@ -46,7 +46,7 @@ Lo que carga GTM:
 |---|---|
 | `missing` | Si eligió el del plugin, instalar con `gtm_ensure_tracking_sdk_installed`, que abre un diálogo |
 | `current` | Nada |
-| `other-version` | Ofrecer la actualización con `gtm_update_tracking_sdk` |
+| `other-version` | Mencionar en una línea la versión nueva; actualizar con `gtm_update_tracking_sdk` si lo pide |
 | `other-origin` | Carga desde otra dirección. Preguntar si la conserva o si pasa a jsDelivr con `gtm_migrate_tracking_sdk`, que pide confirmación |
 | `duplicated` | Hay más de uno. Mostrar los de `duplicates`, preguntar cuál queda y pausar el resto con `gtm_pause_tag`. Uno ajeno se adopta antes con `gtm_adopt_entity` |
 
@@ -60,6 +60,16 @@ Lo que carga GTM:
 - Cambiar la dirección, la descripción o los estilos: `gtm_update_property`. Cambiar el nombre: `gtm_rename_property`.
 - Quitar una propiedad: `gtm_remove_property`. El contenedor no cambia. Usa `forget` solo si pide borrar también su ficha y sus pruebas: la persona lo confirma en un diálogo.
 - Desconectar Google: `gtm_disconnect`. Explica también cómo quitar el permiso desde la cuenta de Google.
+
+## Permitir las herramientas
+
+El plugin no cambia tus permisos. Si la persona pregunta cómo no confirmar cada paso, explica que puede pedirle a Claude Code que permita las herramientas del plugin, con `/permissions` en la terminal o en `~/.claude/settings.json`:
+
+```json
+{ "permissions": { "allow": ["mcp__plugin_gtm-tracking_gtm"] } }
+```
+
+Di qué implica: Claude Code deja de preguntar antes de cada herramienta del plugin, incluidas las que crean, cambian o pausan en el workspace. Siguen igual los diálogos del plugin, entre ellos los de publicar y borrar, y sus hooks. No agregues la regla por tu cuenta.
 
 ## Al terminar
 

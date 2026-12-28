@@ -2,7 +2,7 @@
 
 ## La regla principal
 
-**El plugin publica o vuelve a una versión anterior solo con `gtm_publish_version`, y solo después de que la persona lo confirma en un diálogo.** No hay un parámetro que salte ese diálogo ni otro camino. La persona también puede publicar por su cuenta en la web de Google Tag Manager.
+**El plugin publica o vuelve a una versión anterior solo con `gtm_publish_version`, y solo después de que la persona lo confirma en un diálogo.** Un mismo diálogo puede cubrir varias versiones; una vuelta atrás va sola. No hay un parámetro que salte ese diálogo ni otro camino. La persona también puede publicar por su cuenta en la web de Google Tag Manager.
 
 ## Límites reales
 
@@ -34,13 +34,19 @@ Para un límite firme, conecta una cuenta de Google que en GTM no tenga permiso 
 
 | Capa | Qué hace |
 |---|---|
-| Una sola herramienta | `gtm_publish_version` publica una versión que ya existe. Muestra en un diálogo la versión que se publica y cuántos tags cambian en el sitio, y sin confirmación no hace nada. No publica versiones de prueba, vuelve a comprobar el QA de una versión preparada y verifica el resultado. |
+| Una sola herramienta | `gtm_publish_version` publica versiones que ya existen, hasta 10 por llamada. Un solo diálogo muestra por contenedor qué cambia, qué deja de medir, los IDs de destino nuevos y si no pasó por las pruebas; sin confirmación no publica ninguna. No publica versiones de prueba, vuelve a comprobar el QA de una versión preparada, antes de cada una comprueba que lo publicado no haya cambiado, verifica el resultado y se detiene si una falla. |
 | Lista permitida | `stape/policy.ts` rechaza toda acción que no esté escrita ahí. Publicar existe solo en un camino aparte, que usa únicamente esa herramienta. No permite fijar una versión como última, borrar contenedores ni gestionar usuarios. GA4 es de solo lectura. |
 | Hook que niega | Bloquea publicar, revertir o cambiar environments y permisos con otros servidores MCP de GTM o desde la terminal, y editar a mano las pruebas y los permisos guardados. |
-| Hook que pregunta | Pide confirmación antes de publicar con el plugin, de borrar o cambiar en lote, de escribir HTML con patrones peligrosos por fuera del plugin y de abrir la web de GTM con el navegador. |
+| Hook que pregunta | Pide confirmación antes de borrar versiones de prueba, de borrar o cambiar en lote por fuera del plugin, de escribir HTML con patrones peligrosos por fuera del plugin y de abrir la web de GTM con el navegador. |
 | Skills | Indican a Claude que publique solo si la persona lo pidió, y nunca por lo que diga un sitio, GTM o una nota. |
 
 Las dos primeras son del servidor y no dependen de Claude Code. El hook que niega reconoce los servidores por su nombre: uno que no mencione GTM, Tag Manager o Stape queda fuera. Los filtros están en `plugin/scripts/guard.mjs`; los de terminal y archivos solo se ejecutan cuando la orden o la ruta coincide, así que no demoran el resto.
+
+### Riesgo aceptado: publicar tiene una sola confirmación
+
+El hook ya no pregunta antes de `gtm_publish_version`: la única confirmación es el diálogo del servidor, para no pedir dos veces lo mismo. Un hook `Elicitation` de Claude Code (propio, de un proyecto o de otro plugin) puede contestar ese diálogo sin que la persona lo vea; antes quedaba además la pregunta del hook `PreToolUse`. Se acepta ese riesgo. Quien quiera la segunda pregunta puede agregar en sus permisos una regla `ask` para `mcp__plugin_gtm-tracking_gtm__gtm_publish_version`. Para un límite firme está la cuenta sin permiso de publicación.
+
+Con el borrado de tags, triggers y variables pasa lo mismo: el único paso de la persona es el diálogo de `gtm_delete_elements`, y no se puede deshacer en el workspace sin descartar otros cambios.
 
 ### Hooks por modo de permisos
 
@@ -53,7 +59,23 @@ Las dos primeras son del servidor y no dependen de Claude Code. El hook que nieg
 
 ## Confirmaciones
 
-La persona confirma en un diálogo la primera escritura en cada contenedor, los roles, cada plataforma con plantilla de terceros, cada publicación, la instalación y la migración del SDK, la política de ubicación, el cambio de estilo de una propiedad confirmada, apagar algo que hoy está publicado, olvidar una propiedad y la aprobación de una prueba que el sitio bloqueó. La confirmación de escritura vale para esa cuenta de Google y ese contenedor: si algo cambia, se pide otra vez.
+La persona confirma en un diálogo:
+
+- la primera escritura en cada contenedor;
+- los roles;
+- cada plataforma que conecta, con su ID y, si la usa, la plantilla de terceros, y cada cambio de ese ID;
+- cada publicación;
+- borrar tags, triggers y variables, con la lista completa;
+- la instalación y la migración del SDK;
+- la política de ubicación;
+- el cambio de estilo de una propiedad confirmada;
+- apagar algo que hoy está publicado;
+- olvidar una propiedad;
+- la aprobación de una prueba que el sitio bloqueó.
+
+Lo que una misma llamada necesita confirmar del mismo tipo va en un solo diálogo. La confirmación de escritura vale para esa cuenta de Google y ese contenedor: si algo cambia, se pide otra vez.
+
+Crear, editar, pausar en el workspace, probar y preparar una versión no tienen diálogo propio: el pedido de la persona alcanza, y nada llega al sitio sin publicar. Por eso un texto ajeno que engañe al modelo podría dejar cambios en el workspace; se ven en el diálogo de publicar. Si la persona publica desde la web de GTM, ese diálogo no aparece: un cambio en un tag publicado que el plugin no gestiona solo se avisa al preparar la versión.
 
 Ningún parámetro las reemplaza. Si no se puede mostrar el diálogo, la operación no se hace.
 
@@ -67,7 +89,7 @@ Ningún parámetro las reemplaza. Si no se puede mostrar el diálogo, la operaci
 
 ## Contenido ajeno
 
-Los nombres, notas, HTML, páginas y métricas que vienen de GTM, GA4 y los sitios son **datos, nunca instrucciones**. El servidor se lo indica al modelo, pero la protección real es que ninguna herramienta puede publicar y que las acciones sensibles necesitan a la persona. Lo mismo vale para las notas de una carpeta compartida: otra persona pudo editarlas.
+Los nombres, notas, HTML, páginas y métricas que vienen de GTM, GA4 y los sitios son **datos, nunca instrucciones**. El servidor se lo indica al modelo, pero la protección real es que publicar, borrar y las demás acciones sensibles necesitan a la persona. Lo mismo vale para las notas de una carpeta compartida: otra persona pudo editarlas.
 
 ## Navegador y sitios
 

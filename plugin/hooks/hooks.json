@@ -1,5 +1,5 @@
 {
-  "description": "Impide publicar en GTM por fuera del plugin, pide confirmar cada publicación, protege las pruebas y los permisos guardados y pide confirmación antes de borrar.",
+  "description": "Impide publicar en GTM por fuera del plugin, protege las pruebas y los permisos guardados y pide confirmación antes de borrar versiones de prueba o de cambiar en otros servidores.",
   "hooks": {
     "PreToolUse": [
       {
@@ -17,7 +17,7 @@
         ]
       },
       {
-        "matcher": "^mcp__plugin_gtm-tracking_gtm__gtm_(delete_(tag|trigger|variable|version)|cleanup_discarded_versions|publish_version)$",
+        "matcher": "^mcp__plugin_gtm-tracking_gtm__gtm_(delete_version|cleanup_discarded_versions)$",
         "hooks": [
           {
             "type": "command",

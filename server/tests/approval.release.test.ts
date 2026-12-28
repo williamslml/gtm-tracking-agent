@@ -234,7 +234,7 @@ describe('comparación con lo publicado', () => {
     await expect(prepare({ allowPausingLive: true, confirmLiveChanges })).rejects.toThrow(/cancelado/);
     expect(container.versions).toHaveLength(versions);
     const release = await prepare({ allowPausingLive: true, confirmLiveChanges });
-    expect(confirmLiveChanges).toHaveBeenLastCalledWith({ turnedOff: ['GA4 compra'], untested: [] });
+    expect(confirmLiveChanges).toHaveBeenLastCalledWith({ turnedOff: ['GA4 compra'] });
     expect(release.warnings.join(' ')).toContain('dejan de medir: GA4 compra');
   });
 
@@ -247,7 +247,7 @@ describe('comparación con lo publicado', () => {
     await expect(prepare()).rejects.toThrow(/dejaría de medir.*compra/);
     const confirmLiveChanges = vi.fn().mockResolvedValue(undefined);
     const release = await prepare({ allowPausingLive: true, confirmLiveChanges });
-    expect(confirmLiveChanges).toHaveBeenCalledWith({ turnedOff: ['GA4 compra'], untested: [] });
+    expect(confirmLiveChanges).toHaveBeenCalledWith({ turnedOff: ['GA4 compra'] });
     expect(activeIn(container.version(release.containerVersionId)!)).toEqual([kept.tagId]);
     expect(release.changes).toContainEqual(expect.objectContaining({ type: 'tag', id: gone.tagId, change: 'removed' }));
     expect(container.liveVersionId).toBe(live);
@@ -268,13 +268,13 @@ describe('comparación con lo publicado', () => {
     tag(outside.tagId!).parameter = [{ type: 'template', key: 'eventName', value: 'dos' }];
     const confirmLiveChanges = vi.fn().mockResolvedValue(undefined);
     const release = await prepare({ confirmLiveChanges });
-    expect(confirmLiveChanges).toHaveBeenCalledWith({ turnedOff: [], untested: ['Ajeno'] });
+    expect(confirmLiveChanges).not.toHaveBeenCalled();
     expect(release.warnings.join(' ')).toContain('Cambian sin haber pasado por el QA: Ajeno');
 
     tag(outside.tagId!).paused = true;
     await expect(prepare()).rejects.toThrow(/Ajeno/);
     await prepare({ allowPausingLive: true, confirmLiveChanges });
-    expect(confirmLiveChanges).toHaveBeenLastCalledWith({ turnedOff: ['Ajeno'], untested: [] });
+    expect(confirmLiveChanges).toHaveBeenLastCalledWith({ turnedOff: ['Ajeno'] });
   });
 
   it('«Vinculación de conversiones» sale sin prueba propia, con su aviso', async () => {

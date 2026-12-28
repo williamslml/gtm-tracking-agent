@@ -132,7 +132,7 @@ Evita la posición (`:nth-child`), las clases generadas completas y las cadenas 
 
 ## Mostrar y probar la lógica
 
-- En el plan, cuenta la lógica en palabras: qué la inicia, qué tiene que cumplirse, qué dato lleva y cuándo vence. No muestres la configuración salvo que la pidan.
+- Al terminar, cuenta la lógica en palabras: qué la inicia, qué tiene que cumplirse, qué dato lleva y cuándo vence. No muestres la configuración salvo que la pidan.
 - Prueba el recorrido completo con `browser_preview_event_config`, repitiendo cada paso en `interactions`. Para un vencimiento, usa `{ type: 'advance', ms }`, que adelanta el reloj del SDK en esa página.
 - Si la prueba falla, `sdkTrace` dice hasta dónde llegó: qué paso se cumplió y cuál no, o si lo frenó una condición, la frecuencia o una espera.
 - Prueba también el caso que no debe contar. Un flujo que siempre sale no está probando nada.

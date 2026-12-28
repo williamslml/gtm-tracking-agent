@@ -18,32 +18,32 @@ Sin pedido, pregunta qué quiere medir, cambiar o quitar y en qué página, con 
 2. **Lo que existe.** Pide el workspace con `gtm_get_or_create_active_workspace`. Busca con `gtm_list_workspace_elements` y `gtm_get_knowledge` si algo ya mide esa acción. Si existe, amplíalo en vez de crear otro.
 3. **Señal, elemento y alcance.** Decide qué prueba que la acción ocurrió. Usa `browser_find_element` para el elemento y `browser_observe_page` para ver qué guarda el sitio, qué pide a su servidor y qué cambia al repetir la acción. Si la persona quiere medir un resultado, no uses el clic del intento. Si el pedido tiene condiciones, varios momentos, un plazo o algo que limpiar, ármalo con los bloques de `signals.md`. Si un clic alcanza, no agregues nada más. Define páginas y excepciones.
 4. **Evento y datos.** Elige el nombre, los parámetros y sus fuentes, con el orden de `events.md`: lo que pidió, las convenciones del cliente, Knowledge y la convención por defecto.
-5. **Plan.** Di qué se va a medir, dónde, con qué datos y a qué plataformas llega. Si no dijo a cuáles, propón GA4 cuando esté conectado. Pide el permiso según las reglas comunes, sin escribir nada antes.
+5. **Alcance y plataformas.** Define qué se va a medir, dónde, con qué datos y a qué plataformas llega, sin esperar un visto bueno. Si no dijo a cuáles, usa GA4 cuando esté conectado y dilo al final. Pregunta antes de escribir solo si lo que falta cambia lo que vas a crear. Si solo falta acordar la prueba, porque enviaría un formulario, registraría una cuenta o compraría, no frena lo demás: crea y registra, y pide al final, en un solo mensaje, lo que necesitas para probar.
 6. **Construcción.** Sigue el recorrido del estilo elegido: `sdk` o `native`.
 7. **Plataformas.** Crea o reutiliza el tag que envía el evento.
 8. **Registro.** Anota cada tag nuevo o cambiado con `gtm_register_pending_item`.
 9. **Prueba.** Corre `gtm_run_qa`. Si falla, corrige según el motivo y repite.
 
-Si hay dos interpretaciones que dan resultados distintos, pregunta cuál es antes de armar el plan.
+Si hay dos interpretaciones que dan resultados distintos, pregunta cuál es antes de escribir.
 
 ## Cambiar algo
 
 Lo que creó otra persona no se edita, pausa ni borra directamente. Si pidió cambiarlo, dile que quedará a cargo del plugin y pasará por su QA, e incorpóralo con `gtm_adopt_entity`.
 
-Toca solo lo que cambió en el pedido. Comprueba antes qué se afecta con `gtm_check_impact`: el tag, su trigger y sus variables, si los vas a cambiar. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Muestra en el plan cómo está hoy, cómo quedaría y qué más cambia. Actualiza su registro y vuelve a probar.
+Toca solo lo que cambió en el pedido. Comprueba antes qué se afecta con `gtm_check_impact`: el tag, su trigger y sus variables, si los vas a cambiar. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Si el cambio deja sin medir algo que la persona no pidió, pregunta antes; si no, hazlo, actualiza su registro y vuelve a probar. Al final di cómo estaba, cómo quedó y qué más cambió. Un cambio de nombre de un evento o de un parámetro que otros escuchan, o que se vigila, se pregunta antes.
 
 ## Pausar, reactivar o borrar
 
-1. Encuentra el tag con `gtm_find_entity_by_name` o `gtm_list_workspace_elements`. Si hay varios parecidos, pregunta cuál.
-2. Mira qué se afecta con `gtm_check_impact` y muestra el plan: qué deja de medirse, en qué plataforma, si hoy está publicado y qué más depende de él. Para borrar, pide siempre el permiso.
-3. Si pidió dejar de medir, pausa con `gtm_pause_tag`: se puede deshacer con `gtm_unpause_tag`. Si pidió borrar, usa `gtm_delete_tag` solo cuando esté claro cuál es.
-4. Borra con `gtm_delete_trigger` y `gtm_delete_variable` lo que creó el plugin para ese tag y ya no usa nadie. Deja lo compartido y lo que ya existía.
+1. Encuentra cada tag con `gtm_find_entity_by_name` o `gtm_list_workspace_elements`. Si hay varios parecidos y no se deduce cuál, pregunta.
+2. Mira qué se afecta con `gtm_check_impact`.
+3. Si pidió dejar de medir, pausa con `gtm_pause_tag`, que se puede deshacer con `gtm_unpause_tag`. Pregunta antes solo si la pausa apaga además algo que no pidió, como los eventos que dependen de un tag base.
+4. Si pidió borrar, di en una o dos líneas qué deja de medirse y si está publicado, y llama a `gtm_delete_elements` una sola vez, con todo: los tags pedidos y los triggers y variables que creó el plugin para ellos y ya nadie usa. Deja lo compartido y lo que ya existía. El diálogo es la confirmación; si lo cancela, no insistas.
 5. El sitio no cambia hasta que se publique. Si estaba publicado, sigue con `/gtm-tracking:publish`, que le pide a la persona confirmar que se apaga.
 
 Un tag reactivado pasa por la prueba si cambió o si nunca la pasó.
 
 ## Al terminar
 
-Di qué se mide, dónde, a qué plataformas llega y si pasó la prueba. Aclara lo que no se pudo comprobar. Lo creado no está en el sitio hasta que se publique con `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
+Di qué se mide, dónde, a qué plataformas llega y si pasó la prueba. Si mides un resultado, di en una frase por qué esa señal prueba que ocurrió. Aclara lo que no se pudo comprobar. Lo creado no está en el sitio hasta que se publique con `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
 
 Sugiere un solo paso. Si pasó, `/gtm-tracking:publish`. Si el sitio bloqueó la prueba, los pasos de la vista previa.

@@ -187,11 +187,14 @@ export async function checkImpact(propertyAlias: string, workspaceId: string, en
   };
 }
 
+export function usedByText(usedBy: readonly Dependent[]): string {
+  const list = usedBy.slice(0, 10).map(({ type, name, use }) => `${type} «${name}» (${use})`).join(', ');
+  return usedBy.length > 10 ? `${list} y ${usedBy.length - 10} más` : list;
+}
+
 /** Borrar nunca arrastra a otros: lo que todavía se usa no se borra. */
 export async function assertUnused(property: GtmPropertyRecord, workspaceId: string, entityType: EntityType, entityId: string): Promise<void> {
   const usedBy = dependentsOf(await readWorkspaceContent(property, workspaceId), { type: entityType, id: entityId });
   if (usedBy.length === 0) return;
-  const list = usedBy.slice(0, 10).map(({ type, name, use }) => `${type} «${name}» (${use})`).join(', ');
-  const rest = usedBy.length > 10 ? ` y ${usedBy.length - 10} más` : '';
-  throw new AppError('VALIDATION_ERROR', `No se borró nada: todavía depende de esto ${list}${rest}. Explícaselo a la persona y resuelve antes esas dependencias.`);
+  throw new AppError('VALIDATION_ERROR', `No se borró nada: todavía depende de esto ${usedByText(usedBy)}. Explícaselo a la persona y resuelve antes esas dependencias.`);
 }

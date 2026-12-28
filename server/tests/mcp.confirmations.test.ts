@@ -1,0 +1,186 @@
+/** Un solo diálogo para una lista: borrar, confirmar roles, cambiar un destino y la primera escritura. */
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
+
+const { createServer } = await import('../src/mcp/server.js');
+const { fakeGtm, registerTestProperty } = await import('./helpers/fake-gtm.js');
+const { connections } = await import('../src/stape/connection.js');
+const { addEvent } = await import('./helpers/release.js');
+const { getContainerRole } = await import('../src/gtm/container-roles.js');
+const { deleteElements } = await import('../src/mcp/tools/gtm-delete.tools.js');
+const published = await import('../src/catalog/published.js');
+
+const accept: ElicitResult = { action: 'accept', content: { confirmo: true } };
+
+async function connect(answer: ElicitResult | null = accept, before?: () => Promise<void>) {
+  const { server } = createServer();
+  const client = new Client({ name: 'prueba', version: '1' }, { capabilities: answer ? { elicitation: { form: {}, url: {} } } : {} });
+  const questions: string[] = [];
+  if (answer) {
+    client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {
+      questions.push(params.message);
+      await before?.();
+      return answer;
+    });
+  }
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(a), client.connect(b)]);
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const result = await client.callTool({ name, arguments: args });
+    const text = (result.content as Array<{ text: string }>)[0]!.text;
+    return { error: result.isError === true, text, data: result.isError ? null : JSON.parse(text) };
+  };
+  return { call, questions };
+}
+
+beforeEach(() => {
+  fakeGtm.reset();
+  vi.spyOn(connections, 'requireGtmEmail').mockResolvedValue('persona@empresa.test');
+});
+
+const setup = async () => {
+  const container = await registerTestProperty('sitio');
+  const { tagId, triggerId } = await addEvent(container, 'compra');
+  const workspaceId = container.workspace().workspaceId;
+  const element = (type: string, id: string) => ({ propertyAlias: 'sitio', workspaceId, type, id });
+  return { container, tagId, triggerId, element };
+};
+
+describe('borrar una lista', () => {
+  it('un diálogo para la primera escritura y uno solo con toda la lista, en orden', async () => {
+    const { container, tagId, triggerId, element } = await setup();
+    const { call, questions } = await connect();
+    const { data } = await call('gtm_delete_elements', { elements: [element('trigger', triggerId), element('tag', tagId)] });
+    expect(questions).toHaveLength(2);
+    expect(questions[1]).toContain('GA4 compra');
+    expect(questions[1]).toContain('Evento compra');
+    expect(data.deleted.map((item: { type: string }) => item.type)).toEqual(['tag', 'trigger']);
+    expect(container.workspace().tag).toEqual([]);
+    expect(container.workspace().trigger).toEqual([]);
+  });
+
+  it('lo que se usa fuera de la lista no se borra y el diálogo lo dice', async () => {
+    const { container, triggerId, element } = await setup();
+    const other = await addEvent(container, 'registro');
+    const { call, questions } = await connect();
+    const { data } = await call('gtm_delete_elements', { elements: [element('trigger', triggerId), element('tag', other.tagId)] });
+    expect(questions[1]).toMatch(/No se borran:[\s\S]*Evento compra[\s\S]*depende/);
+    expect(data.excluded).toHaveLength(1);
+    expect(container.workspace().trigger.map((item) => item.triggerId)).toContain(triggerId);
+  });
+
+  it.each<[string, ElicitResult | null]>([
+    ['cancela', { action: 'cancel' }],
+    ['no hay diálogo', null],
+  ])('no borra nada si la persona %s', async (_case, answer) => {
+    const { container, tagId, element } = await setup();
+    const { call } = await connect(answer);
+    expect((await call('gtm_delete_elements', { elements: [element('tag', tagId)] })).error).toBe(true);
+    expect(container.workspace().tag).toHaveLength(1);
+  });
+});
+
+describe('roles de varios contenedores', () => {
+  const containers = [
+    { propertyAlias: 'sitio', roles: ['builder'] },
+    { propertyAlias: 'otra', roles: ['tracking'], receivesFrom: ['sitio'] },
+  ];
+  const register = async () => {
+    await registerTestProperty('sitio');
+    await registerTestProperty('otra');
+  };
+
+  it('un solo diálogo, y el distribuidor recibe de un constructor de la misma lista', async () => {
+    await register();
+    const { call, questions } = await connect();
+    const { error } = await call('gtm_confirm_container_roles', { containers });
+    expect(error).toBe(false);
+    expect(questions).toHaveLength(1);
+    expect((await getContainerRole('otra')).receivesFrom).toEqual(['sitio']);
+    expect((await getContainerRole('sitio')).confirmed).toBe(true);
+  });
+
+  it('si uno no es válido, no pregunta ni guarda ninguno', async () => {
+    await register();
+    const { call, questions } = await connect();
+    const bad = [containers[0], { propertyAlias: 'otra', roles: ['builder'], receivesFrom: ['sitio'] }];
+    expect((await call('gtm_confirm_container_roles', { containers: bad })).error).toBe(true);
+    expect(questions).toEqual([]);
+    expect((await getContainerRole('sitio')).confirmed).toBe(false);
+  });
+});
+
+describe('cambiar el ID de un destino', () => {
+  it('lo confirma la persona; cambiar solo el nombre no pregunta', async () => {
+    await registerTestProperty('sitio');
+    const { call, questions } = await connect();
+    const connected = await call('gtm_connect_platform', { propertyAlias: 'sitio', platform: 'ga4', platformId: 'G-ABC1234' });
+    const connectionId = connected.data.connection.id;
+    await call('gtm_update_platform_connection', { connectionId, alias: 'uno' });
+    expect(questions).toHaveLength(1);
+    await call('gtm_update_platform_connection', { connectionId, platformId: 'G-XYZ9876' });
+    expect(questions).toHaveLength(2);
+    expect(questions[1]).toContain('G-XYZ9876');
+  });
+});
+
+describe('lo que pasa mientras el diálogo está abierto', () => {
+  it('si otra sesión confirmó un constructor que choca, no guarda', async () => {
+    await registerTestProperty('sitio');
+    await registerTestProperty('otra');
+    const first = await connect();
+    let raced = false;
+    const second = await connect(accept, async () => {
+      if (raced) return;
+      raced = true;
+      await first.call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'] }] });
+    });
+    expect((await second.call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'otra', roles: ['builder'] }] })).error).toBe(true);
+    expect((await getContainerRole('otra')).confirmed).toBe(false);
+  });
+
+  it('un alcance con saltos de línea no llega al diálogo', async () => {
+    await registerTestProperty('sitio');
+    const { call, questions } = await connect();
+    const scope = { type: 'domain', host: 'sitio.test/\n\nPropiedad: otra' };
+    expect((await call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'], scope }] })).error).toBe(true);
+    expect(questions).toEqual([]);
+  });
+});
+
+describe('borrar cuando algo no se puede', () => {
+  it('lo de una propiedad que no está conectada queda fuera y lo demás se borra', async () => {
+    const { tagId, element } = await setup();
+    const { call } = await connect();
+    const { data } = await call('gtm_delete_elements', { elements: [element('tag', tagId), { propertyAlias: 'no-existe', workspaceId: '1', type: 'tag', id: '9' }] });
+    expect(data.deleted).toHaveLength(1);
+    expect(data.excluded).toMatchObject([{ propertyAlias: 'no-existe' }]);
+  });
+});
+
+describe('borrar con contratiempos', () => {
+  const deps = { ask: async () => ({ note: '' }), allowWrites: async () => undefined };
+
+  it('cancelar a mitad cuenta lo que ya se borró', async () => {
+    const { tagId, triggerId, element } = await setup();
+    const controller = new AbortController();
+    const result = await deleteElements([element('tag', tagId), element('trigger', triggerId)] as Parameters<typeof deleteElements>[0], {
+      ...deps,
+      operation: { signal: controller.signal, progress: () => controller.abort() },
+    });
+    expect(result.deleted).toMatchObject([{ type: 'tag' }]);
+    expect(result.failed).toMatchObject([{ type: 'trigger', reason: expect.stringMatching(/canceló/) }]);
+  });
+
+  it('si no se puede leer lo publicado, el diálogo lo dice', async () => {
+    const { tagId, element } = await setup();
+    vi.spyOn(published, 'readLiveVersion').mockRejectedValue(new Error('sin red'));
+    const ask = vi.fn(deps.ask);
+    await deleteElements([element('tag', tagId)] as Parameters<typeof deleteElements>[0], { ...deps, ask });
+    expect((ask.mock.calls[0] as unknown as [{ message: string }])[0].message).toContain('No se pudo comprobar qué está publicado.');
+  });
+});

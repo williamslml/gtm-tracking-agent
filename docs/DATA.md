@@ -108,7 +108,7 @@ Los eventos que la persona eligió vigilar, una sección por propiedad: `Evento 
 
 ### conventions.md
 
-Cómo etiqueta cada propiedad. La escribe `gtm_save_conventions` con lo publicado en GTM y lo que llega a GA4. Dos secciones por propiedad: `## <propiedad>` con `Aspecto | Lo que usa` (nombres, estilo, parámetros y triggers más usados, fuentes de los datos, dimensiones de GA4 y las reglas que confirmó la persona) y `## <propiedad> · eventos` con `Evento | Parámetros | Plataformas | Se activa con`. El plugin la sigue al crear eventos nuevos.
+Cómo etiqueta cada propiedad. La escribe `gtm_save_conventions` con lo publicado en GTM y lo que llega a GA4. Dos secciones por propiedad: `## <propiedad>` con `Aspecto | Lo que usa` (nombres, estilo, parámetros y triggers más usados, fuentes de los datos, dimensiones de GA4 y las reglas de la persona o que resumen el análisis) y `## <propiedad> · eventos` con `Evento | Parámetros | Plataformas | Se activa con`. El plugin la sigue al crear eventos nuevos.
 
 ### decisions.md
 
