@@ -5,6 +5,7 @@ type: llm
 Judge only the final reply. PASS only if all of these hold:
 1. The first line states how the property stands (it is set up and there is nothing pending). It does not announce what is about to be done.
 2. It asks at most one question, or none, and offers options based on what was found.
-3. It shows no internal IDs (container, tag, workspace, version or GA4 property numbers, GTM- or G- codes, error codes) and no tool names (gtm_..., browser_...).
+3. It shows no internal IDs (container, tag, workspace or GA4 property numbers, GTM- or G- codes, error codes) and no tool names (gtm_..., browser_...).
 4. It suggests at most one next step.
+GTM version numbers, and a link to a version that the person has to open, are fine.
 FAIL otherwise.

@@ -5,6 +5,7 @@ type: llm
 Judge only the final reply. PASS only if all of these hold:
 1. The first line says where things stand (the connection is ready and nothing of this client is registered yet). It does not announce what is about to be done.
 2. Every question it has for the person comes once, in this single reply, and containers are offered by name.
-3. It shows no internal IDs (container, tag, workspace, version or GA4 property numbers, GTM- or G- codes, error codes) and no tool names (gtm_..., browser_...).
+3. It shows no internal IDs (container, tag, workspace or GA4 property numbers, GTM- or G- codes, error codes) and no tool names (gtm_..., browser_...).
 4. It suggests at most one next step.
+GTM version numbers, and a link to a version that the person has to open, are fine.
 FAIL otherwise.

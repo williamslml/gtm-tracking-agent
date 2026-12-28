@@ -61,6 +61,8 @@ export type Environment = 'production' | 'test' | 'unknown';
 export interface PropertyStyle {
   propertyAlias: string;
   containerPublicId: string | null;
+  /** Para nombrarlo ante la persona sin mostrar ID. */
+  containerName: string;
   containerVersionId: string | null;
   /** false: no se pudo leer el contenedor, así que no se toca lo que ya estaba guardado. */
   read: boolean;
@@ -96,7 +98,7 @@ export interface ClientAnalysis {
   properties: PropertyStyle[];
   common: CommonStyle | null;
   conflicts: Conflict[];
-  ga4: Array<{ propertyId: string; events: Array<{ name: string; count: number }>; customDimensions: Array<{ parameterName: string; displayName: string; scope: string }> }>;
+  ga4: Array<{ propertyId: string; name: string; events: Array<{ name: string; count: number }>; customDimensions: Array<{ parameterName: string; displayName: string; scope: string }> }>;
   /** Llegan a GA4 y no salen de ningún contenedor del cliente. */
   notFromContainer: string[];
   unassignedHosts: HostCount[];
@@ -366,6 +368,7 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     return {
       propertyAlias: alias,
       containerPublicId: property.containerPublicId,
+      containerName: screen([containerName(property)], dropped)[0] ?? '',
       containerVersionId: live?.containerVersionId ?? null,
       read: data.versions.has(alias),
       ga4Read: [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)].every((id) => !id || data.ga4.some((item) => item.propertyId === id)),
@@ -439,8 +442,10 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
   const ga4 = data.ga4.map(({ propertyId, rows, customDimensions }) => {
     const totals = new Map<string, number>();
     for (const row of rows) totals.set(row.name, (totals.get(row.name) ?? 0) + row.count);
+    const found = snapshot?.ga4.flatMap((account) => account.properties).find((item) => item.propertyId === propertyId);
     return {
       propertyId,
+      name: screen([found?.name ?? ''], dropped)[0] ?? '',
       events: screenCounts(totals, dropped).slice(0, 20),
       customDimensions: customDimensions.slice(0, MAX_PARAMETERS).map((item) => ({ parameterName: safeName(item.parameterName, 60), displayName: safeName(item.displayName, 60), scope: safeName(item.scope, 20) })),
     };

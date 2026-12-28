@@ -240,10 +240,10 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 
 **Análisis.** Lee cada contenedor publicado una vez y cada propiedad de GA4 una vez, con `hostName`, `eventName` y, si algún alcance es por rutas, `pagePath`. El período son los 28 días completos hasta ayer, y lee hasta 100 000 filas por GA4. Analiza hasta 30 propiedades. Devuelve:
 
-- `properties`: por cada una, entorno (`production`, `test` o `unknown`), hosts, estilo de nombres, eventos, parámetros, triggers, fuentes de datos, nombres de tags, triggers y variables, carpetas y eventos recibidos. Lo que creó el plugin no cuenta como estilo.
+- `properties`: por cada una, nombre del contenedor (`containerName`), entorno (`production`, `test` o `unknown`), hosts, estilo de nombres, eventos, parámetros, triggers, fuentes de datos, nombres de tags, triggers y variables, carpetas y eventos recibidos. Lo que creó el plugin no cuenta como estilo.
 - `events`: los eventos de las propiedades que no son de pruebas, juntos y paginados con `offset` y `limit`.
 - `common`: lo que coincide en todas las propiedades con eventos, con al menos dos; si no, `null`. `conflicts`: el mismo evento con parámetros distintos o el mismo concepto con nombres distintos.
-- `ga4`, `notFromContainer` (llega a GA4 y no sale de ningún contenedor del cliente), `unassignedHosts` y `otherHosts` (locales, de pruebas, traductores y basura).
+- `ga4` (cada una con su nombre), `notFromContainer` (llega a GA4 y no sale de ningún contenedor del cliente), `unassignedHosts` y `otherHosts` (locales, de pruebas, traductores y basura).
 - `unregistered`: contenedores y GA4 que la conexión alcanza, sin registrar y sin descartar. `askEnvironment`: propiedades que no se sabe si son de pruebas y cambiarían el resultado.
 - `corrections`, `notReviewed` (lo que no se pudo leer, y si GA4 muestreó, agrupó en «(other)» o cortó filas) y `omitted` (cuánto se recortó de cada lista).
 

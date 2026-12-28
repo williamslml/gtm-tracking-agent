@@ -51,10 +51,10 @@ No es una auditoría: no busca problemas ni propone arreglos. Para eso está `/g
 1. Si ya hay convenciones guardadas y pidió aprender su estilo, actualízalas y dilo.
 2. Llama a `gtm_analyze_conventions` con el cliente. Solo lee. Pide otra página con `offset` solo si necesitas más eventos para escribir las reglas.
 3. Resume su convención en tres a ocho reglas cortas, por ejemplo «Los eventos se nombran en camelCase» o «Todo evento lleva `seccion`». Una regla que vale para una sola propiedad lleva su `propertyAlias`.
-4. Guárdalas con `gtm_save_conventions`, sin preguntar. Vuelve a escribir lo aprendido y conserva las correcciones.
+4. Guárdalas con `gtm_save_conventions`, sin preguntar. Vuelve a escribir lo aprendido y conserva las correcciones. Si responde sin error, quedaron guardadas: no las vuelvas a leer para comprobarlo.
 5. Cuenta lo que encontraste, en este orden:
    - una frase con el estilo general, por ejemplo «Usa eventos propios del sitio en la capa de datos, en camelCase y en español»;
-   - **Hallazgos**: el mapa de sitio, contenedor y GA4; cómo nombra eventos, parámetros, tags y triggers; qué es común (`common`, solo con dos propiedades o más) y qué es propio de cada una; y qué llega a GA4 sin salir de ningún contenedor (`notFromContainer`);
+   - **Hallazgos**: el mapa de sitio, contenedor y GA4, por su nombre (`containerName` y el `name` de cada GA4); cómo nombra eventos, parámetros, tags y triggers; qué es común (`common`, solo con dos propiedades o más) y qué es propio de cada una; y qué llega a GA4 sin salir de ningún contenedor (`notFromContainer`);
    - **Avisos**: lo que no se pudo mirar (`notReviewed`), lo que quedó fuera de la respuesta (`omitted`), los entornos de pruebas y hosts apartados (`otherHosts`), los `conflicts` con sus dos formas y sin juzgarlas, y cada contradicción con una corrección (`contradictions`), que se mantiene;
    - las reglas guardadas, dónde quedó el archivo y que puede corregirlo.
 

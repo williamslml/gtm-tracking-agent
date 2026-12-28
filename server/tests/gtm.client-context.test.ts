@@ -82,6 +82,7 @@ describe('analizar las convenciones', () => {
     expect(ga4).toEqual([
       {
         propertyId: '30',
+        name: '',
         events: [{ name: 'page_view', count: 900 }, { name: 'verPlan', count: 40 }, { name: 'compraOk', count: 12 }, { name: 'lead_crm', count: 7 }],
         customDimensions: [{ parameterName: 'planNombre', displayName: 'Plan', scope: 'EVENT' }],
       },
