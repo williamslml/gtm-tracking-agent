@@ -80,7 +80,7 @@ La persona confirma en un diálogo:
 
 - los roles y, en el mismo diálogo, la primera escritura en los contenedores con rol, con la cuenta de GTM y la de Google;
 - la primera escritura en un contenedor sin roles confirmados;
-- cada plataforma que conecta, con su ID y, si la usa, la plantilla de terceros, y cada cambio de ese ID;
+- las plataformas que conecta, cada una con su ID y, si la usa, la plantilla de terceros (varias juntas en un diálogo), y cada cambio de ese ID. Lo que ya estaba conectado igual no se vuelve a preguntar;
 - cada publicación;
 - borrar tags, triggers y variables, con la lista completa;
 - la instalación y la migración del SDK;

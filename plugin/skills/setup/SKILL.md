@@ -22,7 +22,7 @@ Con un pedido concreto, haz solo esa parte. Sin pedido, revisa el estado y sigue
 5. **Roles y estilo.** Llama a `gtm_detect_container_roles` con la dirección del sitio, o con las páginas que ya haya dado. Explica la sugerencia en una frase y confirma con `gtm_confirm_container_roles`, con todos los contenedores en `containers`: abre un solo diálogo, que cubre también el permiso para modificar sus workspaces. Toma el estilo que ya usa el contenedor.
 6. **GA4.** Muestra las propiedades de GA4 disponibles y vincula la elegida con `gtm_link_ga4`. Toma el ID de medición (G-…) de lo publicado; si no está, pídelo: está en GA4, en Administrar, Flujos de datos. Si `warnings` dice que el contenedor envía a otro ID, no sigas hasta aclararlo.
 7. **Monitoreo.** Opcional. Si ya hay eventos publicados, di en una línea cuáles conviene vigilar, los pocos que importan. Agrégalos con `gtm_set_monitored_events` solo si la persona los pide.
-8. **Plataformas.** Opcional. Con `gtm_suggest_platforms` ves las que reconoce en lo publicado: dilas en una línea. Conecta con `gtm_connect_platform` solo las que la persona pida.
+8. **Plataformas.** Opcional. Con `gtm_suggest_platforms` ves las que reconoce en lo publicado: dilas en una línea. Conecta solo las que la persona pida, todas en una llamada a `gtm_connect_platform`.
 9. **SDK.** Opcional, y solo en propiedades constructoras. Pregunta siempre cuál usar, junto con las demás dudas. Mira abajo.
 
 ## SDK

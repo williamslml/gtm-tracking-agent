@@ -5,13 +5,16 @@ import { baseHasOwnGalleryTemplate, galleryRefFor, getPlatformSpec, platformNeed
 import {
   findDuplicateDestinations,
   getPlatformConsentById,
+  getPlatformConsents,
   grantPlatformConsent,
   listPlatformConnections,
   revokePlatformConsent,
   updatePlatformConsent,
+  type PlatformScopeInput,
 } from '../../gtm/platform-consents.js';
-import { describeScopeText } from '../../gtm/container-roles.js';
+import { buildScope, describeScopeText } from '../../gtm/container-roles.js';
 import { suggestPlatforms } from '../../gtm/platform-suggestions.js';
+import { dialogText } from '../../lib/dialog.js';
 import { AppError } from '../../lib/errors.js';
 import { aliasParam, idParam, workspaceParam, type Registrar } from '../tool.js';
 import * as gtm from '../tools/gtm.tools.js';
@@ -42,6 +45,61 @@ function templatesOf(spec: PlatformSpec): string[] {
 
 async function duplicates(client: string, alias: string): Promise<string[]> {
   return findDuplicateDestinations(await listPlatformConnections(client)).filter((text) => text.includes(alias));
+}
+
+interface ConnectionInput {
+  platform: PlatformId;
+  platformId: string;
+  alias?: string | null;
+  scope?: PlatformScopeInput;
+}
+
+interface PlannedConnection {
+  input: ConnectionInput;
+  spec: PlatformSpec;
+  templates: string[];
+}
+
+/** Separa lo que hay que confirmar de lo que ya está igual y de lo que no vale. */
+async function planConnections(propertyAlias: string, requested: readonly ConnectionInput[]) {
+  const saved = (await getPlatformConsents(propertyAlias)).filter((item) => item.revokedAt === null);
+  const ready: PlannedConnection[] = [];
+  const alreadyConnected: Array<{ platform: PlatformId; platformId: string }> = [];
+  const excluded: Array<{ platform: PlatformId; platformId: string; reason: string }> = [];
+  const seen = new Set<string>();
+  for (const input of requested) {
+    const { platform, platformId, alias, scope } = input;
+    try {
+      const spec = getPlatformSpec(platform)!;
+      assertPlatformId(platform, platformId);
+      if (seen.has(`${platform}:${platformId}`)) throw new AppError('VALIDATION_ERROR', 'Ese destino está repetido en la lista.');
+      seen.add(`${platform}:${platformId}`);
+      if (scope) buildScope({ scope }, null);
+      const ref = galleryRefFor(spec, 'event');
+      const existing = saved.find((item) => item.platform === platform && item.platformId === platformId);
+      const isSame =
+        existing !== undefined &&
+        (alias === undefined || alias === existing.alias) &&
+        scope === undefined &&
+        (existing.galleryRepository ?? null) === (ref?.repository ?? null) &&
+        (existing.galleryOwner ?? null) === (ref?.owner ?? null);
+      if (isSame) alreadyConnected.push({ platform, platformId });
+      else ready.push({ input, spec, templates: templatesOf(spec) });
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      excluded.push({ platform, platformId, reason: error.message });
+    }
+  }
+  return { ready, alreadyConnected, excluded };
+}
+
+function describeConnection({ input, spec, templates }: PlannedConnection): string {
+  return [
+    `${spec.label}: ${dialogText(input.platformId)}`,
+    ...(input.alias ? [`Nombre corto: ${dialogText(input.alias)}`] : []),
+    ...(input.scope === undefined ? [] : [`Alcance: ${input.scope ? dialogText(describeScopeText(buildScope({ scope: input.scope }, null)), 200) : 'el del contenedor'}`]),
+    ...templates.map((name) => `Plantilla de terceros: ${name}`),
+  ].join('\n');
 }
 
 export function registerPlatformTools(tool: Registrar): void {
@@ -77,39 +135,52 @@ export function registerPlatformTools(tool: Registrar): void {
   });
 
   tool('gtm_connect_platform', {
-    title: 'Conectar una plataforma',
+    title: 'Conectar plataformas',
     description:
-      'Conecta una plataforma de destino con el ID que dio la persona: nunca lo inventes. Si usa una plantilla de terceros, la persona la acepta en un diálogo. scope limita el destino a una parte del sitio; sin él, hereda el alcance del contenedor.',
-    input: { propertyAlias: aliasParam, platform: platformParam, platformId: idParam, alias: shortName.optional(), scope: scopeParam.nullable().optional() },
+      'Conecta plataformas de destino con los ID que dio la persona: nunca los inventes. Manda juntas todas las que pida de una propiedad: en un solo diálogo ve cada ID y la plantilla de terceros que use. Un ID inválido o repetido queda en excluded; lo que ya estaba conectado igual va en alreadyConnected, sin preguntar. scope limita el destino a una parte del sitio; sin él, hereda el alcance del contenedor.',
+    input: {
+      propertyAlias: aliasParam,
+      platforms: z
+        .array(z.object({ platform: platformParam, platformId: idParam, alias: shortName.optional(), scope: scopeParam.nullable().optional() }))
+        .min(1)
+        .max(15),
+    },
     access: 'local',
     idempotent: true,
-    run: async ({ propertyAlias, platform, platformId, alias, scope }, { ask, email }) => {
+    run: async ({ propertyAlias, platforms }, { ask, email }) => {
       const property = await getProperty(propertyAlias);
-      const spec = getPlatformSpec(platform)!;
-      assertPlatformId(platform, platformId);
+      const { ready, alreadyConnected, excluded } = await planConnections(propertyAlias, platforms);
+      if (ready.length === 0) {
+        if (alreadyConnected.length === 0) throw new AppError('VALIDATION_ERROR', `No se conectó nada. ${excluded.map((item) => item.reason).join(' ')}`);
+        return { connected: [], alreadyConnected, excluded, failed: [], warnings: await duplicates(property.client, propertyAlias) };
+      }
       const consentedBy = await email();
-      const templates = templatesOf(spec);
+      const hasTemplates = ready.some((item) => item.templates.length > 0);
+      const isOne = ready.length === 1;
       await ask({
         message: [
-          `Conectar ${spec.label} (${platformId}) en ${propertyAlias} (${property.containerPublicId ?? property.containerId}).`,
-          ...(templates.length > 0
-            ? ['', 'Se instalará en el workspace una plantilla de la galería de GTM, con código de terceros y los permisos que ella pide:', ...templates.map((name) => `- ${name}`)]
-            : []),
-        ].join('\n'),
-        confirm: templates.length > 0 ? 'Acepto instalar la plantilla' : 'Conectar este destino',
+          isOne ? '¿Conectar este destino?' : `¿Conectar ${ready.length} destinos?`,
+          `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})`,
+          ...ready.map(describeConnection),
+          ...(hasTemplates ? ['Las plantillas son código de terceros de la galería de GTM y se instalan en el workspace con los permisos que piden.'] : []),
+          ...(excluded.length > 0 ? [`Quedan fuera:\n${excluded.map((item) => dialogText(`${item.platformId}: ${item.reason}`, 200)).join('\n')}`] : []),
+        ].join('\n\n'),
+        confirm: hasTemplates ? 'Acepto conectar e instalar las plantillas' : isOne ? 'Conectar este destino' : 'Conectar estos destinos',
       });
-      const ref = galleryRefFor(spec, 'event');
-      const connection = await grantPlatformConsent({
-        propertyAlias,
-        platform,
-        platformId,
-        alias,
-        scope,
-        galleryOwner: ref?.owner,
-        galleryRepository: ref?.repository,
-        consentedBy,
-      });
-      return { connection, warnings: await duplicates(property.client, propertyAlias) };
+
+      const connected = [];
+      const failed: Array<{ platform: PlatformId; platformId: string; reason: string }> = [];
+      for (const { input, spec } of ready) {
+        const ref = galleryRefFor(spec, 'event');
+        try {
+          connected.push(
+            await grantPlatformConsent({ propertyAlias, ...input, galleryOwner: ref?.owner, galleryRepository: ref?.repository, consentedBy })
+          );
+        } catch (error) {
+          failed.push({ platform: input.platform, platformId: input.platformId, reason: error instanceof AppError ? error.message : 'No se pudo guardar.' });
+        }
+      }
+      return { connected, alreadyConnected, excluded, failed, warnings: await duplicates(property.client, propertyAlias) };
     },
   });
 

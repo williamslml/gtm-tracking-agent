@@ -12,6 +12,7 @@ const { createServer } = await import('../src/mcp/server.js');
 const { fakeGtm, registerTestProperty } = await import('./helpers/fake-gtm.js');
 const { connections } = await import('../src/stape/connection.js');
 const { addEvent, fingerprintOf } = await import('./helpers/release.js');
+const { getPlatformConsents } = await import('../src/gtm/platform-consents.js');
 const { getPendingItem, updatePendingItemQaResult } = await import('../src/gtm/pending-items.js');
 const { getContainerRole } = await import('../src/gtm/container-roles.js');
 const { deleteElements } = await import('../src/mcp/tools/gtm-delete.tools.js');
@@ -241,12 +242,58 @@ describe('aprobar a mano varias pruebas', () => {
   });
 });
 
+describe('conectar varias plataformas', () => {
+  const connectAll = (call: Awaited<ReturnType<typeof connect>>['call'], platforms: unknown[]) => call('gtm_connect_platform', { propertyAlias: 'sitio', platforms });
+  const active = async () => (await getPlatformConsents('sitio')).map((item) => item.platformId).sort();
+  const ga4 = { platform: 'ga4', platformId: 'G-ABC1234' };
+  const tiktok = { platform: 'tiktok', platformId: 'CABC123456' };
+
+  it('un diálogo con cada ID y plantilla; lo inválido o repetido queda fuera', async () => {
+    await registerTestProperty('sitio');
+    const { call, questions } = await connect();
+    const { data } = await connectAll(call, [ga4, tiktok, { platform: 'meta', platformId: 'no-es-un-id' }, ga4]);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toMatch(/^¿Conectar 2 destinos\?/);
+    expect(questions[0]).toContain('G-ABC1234');
+    expect(questions[0]).toContain('CABC123456');
+    expect(questions[0]).toContain('luratic/');
+    expect(questions[0]).toMatch(/Quedan fuera:[\s\S]*no-es-un-id[\s\S]*G-ABC1234/);
+    expect(data.connected).toHaveLength(2);
+    expect(data.excluded).toHaveLength(2);
+    expect(await active()).toEqual(['CABC123456', 'G-ABC1234']);
+  });
+
+  it('cancelar no guarda nada y sin nada válido no hay diálogo', async () => {
+    await registerTestProperty('sitio');
+    const cancelled = await connect({ action: 'cancel' });
+    expect((await connectAll(cancelled.call, [ga4, tiktok])).error).toBe(true);
+    expect(await active()).toEqual([]);
+    const { call, questions } = await connect();
+    expect((await connectAll(call, [{ platform: 'ga4', platformId: 'mal' }])).error).toBe(true);
+    expect(questions).toEqual([]);
+  });
+
+  it('lo que ya está conectado igual no se vuelve a preguntar', async () => {
+    await registerTestProperty('sitio');
+    const { call, questions } = await connect();
+    await connectAll(call, [ga4]);
+    const { data } = await connectAll(call, [ga4]);
+    expect(questions).toHaveLength(1);
+    expect(data.alreadyConnected).toHaveLength(1);
+    await connectAll(call, [ga4, tiktok]);
+    expect(questions).toHaveLength(2);
+    expect(questions[1]).not.toContain('G-ABC1234');
+    await connectAll(call, [{ ...ga4, alias: 'uno' }]);
+    expect(questions).toHaveLength(3);
+  });
+});
+
 describe('cambiar el ID de un destino', () => {
   it('lo confirma la persona; cambiar solo el nombre no pregunta', async () => {
     await registerTestProperty('sitio');
     const { call, questions } = await connect();
-    const connected = await call('gtm_connect_platform', { propertyAlias: 'sitio', platform: 'ga4', platformId: 'G-ABC1234' });
-    const connectionId = connected.data.connection.id;
+    const connected = await call('gtm_connect_platform', { propertyAlias: 'sitio', platforms: [{ platform: 'ga4', platformId: 'G-ABC1234' }] });
+    const connectionId = connected.data.connected[0].id;
     await call('gtm_update_platform_connection', { connectionId, alias: 'uno' });
     expect(questions).toHaveLength(1);
     await call('gtm_update_platform_connection', { connectionId, platformId: 'G-XYZ9876' });

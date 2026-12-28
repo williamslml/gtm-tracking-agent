@@ -109,12 +109,14 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | `gtm_get_platform_status(propertyAlias, workspaceId)` | L | Por plataforma: consentimiento, plantilla, base y publicación. |
 | `gtm_suggest_platforms(propertyAlias)` | L | IDs de plataformas que ya usa lo publicado. |
 | `gtm_list_platform_connections(client?)` | L | Destinos conectados, su alcance y los repetidos. |
-| `gtm_connect_platform(propertyAlias, platform, platformId, alias?, scope?)` | P D | Conecta un destino. La persona confirma el ID y, si la usa, la plantilla de terceros. |
+| `gtm_connect_platform(propertyAlias, platforms)` | P D | Conecta destinos. En un solo diálogo, la persona confirma cada ID y las plantillas de terceros que usen. |
 | `gtm_update_platform_connection(connectionId, platformId?, alias?, scope?)` | P D | Cambia los datos de un destino. Si cambia el ID, la persona lo confirma. |
 | `gtm_disconnect_platform(connectionId)` | P | Quita el consentimiento. No borra tags. |
 | `gtm_list_templates(propertyAlias, workspaceId)` | L | Plantillas de la galería instaladas. |
 | `gtm_get_template(propertyAlias, workspaceId, templateId)` | L | Campos que declara una plantilla. |
 | `gtm_ensure_template_installed(propertyAlias, workspaceId, platform, galleryOwner?, galleryRepository?)` | G | Instala la plantilla. Exige el consentimiento guardado. La revisión la decide el catálogo; si fija una, no usa una plantilla instalada con otra o modificada. |
+
+`platforms` tiene de 1 a 15 elementos `{ platform, platformId, alias?, scope? }` de una propiedad. Un ID inválido o repetido queda en `excluded` y se ve en el diálogo; lo que ya está conectado igual va en `alreadyConnected` y no se pregunta. Cancelar no guarda nada, y si no queda nada que confirmar no hay diálogo. Devuelve `connected`, `alreadyConnected`, `excluded`, `failed` y `warnings`.
 
 Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clarity`, `linkedin`, `x_ads`.
 
