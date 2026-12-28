@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"conventions": null, "limitations": [], "decisions": []}
+{"conventions": null, "common": null, "corrections": [], "conflicts": [], "records": [], "stale": null}

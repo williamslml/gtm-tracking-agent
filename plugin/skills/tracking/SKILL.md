@@ -26,7 +26,7 @@ Carga la skill del comando que corresponda. Si la persona no usó un comando, el
 | La persona quiere | Skill |
 |---|---|
 | Conectar Google, agregar una propiedad, definir roles, estilos, GA4 o plataformas, o entender un error de conexión | `setup` |
-| Aprender cómo etiqueta un cliente, ver lo que se sabe de él o anotar una limitación o una decisión | `client-context` |
+| Aprender cómo etiqueta un cliente, ver lo que se sabe de él o anotar una limitación, una decisión o una corrección | `client-context` |
 | Saber qué está mal en su contenedor | `audit` |
 | Medir algo nuevo, cambiarlo, pausarlo o borrarlo | `manage` |
 | Corregir algo que falla: no llega, llega duplicado o trae datos equivocados | `fix` |
@@ -70,11 +70,16 @@ Cuando la condición ya tiene un diálogo del plugin, como publicar o borrar, di
 
 Cada cliente y cada sitio tienen lo suyo. Para no descubrirlo ni preguntarlo otra vez:
 
-- **Antes de crear, corregir o publicar,** llama a `gtm_get_client_context`. Trae las convenciones del cliente y sus limitaciones y decisiones. Respétalas sin volver a preguntar, y di cuál aplicaste si cambia el resultado.
+- **Antes de crear, corregir o publicar,** llama a `gtm_get_client_context`. Trae las convenciones de la propiedad y sus limitaciones y decisiones. Respétalas sin volver a preguntar, y di cuál aplicaste si cambia el resultado.
+  - `corrections` es lo que dictó la persona y vale por encima de lo aprendido.
+  - Con `conventions.inherited`, la propiedad no tiene eventos propios y sigue lo común del cliente.
+  - Con eventos propios gana lo suyo, aunque otra propiedad lo haga distinto. Un `conflicts` se pregunta solo si vas a nombrar algo afectado y la propiedad no tiene su propia forma ni una corrección.
+  - Si `stale` trae un motivo, dilo una sola vez, en una línea en **Avisos**, y sigue con el pedido.
 - **Cuando descubras una limitación** que va a repetirse, anótala con `gtm_record_client_note` y `kind: 'limitation'`. Por ejemplo, que el sitio bloquea la prueba automática, que el menú del teléfono es otro componente o que su política de contenido no deja cargar jsDelivr.
 - **Cuando la persona decida algo** que vale para después, anótalo con `kind: 'decision'` y su motivo. Por ejemplo, que no se mide cierto formulario o que solo se usa el estilo nativo.
 - Anota hechos del cliente, cortos y sin datos personales. No anotes lo que vale solo para esta conversación.
-- Si una anotación ya no es cierta, dilo: la persona la corrige en `limitations.md` o en `decisions.md`.
+- **Cuando la persona corrija cómo etiqueta el cliente,** anótalo con `kind: 'correction'`, y con `allProperties` si vale para todas sus propiedades.
+- Si una anotación ya no es cierta, dilo: la persona la corrige en `limitations.md`, en `decisions.md` o en `conventions.md`.
 
 ## Versión nueva del SDK
 

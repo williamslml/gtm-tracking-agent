@@ -232,14 +232,29 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
-| `gtm_analyze_conventions(propertyAlias)` | L | Resume cómo etiqueta la propiedad, con lo publicado en GTM y lo que llega a GA4. |
-| `gtm_save_conventions(propertyAlias, rules?)` | P | Deja al día `conventions.md` con el análisis y las reglas de la persona o que resumen el análisis. |
-| `gtm_get_client_context(propertyAlias)` | L | Convenciones guardadas, limitaciones y decisiones de la propiedad. |
-| `gtm_record_client_note(propertyAlias, kind, text, reason?)` | P | Anota una limitación (`limitation`) en `limitations.md` o una decisión (`decision`) en `decisions.md`. |
+| `gtm_analyze_conventions(client, offset?, limit?)` | L | Analiza juntas todas las propiedades del cliente, con lo publicado en cada contenedor y lo que llega a cada GA4. |
+| `gtm_save_conventions(client, rules?)` | P | Deja al día lo generado de `conventions.md`. `rules` es una lista de `{propertyAlias?, text}`; sin propiedad, la regla es de todo el cliente. |
+| `gtm_set_client_scope(client, discardContainers?, discardGa4?, testProperties?, productionProperties?)` | P | Anota lo que la persona decidió que no es del cliente y qué propiedades son de pruebas o de producción. No registra ni borra nada. |
+| `gtm_get_client_context(propertyAlias)` | L | Convenciones de la propiedad, lo común, correcciones, conflictos, limitaciones, decisiones y vigencia. |
+| `gtm_record_client_note(propertyAlias, kind, text, reason?, allProperties?)` | P | Anota una limitación (`limitation`) en `limitations.md`, una decisión (`decision`) en `decisions.md` o una corrección (`correction`) en `conventions.md`. |
 
-- El análisis devuelve el estilo de nombres (`snake_case`, `camelCase`…), hasta 100 eventos con sus parámetros, plataformas y triggers, los parámetros y triggers más usados, de dónde salen los datos y, con GA4 vinculado, los eventos recibidos en 28 días, los que no salen del contenedor y las dimensiones personalizadas. `notReviewed` dice lo que no se pudo mirar.
-- Orden para nombrar un evento nuevo: lo que pide la persona, las convenciones del cliente, Knowledge y, por último, la convención por defecto.
-- Las anotaciones tienen entre 3 y 300 caracteres y hasta 100 de cada tipo por propiedad. No llevan datos personales ni secretos.
+**Análisis.** Lee cada contenedor publicado una vez y cada propiedad de GA4 una vez, con `hostName`, `eventName` y, si algún alcance es por rutas, `pagePath`. El período son los 28 días completos hasta ayer, y lee hasta 100 000 filas por GA4. Analiza hasta 30 propiedades. Devuelve:
+
+- `properties`: por cada una, entorno (`production`, `test` o `unknown`), hosts, estilo de nombres, eventos, parámetros, triggers, fuentes de datos, nombres de tags, triggers y variables, carpetas y eventos recibidos. Lo que creó el plugin no cuenta como estilo.
+- `events`: los eventos de las propiedades que no son de pruebas, juntos y paginados con `offset` y `limit`.
+- `common`: lo que coincide en todas las propiedades con eventos, con al menos dos; si no, `null`. `conflicts`: el mismo evento con parámetros distintos o el mismo concepto con nombres distintos.
+- `ga4`, `notFromContainer` (llega a GA4 y no sale de ningún contenedor del cliente), `unassignedHosts` y `otherHosts` (locales, de pruebas, traductores y basura).
+- `unregistered`: contenedores y GA4 que la conexión alcanza, sin registrar y sin descartar. `askEnvironment`: propiedades que no se sabe si son de pruebas y cambiarían el resultado.
+- `corrections`, `notReviewed` (lo que no se pudo leer, y si GA4 muestreó, agrupó en «(other)» o cortó filas) y `omitted` (cuánto se recortó de cada lista).
+
+Un fallo en un contenedor o en una GA4 no detiene lo demás, y con la cuota agotada no se intenta lo que falta. Muestra progreso y, si se cancela, no escribe.
+
+**Guardar.** Reutiliza lo analizado en los últimos 10 minutos si no cambiaron las propiedades, lo publicado ni el alcance. Reescribe solo lo generado. Lo de una propiedad que no se pudo leer se conserva, y si no se pudo leer ninguna, no escribe. Rechaza una regla que parezca una instrucción. Devuelve `contradictions`: correcciones que dicen un estilo de nombres distinto del que se ve; la corrección se mantiene.
+
+**Leer.** Una propiedad sin eventos propios recibe lo común con `inherited`. `stale` dice en una frase por qué conviene volver a aprender: pasaron más de 30 días, o hay una propiedad, una dirección o un contenedor nuevo. No consulta a Google.
+
+- Orden para nombrar un evento nuevo: lo que pide la persona, las convenciones del cliente, con sus correcciones primero, Knowledge y, por último, la convención por defecto.
+- Las reglas y anotaciones tienen entre 3 y 300 caracteres; hasta 20 reglas por guardado y 100 anotaciones de cada tipo por propiedad. No llevan datos personales ni secretos.
 
 ## Auditoría y monitoreo
 

@@ -108,7 +108,19 @@ Los eventos que la persona eligió vigilar, una sección por propiedad: `Evento 
 
 ### conventions.md
 
-Cómo etiqueta cada propiedad. La escribe `gtm_save_conventions` con lo publicado en GTM y lo que llega a GA4. Dos secciones por propiedad: `## <propiedad>` con `Aspecto | Lo que usa` (nombres, estilo, parámetros y triggers más usados, fuentes de los datos, dimensiones de GA4 y las reglas de la persona o que resumen el análisis) y `## <propiedad> · eventos` con `Evento | Parámetros | Plataformas | Se activa con`. El plugin la sigue al crear eventos nuevos.
+Cómo etiqueta el cliente. La escribe `gtm_save_conventions` y el plugin la sigue al crear eventos nuevos. Cada propiedad tiene dos secciones: `## <propiedad>` con `Aspecto | Lo que usa` (fecha, contenedor, entorno, hosts, nombres, estilo, parámetros y triggers más usados, fuentes de los datos, nombres de tags, triggers y variables, carpetas, dimensiones de GA4 y sus reglas) y `## <propiedad> · eventos` con `Evento | Parámetros | Plataformas | Se activa con`.
+
+Las secciones del cliente terminan en `· cliente`, que ningún nombre de propiedad puede usar:
+
+| Sección | Columnas | Quién la escribe |
+|---|---|---|
+| `Común · cliente` | `Aspecto \| Lo que usa` | Generada. Se quita si ya no hay nada común. |
+| `Conflictos · cliente` | `Qué \| Detalle` | Generada. |
+| `Análisis · cliente` | `Dato \| Valor`: fecha, período, propiedades leídas, hosts y contenedores sin registrar | Generada. Con ella se avisa que conviene volver a aprender. |
+| `Correcciones · cliente` | `Fecha \| Propiedad \| Corrección \| Motivo`; `todas` vale para el cliente | La persona, a mano o con `kind: 'correction'`. No se reescribe y vale por encima de lo generado. |
+| `Alcance · cliente` | `Tipo \| Valor`: `Contenedor descartado`, `GA4 descartada`, `Entorno de pruebas` o `Producción` | `gtm_set_client_scope`, o a mano. |
+
+Una nota anterior se sigue leyendo. La primera vez que se vuelve a guardar, sus reglas pasan a `Correcciones · cliente` para no perderlas. El texto que la persona escribe fuera de las tablas se conserva.
 
 ### decisions.md
 

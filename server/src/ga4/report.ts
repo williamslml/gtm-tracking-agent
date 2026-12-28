@@ -65,10 +65,12 @@ export interface Ga4Rows {
   sampled: boolean;
   /** Google agrupó valores en «(other)»: puede faltar algún evento. */
   grouped: boolean;
+  /** Se llegó al tope de filas pedido y quedaron otras. */
+  truncated?: boolean;
 }
 
 /** Todas las páginas. Si falta una parte, falla: un reporte incompleto parecería una caída. */
-export async function runFullReport(request: Omit<Ga4ReportRequest, 'limit' | 'offset'>): Promise<Ga4Rows> {
+export async function runFullReport(request: Omit<Ga4ReportRequest, 'limit' | 'offset'>, maxRows = Infinity): Promise<Ga4Rows> {
   const result: Ga4Rows = { rows: [], sampled: false, grouped: false };
   for (;;) {
     const report = await api.runReport({ ...request, limit: PAGE_SIZE, offset: result.rows.length });
@@ -83,6 +85,7 @@ export async function runFullReport(request: Omit<Ga4ReportRequest, 'limit' | 'o
     result.grouped ||= report.metadata?.dataLossFromOtherRow === true;
     // Sin `rowCount`, una página llena puede no ser la última.
     if (report.rowCount == null ? page.length < PAGE_SIZE : result.rows.length >= report.rowCount) return result;
+    if (result.rows.length >= maxRows) return { ...result, truncated: true };
     if (page.length === 0) throw new AppError('GA4_API_ERROR', 'GA4 devolvió un reporte incompleto. Inténtalo nuevamente.');
   }
 }

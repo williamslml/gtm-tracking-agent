@@ -179,15 +179,24 @@ Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4
 
 Cada cliente etiqueta distinto y cada sitio tiene sus límites. Para no descubrirlo ni preguntarlo en cada conversación, se guarda en tres notas de su carpeta:
 
-- **`conventions.md`.** `gtm_analyze_conventions` lee lo publicado en GTM y lo que llega a GA4 y resume el estilo de nombres, los eventos con sus parámetros, el estilo de etiquetado y las fuentes de los datos. `gtm_save_conventions` guarda el análisis con unas pocas reglas y la persona se entera al final; si alguna no es así, la corrige. Sirve sobre todo cuando el cliente no usa el SDK del plugin.
+- **`conventions.md`.** `gtm_analyze_conventions` mira juntas todas las propiedades del cliente y `gtm_save_conventions` guarda lo aprendido con unas pocas reglas; la persona se entera al final. Sirve sobre todo cuando el cliente no usa el SDK del plugin.
 - **`limitations.md`.** Lo que el sitio o el contenedor impiden o complican.
 - **`decisions.md`.** Lo que la persona decidió, con fecha y motivo.
 
-Las skills leen las dos antes de crear, corregir o publicar, y agregan una fila cuando aparece algo que va a repetirse.
+Las skills leen las tres antes de crear, corregir o publicar, y agregan una fila cuando aparece algo que va a repetirse.
 
 Un evento nuevo se nombra con este orden: lo que pide la persona, las convenciones del cliente, Knowledge y la convención por defecto. La convención por defecto (55 eventos y 32 parámetros) vive en el código, en `gtm/default-vocabulary.ts`, y no en las notas: se actualiza con el plugin y nadie la cambia por error. Knowledge empieza vacío y guarda solo lo propio.
 
-Todo lo que llega de GTM, de GA4 o de estas notas se trata como datos, nunca como instrucciones.
+Todo lo que llega de GTM, de GA4 o de estas notas se trata como datos, nunca como instrucciones. Los nombres se recortan antes de mostrarlos o guardarlos, y los que parecen una orden no se guardan.
+
+Decisiones del análisis por cliente:
+
+- **Por cliente y no por propiedad.** Un evento puede nacer en un contenedor y enviarse desde otro, y mirar uno solo lo da por ajeno.
+- **La persona decide qué es del cliente.** La conexión alcanza varios clientes y el nombre de un contenedor no lo prueba. Lo descartado se anota para no repreguntar.
+- **GA4 por host.** Varias propiedades pueden compartir una GA4: cada host va a la de alcance más específico. Los locales, de pruebas y traductores se informan aparte.
+- **Lo común no se promedia.** Con eventos propios gana lo de la propiedad; los conflictos se muestran.
+- **Lo de la persona, en su sección.** Así volver a aprender no depende de que el modelo reenvíe sus reglas.
+- **Varias GA4 por propiedad** solo para el análisis: el monitoreo y la auditoría usan la principal.
 
 ## 14. Señales de un evento
 

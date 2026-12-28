@@ -4,7 +4,7 @@
 
 1. Busca el nombre en este orden y usa el primero que represente la acción:
    1. El que dio la persona.
-   2. Las convenciones del cliente, que trae `gtm_get_client_context`: sus eventos, su estilo de nombres y sus reglas.
+   2. Las convenciones del cliente, que trae `gtm_get_client_context`: primero sus correcciones y después sus eventos, su estilo de nombres y sus reglas, o lo común del cliente si la propiedad no tiene eventos.
    3. Su vocabulario propio, en `events` de `gtm_get_knowledge`.
    4. La convención por defecto del plugin, en `defaults` de `gtm_get_knowledge` y en [generated/default-events.md](generated/default-events.md). Un clic en un botón es `button_click` con `section`, `sub_section` y `option`, no un nombre nuevo por botón.
 

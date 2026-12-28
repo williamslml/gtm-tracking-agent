@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"file":"Tienda/conventions.md","events":1,"rules":1}
+{"file": "Demo/conventions.md", "properties": [{"propertyAlias": "Tienda Demo", "events": 1}], "common": false, "rules": 1, "conflicts": 0, "contradictions": [], "notReviewed": []}
