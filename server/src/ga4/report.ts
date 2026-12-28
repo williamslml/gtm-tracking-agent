@@ -1,6 +1,6 @@
 /** Lecturas de GA4 en vivo. No se guarda ninguna métrica. */
 import { AppError } from '../lib/errors.js';
-import { getProperty, setGa4Link, type GtmPropertyRecord } from '../gtm/client.js';
+import { getProperty, setGa4Link, setOtherGa4, type GtmPropertyRecord } from '../gtm/client.js';
 import { stapeGa4Client, type Ga4Api, type Ga4CustomDimension, type Ga4ReportRequest } from './stape-client.js';
 
 const PAGE_SIZE = 50_000;
@@ -33,6 +33,24 @@ export async function linkGa4(propertyAlias: string, ga4PropertyId: string, meas
   const { timeZone } = await api.getProperty(ga4PropertyId);
   if (!timeZone) throw new AppError('GA4_API_ERROR', `La propiedad de GA4 "${ga4PropertyId}" no informó su zona horaria.`);
   return setGa4Link(propertyAlias, { ga4PropertyId, measurementId, timezone: timeZone });
+}
+
+/** Otra GA4 a la que también envía esa propiedad. La principal sigue siendo la que se vigila. */
+export async function linkOtherGa4(propertyAlias: string, ga4PropertyId: string, measurementId: string | null): Promise<GtmPropertyRecord> {
+  const property = await getProperty(propertyAlias);
+  if (!property.ga4PropertyId) throw new AppError('VALIDATION_ERROR', `"${propertyAlias}" no tiene una GA4 principal. Vincúlala primero.`);
+  if (property.ga4PropertyId === ga4PropertyId) return property;
+  await api.getProperty(ga4PropertyId);
+  const previous = property.otherGa4.find((link) => link.propertyId === ga4PropertyId);
+  const link = { propertyId: ga4PropertyId, measurementId: measurementId ?? previous?.measurementId ?? null };
+  return setOtherGa4(propertyAlias, [...property.otherGa4.filter((item) => item.propertyId !== ga4PropertyId), link]);
+}
+
+/** Sin ID quita todo. Con uno, solo ese: si es la principal, quita el vínculo entero. */
+export async function unlinkGa4(propertyAlias: string, ga4PropertyId?: string): Promise<GtmPropertyRecord> {
+  const property = await getProperty(propertyAlias);
+  if (!ga4PropertyId || ga4PropertyId === property.ga4PropertyId) return setGa4Link(propertyAlias, null);
+  return setOtherGa4(propertyAlias, property.otherGa4.filter((link) => link.propertyId !== ga4PropertyId));
 }
 
 /** Parámetros que el cliente registró en GA4 como dimensiones personalizadas. */

@@ -90,7 +90,7 @@ Una sección por propiedad:
 | Zona horaria | America/Lima |
 ```
 
-También admite Descripción, Rutas, Recibe eventos de e ID de medición. Las listas se separan con ` · `. El nombre de la propiedad es único entre todos los clientes, tiene hasta 60 caracteres y no lleva `#`, `|`, `·`, `,` ni `;`.
+También admite Descripción, Rutas, Recibe eventos de, ID de medición y Otras propiedades de GA4 (cada una como `300000001 G-XXXXXXXXXX`). Las listas se separan con ` · `. El nombre de la propiedad es único entre todos los clientes, tiene hasta 60 caracteres y no lleva `#`, `|`, `·`, `,` ni `;`.
 
 Puedes editarlo a mano. Si cambias el contenedor o los roles, el plugin vuelve a pedir la confirmación antes de escribir en GTM.
 

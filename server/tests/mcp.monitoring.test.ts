@@ -71,6 +71,20 @@ it('al vincular avisa si el contenedor envía a otro ID de medición', async () 
   expect((await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100200', measurementId: 'G-ABCD1234' })).warnings).toEqual([]);
 });
 
+it('admite otra GA4 en la misma propiedad sin cambiar la que se vigila', async () => {
+  await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100200', measurementId: 'G-ABCD1234' });
+  const extra = await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100300', measurementId: 'G-EXTRA999', additional: true });
+  expect(extra).toMatchObject({ ga4PropertyId: '100200', otherGa4: [{ propertyId: '100300', measurementId: 'G-EXTRA999' }] });
+  await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100300', additional: true });
+  expect((await getProperty('con-ga4')).otherGa4).toEqual([{ propertyId: '100300', measurementId: 'G-EXTRA999' }]);
+  await call('gtm_unlink_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100300' });
+  expect(await getProperty('con-ga4')).toMatchObject({ ga4PropertyId: '100200', otherGa4: [] });
+});
+
+it('la otra GA4 exige una principal', async () => {
+  await expect(call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100300', additional: true })).rejects.toThrow('principal');
+});
+
 it('sin propiedad resume todas y dice cuáles no pudo revisar', async () => {
   await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100200' });
   await watch();

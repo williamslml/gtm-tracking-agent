@@ -32,6 +32,10 @@ function toRecord(note: PropertyNote, state = readState()): GtmPropertyRecord {
     ga4PropertyId: note.ga4PropertyId,
     measurementId: note.measurementId,
     timezone: note.timezone,
+    otherGa4: note.otherGa4.flatMap((item) => {
+      const [propertyId = '', measurementId] = item.split(/\s+/);
+      return /^\d+$/.test(propertyId) ? [{ propertyId, measurementId: measurementId ?? null }] : [];
+    }),
     activeWorkspaceId: local.activeWorkspaceId,
     qaEnvironmentId: local.qaEnvironmentId,
     trackingSdkTagId: local.trackingSdkTagId,
@@ -96,6 +100,7 @@ export async function registerProperty(input: {
     ga4PropertyId: null,
     measurementId: null,
     timezone: null,
+    otherGa4: [],
     ...sameName,
     alias,
     client,
@@ -209,7 +214,12 @@ export async function setGa4Link(
   alias: string,
   link: { ga4PropertyId: string; measurementId: string | null; timezone: string } | null
 ): Promise<GtmPropertyRecord> {
-  patchNote(alias, link ?? { ga4PropertyId: null, measurementId: null, timezone: null });
+  patchNote(alias, link ?? { ga4PropertyId: null, measurementId: null, timezone: null, otherGa4: [] });
+  return getProperty(alias);
+}
+
+export async function setOtherGa4(alias: string, links: ReadonlyArray<{ propertyId: string; measurementId: string | null }>): Promise<GtmPropertyRecord> {
+  patchNote(alias, { otherGa4: links.map((link) => [link.propertyId, link.measurementId].filter(Boolean).join(' ')) });
   return getProperty(alias);
 }
 
