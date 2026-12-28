@@ -64,6 +64,8 @@ export interface PropertyStyle {
   containerVersionId: string | null;
   /** false: no se pudo leer el contenedor, así que no se toca lo que ya estaba guardado. */
   read: boolean;
+  /** false: falló alguna de sus GA4, así que se conserva lo que se sabía de ella. */
+  ga4Read: boolean;
   environment: Environment;
   hosts: string[];
   ga4Properties: string[];
@@ -144,7 +146,8 @@ function screen(names: readonly string[], dropped: Set<string>): string[] {
       dropped.add(name);
       return [];
     }
-    return safeName(name) || [];
+    // Las notas separan las listas con comas: una dentro de un nombre inventaría otro.
+    return safeName(name.replace(/,/g, ' ')) || [];
   });
 }
 
@@ -365,6 +368,7 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       containerPublicId: property.containerPublicId,
       containerVersionId: live?.containerVersionId ?? null,
       read: data.versions.has(alias),
+      ga4Read: [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)].every((id) => !id || data.ga4.some((item) => item.propertyId === id)),
       environment: environmentOf(property, containerName(property), choices, hosts.get(alias)!.size > 0),
       hosts: [...hosts.get(alias)!].slice(0, MAX_LIST),
       ga4Properties: [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)].filter((id): id is string => Boolean(id)),
@@ -496,7 +500,7 @@ export function compact(analysis: ClientAnalysis, { offset = 0, limit = 50 }: { 
   const end = offset + limit;
   return {
     ...analysis,
-    properties: analysis.properties.map(({ events: own, read: _read, ...property }) => ({ ...property, eventCount: own.length })),
+    properties: analysis.properties.map(({ events: own, read: _read, ga4Read: _ga4Read, ...property }) => ({ ...property, eventCount: own.length })),
     events: { total: rows.length, items: rows.slice(offset, end), nextOffset: end < rows.length ? end : null },
     common: analysis.common && { ...analysis.common, events: cut('common.events', analysis.common.events), parameters: cut('common.parameters', analysis.common.parameters) },
     conflicts: cut('conflicts', analysis.conflicts, 20),

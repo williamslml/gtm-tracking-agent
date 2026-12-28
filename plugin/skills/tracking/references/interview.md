@@ -14,7 +14,7 @@ Las preguntas que las reglas ya exigen siguen igual: cuál SDK usar, el permiso 
 
 ## Cómo
 
-- **Busca primero**, en este orden: el pedido, las notas del cliente, las propiedades, la conexión, GTM, GA4 y el sitio. Lo encontrado se usa sin pedir que lo confirme.
+- **Busca primero**, en este orden: el pedido, las notas del cliente, las propiedades, la conexión, GTM, GA4 y el sitio. Lo encontrado se usa sin pedir que lo confirme, salvo la dirección de un sitio: el navegador la abre sin preguntar, así que si sale de GTM o de una página, propónla y espera el sí.
 - Con una opción razonable y reversible, tómala y dila al final.
 - **Una duda, una pregunta corta. Varias, un solo mensaje numerado, al inicio**, mientras sigues con lo que no depende de las respuestas.
 - Cliente nuevo, o con varios contenedores y subdominios: una sola ronda con todo lo que falte.
@@ -40,7 +40,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 | Carpeta de notas | Saber dónde quedan las notas | Las opciones que da la herramienta | Si no hay una elegida | Las opciones encontradas, primero una de Google Drive | La configuración del equipo | No se registra nada que necesite notas; el resto sigue |
 | Contenedores a registrar | Decidir qué se gestiona | El pedido, las propiedades, los contenedores de la conexión | Si no los nombró y hay más de uno | Por nombre y dominio, todos en un mensaje | Una ficha por propiedad | Se registra lo que sí quedó claro |
 | Nombre corto y cliente | Identificar la propiedad y agrupar al cliente | El pedido, las propiedades, el nombre del contenedor | Si el cliente no se deduce; el nombre corto no se pregunta, se propone | «¿De qué cliente es?» | La ficha de la propiedad | El contenedor queda sin registrar |
-| Dirección del sitio | Abrir el navegador y definir el alcance | El pedido, las propiedades, el contenedor | Si ninguna fuente la muestra | La dirección completa, con un ejemplo | La ficha de la propiedad | Esa propiedad queda pendiente; las demás se registran |
+| Dirección del sitio | Abrir el navegador y definir el alcance | El pedido, las propiedades, el contenedor | Si ni el pedido ni las propiedades la traen; la del contenedor solo se propone | La dirección completa, con un ejemplo | La ficha de la propiedad | Esa propiedad queda pendiente; las demás se registran |
 | Roles y alcance | Saber quién define eventos y dónde | El sitio y los contenedores | No se pregunta en el chat: el diálogo de roles los confirma | La sugerencia en una frase y después el diálogo | La ficha de la propiedad | No se escribe en esos contenedores |
 | Cuál SDK usar | Elegir cómo se arman los eventos | El pedido, las decisiones del cliente, GTM, el sitio | Siempre que se vaya a definir el SDK y no esté decidido | El propio, el del plugin o ninguno, con la recomendación | Los estilos de la propiedad y, si la persona lo decide para después, sus decisiones | No se instala, actualiza ni migra nada |
 | Dónde está su SDK | No chocar con el suyo | GTM y la página de inicio | Si dice que tiene uno y no se encontró | «¿En qué página o archivo se carga?» | Una limitación de la propiedad | Se usa el estilo nativo |
@@ -56,8 +56,8 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
 |---|---|---|---|---|---|---|
 | Cliente | No mezclar clientes | El pedido, las propiedades | Si hay varios y no se deduce | Los clientes registrados | No hace falta guardarlo | No se analiza |
-| Qué contenedores y GA4 sin registrar son suyos | Analizar el cliente completo | Las notas, donde quedan los aceptados y los descartados | Si el análisis trae sin registrar y no se decidió antes | Una sola ronda, por nombre y dominio, sin preseleccionar por el nombre | Las propiedades aceptadas y el alcance del cliente para los descartados | Se analiza lo registrado y se dice en una línea lo que quedó fuera |
-| Si un contenedor es de pruebas | Que no cuente como estilo | Su nombre, sus hosts, las notas | Solo si el análisis lo pide en `askEnvironment` | De producción o de pruebas, con lo que cambiaría | El alcance del cliente | No cuenta para lo común y se avisa |
+| Qué contenedores y GA4 sin registrar son suyos | Analizar el cliente completo | Las notas, donde quedan los aceptados y los descartados | Si el análisis trae sin registrar y no se decidió antes | Una sola ronda, por nombre y dominio, sin preseleccionar por el nombre | Las propiedades aceptadas; los descartados, con `gtm_set_client_scope` | Se analiza lo registrado y se dice en una línea lo que quedó fuera |
+| Si un contenedor es de pruebas | Que no cuente como estilo | Su nombre, sus hosts, las notas | Solo si el análisis lo pide en `askEnvironment` | De producción o de pruebas, con lo que cambiaría | El alcance del cliente, con `gtm_set_client_scope` | No cuenta para lo común y se avisa |
 | Si algo es una limitación o una decisión | Guardarlo donde se lee | El pedido | No se pregunta: lo que el sitio impide es limitación, lo que alguien eligió es decisión | No se pregunta | `limitations.md` o `decisions.md` | Se guarda como decisión y se dice |
 | Cuál vale ante una contradicción | No guardar dos reglas opuestas | Las correcciones, las notas | Si lo nuevo contradice algo que dictó la persona | Las dos cosas en una frase | Las correcciones del cliente | Se mantiene la anterior y se avisa |
 | Motivo de una decisión | Entenderla después | El pedido | No se pregunta | No se pregunta: se menciona que puede agregarlo | Junto a la decisión | Se guarda sin motivo |

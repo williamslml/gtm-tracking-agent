@@ -145,7 +145,7 @@ export const findPropertyNote = (alias: string) => listPropertyNotes().find((not
 
 export function assertAlias(alias: string): string {
   const clean = alias.trim();
-  if (!clean || clean.length > 60 || /[\r\n#|·,]|^container:/.test(clean) || clean in {}) {
+  if (!clean || clean.length > 60 || /[\r\n#|·,]|^container:/.test(clean) || clean in {} || clean.toLowerCase() === 'todas') {
     throw new AppError('VALIDATION_ERROR', `"${alias}" no sirve como nombre de propiedad. No uses comas, barras verticales ni saltos de línea.`);
   }
   return clean;

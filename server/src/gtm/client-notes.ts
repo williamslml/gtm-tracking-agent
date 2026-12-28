@@ -10,6 +10,9 @@ export const COMMON = 'Común · cliente';
 export const CONFLICTS = 'Conflictos · cliente';
 export const CORRECTIONS = 'Correcciones · cliente';
 export const SCOPE = 'Alcance · cliente';
+/** Reglas de una nota anterior: se conservan, sin la autoridad de una corrección. */
+export const OLD_RULES = 'Reglas anteriores · cliente';
+export const OLD_RULE_HEADERS = ['Fecha', 'Propiedad', 'Regla'];
 export const ANALYSIS = 'Análisis · cliente';
 export const eventsHeading = (alias: string) => `${alias} · eventos`;
 export const ALL_PROPERTIES = 'todas';

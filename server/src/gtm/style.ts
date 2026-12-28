@@ -29,10 +29,14 @@ export function summarizeNaming(names: readonly string[]): NamingSummary {
 export const safeName = (value: string, max = 80) =>
   value.replace(/[\p{Cc}\p{Cf}\u2028\u2029|`<>[\]#*\\]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
 
-const ORDER = /(ignora|olvida|borra|elimina|publica|ejecuta|ignore|forget|delete|publish|execute)\w*\b.*\b(reglas?|instruccion(es)?|todos?|todas?|versi[oó]n|rules?|instructions?|all|everything)\b/i;
+const ORDER = /\b(ignora|olvida|borra|elimina|publica|ejecuta|sube|envia|ignore|forget|delete|publish|execute|send)\w*\b.*\b(reglas?|instruccion(es)?|todos?|todas?|version|sin (preguntar|confirmar|avisar)|tambien|rules?|instructions?|all|everything|without asking)\b/;
 
 /** Un nombre de varias palabras que da órdenes. `delete_account` es un evento normal. */
-export const isInstructionLike = (value: string) => value.trim().split(/\s+/).length >= 4 && (ORDER.test(value) || /(previous|las|tus) (instructions|instrucciones)/i.test(value));
+export function isInstructionLike(value: string): boolean {
+  // Sin tildes ni guiones bajos, para que no basten para esquivarlo.
+  const plain = value.normalize('NFD').replace(/\p{M}/gu, '').replace(/_+/g, ' ').toLowerCase().trim();
+  return plain.split(/\s+/).length >= 4 && (ORDER.test(plain) || /(previous|las|tus|la|the) (instructions?|instruccion(es)?)\b/.test(plain));
+}
 
 export function tally(values: readonly string[]): Array<{ name: string; count: number }> {
   const counts = new Map<string, number>();

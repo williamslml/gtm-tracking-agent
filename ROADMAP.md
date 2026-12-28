@@ -13,6 +13,7 @@ Solo trabajo sin terminar. Lo decidido está en `docs/`.
 
 | Tema | Qué falta |
 |---|---|
+| Análisis por cliente | Probarlo con un cliente real de varios contenedores y GA4, y correr los evals `guia-*` y `client-context-*`. Renombrar una propiedad no actualiza sus filas en `conventions.md`. |
 | Hooks | Probarlos en los modos `plan` y `acceptEdits`, y la confirmación (`ask`) en una sesión interactiva. |
 | Entrevista | Correr los evals `entrevista-*`: falta ver cómo pregunta, cancela y sigue sin respuesta. |
 | Permisos de las skills | En sesión interactiva (2.1.358) se vio: un comando escrito corre sin preguntar; sin skill, o al cargar Claude una skill con permisos, pregunta. Falta ver ahí que el permiso venza con el siguiente mensaje (comprobado con `claude -p`). |

@@ -67,7 +67,7 @@ La conexión llega a varios clientes. Si `unregistered` trae contenedores o GA4,
 Con la respuesta:
 
 1. Registra los que son suyos con `gtm_register_property`, todos en una sola llamada y con los ID que devolvió el análisis: así Claude Code pide permiso una vez.
-2. Vincula cada GA4 suya con `gtm_link_ga4`, con `additional` si esa propiedad ya tiene una.
+2. Vincula cada GA4 suya con `gtm_link_ga4`, con `additional` si esa propiedad ya tiene una. Nunca reemplaces la principal aquí.
 3. Guarda con `gtm_set_client_scope`, en una sola llamada, lo que dijo que no es suyo (`discardContainers`, `discardGa4`) y cuáles son de pruebas o de producción (`testProperties`, `productionProperties`). No se vuelve a preguntar.
 4. Si registraste o vinculaste algo, o cambió un entorno, analiza y guarda otra vez.
 

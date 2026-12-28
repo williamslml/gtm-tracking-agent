@@ -1,6 +1,6 @@
 /** Lecturas de GA4 en vivo. No se guarda ninguna métrica. */
 import { AppError } from '../lib/errors.js';
-import { getProperty, setGa4Link, setOtherGa4, type GtmPropertyRecord } from '../gtm/client.js';
+import { getProperty, setGa4Link, setOtherGa4, type GtmPropertyRecord, listProperties } from '../gtm/client.js';
 import { stapeGa4Client, type Ga4Api, type Ga4CustomDimension, type Ga4ReportRequest } from './stape-client.js';
 
 const PAGE_SIZE = 50_000;
@@ -28,8 +28,18 @@ export async function requireGa4Link(propertyAlias: string): Promise<Ga4Link> {
   return link;
 }
 
+const MAX_OTHER_GA4 = 5;
+
+/** La conexión llega a varios clientes: una GA4 que ya usa otro no se vincula. */
+async function assertSameClient(property: GtmPropertyRecord, ga4PropertyId: string): Promise<void> {
+  const taken = (await listProperties({ includeDisconnected: true })).some(
+    (other) => other.client !== property.client && (other.ga4PropertyId === ga4PropertyId || other.otherGa4.some((link) => link.propertyId === ga4PropertyId))
+  );
+  if (taken) throw new AppError('VALIDATION_ERROR', `La propiedad de GA4 "${ga4PropertyId}" ya es de otro cliente.`);
+}
+
 export async function linkGa4(propertyAlias: string, ga4PropertyId: string, measurementId: string | null): Promise<GtmPropertyRecord> {
-  await getProperty(propertyAlias);
+  await assertSameClient(await getProperty(propertyAlias), ga4PropertyId);
   const { timeZone } = await api.getProperty(ga4PropertyId);
   if (!timeZone) throw new AppError('GA4_API_ERROR', `La propiedad de GA4 "${ga4PropertyId}" no informó su zona horaria.`);
   return setGa4Link(propertyAlias, { ga4PropertyId, measurementId, timezone: timeZone });
@@ -40,6 +50,10 @@ export async function linkOtherGa4(propertyAlias: string, ga4PropertyId: string,
   const property = await getProperty(propertyAlias);
   if (!property.ga4PropertyId) throw new AppError('VALIDATION_ERROR', `"${propertyAlias}" no tiene una GA4 principal. Vincúlala primero.`);
   if (property.ga4PropertyId === ga4PropertyId) return property;
+  await assertSameClient(property, ga4PropertyId);
+  if (property.otherGa4.length >= MAX_OTHER_GA4 && !property.otherGa4.some((link) => link.propertyId === ga4PropertyId)) {
+    throw new AppError('VALIDATION_ERROR', `Una propiedad admite hasta ${MAX_OTHER_GA4} GA4 además de la principal.`);
+  }
   await api.getProperty(ga4PropertyId);
   const previous = property.otherGa4.find((link) => link.propertyId === ga4PropertyId);
   const link = { propertyId: ga4PropertyId, measurementId: measurementId ?? previous?.measurementId ?? null };
