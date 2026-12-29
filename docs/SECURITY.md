@@ -71,7 +71,7 @@ Se sigue preguntando, además de lo que no sea del plugin:
 | `gtm_adopt_entity` | Pone bajo gestión algo de otra persona, y no hay cómo devolverlo. |
 | `gtm_resolve_conflict` | Descarta una de las dos versiones de un cambio, sin diálogo. |
 | `gtm_register_property`, `gtm_update_property` | Su dirección decide qué sitios abre el navegador sin preguntar. |
-| `gtm_set_notes_folder` | Cambia de dónde se leen y dónde se escriben las notas. |
+| `gtm_set_notes_folder` | Cambia de dónde se leen y dónde se escriben las notas, y puede renombrar la carpeta compartida (con su diálogo). |
 | Cargar una skill que Claude eligió | Es de Claude Code. Desaparece con la regla `Skill(gtm-tracking:*)`. |
 | Cualquier herramienta después de que respondes | El permiso de la skill ya venció. Desaparece con la regla del servidor ([README](../README.md#permitir-las-herramientas)). |
 
@@ -102,6 +102,7 @@ La persona confirma en un diálogo:
 - la política de ubicación;
 - el cambio de estilo de una propiedad confirmada;
 - olvidar una propiedad;
+- cambiar el nombre de la carpeta de notas anterior a `workspace-gtm-tracking`;
 - abrir con el navegador un sitio que no es de ninguna propiedad;
 - la aprobación de las pruebas que el sitio bloqueó, cada una descrita, con una nota.
 

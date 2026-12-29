@@ -43,10 +43,10 @@ Si el archivo está dañado, el plugin se detiene y lo dice. No lo reemplaza por
 
 ## Carpeta de notas
 
-Se elige con `/gtm-tracking:setup`. Si detecta Google Drive para computadoras, propone `GTM Tracking Agent` en tu unidad. La primera vez copia ahí las notas locales. Si la carpeta deja de estar disponible, el plugin da un error en lugar de empezar otra.
+Se llama `workspace-gtm-tracking`, con una carpeta por cliente, y se elige con `/gtm-tracking:setup`. Con Google Drive para computadoras se busca en tu unidad y en las unidades compartidas (la raíz de cada una y sus carpetas directas; una carpeta compartida contigo aparece si le agregaste un acceso directo en tu unidad). Si existe se usa y si no se crea: compartida, un equipo trabaja con los mismos clientes, convenciones y decisiones. La primera vez copia ahí las notas locales. Si la carpeta deja de estar disponible, el plugin da un error en lugar de empezar otra.
 
 ```
-GTM Tracking Agent/
+workspace-gtm-tracking/
   glossary.md
   <Cliente>/
     containers.md
@@ -61,7 +61,9 @@ GTM Tracking Agent/
 
 `glossary.md` es Knowledge: el vocabulario propio de eventos y parámetros.
 
-Una carpeta creada antes usaba otros nombres (`knowledge.md`, `knowledge/catalogo.md`, `work/informes/`…). El plugin la renombra sola la primera vez que usa cada nota, sin tocar su contenido. Si encuentra a la vez la nota con el nombre anterior y con el nuevo, se detiene y lo dice: no elige cuál vale.
+Antes la carpeta general se llamaba `GTM Tracking Agent`. No se renombra sola: renombrar una carpeta compartida la cambia para todo el equipo, así que `gtm_set_notes_folder` lo hace solo cuando la persona lo confirma en un diálogo, y quien prefiera puede seguir usándola. Un equipo que todavía apunta al nombre anterior y ya no la encuentra usa la que está al lado con el nombre nuevo. Con las dos en el mismo lugar, el plugin se detiene y no elige. Una versión anterior del plugin no la encuentra tras el cambio de nombre y da un error; no crea otra.
+
+Dentro, una carpeta creada antes usaba otros nombres (`knowledge.md`, `knowledge/catalogo.md`, `work/informes/`…). El plugin la renombra sola la primera vez que usa cada nota, sin tocar su contenido. Si encuentra a la vez la nota con el nombre anterior y con el nuevo, se detiene y lo dice: no elige cuál vale.
 
 Los informes van siempre en la carpeta del cliente; uno de todos los clientes se parte en uno por cliente. Una carpeta antigua puede tener además `_reports/`: el plugin ya no la usa, y no la borra ni la mueve.
 

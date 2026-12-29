@@ -1,5 +1,6 @@
 /** Revisión general del plugin: cada punto dice si está bien y, si no, qué hacer. */
 import { accessSync, constants, mkdirSync } from 'node:fs';
+import { basename } from 'node:path';
 import { closeBrowser, defaultLauncher } from '../browser/sessions.js';
 import { PLUGIN_VERSION } from '../config/app.js';
 import { requirePublishedSdk, sdkRelease } from '../config/sdk-release.js';
@@ -8,7 +9,7 @@ import { dataDir } from '../lib/data-dir.js';
 import { AppError } from '../lib/errors.js';
 import { sameAccount } from '../stape/account.js';
 import { connections } from '../stape/connection.js';
-import { notesRoot } from '../store/notes.js';
+import { NOTES_FOLDER_NAME, notesRoot, PREVIOUS_NOTES_FOLDER_NAME } from '../store/notes.js';
 import { readState } from '../store/state.js';
 
 const MIN_NODE = 22;
@@ -53,7 +54,8 @@ export async function diagnose(): Promise<{ pluginVersion: string; ok: boolean; 
       const root = notesRoot();
       const properties = await listProperties();
       if (!readState().notesFolder) fail('Todavía no elegiste una carpeta. Las notas están en este equipo y se borran al desinstalar el plugin. Usa gtm_set_notes_folder.');
-      return `${root} (${properties.length} propiedades)`;
+      const isPrevious = basename(root).toLowerCase() === PREVIOUS_NOTES_FOLDER_NAME.toLowerCase();
+      return `${root} (${properties.length} propiedades)${isPrevious ? `. Tiene el nombre anterior: /gtm-tracking:setup puede renombrarla a ${NOTES_FOLDER_NAME}` : ''}`;
     }),
     ...(['gtm', 'ga4'] as const).map((service) =>
       check(service === 'gtm' ? 'Tag Manager' : 'Analytics', async () => {

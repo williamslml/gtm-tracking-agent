@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -159,5 +159,49 @@ describe('carpeta de notas', () => {
     expect(questions).toEqual([]);
     expect(readFileSync(join(folder, 'glossary.md'), 'utf8')).toContain('pedir_cotizacion');
     expect((await call('gtm_get_knowledge', { search: 'pedir_cotizacion' })).data.events).toHaveLength(1);
+  });
+
+  const previous = () => {
+    const parent = join(process.env.GTM_AGENT_DATA_DIR!, 'Mi unidad');
+    mkdirSync(join(parent, 'GTM Tracking Agent'), { recursive: true });
+    writeFileSync(join(parent, 'GTM Tracking Agent', 'glossary.md'), 'vocabulario del equipo');
+    return { parent, old: join(parent, 'GTM Tracking Agent'), next: join(parent, 'workspace-gtm-tracking') };
+  };
+
+  it('renombra la carpeta anterior solo si la persona lo confirma, sin perder nada', async () => {
+    const { old, next } = previous();
+    const declined = await connect(() => ({ action: 'cancel' }));
+    expect((await declined.call('gtm_set_notes_folder', { folder: next })).error).toBe(true);
+    expect(existsSync(next)).toBe(false);
+    expect((await (await connect()).call('gtm_set_notes_folder', { folder: next })).error).toBe(true);
+    expect(existsSync(old)).toBe(true);
+
+    const { call, questions } = await connect(accept);
+    expect((await call('gtm_set_notes_folder', { folder: next })).error).toBe(false);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toContain('otros equipos');
+    expect(existsSync(old)).toBe(false);
+    expect(readFileSync(join(next, 'glossary.md'), 'utf8')).toBe('vocabulario del equipo');
+  });
+
+  it('la carpeta anterior se puede seguir usando sin renombrarla', async () => {
+    const { old } = previous();
+    const { call, questions } = await connect(accept);
+    expect((await call('gtm_set_notes_folder', { folder: old })).error).toBe(false);
+    expect(questions).toEqual([]);
+    expect(existsSync(old)).toBe(true);
+  });
+
+  it('con las dos se detiene y no elige', async () => {
+    const { old, next } = previous();
+    mkdirSync(next);
+    const { call, questions } = await connect(accept);
+    for (const folder of [old, next]) {
+      const { error, text } = await call('gtm_set_notes_folder', { folder });
+      expect(error).toBe(true);
+      expect(text).toContain('las dos');
+    }
+    expect(questions).toEqual([]);
+    expect(readFileSync(join(old, 'glossary.md'), 'utf8')).toBe('vocabulario del equipo');
   });
 });

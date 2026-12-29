@@ -22,7 +22,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | `gtm_disconnect(service)` | P | Borra el acceso guardado en este equipo y explica cómo quitar el permiso en Google. |
 | `gtm_list_accounts(refresh?)` | L | Cuentas y contenedores de GTM y propiedades de GA4 a las que llega la conexión. |
 | `gtm_diagnose()` | L | Node, navegador, carpeta de datos, notas, conexión, SDK y versión del plugin. |
-| `gtm_set_notes_folder(folder?)` | P | Sin `folder`, propone dónde guardar las notas. Con `folder`, la usa y la crea si falta. |
+| `gtm_set_notes_folder(folder?)` | P D | Sin `folder`, busca la carpeta `workspace-gtm-tracking` en Google Drive, también en unidades compartidas, y propone dónde crearla: `found` son las que hay, `previous` las que conservan el nombre anterior (`GTM Tracking Agent`) y `options` dónde se puede crear. Con `folder`, la usa y la crea si falta. Renombrar la anterior lo confirma la persona en un diálogo; con las dos en el mismo lugar se detiene. |
 
 ## Propiedades y roles
 

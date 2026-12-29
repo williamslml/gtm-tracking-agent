@@ -1,7 +1,7 @@
 /**
  * Carpeta de notas de la persona, normalmente en Google Drive:
  *
- *   GTM Tracking Agent/
+ *   workspace-gtm-tracking/
  *     glossary.md                vocabulario propio de eventos y parámetros (Knowledge)
  *     <Cliente>/containers.md    sus contenedores, roles y GA4
  *     <Cliente>/conventions.md   cómo etiqueta
@@ -16,36 +16,103 @@
  */
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { dataPath } from '../lib/data-dir.js';
 import { AppError } from '../lib/errors.js';
 import { readTextIfExists, withFileTurn, writeTextAtomic } from './atomic-file.js';
 import { readState, updateState } from './state.js';
 
-export const NOTES_FOLDER_NAME = 'GTM Tracking Agent';
+export const NOTES_FOLDER_NAME = 'workspace-gtm-tracking';
+export const PREVIOUS_NOTES_FOLDER_NAME = 'GTM Tracking Agent';
+
+const isDirectory = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+const isNamed = (path: string, name: string) => basename(path).toLowerCase() === name.toLowerCase();
+
+/** Las dos ubicaciones que puede tener la carpeta general junto a `folder`, o null si no es ninguna de las dos. */
+export function notesFolderPair(folder: string): { current: string; previous: string } | null {
+  if (!isNamed(folder, NOTES_FOLDER_NAME) && !isNamed(folder, PREVIOUS_NOTES_FOLDER_NAME)) return null;
+  return { current: join(dirname(folder), NOTES_FOLDER_NAME), previous: join(dirname(folder), PREVIOUS_NOTES_FOLDER_NAME) };
+}
+
+export function assertOneNotesFolder(folder: string): void {
+  const pair = notesFolderPair(folder);
+  if (!pair || !isDirectory(pair.current) || !isDirectory(pair.previous)) return;
+  throw new AppError(
+    'CONFIG_ERROR',
+    `Hay dos carpetas de notas, las dos a la vez: ${pair.current} y ${pair.previous}. No se elige ninguna para no perder cambios: junta en la primera lo que vale, cambia el nombre de la segunda e inténtalo nuevamente.`
+  );
+}
 
 /** Sin carpeta elegida, las notas quedan en la carpeta de datos del plugin. */
 export function notesRoot(): string {
   const configured = readState().notesFolder;
   if (!configured) return dataPath('notas');
+  assertOneNotesFolder(configured);
+  if (existsSync(configured)) return configured;
+  // Otra persona del equipo la renombró: es la misma carpeta con su nombre actual.
+  const renamed = notesFolderPair(configured)?.current;
+  if (renamed && isDirectory(renamed)) return setNotesFolder(renamed);
   // Si Drive está cerrado no se empieza de cero en otro lugar.
-  if (!existsSync(configured)) {
-    throw new AppError('CONFIG_ERROR', `No se encuentra la carpeta de notas: ${configured}. Abre Google Drive para computadoras o elige otra carpeta.`);
-  }
-  return configured;
+  throw new AppError('CONFIG_ERROR', `No se encuentra la carpeta de notas: ${configured}. Abre Google Drive para computadoras o elige otra carpeta.`);
 }
 
-/** Unidades de Google Drive visibles en este equipo. Solo mira, no crea nada. */
-export function findDriveFolders(): string[] {
-  const names = ['Mi unidad', 'My Drive'];
-  const bases = process.platform === 'win32' ? [...'DEFGHIJKLMNOPQRSTUVWXYZ'].map((letter) => `${letter}:\\`) : [];
-  return [...bases, homedir()].flatMap((base) => names.map((name) => join(base, name))).filter((path) => existsSync(path));
+/** Dónde puede haber una unidad de Google Drive para computadoras. */
+function driveBases(): string[] {
+  const letters = process.platform === 'win32' ? [...'DEFGHIJKLMNOPQRSTUVWXYZ'].map((letter) => `${letter}:\\`) : [];
+  const cloud = join(homedir(), 'Library', 'CloudStorage');
+  return [...letters, homedir(), ...subfolders(cloud).filter((path) => basename(path).startsWith('GoogleDrive-'))];
+}
+
+/** Un atajo a una carpeta compartida puede ser un enlace: cuenta lo que termina siendo una carpeta. */
+function subfolders(folder: string): string[] {
+  try {
+    return readdirSync(folder)
+      .map((name) => join(folder, name))
+      .filter((path) => isDirectory(path));
+  } catch {
+    // Una unidad sin permiso de lectura o desconectada no detiene la búsqueda.
+    return [];
+  }
+}
+
+export interface NotesFolderSearch {
+  /** Carpetas generales que ya existen. */
+  found: string[];
+  /** Las que todavía tienen el nombre anterior. */
+  previous: string[];
+  /** Dónde se puede usar o crear: tu unidad y cada unidad compartida. */
+  options: string[];
+}
+
+/** Busca la carpeta general en la unidad propia y en las compartidas. Solo mira, no crea nada. */
+export function findNotesFolders(bases = driveBases()): NotesFolderSearch {
+  const own = bases.flatMap((base) => ['Mi unidad', 'My Drive'].map((name) => join(base, name))).filter(isDirectory);
+  const shared = bases.flatMap((base) => ['Unidades compartidas', 'Shared drives'].flatMap((name) => subfolders(join(base, name))));
+  const units = [...own, ...shared];
+  const candidates = units.flatMap((unit) => [unit, ...subfolders(unit)]);
+  return {
+    found: candidates.filter((path) => isNamed(path, NOTES_FOLDER_NAME)),
+    previous: candidates.filter((path) => isNamed(path, PREVIOUS_NOTES_FOLDER_NAME)),
+    options: units.map((unit) => join(unit, NOTES_FOLDER_NAME)),
+  };
+}
+
+/** Cambia el nombre de la carpeta anterior sin tocar su contenido. */
+export function renamePreviousNotesFolder(previous: string, current: string): void {
+  try {
+    renameSync(previous, current);
+  } catch (error) {
+    // Otro equipo pudo renombrarla a la vez.
+    if (!isDirectory(current)) {
+      throw new AppError('CONFIG_ERROR', `No se pudo renombrar ${previous}. Cierra los archivos que tengas abiertos ahí o sigue usándola con ese nombre.`, { cause: error });
+    }
+  }
 }
 
 export function setNotesFolder(folder: string): string {
   if (!isAbsolute(folder)) throw new AppError('VALIDATION_ERROR', 'Indica la ruta completa de la carpeta.');
   const root = resolve(folder);
-  if (!statSync(root, { throwIfNoEntry: false })?.isDirectory()) {
+  if (!isDirectory(root)) {
     throw new AppError('VALIDATION_ERROR', `No existe la carpeta ${root}. Créala o elige otra.`);
   }
   updateState((state) => {

@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { getProperty, registerProperty } from '../src/gtm/client.js';
 import { dataPath } from '../src/lib/data-dir.js';
 import { listSections, parseTable, readSection, removeSection, renderTable, writeSectionTable } from '../src/store/markdown.js';
-import { assertClientName, clientNotePath, clientPath, glossaryPath, listClients, notesRoot, reportsFolder, setNotesFolder, updateNote } from '../src/store/notes.js';
+import { assertClientName, clientNotePath, clientPath, findNotesFolders, glossaryPath, listClients, notesRoot, reportsFolder, setNotesFolder, updateNote } from '../src/store/notes.js';
 import { assertAlias, deletePropertyNote, findPropertyNote, listPropertyNotes, savePropertyNote } from '../src/store/properties.js';
 import { reportPath } from '../src/store/reports.js';
-import { updateState } from '../src/store/state.js';
+import { readState, updateState } from '../src/store/state.js';
 
 const register = (alias = 'sitio', client = 'Cliente', containerId = '20') => registerProperty({ alias, client, accountId: '10', containerId, containerPublicId: 'GTM-AAA' });
 const containersFile = (client = 'Cliente') => clientPath(client, 'containers.md');
@@ -131,6 +131,40 @@ describe('carpeta de notas', () => {
     expect(() => notesRoot()).toThrow(/No se encuentra la carpeta/);
     await expect(register()).rejects.toThrow(/No se encuentra la carpeta/);
     expect(existsSync(dataPath('drive-cerrado'))).toBe(false);
+  });
+});
+
+describe('carpeta general workspace-gtm-tracking', () => {
+  const folderAt = (...parts: string[]) => {
+    const folder = dataPath(...parts);
+    mkdirSync(folder, { recursive: true });
+    return folder;
+  };
+
+  it('se busca en la unidad propia y en las compartidas, y solo entre lo que hay', () => {
+    const mine = folderAt('drive', 'Mi unidad', 'workspace-gtm-tracking');
+    const shared = folderAt('drive', 'Unidades compartidas', 'Equipo', 'workspace-gtm-tracking');
+    const old = folderAt('drive', 'Shared drives', 'Antiguo', 'GTM Tracking Agent');
+    folderAt('drive', 'Unidades compartidas', 'Vacia');
+    const search = findNotesFolders([dataPath('drive')]);
+    expect(search.found.sort()).toEqual([mine, shared].sort());
+    expect(search.previous).toEqual([old]);
+    expect(search.options).toContain(join(dataPath('drive'), 'Unidades compartidas', 'Vacia', 'workspace-gtm-tracking'));
+    expect(search.options).toContain(mine);
+  });
+
+  it('si otra persona renombró la carpeta, este equipo la sigue', () => {
+    const current = folderAt('drive', 'workspace-gtm-tracking');
+    updateState((state) => void (state.notesFolder = dataPath('drive', 'GTM Tracking Agent')));
+    expect(notesRoot()).toBe(current);
+    expect(readState().notesFolder).toBe(current);
+  });
+
+  it.each(['GTM Tracking Agent', 'workspace-gtm-tracking'])('con las dos carpetas a la vez se detiene, también si la elegida es %s', (chosen) => {
+    write(join(folderAt('drive', 'GTM Tracking Agent'), 'glossary.md'), 'vieja');
+    write(join(folderAt('drive', 'workspace-gtm-tracking'), 'glossary.md'), 'nueva');
+    updateState((state) => void (state.notesFolder = dataPath('drive', chosen)));
+    expect(() => notesRoot()).toThrow(/Hay dos carpetas de notas/);
   });
 });
 
