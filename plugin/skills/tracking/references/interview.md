@@ -86,6 +86,9 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 | Ejemplo de lo que envía su SDK | Escuchar el evento con su nombre y datos exactos | Las notas del cliente, la capa de datos del sitio | Si no se puede ver en el sitio | El nombre y los datos de un envío, sin datos personales | El registro del cambio | Se ofrece un trigger nativo o queda pendiente |
 | Datos y página de prueba | No causar efectos reales | El pedido, las decisiones del cliente | Si la prueba enviaría un formulario, registraría una cuenta o compraría | Al final, porque crear no lo espera: la página y datos ficticios, todo junto | Las decisiones del cliente | Se crea, no se prueba y queda pendiente |
 | Permiso para apagar algo no pedido | No dejar de medir | Qué afecta el cambio | Si algo que hoy mide dejaría de hacerlo, o cambia un nombre que otros escuchan o que se vigila | Qué se apaga, con sus nombres | Las decisiones del cliente | No se hace ese cambio |
+| Un archivo de implementación en un formato que se pueda leer | No inventar filas | La ruta o el enlace del pedido, lo adjunto a la conversación, los conectores disponibles | Si no se puede abrir o falta una parte | Qué no se leyó y que lo exporten a CSV o PDF | No hace falta guardarlo | Se implementa lo leído y se dice qué falta |
+| Datos que faltan o se contradicen en filas del archivo | No crear algo distinto de lo que pidieron | El resto del archivo, sus imágenes, lo publicado, las notas, el sitio | Si elegir mal cambia lo que se crea | Un solo mensaje, con la fila y la duda de cada una | El resumen de la implementación | Esas filas quedan como falta un dato y las demás se hacen |
+| Permiso para abrir una dirección del archivo | No enviar datos a un sitio ajeno | Las propiedades registradas | No se pregunta en el chat: el navegador abre su diálogo | La dirección, en el diálogo | No hace falta guardarlo | No se abre y la fila se resuelve sin ella o queda pendiente |
 
 ### fix
 

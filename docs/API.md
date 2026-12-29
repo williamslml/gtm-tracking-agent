@@ -218,6 +218,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | `gtm_query_catalog(filters, offset?, limit?)` | L | Eventos publicados, leídos de GTM, con su estado. |
 | `gtm_export_catalog(filters)` | P | Guarda en un informe `.md` los eventos que cumplen un filtro, en `<Cliente>/reports/`. Sin `propertyAlias`, uno por cliente. Devuelve `files`. |
 | `gtm_save_catalog(propertyAlias?)` | P | Deja al día `catalog.md` con todos los eventos publicados del cliente, o de todos. |
+| `gtm_save_implementation_report(propertyAlias, source, rows)` | P | Guarda en un informe `.md` del cliente el resultado de cada fila de un archivo de implementación. |
 | `gtm_update_catalog_description(propertyAlias, eventName, parameterName, description)` | P | Describe un parámetro de un evento. |
 | `gtm_validate_catalog_events(propertyAlias, tagIds?)` | P | Prueba en el sitio los eventos ya publicados. `withoutTest` son los que no tienen una prueba que repetir. |
 | `gtm_start_correction(propertyAlias, tagIds)` | P | Abre una corrección y devuelve lo que hay que revisar. |
@@ -226,6 +227,8 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | `gtm_delete_knowledge_event(name)` | P | Quita un evento propio. |
 | `gtm_save_knowledge_parameter(name, newName?, description?, type?)` | P | Agrega o cambia un parámetro. |
 | `gtm_delete_knowledge_parameter(name)` | P | Quita un parámetro. |
+
+`rows` tiene de 1 a 200 elementos `{ row, event, status, detail?, tested?, note? }`. `status` es `created`, `existing`, `extended`, `failed` o `missing`, y el informe los muestra como creada, ya existía, extendida, no se pudo y falta un dato. `source` es el nombre del archivo. El informe queda sin credenciales, correos ni lo que va después de `?` o `#` en una dirección, y uno nuevo no reemplaza a otro.
 
 `filters`: `propertyAlias`, `status` (`active` o `removed`), `sinceDate`, `untilDate`, `search` y `missingDescription`.
 

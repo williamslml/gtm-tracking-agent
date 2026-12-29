@@ -60,7 +60,7 @@ workspace-gtm-tracking/
     catalog.md
     parameters.md
     monitoring.md
-    reports/audit_<propiedad>_<fecha>.md     también catalog_…
+    reports/audit_<propiedad>_<fecha>.md     también catalog_… e implementation_…
 ```
 
 `glossary.md` es Knowledge: el vocabulario propio de eventos y parámetros.

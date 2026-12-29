@@ -1,0 +1,40 @@
+import { readFileSync } from 'node:fs';
+import { basename, dirname } from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { saveImplementationReport, type ImplementationRow } from '../src/catalog/implementation.js';
+import { registerTestProperty } from './helpers/fake-gtm.js';
+import { ALIAS } from './helpers/release.js';
+
+const rows: ImplementationRow[] = [
+  { row: '1', event: 'button_click', status: 'created', detail: 'option iniciar | portada', tested: true },
+  { row: '2', event: 'lead', status: 'missing', note: 'Pregunta a ana@ejemplo.com por https://ejemplo.com/a.png?token=abc123#x' },
+];
+
+describe('resumen de una implementación', () => {
+  beforeEach(async () => {
+    await registerTestProperty(ALIAS);
+  });
+
+  it('lo guarda en los informes del cliente, sin correos ni consultas de una dirección', async () => {
+    const { file } = await saveImplementationReport(ALIAS, 'eventos.xlsx', rows);
+    const text = readFileSync(file, 'utf8');
+    expect(basename(dirname(file))).toBe('reports');
+    expect(basename(file)).toMatch(/^implementation_.+\.md$/);
+    expect(text).toContain('Archivo: eventos.xlsx');
+    expect(text).toContain('- creada: 1');
+    expect(text).toContain('option iniciar \\| portada');
+    expect(text).toContain('falta un dato');
+    expect(text).toContain('https://ejemplo.com/a.png');
+    expect(text).not.toMatch(/ana@|abc123|#x/);
+  });
+
+  it('no reemplaza el resumen anterior del mismo día', async () => {
+    const first = await saveImplementationReport(ALIAS, 'eventos.xlsx', rows);
+    const second = await saveImplementationReport(ALIAS, 'eventos.xlsx', rows);
+    expect(second.file).not.toBe(first.file);
+  });
+
+  it('no guarda nada de una propiedad que no existe', async () => {
+    await expect(saveImplementationReport('Otra', 'eventos.xlsx', rows)).rejects.toThrow();
+  });
+});
