@@ -26,7 +26,7 @@ import { connections } from '../../stape/connection.js';
 import { clientAccounts, rememberAccount } from '../../store/client-accounts.js';
 import { propertyState } from '../../store/state.js';
 import { findPropertyNote } from '../../store/properties.js';
-import { confirmSites, isCovered, isOwnHost, trustedHosts, trustHosts } from '../sites.js';
+import { confirmSites, isOwnHost } from '../sites.js';
 import { aliasParam, assertConnected, idParam, type Registrar } from '../tool.js';
 
 const urlParam = z.string().url().max(2_000);
@@ -104,13 +104,10 @@ export function registerPropertyTools(tool: Registrar): void {
       if (repeated(properties.map((item) => item.alias)) || repeated(properties.map((item) => `${item.accountId}/${item.containerId}`))) {
         throw new AppError('VALIDATION_ERROR', 'Hay un nombre o un contenedor repetido en la lista.');
       }
-      // Volver a registrar una propiedad con otro sitio es cambiarle la dirección, y una que
-      // ya estaba en las notas puede haberla agregado otra persona.
-      const trusted = await trustedHosts();
+      // Volver a registrar una propiedad con otro sitio es cambiarle la dirección.
       const moved = properties.filter((item) => {
         const saved = findPropertyNote(item.alias)?.baseUrl;
-        const host = normalizeHost(item.baseUrl);
-        return saved && (normalizeHost(saved) !== host || !(host && isCovered(trusted, host)));
+        return saved && normalizeHost(saved) !== normalizeHost(item.baseUrl);
       });
       if (moved.length > 0) await confirmSites(context, moved.map((item) => item.baseUrl));
       const inputs = [];
@@ -121,7 +118,6 @@ export function registerPropertyTools(tool: Registrar): void {
         inputs.push({ ...item, client, containerPublicId: container.publicId });
       }
       for (const input of inputs) await registerProperty(input);
-      await trustHosts(inputs.map((input) => input.baseUrl));
       // La conexión llegó a sus contenedores: esa es la cuenta del cliente.
       const { gtm } = await connections.status();
       if (gtm.state === 'connected' && gtm.email) rememberAccount(inputs[0]!.client, gtm.email);
@@ -161,7 +157,6 @@ export function registerPropertyTools(tool: Registrar): void {
         }
       }
       await updateProperty(propertyAlias, patch);
-      if (patch.baseUrl) await trustHosts([patch.baseUrl]);
       return { ...(await describeProperty(propertyAlias)), warnings: patch.taggingStyles ? await publishedSdkWarnings([propertyAlias]) : [] };
     },
   });
@@ -257,7 +252,7 @@ export function registerPropertyTools(tool: Registrar): void {
       // El host de un alcance nuevo pasa a abrirse sin preguntar: va en su propia línea, que no se recorta.
       const newHosts = await Promise.all(
         containers.map(async (item, index) => {
-          const host = scopes[index]!.host?.replace(/^\*\./, '');
+          const host = item.scope ? scopes[index]!.host?.replace(/^\*\./, '') : undefined;
           return host && !(await isOwnHost(host)) ? host : null;
         })
       );
@@ -288,7 +283,6 @@ export function registerPropertyTools(tool: Registrar): void {
       });
       // Otra sesión pudo confirmar roles mientras el diálogo estaba abierto: se vuelve a validar antes de guardar.
       await withProcessLock('container-roles', async () => (await planContainerRoles(items)).save(by), { signal });
-      await trustHosts(newHosts);
       for (const property of toConfirm) confirmWrites(property, by);
       const saved = [];
       for (const [index, { propertyAlias, taggingStyles }] of containers.entries()) {

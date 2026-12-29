@@ -200,18 +200,18 @@ Decisiones del análisis por cliente:
 - **GA4 por host.** Varias propiedades pueden compartir una GA4: cada host va a la de alcance más específico. Los locales, de pruebas y traductores se informan aparte. Una propiedad registrada con la dirección de pruebas, sin roles confirmados, cuenta como la de su sitio, salvo que otra ya lo sea: entonces no hereda su tráfico y queda `unknown`.
 - **Dónde está instalado, sin inventarlo.** Vale lo que dijo la persona; si no, lo que muestra el propio contenedor, después GA4 y por último la dirección registrada. Sin ninguna, o si lo deducido no coincide con la registrada, se pregunta. Los contenedores sin registrar no se leen, porque pueden ser de otro cliente: su dirección se pide al ofrecerlos.
 - **Lo común no se promedia.** Con eventos propios gana lo de la propiedad; los conflictos se muestran.
-- **El código se lee como texto.** Se reconoce con criterios (de dónde lee, cómo transforma, cómo envía, cómo se cuida), no con una lista de casos, y sin ejecutarlo. Sale de las mismas versiones ya leídas, así que no cuesta consultas. A las notas van nombres de patrones y, como mucho, una línea saneada: la carpeta es compartida.
+- **El código se lee como texto.** Se reconoce con criterios (de dónde lee, cómo transforma, cómo envía, cómo se cuida), no con una lista de casos, y sin ejecutarlo. Sale de las mismas versiones ya leídas, así que no cuesta consultas. A las notas van nombres de patrones y, como mucho, una línea de ejemplo por patrón, con sus textos tal como están.
 - **Aprender no es auditar.** Las malas costumbres se anotan para no copiarlas; proponer correcciones es de `audit`.
 - **Duplicado es idéntico.** Solo se avisa con el mismo destino, nombre, valores y condiciones, en contenedores que comparten web. Con cualquier diferencia son dos mediciones.
 - **Lo de la persona, en su sección.** Así volver a aprender no depende de que el modelo reenvíe sus reglas.
 - **Se lee una vez.** Otra página y el guardado salen de la misma lectura; lo que no cabe se cuenta en `omitted`.
 - **Varias GA4 por propiedad** solo para el análisis: el monitoreo y la auditoría usan la principal.
 
-**La carpeta de notas la puede usar un equipo.** Se llama `workspace-gtm-tracking`, con una carpeta por cliente y sus informes dentro. Lo que es de cada persona queda en su equipo: la cuenta de Google de cada cliente, los sitios que confirmó y las pruebas. Por eso:
+**La carpeta de notas la puede usar un equipo.** Se llama `workspace-gtm-tracking`, con una carpeta por cliente y sus informes dentro. Lo que es de cada persona queda en su equipo: la cuenta de Google de cada cliente y las pruebas. Por eso:
 
 - Renombrar la carpeta anterior lo confirma la persona: cambia para todos los que la comparten.
 - Ante una copia en conflicto de Drive o dos carpetas generales, se detiene y no elige.
-- Un sitio que agregó otra persona se confirma una vez antes de abrirlo.
+- Los sitios de las propiedades registradas se abren sin preguntar, también los que agregó otra persona.
 - Hay una sola cuenta de Google conectada a la vez. El plugin dice cuál es y a cuál cambiar, pero no cambia solo.
 
 ## 14. Señales de un evento

@@ -32,7 +32,6 @@ Se escribe completo y de una vez, con turno entre procesos.
 | `version` | `1`. |
 | `notesFolder` | Carpeta de notas elegida. |
 | `clientAccounts` | Con qué cuenta de Google se trabaja cada cliente en este equipo. Se anota al registrar sus propiedades, al ver sus contenedores con la cuenta conectada y al confirmar la primera escritura. Nunca va a las notas. |
-| `trustedHosts` | Sitios de las notas que la persona registró o confirmó en este equipo: el navegador los abre sin preguntar. |
 | `properties` | Por propiedad: workspace activo, tag del SDK, su última comprobación y la última versión opcional que se avisó, confirmación de escritura y de roles, versiones preparadas y publicaciones vistas (50 de cada una), validaciones y correcciones por tag. |
 | `pendingItems` | Cambios por probar: entidad, prueba (`qaSpec`), estado, último resultado, huella aprobada y notas de aprobación o rechazo. |
 | `managedEntities` | IDs de lo que creó o adoptó el plugin en GTM. |
@@ -133,7 +132,7 @@ Una nota anterior se sigue leyendo. La primera vez que se vuelve a guardar, sus 
 
 ### scripts.md
 
-Cómo arma el cliente su código propio. La escribe `gtm_save_conventions`. `## Patrones · cliente` tiene `Aspecto | Patrón | En cuántos | Ejemplo` (los aspectos son Lee, Transforma, Envía, Cuida, Organiza y No copiar) y cada propiedad, `## <propiedad>` con `Script | Tipo | Lee | Transforma | Envía | Cuida | Organiza | No copiar | Carga | Usos`. No guarda código completo: como mucho un fragmento de una línea por patrón, con las cadenas ocultas salvo selectores. Ni comentarios, credenciales ni datos personales. No se crea si el cliente no tiene código propio.
+Cómo arma el cliente su código propio. La escribe `gtm_save_conventions`. `## Patrones · cliente` tiene `Aspecto | Patrón | En cuántos | Ejemplo` (los aspectos son Lee, Transforma, Envía, Cuida, Organiza y No copiar) y cada propiedad, `## <propiedad>` con `Script | Tipo | Lee | Transforma | Envía | Cuida | Organiza | No copiar | Carga | Usos`. No guarda código completo: como mucho un fragmento de una línea por patrón, sin comentarios y con sus textos tal como están en el código. No se crea si el cliente no tiene código propio.
 
 ### map.md
 

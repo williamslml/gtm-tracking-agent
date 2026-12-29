@@ -42,7 +42,7 @@ Cuando el pedido es un archivo que mandaron para agregar eventos. Son criterios,
 7. **Pregunta en un solo mensaje** solo lo que falta o se contradice, y sigue mientras tanto con las demás filas. Las normas del cliente valen sobre un nombre del archivo que solo cambia la forma de escribirlo; di cuál cambiaste.
 8. **Crea y prueba de corrido** cada fila. Si una falla, sigue con las otras.
 9. **Informa cada fila,** completa aunque sean muchas, en una tabla: creada, ya existía, extendida, no se pudo o falta un dato, con lo que se probó. No publiques salvo que lo pida.
-10. **Guarda el resumen para el equipo** con `gtm_save_implementation_report`, una vez por propiedad, sin datos personales ni secretos, y di que quedó en la carpeta del cliente.
+10. **Guarda el resumen para el equipo** con `gtm_save_implementation_report`, una vez por propiedad, sin secretos, y di que quedó en la carpeta del cliente.
 
 ## Cambiar algo
 

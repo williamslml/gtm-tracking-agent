@@ -79,13 +79,13 @@ Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin
 
 `client-context` y `events` preaprueban anotar convenciones, notas del cliente y Knowledge. `client-context` no preaprueba registrar, vincular GA4 ni definir qué es del cliente, y los roles siguen en su diálogo. Un texto ajeno podría dejar algo anotado que después influya en nombres o datos; son archivos `.md` que puedes leer y corregir. El servidor no vincula una GA4 que ya usa otro cliente, rechaza las correcciones que parecen órdenes y guarda solo una huella de los contenedores sin registrar. Ese filtro atrapa descuidos, no a alguien que redacta para esquivarlo.
 
-El análisis de un cliente lee su HTML personalizado y sus variables de JavaScript como texto: no los ejecuta. No devuelve el código ni lo guarda: de él salen nombres de patrones, direcciones de librerías sin parámetros, nombres de eventos y de datos y, como mucho, una línea por patrón sin comentarios, con las cadenas ocultas salvo selectores y sin correos, números largos ni cadenas que parecen claves. Lo mismo vale para los nombres que van a `map.md`. El saneado reconoce formas conocidas: un secreto corto y sin forma reconocible, escrito como identificador, podría pasar.
+El análisis de un cliente lee su HTML personalizado y sus variables de JavaScript como texto: no los ejecuta. No devuelve el código ni lo guarda: de él salen nombres de patrones, direcciones de librerías sin parámetros, nombres de eventos y de datos y, como mucho, una línea por patrón sin comentarios. A los nombres, también a los que van a `map.md`, se les quitan credenciales, correos y números largos. Riesgo que queda: la línea de ejemplo conserva sus textos tal como están, así que una clave, un correo o un identificador escrito en ella llega a la carpeta compartida y la ve todo el que tenga acceso; solo se ocultan las credenciales con una forma conocida.
 
 Con la regla del servidor para toda la sesión tampoco se pregunta antes de borrar notas, desconectar Google, incorporar algo ajeno o registrar una propiedad nueva, cuya dirección desde entonces se abre sin diálogo.
 
 ## Direcciones que abre el navegador
 
-El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance, con los subdominios) **que la persona registró o confirmó en este equipo**. La lista de confirmados vive en `state.json` (`trustedHosts`), nunca en las notas. Un sitio que otra persona agregó a una carpeta compartida pide una vez el mismo diálogo, también cuando la herramienta recibe solo la propiedad: la auditoría con visita, la comprobación del SDK, la búsqueda de un SDK propio y la instalación. Sin diálogo no se abre; la auditoría y el estado del SDK siguen y dicen que no lo miraron. Al actualizar el plugin, los sitios que ya estaban en las notas se dan por confirmados, así quien lo usaba no responde una ráfaga de preguntas; incluye lo que otra persona hubiera agregado antes de ese momento. Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con el sitio y la dirección (hasta 300 caracteres), porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre. Una dirección con usuario o contraseña se rechaza.
+El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance, con los subdominios). Riesgo que queda: con una carpeta de notas compartida, el sitio que agregue otra persona también se abre sin preguntar. Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con el sitio y la dirección (hasta 300 caracteres), porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre. Una dirección con usuario o contraseña se rechaza.
 
 Cambiar la dirección de una propiedad a un sitio que no es de ninguna pasa por el mismo diálogo, y el de roles dice en una línea aparte qué sitio nuevo se abrirá sin preguntar.
 
@@ -105,7 +105,7 @@ La persona confirma en un diálogo:
 - el cambio de estilo de una propiedad confirmada;
 - olvidar una propiedad;
 - cambiar el nombre de la carpeta de notas anterior a `workspace-gtm-tracking`;
-- abrir con el navegador un sitio que no es de ninguna propiedad, o uno de las notas que no se había confirmado en este equipo;
+- abrir con el navegador un sitio que no es de ninguna propiedad;
 - la aprobación de las pruebas que el sitio bloqueó, cada una descrita, con una nota.
 
 Lo que una misma llamada necesita confirmar del mismo tipo va en un solo diálogo. La confirmación de escritura vale para esa cuenta de Google y ese contenedor: si algo cambia, se pide otra vez.
@@ -153,6 +153,8 @@ El SDK del plugin es opcional y lo confirma la persona. Estas reglas son para el
 - Si la política de contenido del sitio no permite `cdn.jsdelivr.net`, se agrega ahí o se usa etiquetado nativo. No se busca otra forma de cargarlo.
 
 ## Datos personales
+
+El informe de una implementación desde un archivo guarda direcciones y correos completos en la carpeta compartida: lo que venga en ellos, también en la consulta de una dirección, lo ve todo el que tenga acceso.
 
 El SDK convierte `user_id` en un hash antes de enviarlo a la capa de datos. Otros parámetros viajan como están: la auditoría avisa si parecen datos personales, pero decidir qué se mide es responsabilidad de quien publica.
 

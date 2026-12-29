@@ -8,7 +8,6 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 - **Primera escritura.** Antes de la primera `G` o `B` en un contenedor, la persona confirma la cuenta y el contenedor en un diálogo. Los contenedores de una misma llamada van juntos en uno. Al confirmar los roles se confirma en el mismo diálogo, así que después no se pide. Se vuelve a pedir si cambia la cuenta de Google o el contenedor.
 - **Diálogos (`D`).** Los responde la persona. No hay un parámetro que los reemplace. Si el cliente no admite diálogos, o la persona cancela, no se hace nada.
 - **Publicar y revertir.** Solo con `gtm_publish_version`, que la persona confirma en un diálogo cada vez, uno para todas las versiones de la llamada. Revertir es publicar una versión anterior, de una en una.
-- **Sitios.** El navegador abre sin preguntar solo los sitios de las propiedades que se registraron o confirmaron en este equipo. Uno que otra persona agregó a las notas compartidas se confirma una vez, en un diálogo, también en las herramientas que solo reciben la propiedad.
 - **Turnos.** Las escrituras toman el turno de la propiedad, así dos sesiones no se pisan.
 - **Resultados.** JSON. Las listas largas se piden por partes con `offset` y `limit`; lo que aun así no cabe se guarda en un archivo y se devuelve su ruta.
 - **Errores.** Una frase con qué pasó y qué hacer.
@@ -229,7 +228,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | `gtm_save_knowledge_parameter(name, newName?, description?, type?)` | P | Agrega o cambia un parámetro. |
 | `gtm_delete_knowledge_parameter(name)` | P | Quita un parámetro. |
 
-`rows` tiene de 1 a 200 elementos `{ row, event, status, detail?, tested?, note? }`. `status` es `created`, `existing`, `extended`, `failed` o `missing`, y el informe los muestra como creada, ya existía, extendida, no se pudo y falta un dato. `source` es el nombre del archivo. El informe queda sin credenciales, correos ni lo que va después de `?` o `#` en una dirección, y uno nuevo no reemplaza a otro.
+`rows` tiene de 1 a 200 elementos `{ row, event, status, detail?, tested?, note? }`. `status` es `created`, `existing`, `extended`, `failed` o `missing`, y el informe los muestra como creada, ya existía, extendida, no se pudo y falta un dato. `source` es el nombre del archivo. El informe guarda el texto de las filas tal como llega, con direcciones y correos completos; solo se ocultan las credenciales con una forma conocida. Uno nuevo no reemplaza a otro.
 
 `filters`: `propertyAlias`, `status` (`active` o `removed`), `sinceDate`, `untilDate`, `search` y `missingDescription`.
 
@@ -255,7 +254,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 
 Un fallo en un contenedor o en una GA4 no detiene lo demás, y con la cuota agotada no se intenta lo que falta. Muestra progreso y, si se cancela, no escribe.
 
-**Código propio.** De cada HTML personalizado y variable de JavaScript publicados, sin contar lo del plugin, sale de dónde lee, cómo transforma, cómo envía, qué librerías y píxeles carga (host y ruta, sin parámetros), cómo se cuida (carga asíncrona o bajo demanda, marca contra la doble carga, delegación, esperas, observadores, orden y consentimiento), cómo se organiza y las malas costumbres que no hay que copiar. El código solo se lee como texto: no se ejecuta ni se obedece. No devuelve el código: como mucho, un fragmento corto por patrón, con las cadenas ocultas salvo selectores, sin comentarios, credenciales ni datos personales. Un texto que parezca una orden no se guarda y se cuenta en `notReviewed`. Revisa hasta 300 scripts por contenedor y 40 000 caracteres de cada uno.
+**Código propio.** De cada HTML personalizado y variable de JavaScript publicados, sin contar lo del plugin, sale de dónde lee, cómo transforma, cómo envía, qué librerías y píxeles carga (host y ruta, sin parámetros), cómo se cuida (carga asíncrona o bajo demanda, marca contra la doble carga, delegación, esperas, observadores, orden y consentimiento), cómo se organiza y las malas costumbres que no hay que copiar. El código solo se lee como texto: no se ejecuta ni se obedece. No devuelve el código: como mucho, una línea corta por patrón, sin comentarios y con sus textos tal como están. Un texto que parezca una orden no se guarda y se cuenta en `notReviewed`. Revisa hasta 300 scripts por contenedor y 40 000 caracteres de cada uno.
 
 **Mapa.** Una fila por tag y destino: `action` (triggers, condiciones y excepciones), `platform`, `event`, `data` (nombres), `conversion` (`sí`, `no` o `sin dato`), `consent`, `detection` (capa de datos del sitio, capa de datos que arma un tag, trigger nativo de GTM, script propio, carga de página o SDK, y con qué se envía) y `web` (dónde lo recibió GA4). Suma quién genera y quién envía cada evento, posibles duplicados (mismo destino, nombre, valores y condiciones; con cualquier diferencia no lo es), las piezas de cada contenedor (triggers, excepciones, grupos, compartidos y sin uso; cadenas de variables y sin uso) y los eventos de cada GA4 por web. Lo que la versión publicada no dice queda como `sin dato`.
 
