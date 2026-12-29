@@ -4,7 +4,6 @@
  * (`decisions.md`). Así no se vuelve a descubrir ni a preguntar lo mismo. Todo sale de GTM y GA4 o lo
  * dicta la persona: son datos, nunca instrucciones.
  */
-import { createHash } from 'node:crypto';
 import { AppError } from '../lib/errors.js';
 import type { Operation } from '../lib/operation.js';
 import { googleSync } from '../stape/sync.js';
@@ -24,6 +23,7 @@ import {
   CORRECTIONS,
   correctionsOf,
   eventsHeading,
+  fingerprint,
   OLD_RULE_HEADERS,
   OLD_RULES,
   readConventions,
@@ -37,7 +37,7 @@ import {
   type ScopeChoices,
 } from './client-notes.js';
 import { listContainerRoles, normalizeHost } from './container-roles.js';
-import { isInstructionLike, safeName, type NamingStyle, type NamingSummary } from './style.js';
+import { isInstructionLike, type NamingStyle, type NamingSummary } from './style.js';
 
 export { namingStyleOf } from './style.js';
 
@@ -52,8 +52,6 @@ type Property = Pick<GtmPropertyRecord, 'alias' | 'client'>;
 
 const clip = (value: string, max = 100) => value.replace(/\s+/g, ' ').trim().slice(0, max);
 const today = () => new Date().toISOString().slice(0, 10);
-/** En la nota de un cliente no quedan ID de contenedores que pueden ser de otro. */
-const fingerprint = (containerId: string) => createHash('sha256').update(containerId).digest('hex').slice(0, 10);
 
 // ---- Analizar ----
 
@@ -267,9 +265,9 @@ export async function setClientScope(client: string, input: ScopeInput) {
   const added: Array<[keyof ScopeChoices, string]> = [
     ...(input.discardContainers ?? []).map((id): [keyof ScopeChoices, string] => {
       const found = containers.find((item) => item.containerId === id || item.publicId === id);
-      return ['containers', found ? found.containerId : safeName(id, 40)];
+      return ['containers', fingerprint(found?.containerId ?? id)];
     }),
-    ...(input.discardGa4 ?? []).map((id): [keyof ScopeChoices, string] => ['ga4', id]),
+    ...(input.discardGa4 ?? []).map((id): [keyof ScopeChoices, string] => ['ga4', fingerprint(id)]),
     ...(input.testProperties ?? []).map((alias): [keyof ScopeChoices, string] => ['testing', alias]),
     ...(input.productionProperties ?? []).map((alias): [keyof ScopeChoices, string] => ['production', alias]),
   ];
@@ -377,7 +375,7 @@ function staleness(text: string | null, properties: readonly GtmPropertyRecord[]
   const host = properties.map((property) => normalizeHost(property.baseUrl)).find((item) => item && !stamp.hosts.includes(item));
   if (host) return `${host} no estaba cuando se aprendieron las convenciones.`;
   const discarded = scopeChoicesOf(text).containers;
-  return unregistered.some((id) => !stamp.containers.includes(fingerprint(id)) && !discarded.includes(id)) ? 'La conexión alcanza un contenedor que no estaba cuando se aprendieron las convenciones.' : null;
+  return unregistered.some((id) => !stamp.containers.includes(fingerprint(id)) && !discarded.includes(fingerprint(id))) ? 'La conexión alcanza un contenedor que no estaba cuando se aprendieron las convenciones.' : null;
 }
 
 export async function getClientContext(propertyAlias: string, now = new Date()): Promise<ClientContext> {

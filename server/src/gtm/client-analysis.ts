@@ -13,7 +13,7 @@ import { googleSync } from '../stape/sync.js';
 import type { GoogleSnapshot } from '../stape/store.js';
 import { AGENT_FOLDER_NAME, AGENT_NAME_PREFIX, isManagedEntity } from './attribution.js';
 import { listProperties, type GtmPropertyRecord } from './client.js';
-import { correctionsOf, readConventions, scopeChoicesOf, type Correction, type ScopeChoices } from './client-notes.js';
+import { correctionsOf, fingerprint, readConventions, scopeChoicesOf, type Correction, type ScopeChoices } from './client-notes.js';
 import { listContainerRoles, normalizeHost, type ContainerRoleRecord, type ContainerScope } from './container-roles.js';
 import { assignHost, classifyHost, productionHostOf, type HostKind, type ScopedProperty } from './hosts.js';
 import {
@@ -430,12 +430,12 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
   const unregistered: ClientAnalysis['unregistered'] = {
     containers: accounts.flatMap((account) =>
       account.containers
-        .filter((container) => !data.taken.containers.has(container.containerId) && !choices.containers.includes(container.containerId))
+        .filter((container) => !data.taken.containers.has(container.containerId) && !choices.containers.includes(fingerprint(container.containerId)))
         .map((container) => ({ accountId: account.accountId, accountName: shown(account.name), containerId: container.containerId, publicId: safeName(container.publicId, 20), name: shown(container.name) }))
     ),
     ga4: (snapshot?.ga4 ?? []).flatMap((account) =>
       account.properties
-        .filter((property) => !data.taken.ga4.has(property.propertyId) && !choices.ga4.includes(property.propertyId))
+        .filter((property) => !data.taken.ga4.has(property.propertyId) && !choices.ga4.includes(fingerprint(property.propertyId)))
         .map((property) => ({ propertyId: property.propertyId, name: shown(property.name), accountName: shown(account.name) }))
     ),
   };

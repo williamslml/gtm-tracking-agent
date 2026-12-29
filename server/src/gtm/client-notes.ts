@@ -3,8 +3,9 @@
  * de la persona y aquí solo se les agregan filas. Los títulos comunes llevan « · », que ningún nombre
  * de propiedad puede usar.
  */
-import { parseTable, readSection } from '../store/markdown.js';
-import { clientNotePath, noteHeader, readNote } from '../store/notes.js';
+import { createHash } from 'node:crypto';
+import { listSections, parseTable, readSection, writeSectionTable } from '../store/markdown.js';
+import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes.js';
 
 export const COMMON = 'Común · cliente';
 export const CONFLICTS = 'Conflictos · cliente';
@@ -90,3 +91,48 @@ export function stampOf(text: string | null): AnalysisStamp | null {
   if (!date) return null;
   return { date, properties: list(rows.get('Propiedades') ?? ''), hosts: list(rows.get('Hosts') ?? ''), containers: list(rows.get('Contenedores sin registrar') ?? '') };
 }
+
+/** En la nota de un cliente no quedan ID de contenedores ni de GA4 que pueden ser de otro. */
+export const fingerprint = (id: string) => createHash('sha256').update(id).digest('hex').slice(0, 10);
+
+/** El « · » no puede estar en el nombre de una propiedad, así que lo olvidado no lo hereda otra. */
+const forgotten = (alias: string) => `${alias} · olvidada`;
+
+/**
+ * Las notas nombran cada propiedad por su nombre: al renombrarla se actualizan y, al olvidarla (`to`
+ * nulo), lo suyo se conserva marcado para que no lo reciba otra con el mismo nombre.
+ */
+export function retagClientNotes(client: string, from: string, to: string | null): void {
+  const next = to ?? forgotten(from);
+  const headings = new Map([
+    [from, next],
+    [eventsHeading(from), eventsHeading(next)],
+  ]);
+  const retitle = (text: string) => text.replace(/^##[ \t]+(.*?)[ \t]*$/gm, (line, title: string) => (headings.has(title) ? `## ${headings.get(title)!}` : line));
+  for (const file of [conventionsFile(client), clientNotePath(client, 'limitations'), clientNotePath(client, 'decisions')]) {
+    if (readNote(file) === null) continue;
+    updateNote(file, '', (current) => {
+      let text = retitle(current);
+      const sections = new Set(listSections(text));
+      const rewrite = (heading: string, change: (row: string[]) => string[]) => {
+        if (!sections.has(heading)) return;
+        const table = parseTable(readSection(text, heading) ?? '');
+        if (table) text = writeSectionTable(text, heading, { headers: table.headers, rows: table.rows.map(change) });
+      };
+      const column = (index: number) => (row: string[]) => row.map((cell, i) => (i === index && cell.trim() === from ? next : cell));
+      rewrite(CORRECTIONS, column(1));
+      rewrite(OLD_RULES, column(1));
+      rewrite(SCOPE, column(1));
+      const members = ([key = '', value = '']: string[]) => {
+        if (key.trim() !== 'Propiedades') return [key, value];
+        const separator = value.includes('·') ? ' · ' : ', ';
+        const names = value.split(separator.trim()).map((item) => item.trim()).flatMap((item) => (item === from ? (to ? [to] : []) : item || []));
+        return [key, names.join(separator)];
+      };
+      rewrite(COMMON, members);
+      rewrite(ANALYSIS, members);
+      return text;
+    });
+  }
+}
+

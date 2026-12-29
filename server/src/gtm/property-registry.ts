@@ -3,6 +3,7 @@
  * corregir viven en sus notas; los identificadores de trabajo, en el estado local.
  */
 import { AppError } from '../lib/errors.js';
+import { retagClientNotes } from './client-notes.js';
 import { propertyState, readState, updateState, updatePropertyState, type SdkCheck } from '../store/state.js';
 import {
   assertAlias,
@@ -183,6 +184,7 @@ export async function renameProperty(oldAlias: string, requested: string): Promi
       saveReceivesFrom(other, other.receivesFrom.map(renamed));
     }
   }
+  retagClientNotes(note.client, oldAlias, newAlias);
   deletePropertyNote(note);
   return getProperty(newAlias);
 }
@@ -213,6 +215,7 @@ export async function forgetProperty(alias: string): Promise<void> {
       saveReceivesFrom(other, other.receivesFrom.filter((item) => item !== alias));
     }
   }
+  retagClientNotes(note.client, alias, null);
   deletePropertyNote(note);
 }
 

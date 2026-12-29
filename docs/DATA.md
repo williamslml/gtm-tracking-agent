@@ -117,7 +117,7 @@ Las secciones del cliente terminan en `· cliente`, que ningún nombre de propie
 | `Común · cliente` | `Aspecto \| Lo que usa` | Generada. Se quita si ya no hay nada común. |
 | `Conflictos · cliente` | `Qué \| Detalle` | Generada. |
 | `Análisis · cliente` | `Dato \| Valor`: fecha, período, propiedades leídas, hosts y contenedores sin registrar | Generada. Con ella se avisa que conviene volver a aprender. |
-| `Correcciones · cliente` | `Fecha \| Propiedad \| Corrección \| Motivo`; `todas` vale para el cliente | La persona, a mano o con `kind: 'correction'`. No se reescribe y vale por encima de lo generado. |
+| `Correcciones · cliente` | `Fecha \| Propiedad \| Corrección \| Motivo`; `todas` vale para el cliente. Lo descartado en `Alcance · cliente` se guarda como una huella, no como ID. Al renombrar una propiedad se actualizan sus filas y títulos; al olvidarla quedan marcados « · olvidada » | La persona, a mano o con `kind: 'correction'`. No se reescribe y vale por encima de lo generado. |
 | `Alcance · cliente` | `Tipo \| Valor`: `Contenedor descartado`, `GA4 descartada`, `Entorno de pruebas` o `Producción` | `gtm_set_client_scope`, o a mano. |
 
 Una nota anterior se sigue leyendo. La primera vez que se vuelve a guardar, sus reglas pasan a `Reglas anteriores · cliente` para no perderlas; ahí no tienen la autoridad de una corrección. El texto que la persona escribe fuera de las tablas se conserva.

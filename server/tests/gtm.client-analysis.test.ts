@@ -7,6 +7,7 @@ vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm
 import { linkGa4, linkOtherGa4, setGa4ApiForTests } from '../src/ga4/report.js';
 import { analyzeConventions, getClientContext, recordClientNote, saveConventions, setClientScope } from '../src/gtm/client-context.js';
 import { setContainerRole } from '../src/gtm/container-roles.js';
+import { forgetProperty, renameProperty } from '../src/gtm/property-registry.js';
 import { AppError } from '../src/lib/errors.js';
 import { googleSync } from '../src/stape/sync.js';
 import { clientPath } from '../src/store/notes.js';
@@ -365,3 +366,44 @@ describe('entre clientes y ante fallos', () => {
   });
 });
 
+
+describe('lo que queda en la nota', () => {
+  it('de lo descartado solo queda una huella, y sigue descartado', async () => {
+    await site('tienda', 'tienda.com');
+    connection([{ containerId: '900', name: 'De otro' }], [{ propertyId: '500000001', name: 'Suelta' }]);
+    await setClientScope('Cliente', { discardContainers: ['900'], discardGa4: ['500000001'] });
+    expect(note()).not.toMatch(/\b900\b|500000001|GTM-X900/);
+    expect((await analyzeConventions('Cliente')).unregistered).toEqual({ containers: [], ga4: [] });
+  });
+
+  async function learned() {
+    await site('tienda', 'tienda.com', { add_to_cart: {} });
+    await site('blog', 'blog.tienda.com', { add_to_cart: {} });
+    await saveConventions('Cliente');
+    await recordClientNote('tienda', 'correction', 'Los eventos van en camelCase.');
+    await recordClientNote('tienda', 'limitation', 'El menú del teléfono es otro.');
+    await setClientScope('Cliente', { testProperties: ['tienda'] });
+  }
+
+  it('renombrar una propiedad se lleva sus correcciones, notas y entorno', async () => {
+    await learned();
+    await renameProperty('tienda', 'principal');
+    const context = await getClientContext('principal');
+    expect(context.corrections).toMatchObject([{ propertyAlias: 'principal' }]);
+    expect(context.records).toMatchObject([{ text: 'El menú del teléfono es otro.' }]);
+    expect(context.conventions!.events.map((event) => event.name)).toEqual(['add_to_cart']);
+    expect(context.stale).toBeNull();
+    expect(note()).toContain('| Entorno de pruebas | principal |');
+    expect(note()).not.toMatch(/\btienda ·|## tienda\n|\| tienda \|/);
+  });
+
+  it('una propiedad nueva con el nombre de una olvidada no hereda lo suyo', async () => {
+    await learned();
+    await forgetProperty('tienda');
+    expect(note()).toContain('Los eventos van en camelCase.');
+    await site('tienda', 'tienda.com');
+    const context = await getClientContext('tienda');
+    expect([context.corrections, context.records, context.conventions?.events ?? []]).toEqual([[], [], context.common?.events ?? []]);
+    expect(note()).not.toContain('| Entorno de pruebas | tienda |');
+  });
+});
