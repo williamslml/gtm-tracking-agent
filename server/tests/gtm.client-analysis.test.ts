@@ -270,6 +270,41 @@ describe('cuántas lecturas hace', () => {
   });
 });
 
+describe('respuestas largas', () => {
+  it('otra página no vuelve a leer GTM ni GA4, y guardar tampoco', async () => {
+    await site('uno', 'uno.com', { a_b: {}, c_d: {} }, { ga4: '300000001' });
+    const live = () => fakeGtm.calls.filter((call) => call.tool === 'gtm_version_read' && call.action === 'live').length;
+    const first = await analyzeConventions('Cliente', { limit: 1 });
+    expect(first.events).toMatchObject({ total: 2, nextOffset: 1 });
+    const read = [live(), reports.length];
+    const second = await analyzeConventions('Cliente', { offset: 1, limit: 1 });
+    expect(second.events).toMatchObject({ items: [{ name: 'c_d' }], nextOffset: null });
+    await saveConventions('Cliente');
+    expect([live(), reports.length]).toEqual(read);
+    await analyzeConventions('Cliente');
+    expect(reports.length).toBe(read[1]! + 1);
+  });
+
+  it('lo que la conexión alcanza sin registrar se pagina con el mismo offset', async () => {
+    await site('uno', 'uno.com', { a_b: {} });
+    connection(Array.from({ length: 60 }, (_, index) => ({ containerId: String(900 + index), name: `Suelto ${index}` })));
+    const first = await analyzeConventions('Cliente');
+    expect([first.unregistered.containers.length, first.omitted['unregistered.containers'], first.events.nextOffset]).toEqual([50, 10, 50]);
+    const second = await analyzeConventions('Cliente', { offset: 50 });
+    expect([second.unregistered.containers.length, second.omitted['unregistered.containers'], second.events.nextOffset]).toEqual([10, undefined, null]);
+  });
+
+  it('cuenta en omitted todo lo que recorta', async () => {
+    const container = await site('uno', 'uno.com', { a_b: {} }, { ga4: '300000001' });
+    for (let index = 0; index < 18; index += 1) container.addFolder(`Carpeta ${index}`);
+    container.publishWorkspace();
+    ga4Rows['300000001'] = Array.from({ length: 140 }, (_, index) => ['uno.com', `evento_${index}`, 200 - index] as [string, string, number]);
+    const analysis = await analyzeConventions('Cliente');
+    expect(analysis.omitted).toMatchObject({ 'properties.folders': 3, 'properties.received': 130, 'ga4.events': 120, notFromContainer: 110 });
+    expect([analysis.properties[0]!.folders.length, analysis.properties[0]!.received.length, analysis.ga4[0]!.events.length]).toEqual([15, 10, 20]);
+  });
+});
+
 describe('volver a aprender', () => {
   it('reescribe lo generado, conserva las correcciones y avisa si las contradice', async () => {
     const container = await site('tienda', 'tienda.com', { add_to_cart: {} });

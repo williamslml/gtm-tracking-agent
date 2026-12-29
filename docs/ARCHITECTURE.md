@@ -198,6 +198,7 @@ Decisiones del análisis por cliente:
 - **GA4 por host.** Varias propiedades pueden compartir una GA4: cada host va a la de alcance más específico. Los locales, de pruebas y traductores se informan aparte. Una propiedad registrada con la dirección de pruebas, sin roles confirmados, cuenta como la de su sitio, salvo que otra ya lo sea: entonces no hereda su tráfico y queda `unknown`.
 - **Lo común no se promedia.** Con eventos propios gana lo de la propiedad; los conflictos se muestran.
 - **Lo de la persona, en su sección.** Así volver a aprender no depende de que el modelo reenvíe sus reglas.
+- **Se lee una vez.** Otra página y el guardado salen de la misma lectura; lo que no cabe se cuenta en `omitted`.
 - **Varias GA4 por propiedad** solo para el análisis: el monitoreo y la auditoría usan la principal.
 
 ## 14. Señales de un evento

@@ -64,17 +64,19 @@ async function keyOf(client: string) {
   return JSON.stringify([conventionsFile(client), properties, published, await listContainerRoles(client), scopeChoicesOf(readConventions(client))]);
 }
 
-async function readAnalysis(client: string, operation: Operation | undefined, reuse: boolean): Promise<ClientAnalysis> {
+/** `new` lee de nuevo; `page` y `save` usan lo recién leído si todavía vale, y guardar lo suelta. */
+async function readAnalysis(client: string, operation: Operation | undefined, use: 'new' | 'page' | 'save'): Promise<ClientAnalysis> {
   const key = await keyOf(client);
   const saved = recent.get(client);
   recent.delete(client);
-  const data = reuse && saved && saved.key === key && Date.now() - saved.at < REUSE_MS ? saved.data : await collect(client, operation);
-  if (!reuse) recent.set(client, { key, at: Date.now(), data });
+  const reused = use !== 'new' && saved && saved.key === key && Date.now() - saved.at < REUSE_MS ? saved : null;
+  const data = reused?.data ?? (await collect(client, operation));
+  if (use !== 'save') recent.set(client, { key, at: reused?.at ?? Date.now(), data });
   return analyze(data, readConventions(client));
 }
 
 export async function analyzeConventions(client: string, page: { offset?: number; limit?: number } = {}, operation?: Operation) {
-  return compact(await readAnalysis(client, operation, false), page);
+  return compact(await readAnalysis(client, operation, page.offset ? 'page' : 'new'), page);
 }
 
 // ---- Guardar ----
@@ -118,7 +120,7 @@ function summaryRows(property: PropertyStyle, analysis: ClientAnalysis, before: 
     ['Analizado el', analysis.analyzedAt],
     ['Contenedor', property.containerPublicId ?? ''],
     ['Entorno', kept('Entorno', ENVIRONMENT[property.environment])],
-    ['Hosts en GA4', kept('Hosts en GA4', property.hosts.join(', ') || 'ninguno')],
+    ['Hosts en GA4', kept('Hosts en GA4', property.hosts.slice(0, 30).join(', ') || 'ninguno')],
     ['Nombres de eventos', describeNaming(property.eventNaming)],
     ['Nombres de parámetros', describeNaming(property.parameterNaming)],
     ['Estilo', describeStyle(property)],
@@ -128,8 +130,8 @@ function summaryRows(property: PropertyStyle, analysis: ClientAnalysis, before: 
     ['Nombres de tags', describeEntities(property.tagNames)],
     ['Nombres de triggers', describeEntities(property.triggerNames)],
     ['Nombres de variables', describeEntities(property.variableNames)],
-    ['Carpetas', property.folders.join(', ') || 'ninguna'],
-    ...(property.ga4Properties.length > 0 ? [['Dimensiones personalizadas en GA4', kept('Dimensiones personalizadas en GA4', [...new Set(dimensions)].join(', ') || 'ninguna')]] : []),
+    ['Carpetas', property.folders.slice(0, 15).join(', ') || 'ninguna'],
+    ...(property.ga4Properties.length > 0 ? [['Dimensiones personalizadas en GA4', kept('Dimensiones personalizadas en GA4', [...new Set(dimensions)].slice(0, 60).join(', ') || 'ninguna')]] : []),
   ];
 }
 
@@ -156,7 +158,7 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
   const unknown = clean.find((rule) => rule.propertyAlias && !properties.some((property) => property.alias === rule.propertyAlias));
   if (unknown) throw new AppError('VALIDATION_ERROR', `"${unknown.propertyAlias}" no es una propiedad de ${client}.`);
 
-  const analysis = await readAnalysis(client, operation, true);
+  const analysis = await readAnalysis(client, operation, 'save');
   operation?.signal?.throwIfAborted();
   const read = analysis.properties.filter((property) => property.read);
   const only = (read.find((property) => property.events.length > 0 && property.environment !== 'test') ?? read[0])?.propertyAlias;

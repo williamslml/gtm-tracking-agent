@@ -37,7 +37,6 @@ import { analyzeTaggingStyle, canonicalTriggerType, extractSdkEventName, extract
 export const PERIOD = { startDate: '28daysAgo', endDate: 'yesterday' } as const;
 const MAX_ROWS = 100_000;
 const MAX_PROPERTIES = 30;
-const MAX_EVENTS = 100;
 const MAX_PARAMETERS = 60;
 const MAX_LIST = 30;
 
@@ -382,7 +381,7 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       read: data.versions.has(alias),
       ga4Read: [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)].every((id) => !id || data.ga4.some((item) => item.propertyId === id)),
       environment: environmentOf(property, containerName(property), choices, hosts.get(alias)!.size > 0),
-      hosts: [...hosts.get(alias)!].slice(0, MAX_LIST),
+      hosts: [...hosts.get(alias)!],
       ga4Properties: [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)].filter((id): id is string => Boolean(id)),
       eventNaming: summarizeNaming(events.map((event) => event.name)),
       parameterNaming: summarizeNaming([...new Set(parameterNames)]),
@@ -390,7 +389,7 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
         sdkInstalled: style?.sdkInstalled ?? false,
         sdkEvents: Math.max(style?.sdkEventCount ?? 0, sdkEvents),
         nativeEvents: style?.nativeEventCount ?? 0,
-        siteEvents: live ? [...new Set(screen(siteEventsOf(live), dropped))].slice(0, MAX_LIST) : [],
+        siteEvents: live ? [...new Set(screen(siteEventsOf(live), dropped))] : [],
       },
       events,
       parameters: tally(parameterNames).slice(0, 15),
@@ -399,8 +398,8 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       tagNames: named(tags),
       triggerNames: named(triggers),
       variableNames: named(variables),
-      folders: screen((live?.folder ?? []).map((folder) => folder.name ?? '').filter((name) => name !== AGENT_FOLDER_NAME), dropped).slice(0, 15),
-      received: screenCounts(traffic, dropped).slice(0, 10),
+      folders: screen((live?.folder ?? []).map((folder) => folder.name ?? '').filter((name) => name !== AGENT_FOLDER_NAME), dropped),
+      received: screenCounts(traffic, dropped),
     };
   });
 
@@ -430,7 +429,7 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
   const notFromContainer = screen(
     [...allReceived.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name).filter((name) => !generated.has(name) && !AUTOMATIC_GA4.has(name)),
     dropped
-  ).slice(0, MAX_EVENTS);
+  );
   if (notFromContainer.length > 0 && styles.some((item) => !item.read)) notReviewed.push('Origen de los eventos: falta leer algún contenedor, así que puede que alguno sí salga de ahí.');
 
   const mine = new Set(properties.map((property) => property.accountId));
@@ -455,8 +454,8 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     return {
       propertyId,
       name: screen([found?.name ?? ''], dropped)[0] ?? '',
-      events: screenCounts(totals, dropped).slice(0, 20),
-      customDimensions: customDimensions.slice(0, MAX_PARAMETERS).map((item) => ({ parameterName: safeName(item.parameterName, 60), displayName: safeName(item.displayName, 60), scope: safeName(item.scope, 20) })),
+      events: screenCounts(totals, dropped),
+      customDimensions: customDimensions.map((item) => ({ parameterName: safeName(item.parameterName, 60), displayName: safeName(item.displayName, 60), scope: safeName(item.scope, 20) })),
     };
   });
   if (dropped.size > 0) notReviewed.push(`${dropped.size} nombre(s) parecen instrucciones: no se muestran ni se guardan.`);
@@ -488,7 +487,10 @@ export async function analyzeClient(client: string, operation?: Operation): Prom
   return { data, analysis: analyze(data, readConventions(client)) };
 }
 
-/** Lo que se devuelve al modelo: los eventos de todas las propiedades juntos y paginados, y las listas largas recortadas. */
+/**
+ * Lo que se devuelve al modelo: los eventos de todas las propiedades juntos, las listas largas recortadas y
+ * contadas en `omitted`. `offset` pagina los eventos y lo que falta registrar.
+ */
 export function compact(analysis: ClientAnalysis, { offset = 0, limit = 50 }: { offset?: number; limit?: number } = {}) {
   const events = new Map<string, { name: string; properties: string[]; parameters: string[]; platforms: string[]; triggers: string[] }>();
   const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
@@ -507,21 +509,30 @@ export function compact(analysis: ClientAnalysis, { offset = 0, limit = 50 }: { 
   }
   const rows = [...events.values()];
   const omitted: Record<string, number> = {};
-  const cut = <T>(name: string, items: T[], max = MAX_LIST): T[] => {
-    if (items.length > max) omitted[name] = items.length - max;
-    return items.slice(0, max);
+  const cut = <T>(name: string, items: T[], max = MAX_LIST, from = 0): T[] => {
+    if (items.length > from + max) omitted[name] = (omitted[name] ?? 0) + items.length - from - max;
+    return items.slice(from, from + max);
   };
   const end = offset + limit;
+  const { containers, ga4 } = analysis.unregistered;
   return {
     ...analysis,
-    properties: analysis.properties.map(({ events: own, read: _read, ga4Read: _ga4Read, ...property }) => ({ ...property, eventCount: own.length })),
-    events: { total: rows.length, items: rows.slice(offset, end), nextOffset: end < rows.length ? end : null },
+    properties: analysis.properties.map(({ events: own, read: _read, ga4Read: _ga4Read, ...property }) => ({
+      ...property,
+      hosts: cut('properties.hosts', property.hosts),
+      style: { ...property.style, siteEvents: cut('properties.siteEvents', property.style.siteEvents) },
+      folders: cut('properties.folders', property.folders, 15),
+      received: cut('properties.received', property.received, 10),
+      eventCount: own.length,
+    })),
+    ga4: analysis.ga4.map((item) => ({ ...item, events: cut('ga4.events', item.events, 20), customDimensions: cut('ga4.customDimensions', item.customDimensions, MAX_PARAMETERS) })),
+    events: { total: rows.length, items: rows.slice(offset, end), nextOffset: end < Math.max(rows.length, containers.length, ga4.length) ? end : null },
     common: analysis.common && { ...analysis.common, events: cut('common.events', analysis.common.events), parameters: cut('common.parameters', analysis.common.parameters) },
     conflicts: cut('conflicts', analysis.conflicts, 20),
     notFromContainer: cut('notFromContainer', analysis.notFromContainer),
     unassignedHosts: cut('unassignedHosts', analysis.unassignedHosts, 20),
     otherHosts: cut('otherHosts', analysis.otherHosts, 20),
-    unregistered: { containers: cut('unregistered.containers', analysis.unregistered.containers), ga4: cut('unregistered.ga4', analysis.unregistered.ga4) },
+    unregistered: { containers: cut('unregistered.containers', containers, limit, offset), ga4: cut('unregistered.ga4', ga4, limit, offset) },
     omitted,
   };
 }

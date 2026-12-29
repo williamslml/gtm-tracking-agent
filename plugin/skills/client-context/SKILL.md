@@ -48,7 +48,7 @@ Para cambiar o quitar una anotación, la persona edita el archivo: dile cuál es
 No es una auditoría: no busca problemas ni propone arreglos. Para eso está `/gtm-tracking:audit`. Aquí se aprende el estilo del cliente para imitarlo, en todas sus propiedades a la vez.
 
 1. Si ya hay convenciones guardadas y pidió aprender su estilo, actualízalas y dilo.
-2. Llama a `gtm_analyze_conventions` con el cliente. Solo lee. Pide otra página con `offset` solo si necesitas más eventos para escribir las reglas.
+2. Llama a `gtm_analyze_conventions` con el cliente. Solo lee. Pide otra página con `offset` solo si necesitas más eventos para escribir las reglas, o los contenedores y GA4 sin registrar que quedaron en `omitted`.
 3. Resume su convención en tres a ocho reglas cortas, por ejemplo «Los eventos se nombran en camelCase» o «Todo evento lleva `seccion`». Una regla que vale para una sola propiedad lleva su `propertyAlias`.
 4. Guárdalas con `gtm_save_conventions`, sin preguntar. Vuelve a escribir lo aprendido y conserva las correcciones. Si responde sin error, quedaron guardadas: no llames después a `gtm_get_client_context` para comprobarlo.
 5. Cuenta lo que encontraste, con el modelo de «El mapa del cliente» de `wording.md`:
