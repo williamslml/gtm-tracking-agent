@@ -13,7 +13,7 @@ import { googleSync } from '../stape/sync.js';
 import type { GoogleSnapshot } from '../stape/store.js';
 import { AGENT_FOLDER_NAME, AGENT_NAME_PREFIX, isManagedEntity } from './attribution.js';
 import { listProperties, type GtmPropertyRecord } from './client.js';
-import { rowName } from './parameter-mapper.js';
+import { parameterNamesOf } from './client-map.js';
 import { correctionsOf, fingerprint, installedHostsOf, readConventions, scopeChoicesOf, type Correction, type ScopeChoices } from './client-notes.js';
 import { listContainerRoles, normalizeHost, type ContainerRoleRecord, type ContainerScope } from './container-roles.js';
 import { installedOn, hostsShownBy, type InstalledOn } from './installed-on.js';
@@ -115,16 +115,6 @@ export interface ClientAnalysis {
   askEnvironment: string[];
   corrections: Correction[];
   notReviewed: string[];
-}
-
-/** Datos que envía un tag: las filas de sus tablas nombre/valor y, en un evento del SDK, las claves de su lista. */
-function parameterNamesOf(tag: tagmanager_v2.Schema$Tag | undefined): string[] {
-  const names = (tag?.parameter ?? []).flatMap((parameter) => {
-    if (parameter.type === 'list') return (parameter.list ?? []).flatMap((row) => rowName(row) ?? []);
-    if (parameter.key === 'html') return [...(parameter.value ?? '').matchAll(/["']?\bkey["']?\s*:\s*['"]([\w.-]{1,60})['"]/g)].map((match) => match[1]!);
-    return [];
-  });
-  return [...new Set(names.map((name) => safeName(name, 60)))].filter(Boolean);
 }
 
 function siteEventsOf(triggers: readonly tagmanager_v2.Schema$Trigger[]): string[] {

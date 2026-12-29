@@ -83,7 +83,7 @@ describe('lo que hace un script', () => {
     );
     expect(profile.loads).toEqual(['cdn.ejemplo.com/lib/v2/x.min.js', 'connect.facebook.net/en_US/fbevents.js']);
     expect(profile.optimizes).toEqual(expect.arrayContaining(['carga asíncrona o diferida', 'carga bajo demanda']));
-    expect(profile.calls).toEqual([{ platform: 'Meta', event: 'Lead', data: ['value', 'currency'] }]);
+    expect(profile.calls).toEqual([{ platform: 'Meta (Facebook) Pixel', event: 'Lead', data: ['value', 'currency'] }]);
     expect(JSON.stringify(profile)).not.toMatch(/SECRETO|123456789012345/);
   });
 

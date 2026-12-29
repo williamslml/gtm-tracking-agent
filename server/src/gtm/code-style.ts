@@ -95,7 +95,7 @@ function readSource(code: string, isExpression: boolean): Source {
       onToken: (token) => {
         if (token.type.label !== 'string' && token.type.label !== 'template') return;
         literals.push([token.start, token.end]);
-        texts.push(String(token.value ?? ''));
+        texts.push(String((token as { value?: unknown }).value ?? ''));
       },
     });
   } catch {
@@ -195,11 +195,11 @@ const loadsOf = (text: string): string[] => [
 const keysOf = (body: string | undefined): string[] => [...new Set([...(body ?? '').matchAll(/["']?([A-Za-z_][\w]{0,39})["']?\s*:/g)].flatMap((match) => cleanName(match[1]!, 40) || []))];
 
 const CALLS: ReadonlyArray<[string, RegExp]> = [
-  ['Meta', /\bfbq\(\s*['"]track(?:Custom|Single|SingleCustom)?['"]\s*,\s*(?:['"]\d+['"]\s*,\s*)?['"]([^'"]{1,60})['"](?:\s*,\s*\{([^{}]*)\})?/g],
-  ['TikTok', /\bttq\.track\(\s*['"]([^'"]{1,60})['"](?:\s*,\s*\{([^{}]*)\})?/g],
-  ['GA4', /\bgtag\(\s*['"]event['"]\s*,\s*['"]([^'"]{1,60})['"](?:\s*,\s*\{([^{}]*)\})?/g],
-  ['Microsoft Ads', /\buetq\.push\(\s*['"]event['"]\s*,\s*['"]([^'"]{1,60})['"](?:\s*,\s*\{([^{}]*)\})?/g],
-  ['Clarity', /\bclarity\(\s*['"]event['"]\s*,\s*['"]([^'"]{1,60})['"]/g],
+  ['Meta (Facebook) Pixel', /\bfbq\(\s*['"]track(?:Custom|Single|SingleCustom)?['"]\s*,\s*(?:['"]\d+['"]\s*,\s*)?['"]([^'"]{1,60})['"](?:\s*,\s*\{([^{}]*)\})?/g],
+  ['TikTok Pixel', /\bttq\.track\(\s*['"]([^'"]{1,60})['"](?:\s*,\s*\{([^{}]*)\})?/g],
+  ['Google Analytics 4', /\bgtag\(\s*['"]event['"]\s*,\s*['"]([^'"]{1,60})['"](?:\s*,\s*\{([^{}]*)\})?/g],
+  ['Bing / Microsoft UET', /\buetq\.push\(\s*['"]event['"]\s*,\s*['"]([^'"]{1,60})['"](?:\s*,\s*\{([^{}]*)\})?/g],
+  ['Microsoft Clarity', /\bclarity\(\s*['"]event['"]\s*,\s*['"]([^'"]{1,60})['"]/g],
 ];
 
 function callsOf(code: string): PlatformCall[] {
@@ -207,7 +207,7 @@ function callsOf(code: string): PlatformCall[] {
     [...code.matchAll(pattern)].flatMap((match) => {
       const event = cleanName(match[1]!, 60);
       if (!event) return [];
-      const isAds = platform === 'GA4' && event === 'conversion' && /AW-\d/.test(match[2] ?? '');
+      const isAds = platform === 'Google Analytics 4' && event === 'conversion' && /AW-\d/.test(match[2] ?? '');
       return [{ platform: isAds ? 'Google Ads' : platform, event, data: keysOf(match[2]) }];
     })
   );
