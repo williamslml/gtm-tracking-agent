@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { getProperty, registerProperty } from '../src/gtm/client.js';
 import { dataPath } from '../src/lib/data-dir.js';
 import { listSections, parseTable, readSection, removeSection, renderTable, writeSectionTable } from '../src/store/markdown.js';
-import { assertClientName, clientNotePath, clientPath, findNotesFolders, glossaryPath, listClients, notesRoot, reportsFolder, setNotesFolder, updateNote } from '../src/store/notes.js';
+import { assertClientName, clientNotePath, clientPath, findConflictCopies, findNotesFolders, glossaryPath, listClients, notesRoot, reportsFolder, setNotesFolder, updateNote } from '../src/store/notes.js';
 import { assertAlias, deletePropertyNote, findPropertyNote, listPropertyNotes, savePropertyNote } from '../src/store/properties.js';
 import { reportPath } from '../src/store/reports.js';
 import { readState, updateState } from '../src/store/state.js';
@@ -165,6 +165,30 @@ describe('carpeta general workspace-gtm-tracking', () => {
     write(join(folderAt('drive', 'workspace-gtm-tracking'), 'glossary.md'), 'nueva');
     updateState((state) => void (state.notesFolder = dataPath('drive', chosen)));
     expect(() => notesRoot()).toThrow(/Hay dos carpetas de notas/);
+  });
+});
+
+describe('copias en conflicto de Google Drive', () => {
+  it.each(['catalog (1).md', 'catalog [Conflict].md', 'catalog (conflicted copy 2026-01-01).md', 'catalog (copia en conflicto).md'])(
+    'con %s junto a la nota se detiene, lo dice y conserva las dos',
+    (copy) => {
+      write(clientPath('Cliente', 'catalog.md'), 'una');
+      write(clientPath('Cliente', copy), 'otra');
+      expect(() => clientNotePath('Cliente', 'catalog')).toThrow(copy);
+      expect(findConflictCopies()).toEqual([clientPath('Cliente', copy)]);
+      expect(readFileSync(clientPath('Cliente', copy), 'utf8')).toBe('otra');
+      expect(readFileSync(clientPath('Cliente', 'catalog.md'), 'utf8')).toBe('una');
+    }
+  );
+
+  it('vale también para el vocabulario, y una nota propia de nombre parecido no cuenta', () => {
+    write(join(notesRoot(), 'glossary.md'), 'a');
+    write(join(notesRoot(), 'glossary viejo.md'), 'b');
+    write(clientPath('Cliente', 'catalog-2.md'), 'c');
+    expect(glossaryPath()).toBe(join(notesRoot(), 'glossary.md'));
+    expect(findConflictCopies()).toEqual([]);
+    write(join(notesRoot(), 'glossary (2).md'), 'd');
+    expect(() => glossaryPath()).toThrow(/copia en conflicto/);
   });
 });
 

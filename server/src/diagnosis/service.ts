@@ -9,7 +9,7 @@ import { dataDir } from '../lib/data-dir.js';
 import { AppError } from '../lib/errors.js';
 import { sameAccount } from '../stape/account.js';
 import { connections } from '../stape/connection.js';
-import { NOTES_FOLDER_NAME, notesRoot, PREVIOUS_NOTES_FOLDER_NAME } from '../store/notes.js';
+import { findConflictCopies, NOTES_FOLDER_NAME, notesRoot, PREVIOUS_NOTES_FOLDER_NAME } from '../store/notes.js';
 import { readState } from '../store/state.js';
 
 const MIN_NODE = 22;
@@ -56,6 +56,10 @@ export async function diagnose(): Promise<{ pluginVersion: string; ok: boolean; 
       if (!readState().notesFolder) fail('Todavía no elegiste una carpeta. Las notas están en este equipo y se borran al desinstalar el plugin. Usa gtm_set_notes_folder.');
       const isPrevious = basename(root).toLowerCase() === PREVIOUS_NOTES_FOLDER_NAME.toLowerCase();
       return `${root} (${properties.length} propiedades)${isPrevious ? `. Tiene el nombre anterior: /gtm-tracking:setup puede renombrarla a ${NOTES_FOLDER_NAME}` : ''}`;
+    }),
+    check('Copias en conflicto', () => {
+      const copies = findConflictCopies();
+      return copies.length === 0 ? 'No hay' : fail(`Google Drive dejó copias en conflicto: ${copies.join(', ')}. Pasa a cada nota lo que valga de su copia y borra la copia.`);
     }),
     ...(['gtm', 'ga4'] as const).map((service) =>
       check(service === 'gtm' ? 'Tag Manager' : 'Analytics', async () => {

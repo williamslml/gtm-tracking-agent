@@ -187,13 +187,49 @@ function adopt(current: string, previous: string, { isFolder = false } = {}): st
   return current;
 }
 
+/** Lo que Drive agrega al nombre cuando dos equipos guardan la misma nota a la vez. */
+const COPY_SUFFIX = /^(?: \(\d+\)| ?[([][^\])]*conflic[^\])]*[\])])$/i;
+
+function copiesOf(file: string): string[] {
+  const folder = dirname(file);
+  const stem = basename(file, '.md').toLowerCase();
+  let names: string[];
+  try {
+    names = readdirSync(folder);
+  } catch {
+    return [];
+  }
+  return names
+    .filter((name) => {
+      const lower = name.toLowerCase();
+      return lower.startsWith(stem) && lower.endsWith('.md') && COPY_SUFFIX.test(name.slice(stem.length, -3));
+    })
+    .map((name) => join(folder, name));
+}
+
+/** Con una copia al lado no se sabe cuál vale: se detiene antes de leer o escribir. */
+function assertNoCopies(file: string): string {
+  const copies = copiesOf(file);
+  if (copies.length === 0) return file;
+  throw new AppError(
+    'CONFIG_ERROR',
+    `Google Drive dejó una copia en conflicto de una nota: ${copies.join(', ')}, junto a ${file}. No se elige ninguna: pasa a la nota lo que valga de la copia, borra la copia e inténtalo nuevamente.`
+  );
+}
+
 export function clientNotePath(client: string, note: ClientNote): string {
   const [name, previous] = CLIENT_NOTES[note];
   const current = clientPath(client, name);
-  return previous ? adopt(current, clientPath(client, ...previous.split('/'))) : current;
+  return assertNoCopies(previous ? adopt(current, clientPath(client, ...previous.split('/'))) : current);
 }
 
-export const glossaryPath = (): string => adopt(join(notesRoot(), GLOSSARY_NOTE), join(notesRoot(), 'knowledge.md'));
+export const glossaryPath = (): string => assertNoCopies(adopt(join(notesRoot(), GLOSSARY_NOTE), join(notesRoot(), 'knowledge.md')));
+
+/** Todas las copias en conflicto de la carpeta, para avisarlas sin esperar a que se use cada nota. */
+export function findConflictCopies(): string[] {
+  const notes = [join(notesRoot(), GLOSSARY_NOTE), ...listClients().flatMap((client) => Object.values(CLIENT_NOTES).map(([name]) => clientPath(client, name)))];
+  return notes.flatMap(copiesOf);
+}
 
 export function reportsFolder(client: string): string {
   return adopt(clientPath(client, 'reports'), clientPath(client, 'work', 'informes'), { isFolder: true });

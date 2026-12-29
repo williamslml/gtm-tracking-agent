@@ -71,6 +71,8 @@ Todo lo que el plugin guarda en esta carpeta es `.md`. Las capturas y los result
 
 El plugin lee cada archivo antes de escribirlo y solo cambia la tabla que corresponde. Puedes agregar texto alrededor.
 
+Cuando dos equipos guardan la misma nota a la vez, Google Drive deja una copia con ` (1)` o «conflicto» en el nombre. Con una copia junto a una nota, el plugin no elige: se detiene al usarla, nombra los dos archivos y `gtm_diagnose` lista todas. La persona pasa a la nota lo que valga y borra la copia.
+
 ### containers.md
 
 Una sección por propiedad:
