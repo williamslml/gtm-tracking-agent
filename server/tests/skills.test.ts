@@ -120,9 +120,6 @@ describe('herramientas nombradas', () => {
     'gtm_set_notes_folder',
   ];
 
-  /** Las nombra y Claude Code sigue preguntando. */
-  const ASKS_IN: Record<string, string[]> = { 'client-context': ['gtm_set_client_scope', 'gtm_link_ga4'] };
-
   it('cada comando preaprueba lo que nombra, salvo lo que la persona quiere revisar', () => {
     for (const skill of skills.filter((item) => item.dir !== MAIN)) {
       const allowed = allowedOf(skill);
@@ -133,7 +130,7 @@ describe('herramientas nombradas', () => {
         expect(api.has(tool.slice(TOOL_PREFIX.length)), tool).toBe(true);
         expect(ASKS, `${skill.dir} preaprueba ${tool}`).not.toContain(tool.slice(TOOL_PREFIX.length));
       }
-      const missing = namedIn(skill.text).filter((name) => !ASKS.includes(name) && !ASKS_IN[skill.dir]?.includes(name) && !allowed.includes(TOOL_PREFIX + name));
+      const missing = namedIn(skill.text).filter((name) => !ASKS.includes(name) && !allowed.includes(TOOL_PREFIX + name));
       expect(missing, skill.dir).toEqual([]);
     }
     // La cargan todos los pedidos: con permisos propios, Claude Code preguntaría antes de abrirla.
