@@ -13,6 +13,7 @@ import { assertOneNotesFolder, findNotesFolders, notesFolderPair, notesRoot, ren
 import { readState } from '../../store/state.js';
 import { dialogText } from '../../lib/dialog.js';
 import { askToOpen, canOpenUrl } from '../ask.js';
+import { keepTrustedHosts } from '../sites.js';
 import type { Registrar, ToolContext } from '../tool.js';
 
 const service = z.enum(['gtm', 'ga4']).describe("'gtm' para Tag Manager, 'ga4' para Analytics.");
@@ -129,6 +130,7 @@ export function registerConnectionTools(tool: Registrar): void {
         };
       }
       if (!isAbsolute(folder)) throw new AppError('VALIDATION_ERROR', 'Indica la ruta completa de la carpeta.');
+      await keepTrustedHosts();
       const target = resolve(folder);
       assertOneNotesFolder(target);
       const pair = notesFolderPair(target);

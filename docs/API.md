@@ -8,6 +8,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 - **Primera escritura.** Antes de la primera `G` o `B` en un contenedor, la persona confirma la cuenta y el contenedor en un diálogo. Los contenedores de una misma llamada van juntos en uno. Al confirmar los roles se confirma en el mismo diálogo, así que después no se pide. Se vuelve a pedir si cambia la cuenta de Google o el contenedor.
 - **Diálogos (`D`).** Los responde la persona. No hay un parámetro que los reemplace. Si el cliente no admite diálogos, o la persona cancela, no se hace nada.
 - **Publicar y revertir.** Solo con `gtm_publish_version`, que la persona confirma en un diálogo cada vez, uno para todas las versiones de la llamada. Revertir es publicar una versión anterior, de una en una.
+- **Sitios.** El navegador abre sin preguntar solo los sitios de las propiedades que se registraron o confirmaron en este equipo. Uno que otra persona agregó a las notas compartidas se confirma una vez, en un diálogo, también en las herramientas que solo reciben la propiedad.
 - **Turnos.** Las escrituras toman el turno de la propiedad, así dos sesiones no se pisan.
 - **Resultados.** JSON. Las listas largas se piden por partes con `offset` y `limit`; lo que aun así no cabe se guarda en un archivo y se devuelve su ruta.
 - **Errores.** Una frase con qué pasó y qué hacer.
