@@ -16,8 +16,8 @@ import type { ToolContext } from './tool.js';
 const confirmed = new WeakMap<McpServer, Set<string>>();
 
 /** Los sitios de las notas, sean o no de confianza en este equipo. */
-async function noteHosts(): Promise<string[]> {
-  const properties = await listProperties();
+async function noteHosts(options: { includeDisconnected?: boolean } = {}): Promise<string[]> {
+  const properties = await listProperties(options);
   const aliases = new Set(properties.map((property) => property.alias));
   const scopes = (await listContainerRoles()).filter((record) => aliases.has(record.propertyAlias));
   return [...properties.map((property) => normalizeHost(property.baseUrl)), ...scopes.map((record) => record.scope.host?.replace(/^\*\./, ''))].filter(
@@ -28,7 +28,7 @@ async function noteHosts(): Promise<string[]> {
 /** Sin punto no hay subdominios: «com» no puede volver propio todo lo que termine así. */
 const covers = (own: string, host: string) => host === own || (own.includes('.') && host.endsWith(`.${own}`));
 
-const isCovered = (hosts: readonly string[], host: string) => hosts.some((own) => covers(own, host));
+export const isCovered = (hosts: readonly string[], host: string) => hosts.some((own) => covers(own, host));
 
 /**
  * Los confirmados en este equipo. La primera vez que corre una versión que lo anota,
@@ -38,7 +38,7 @@ const isCovered = (hosts: readonly string[], host: string) => hosts.some((own) =
 export async function trustedHosts(): Promise<string[]> {
   const saved = readState().trustedHosts;
   if (saved) return saved;
-  const known = await noteHosts();
+  const known = await noteHosts({ includeDisconnected: true });
   return updateState((state) => (state.trustedHosts ??= [...new Set(known)]));
 }
 

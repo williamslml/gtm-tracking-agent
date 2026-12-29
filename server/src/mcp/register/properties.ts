@@ -26,7 +26,7 @@ import { connections } from '../../stape/connection.js';
 import { clientAccounts, rememberAccount } from '../../store/client-accounts.js';
 import { propertyState } from '../../store/state.js';
 import { findPropertyNote } from '../../store/properties.js';
-import { confirmSites, isOwnHost, trustedHosts, trustHosts } from '../sites.js';
+import { confirmSites, isCovered, isOwnHost, trustedHosts, trustHosts } from '../sites.js';
 import { aliasParam, assertConnected, idParam, type Registrar } from '../tool.js';
 
 const urlParam = z.string().url().max(2_000);
@@ -104,12 +104,13 @@ export function registerPropertyTools(tool: Registrar): void {
       if (repeated(properties.map((item) => item.alias)) || repeated(properties.map((item) => `${item.accountId}/${item.containerId}`))) {
         throw new AppError('VALIDATION_ERROR', 'Hay un nombre o un contenedor repetido en la lista.');
       }
-      // Lo que ya estaba se anota antes de sumar lo de este registro.
-      await trustedHosts();
-      // Volver a registrar una propiedad con otro sitio es cambiarle la dirección.
+      // Volver a registrar una propiedad con otro sitio es cambiarle la dirección, y una que
+      // ya estaba en las notas puede haberla agregado otra persona.
+      const trusted = await trustedHosts();
       const moved = properties.filter((item) => {
         const saved = findPropertyNote(item.alias)?.baseUrl;
-        return saved && normalizeHost(saved) !== normalizeHost(item.baseUrl);
+        const host = normalizeHost(item.baseUrl);
+        return saved && (normalizeHost(saved) !== host || !(host && isCovered(trusted, host)));
       });
       if (moved.length > 0) await confirmSites(context, moved.map((item) => item.baseUrl));
       const inputs = [];

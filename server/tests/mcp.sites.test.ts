@@ -81,6 +81,16 @@ describe('sitios de las notas compartidas', () => {
     expect(readState().trustedHosts).not.toContain('equipo.test');
   });
 
+  it('registrar aquí una propiedad que ya estaba en las notas también lo pregunta', async () => {
+    await addedByOthers();
+    const { accountId, containerId } = await getProperty('ajeno');
+    const { call, questions } = await connect({ action: 'cancel' });
+    const properties = [{ alias: 'ajeno', accountId, containerId, baseUrl: 'https://equipo.test/' }];
+    expect(await call('gtm_register_property', { client: 'Cliente', properties })).toBe(true);
+    expect(questions[0]).toContain('equipo.test');
+    expect(readState().trustedHosts).not.toContain('equipo.test');
+  });
+
   it('tampoco por la herramienta que solo recibe la propiedad', async () => {
     await addedByOthers();
     vi.mocked(detectContainerRoles).mockClear();
