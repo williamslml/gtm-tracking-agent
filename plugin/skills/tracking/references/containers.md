@@ -45,4 +45,4 @@ Antes de cambiar un evento compartido, revisa `gtm_list_event_contracts`: el otr
 - Modificar, pausar o borrar algo ajeno exige adoptarlo antes con `gtm_adopt_entity`, y solo con un pedido claro de la persona.
 - Antes de tocar un trigger o una variable, comprueba quién más lo usa.
 - Para dejar de medir algo, pausa con `gtm_pause_tag` en vez de borrar. Borra solo si la persona lo pide, con `gtm_delete_elements`, y di antes qué se pierde.
-- Si hay un duplicado, avisa. No lo arregles por tu cuenta.
+- Si hay un duplicado, avisa. No lo corrijas por tu cuenta.

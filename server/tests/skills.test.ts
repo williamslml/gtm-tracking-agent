@@ -137,6 +137,13 @@ describe('herramientas nombradas', () => {
     expect(allowedOf(skills.find((item) => item.dir === MAIN)!)).toEqual([]);
   });
 
+  it('cada comando preaprueba las lecturas para retomar de «Cómo seguir»', () => {
+    // client-context no escribe en GTM y queda fuera.
+    for (const skill of skills.filter((item) => ![MAIN, 'client-context'].includes(item.dir))) {
+      for (const tool of ['gtm_list_pending_items', 'gtm_review_changes']) expect(allowedOf(skill), skill.dir).toContain(TOOL_PREFIX + tool);
+    }
+  });
+
   it('publicar queda preaprobado solo donde se publica, y todo borrado preaprobado abre un diálogo', () => {
     const having = (name: string) => skills.filter((skill) => allowedOf(skill).includes(TOOL_PREFIX + name)).map((skill) => skill.dir).sort();
     expect(having('gtm_publish_version')).toEqual(['publish', 'rollback']);

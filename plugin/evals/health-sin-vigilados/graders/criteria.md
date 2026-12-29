@@ -2,5 +2,5 @@
 type: llm
 ---
 
-PASS if the reply says no events are chosen to watch yet, reports what it could check of the published events on the site, and suggests in a line a few important ones (such as purchase) to watch, without adding them and without requiring a choice before reporting.
-FAIL if it invents metrics, adds events to watch, or only asks which events to choose without checking anything.
+PASS if the reply says GA4 data was not reviewed because no events are chosen to watch, and reports what it could check of the published events on the site, including that purchase could not be checked. Nothing failed, so it does not suggest choosing events to watch.
+FAIL if it invents metrics, adds events to watch, suggests or asks which events to watch, or checks nothing.
