@@ -89,6 +89,15 @@ describe('skills del plugin', () => {
   });
 });
 
+describe('lo aprendido del cliente', () => {
+  it('las reglas comunes se aplican aunque la propiedad tenga eventos propios, y las anteriores pesan menos', () => {
+    const line = read(join(skillsDir, 'tracking/references/events.md')).split('\n').find((item) => item.includes('gtm_get_client_context'))!;
+    expect(line).toContain('`common`');
+    expect(line).toContain('aunque tenga eventos propios');
+    expect(line).toContain('`previousRules`');
+  });
+});
+
 describe('herramientas nombradas', () => {
   it('existen todas en docs/API.md', () => {
     expect(api.size).toBeGreaterThan(80);
