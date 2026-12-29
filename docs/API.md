@@ -249,7 +249,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 
 Un fallo en un contenedor o en una GA4 no detiene lo demás, y con la cuota agotada no se intenta lo que falta. Muestra progreso y, si se cancela, no escribe.
 
-**Guardar.** Reutiliza lo analizado en los últimos 10 minutos si no cambiaron las propiedades, lo publicado ni el alcance. Reescribe solo lo generado. Lo de una propiedad que no se pudo leer se conserva, y si no se pudo leer ninguna, no escribe. Rechaza una regla que parezca una instrucción. Devuelve `contradictions`: correcciones que dicen un estilo de nombres distinto del que se ve; la corrección se mantiene.
+**Guardar.** Reutiliza lo analizado en los últimos 10 minutos si no cambiaron las propiedades, lo publicado ni el alcance. Reescribe solo lo generado. Lo de una propiedad que no se pudo leer se conserva, y si no se pudo leer ninguna, no escribe. Rechaza una regla que parezca una instrucción. Devuelve `contradictions`: correcciones que dicen un estilo de nombres distinto del que se ve, en los eventos o en los parámetros según de qué hablen; la corrección se mantiene.
 
 **Leer.** Una propiedad sin eventos propios recibe lo común con `inherited`. `previousRules` trae las reglas de una nota con el formato anterior: orientan, pero una corrección, lo pedido y lo aprendido valen más. `stale` dice en una frase por qué conviene volver a aprender: pasaron más de 30 días, o hay una propiedad, una dirección o un contenedor nuevo. No consulta a Google.
 

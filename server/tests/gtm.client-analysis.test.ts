@@ -336,6 +336,14 @@ describe('volver a aprender', () => {
     expect((await getClientContext('tienda')).corrections).toMatchObject([{ propertyAlias: null, text: 'Los eventos van en camelCase.' }]);
   });
 
+  it('una corrección sobre parámetros se compara con los parámetros y no con los eventos', async () => {
+    await site('tienda', 'tienda.com', { verPlan: { plan_id: 'x' } });
+    await recordClientNote('tienda', 'correction', 'Los parámetros van en snake_case.');
+    expect((await saveConventions('Cliente')).contradictions).toEqual([]);
+    await recordClientNote('tienda', 'correction', 'Los parámetros de cada evento van en camelCase.');
+    expect((await saveConventions('Cliente')).contradictions).toEqual(['tienda: hoy los parámetros van en snake_case y la corrección pide camelCase. Se mantiene la corrección.']);
+  });
+
   it('una nota con el formato anterior conserva sus reglas, sin la autoridad de una corrección', async () => {
     await site('tienda', 'tienda.com', { add_to_cart: {} });
     await saveConventions('Cliente');

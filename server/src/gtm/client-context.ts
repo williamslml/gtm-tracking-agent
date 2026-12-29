@@ -135,6 +135,16 @@ function summaryRows(property: PropertyStyle, analysis: ClientAnalysis, before: 
   ];
 }
 
+const BOTH = /eventos?\s+(y|e|ni)\s+((sus|los|de)\s+)?par[aá]metros?|par[aá]metros?\s+(y|e|ni)\s+((de\s+)?los\s+)?eventos?/i;
+
+/** De qué habla una corrección: si nombra parámetros, los eventos solo cuentan cuando nombra los dos. */
+function subjectsOf(text: string): Array<['eventos' | 'parámetros', 'eventNaming' | 'parameterNaming']> {
+  const events = ['eventos', 'eventNaming'] as const;
+  const parameters = ['parámetros', 'parameterNaming'] as const;
+  if (!/par[aá]metro/i.test(text)) return [[...events]];
+  return BOTH.test(text) ? [[...events], [...parameters]] : [[...parameters]];
+}
+
 /** Una corrección que nombra un estilo de nombres distinto del que se ve hoy. */
 function contradictions(analysis: ClientAnalysis): string[] {
   const styles: NamingStyle[] = ['snake_case', 'camelCase', 'PascalCase', 'kebab-case'];
@@ -142,9 +152,11 @@ function contradictions(analysis: ClientAnalysis): string[] {
     const named = styles.filter((style) => correction.text.includes(style));
     if (named.length !== 1) return [];
     return analysis.properties.flatMap((property) => {
-      const seen = property.eventNaming.dominant;
       if (correction.propertyAlias && correction.propertyAlias !== property.propertyAlias) return [];
-      return seen && seen !== named[0] ? [`${property.propertyAlias}: hoy los eventos van en ${seen} y la corrección pide ${named[0]}. Se mantiene la corrección.`] : [];
+      return subjectsOf(correction.text).flatMap(([subject, key]) => {
+        const seen = property[key].dominant;
+        return seen && seen !== named[0] ? [`${property.propertyAlias}: hoy los ${subject} van en ${seen} y la corrección pide ${named[0]}. Se mantiene la corrección.`] : [];
+      });
     });
   });
 }
