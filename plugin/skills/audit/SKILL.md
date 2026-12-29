@@ -2,7 +2,7 @@
 name: audit
 description: Revisa un contenedor de Google Tag Manager y explica qué está mal, qué riesgo tiene y cómo corregirlo, separando lo publicado de los cambios sin publicar. No cambia nada. Úsala para auditar, buscar duplicados, tags rotos o datos personales, o antes de tomar un contenedor ajeno.
 argument-hint: "[propiedad]"
-allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_audit_container, mcp__plugin_gtm-tracking_gtm__gtm_scan_existing_container, mcp__plugin_gtm-tracking_gtm__gtm_get_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_check_impact, mcp__plugin_gtm-tracking_gtm__gtm_list_workspace_elements
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_audit_container, mcp__plugin_gtm-tracking_gtm__gtm_scan_existing_container, mcp__plugin_gtm-tracking_gtm__gtm_get_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_check_impact, mcp__plugin_gtm-tracking_gtm__gtm_list_workspace_elements, mcp__plugin_gtm-tracking_gtm__gtm_list_pending_items, mcp__plugin_gtm-tracking_gtm__gtm_review_changes
 ---
 
 # Auditar
@@ -17,7 +17,7 @@ Pedido de la persona: $ARGUMENTS
 4. Si hay más hallazgos que los de la primera página, sigue con `offset` hasta tenerlos todos antes de resumir.
 5. Responde en este orden:
    - una frase con el alcance, el estado general y cuántos hallazgos altos hay;
-   - los más importantes, con qué pasa, a quién afecta y cómo se arregla;
+   - los más importantes, con qué pasa, a quién afecta y cómo se corrige;
    - lo que agregan o resuelven los cambios sin publicar;
    - lo que no se revisó, y por qué.
 6. Si pide el informe, usa `saveReport` y di dónde quedó. Es un archivo `.md`.

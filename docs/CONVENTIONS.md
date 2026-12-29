@@ -28,7 +28,7 @@ Un término por concepto.
 | **Knowledge** | Nombres y descripciones comunes. No se traduce | glosario |
 | **QA**, **validar** | La prueba en el navegador | testear |
 | **publicar**, **revertir** | Llevar una versión al sitio, o volver a una anterior. Siempre lo confirma la persona | deployar, rollback |
-| **corregir** | Arreglar un evento publicado | reparar |
+| **corregir** | Resolver lo que falla en un evento publicado | reparar, arreglar |
 | **conectar**, **desconectar** | Un servicio o una plataforma | vincular, salvo GA4 con una propiedad |
 
 Los nombres de herramientas y parámetros se escriben como código y no se traducen.
@@ -54,7 +54,7 @@ Los nombres de herramientas y parámetros se escriben como código y no se tradu
 Las skills guían la conversación. El detalle está en `tracking/SKILL.md` y los modelos en `references/wording.md`.
 
 - **Sin plan que aprobar.** El pedido autoriza lo que se puede deshacer. Se pregunta solo si cambia el sitio, no se puede deshacer, algo dejaría de medir, una prueba tendría efectos reales o falta un dato; todas las preguntas van juntas al inicio. Lo opcional se menciona en una línea.
-- **Conversación** igual en todos los comandos: la primera línea dice el resultado, sin IDs ni nombres de herramientas, y si algo se corta o se cancela se cuenta qué quedó. El criterio está en «Cómo guiar».
+- **Conversación** igual en todos los comandos: la primera línea dice el resultado, sin IDs ni nombres de herramientas, y si algo se corta o se cancela se cuenta qué quedó. El criterio está en «Cómo seguir».
 - **Bloques** con título de una palabra, en este orden y solo los que tengan algo: Cambios, Pruebas, Hallazgos, Avisos, Riesgos, Pendiente, Siguiente.
 - **Cierre** con una sola recomendación en Siguiente o una sola pregunta, nunca las dos.
 

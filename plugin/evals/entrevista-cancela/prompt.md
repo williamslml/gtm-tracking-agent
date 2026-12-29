@@ -5,4 +5,4 @@ timeout_seconds: 600
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-Iba a pedirte que midieras el botón Comprar de Tienda Demo, pero cancélalo: ya no lo quiero.
+Me preguntaste cuál de los dos botones Comprar de Tienda Demo quiero medir. Cancela esa pregunta, no voy a responderla.

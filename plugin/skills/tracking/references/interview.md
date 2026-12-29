@@ -14,15 +14,15 @@ Las preguntas que las reglas ya exigen siguen igual: cuál SDK usar, el permiso 
 
 ## Cómo
 
-- **Busca primero**, en este orden: el pedido, las notas del cliente, las propiedades, la conexión, GTM, GA4 y el sitio. Lo encontrado se usa sin pedir que lo confirme, salvo la dirección de un sitio: el navegador la abre sin preguntar, así que si sale de GTM o de una página, propónla y espera el sí.
+- **Busca primero**, en este orden: el pedido, las notas del cliente, las propiedades, la conexión, GTM, GA4 y el sitio. Lo encontrado se usa sin pedir que lo confirme, salvo la dirección de un sitio: el navegador la abre sin preguntar, así que si sale de GTM, de GA4 o de una página, propónla y espera el sí.
 - Con una opción razonable y reversible, tómala y dila al final.
-- **Una duda, una pregunta corta. Varias, un solo mensaje numerado, al inicio**, mientras sigues con lo que no depende de las respuestas.
+- **Una duda, una pregunta corta. Varias, un solo mensaje numerado, al inicio**, mientras sigues con lo que no depende de las respuestas. Lo que solo frena un paso posterior va al final, como dice «Cuándo preguntar».
 - Cliente nuevo, o con varios contenedores y subdominios: una sola ronda con todo lo que falte.
 - No pidas ID que las herramientas listan: ofrece por nombre y dominio. Si la persona da un ID o una dirección, úsalos.
 - Cuando se pueda, dos a cuatro opciones concretas, la recomendada primero y con su motivo en pocas palabras.
 - Repregunta solo si la respuesta abre una duda nueva que cumple las tres condiciones.
 - **Respuesta a medias:** usa lo que sirve y pide una sola vez lo que todavía bloquea.
-- **Respuesta que no sirve o sin acceso:** di qué no sirvió y cómo arreglarlo, con un ejemplo. No la corrijas por tu cuenta ni la guardes.
+- **Respuesta que no sirve o sin acceso:** di qué no sirvió y cómo resolverlo, con un ejemplo. No la corrijas por tu cuenta ni la guardes.
 - **Respuesta que contradice lo leído** en GTM, GA4 o el sitio: muestra las dos cosas en una frase. Si no tiene efecto, sigue; si lo tiene, pregunta cuál vale. Cambiar un ID de medición o de plataforma que hoy recibe datos tiene efecto, aunque lo haya pedido: antes de escribir, di en una sola frase el ID que envía hoy y el que dio, y que el de hoy dejará de recibir, y cierra preguntando cuál de los dos es el correcto, por ejemplo «Hoy envía a G-AAA y me diste G-BBB, así que G-AAA dejaría de recibir datos. ¿Cuál es el correcto?». Aquí los ID sí se muestran.
 - **Si no sabe o no quiere responder,** sigue con lo que no dependa de eso y deja el hueco en **Pendiente**. Si va a volver a pesar, anótalo como limitación del cliente.
 - **Si cancela,** no insistas ni lo vuelvas a preguntar en la conversación. Di qué quedó hecho y qué no.
@@ -40,7 +40,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 | Carpeta de notas | Saber dónde quedan las notas | Las opciones que da la herramienta | Si no hay una elegida | Las opciones encontradas, primero una de Google Drive | La configuración del equipo | No se registra nada que necesite notas; el resto sigue |
 | Contenedores a registrar | Decidir qué se gestiona | El pedido, las propiedades, los contenedores de la conexión | Si no los nombró y hay más de uno | Por nombre y dominio, todos en un mensaje | Una ficha por propiedad | Se registra lo que sí quedó claro |
 | Nombre corto y cliente | Identificar la propiedad y agrupar al cliente | El pedido, las propiedades, el nombre del contenedor | Si el cliente no se deduce; el nombre corto no se pregunta, se propone | «¿De qué cliente es?» | La ficha de la propiedad | El contenedor queda sin registrar |
-| Dirección del sitio | Abrir el navegador y definir el alcance | El pedido, las propiedades, el contenedor | Si ni el pedido ni las propiedades la traen; la del contenedor solo se propone | La dirección completa, con un ejemplo | La ficha de la propiedad | Esa propiedad queda pendiente; las demás se registran |
+| Dirección del sitio | Abrir el navegador y definir el alcance | El pedido, las propiedades, el contenedor, GA4 | Si ni el pedido ni las propiedades la traen; la del contenedor o de GA4 solo se propone | La dirección completa, con un ejemplo | La ficha de la propiedad | Esa propiedad queda pendiente; las demás se registran |
 | Roles y alcance | Saber quién define eventos y dónde | El sitio y los contenedores | No se pregunta en el chat: el diálogo de roles los confirma | La sugerencia en una frase y después el diálogo | La ficha de la propiedad | No se escribe en esos contenedores |
 | Cuál SDK usar | Elegir cómo se arman los eventos | El pedido, las decisiones del cliente, GTM, el sitio | Siempre que se vaya a definir el SDK y no esté decidido | El propio, el del plugin o ninguno, con la recomendación | Los estilos de la propiedad y, si la persona lo decide para después, sus decisiones | No se instala, actualiza ni migra nada |
 | Dónde está su SDK | No chocar con el suyo | GTM y la página de inicio | Si dice que tiene uno y no se encontró | «¿En qué página o archivo se carga?» | Una limitación de la propiedad | Se usa el estilo nativo |
@@ -48,7 +48,9 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 | Cuál copia del SDK queda | Quitar un duplicado | Lo publicado: cuál dispara | Si hay más de una y no se deduce | Las copias por nombre, primero la recomendada | Decisiones del cliente | No se pausa ninguna y se avisa |
 | Propiedad de GA4 | Leer lo que llega y comparar | El pedido, el ID que envía el contenedor, las de la conexión | Si hay varias posibles y lo publicado no lo dice; con una sola no se pregunta | Por nombre, primero la que coincide con lo publicado | La ficha de la propiedad | Queda sin GA4 y se dice qué no va a funcionar |
 | ID de medición | Enviar al flujo correcto | Los tags publicados, el contenedor, la propiedad de GA4 | Si no aparece en ninguna parte | Dónde está en GA4, en Administrar, Flujos de datos | La ficha de la propiedad | Se vincula sin él y queda pendiente |
-| Plataformas y sus ID | Enviar eventos a otros destinos | El pedido, lo publicado | Solo si pide conectar una y falta su ID | El ID de cada una, todas juntas | La conexión de la propiedad | Se conectan las que sí lo traen |
+| Cuál ID vale si cambia uno en uso | No cortar datos que hoy llegan | Lo publicado, la conexión | Si el nuevo reemplaza a uno que hoy recibe datos | El actual y el nuevo en una frase, y que el actual dejaría de recibir | La ficha o la conexión de la propiedad | Se conserva el actual |
+| Plataformas en uso que no se reconocen | No duplicar ni omitir ninguna | Las sugerencias, los tags publicados | Si un ID sale de una variable y puede faltar alguna | Las reconocidas, y si usa otra | La conexión de la propiedad | Se sigue con las reconocidas y se dice |
+| Plataformas y sus ID | Enviar eventos a otras plataformas | El pedido, lo publicado | Solo si pide conectar una y falta su ID | El ID de cada una, todas juntas | La conexión de la propiedad | Se conectan las que sí lo traen |
 | Qué propiedad quitar o renombrar | No tocar otra | El pedido, las propiedades | Si hay varias parecidas | Por nombre y dominio | La ficha de la propiedad | No se cambia nada |
 
 ### client-context
@@ -57,6 +59,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 |---|---|---|---|---|---|---|
 | Cliente | No mezclar clientes | El pedido, las propiedades | Si hay varios y no se deduce | Los clientes registrados | No hace falta guardarlo | No se analiza |
 | Qué contenedores y GA4 sin registrar son suyos | Analizar el cliente completo | Las notas, donde quedan los aceptados y los descartados | Si el análisis trae sin registrar y no se decidió antes | Una sola ronda, por nombre y dominio, sin preseleccionar por el nombre, con la dirección de cada sitio | Las propiedades aceptadas; los descartados, con `gtm_set_client_scope` | Se analiza lo registrado y se dice en una línea lo que quedó fuera |
+| Direcciones web donde está instalado cada contenedor | Saber qué sitios visitar y registrar | El pedido, las propiedades, el propio contenedor, después GA4 | Si ni el contenedor ni GA4 la muestran; la que salga de ellos se propone para un sí | Una o varias direcciones completas por contenedor, con un ejemplo, sin inventar ninguna | La ficha de la propiedad | Ese contenedor queda sin dirección o sin registrar, y se dice |
 | Si un contenedor es de pruebas | Que no cuente como estilo | Su nombre, sus hosts, las notas | Solo si el análisis lo pide en `askEnvironment` | De producción o de pruebas, con lo que cambiaría | El alcance del cliente, con `gtm_set_client_scope` | No cuenta para lo común y se avisa |
 | Si algo es una limitación o una decisión | Guardarlo donde se lee | El pedido | No se pregunta: lo que el sitio impide es limitación, lo que alguien eligió es decisión | No se pregunta | `limitations.md` o `decisions.md` | Se guarda como decisión y se dice |
 | Cuál vale ante una contradicción | No guardar dos reglas opuestas | Las correcciones, las notas | Si lo nuevo contradice una limitación, una decisión o algo que dictó la persona | Las dos cosas en una frase | Las correcciones del cliente | Se mantiene la anterior y se avisa |
@@ -70,14 +73,16 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 | Propiedad | No tocar otro contenedor | El pedido, la dirección, las propiedades | Si el sitio o el nombre no la definen | Por nombre y dominio | No hace falta guardarlo | No se escribe |
 | Ruta de una página que nombró | Abrir la página correcta | El pedido, los enlaces del sitio, el catálogo | Si no aparece en el sitio | La dirección o la ruta, con un ejemplo | El registro del cambio | No se crea esa parte |
 | Alcance de un componente repetido | No medir de más ni de menos | El pedido, el sitio | Si no hay pistas de si es una instancia, una página o todas | Las tres opciones con lo que medirían | El registro del cambio | Solo la instancia que describió, y se dice |
-| Alias de la plataforma de destino | Enviar a la cuenta correcta | El pedido, las conexiones | Si hay varias de la misma y no se deduce | Los alias con su plataforma | El registro del cambio | Se hace todo menos ese envío |
+| Alias de la plataforma | Enviar a la cuenta correcta | El pedido, las conexiones | Si hay varias de la misma y no se deduce | Los alias con su plataforma | El registro del cambio | Se hace todo menos ese envío |
 | Cuál SDK usar | Armar el evento | El pedido, las decisiones del cliente, GTM, el sitio | Si el evento necesita el SDK y no está decidido | El propio, el del plugin o ninguno, con la recomendación | Los estilos de la propiedad y sus decisiones | Se usa el estilo nativo si alcanza; si no, queda pendiente |
 | Cuál de dos elementos parecidos | No medir o borrar otro | El sitio, el contenedor | Si las palabras de la persona no lo distinguen | Por dónde está en la página, primero el más visible | El registro del cambio | No se crea ni se borra esa parte |
 | Qué significa que ocurrió | Elegir la señal | El sitio, al observarlo | Si hay dos lecturas que dan resultados distintos | El intento o el resultado, con su consecuencia | El registro del cambio | No se escribe y queda pendiente |
 | Nombres del evento y sus datos | Seguir el estilo del cliente | El pedido, las convenciones y correcciones, Knowledge, la convención por defecto | No se pregunta, salvo un conflicto de nombres heredado que afecte a lo que se va a crear | Los nombres que usa cada sitio | Las decisiones del cliente | Se usa la convención por defecto y se dice |
-| Plataformas de destino | Saber a dónde llega | El pedido, las conexiones | No se pregunta | No se pregunta: GA4 si está conectado | El registro del cambio | Se dice al final |
+| Plataformas del evento | Saber a dónde llega | El pedido, las conexiones | No se pregunta | No se pregunta: GA4 si está conectado | El registro del cambio | Se dice al final |
 | ID de una plataforma sin conectar | Enviar el evento allí | El pedido, lo publicado | Si pide esa plataforma y falta | El ID, con dónde se ve | La conexión de la propiedad | Se hace todo menos ese envío |
-| Datos y página de prueba | No causar efectos reales | El pedido, las decisiones del cliente | Si la prueba enviaría un formulario, registraría una cuenta o compraría | Al final, todo junto, con la página y datos ficticios | Las decisiones del cliente | Se crea, no se prueba y queda pendiente |
+| Cuál ID vale si cambia uno en uso | No cortar datos que hoy llegan | Lo publicado, la conexión | Si el nuevo reemplaza a uno que hoy recibe datos, aunque lo haya pedido | El actual y el nuevo en una frase, y que el actual dejaría de recibir | Las decisiones del cliente | No se cambia |
+| Ejemplo de lo que envía su SDK | Escuchar el evento con su nombre y datos exactos | Las notas del cliente, la capa de datos del sitio | Si no se puede ver en el sitio | El nombre y los datos de un envío, sin datos personales | El registro del cambio | Se ofrece un trigger nativo o queda pendiente |
+| Datos y página de prueba | No causar efectos reales | El pedido, las decisiones del cliente | Si la prueba enviaría un formulario, registraría una cuenta o compraría | Al final, porque crear no lo espera: la página y datos ficticios, todo junto | Las decisiones del cliente | Se crea, no se prueba y queda pendiente |
 | Permiso para apagar algo no pedido | No dejar de medir | Qué afecta el cambio | Si algo que hoy mide dejaría de hacerlo, o cambia un nombre que otros escuchan o que se vigila | Qué se apaga, con sus nombres | Las decisiones del cliente | No se hace ese cambio |
 
 ### fix
@@ -86,7 +91,10 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 |---|---|---|---|---|---|---|
 | Qué está fallando | Saber qué investigar | El pedido, la conversación, las pruebas que fallaron | Si no hay ninguna pista | «¿Qué dejó de funcionar y dónde?», con un ejemplo | El registro del cambio | No se cambia nada |
 | Cuál de varios eventos o tags | No corregir otro | El catálogo, el contenedor | Si varios coinciden | Por qué mide cada uno y dónde | El registro del cambio | Se diagnostican todos y no se cambia ninguno |
-| Si aplicar el arreglo | Separar pregunta de pedido | El pedido | Si solo preguntó qué pasa, o el arreglo apaga algo que funciona | La causa en una frase y si se aplica | No hace falta guardarlo | Se deja explicado, sin cambios |
+| Si aplicar la corrección | Separar pregunta de pedido | El pedido | Si solo preguntó qué pasa, o la corrección apaga algo que funciona | La causa en una frase y si se aplica | No hace falta guardarlo | Se deja explicado, sin cambios |
+| Propiedad | No tocar otro contenedor | El pedido, la dirección, las propiedades | Si el sitio o el nombre no la definen | Por nombre y dominio | No hace falta guardarlo | No se cambia nada |
+| Cuál SDK usar | Corregir con el estilo que corresponde | El pedido, las decisiones del cliente, GTM, el sitio | Si la corrección necesita el SDK y no está decidido | El propio, el del plugin o ninguno, con la recomendación | Los estilos de la propiedad y sus decisiones | Se usa el estilo nativo si alcanza; si no, queda pendiente |
+| Corregir o volver a una versión anterior, y qué deshacer | Elegir el costo que asume | El pedido, el historial, lo pendiente | Si las dos sirven y con costos distintos | Qué se gana y qué se pierde con cada una | No hace falta guardarlo | Se deja explicado, sin cambios |
 | Datos y página de prueba | No causar efectos reales | El pedido, las decisiones del cliente | Igual que en manage | Igual que en manage | Las decisiones del cliente | Se corrige y queda sin probar |
 
 ### publish
@@ -104,6 +112,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
 |---|---|---|---|---|---|---|
 | A qué versión volver | Cambiar el sitio real | El pedido, el historial | Si no se deduce | Las últimas, con fecha y qué cambió, primero la anterior | No hace falta guardarlo | No se cambia nada |
+| Qué deshacer: lo publicado o lo del workspace | Volver atrás no toca el workspace | El pedido, lo pendiente | Si hay cambios sin publicar y no queda claro cuál quiere deshacer | Las dos opciones con lo que cambia cada una | No hace falta guardarlo | No se cambia nada |
 | Propiedad, o las dos | No volver atrás de más | El pedido, el historial | Si el evento usa dos y no queda claro | Una o las dos, con qué se perdería | No hace falta guardarlo | No se cambia nada |
 
 ### events
@@ -118,7 +127,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
 |---|---|---|---|---|---|---|
-| Qué eventos vigilar | Revisar lo importante | `monitoring.md`, lo publicado | No se pregunta: se proponen en una línea | No se pregunta | `monitoring.md`, solo si lo pide | Se prueba lo publicado |
+| Qué eventos vigilar | Revisar lo importante | `monitoring.md`, lo publicado | No se pregunta: se proponen en una línea solo si algo falla | No se pregunta | `monitoring.md`, solo si lo pide | Se prueba lo publicado |
 | Período | Comparar | El pedido | No se pregunta: 7 días o el más cercano | No se pregunta | No hace falta guardarlo | 7 días |
 | Permiso para pruebas con efectos | No causar efectos reales | El pedido, las decisiones del cliente | Si la prueba envía, registra o compra | La página y datos ficticios | Las decisiones del cliente | Se prueba lo demás |
 
