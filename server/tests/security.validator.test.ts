@@ -71,7 +71,6 @@ describe('validateCustomHTML', () => {
     '<script>var one = 1; var retrieval = medieval(2);</script>',
     '<script>var html = a.innerHTML; img.onload = done;</script>',
     '<script>var a = {{Click URL}}.split("?"); {{Form Element}}.querySelector("a");</script>',
-    '<script type="module">import a from "https://x.test/a.js"; a();</script>',
     '<script type="application/ld+json">{"@type": "Product"}</script><script>var a = 1;</script>',
     '<script>fbq("track", "PageView");</script><noscript><img height="1" style="display:none" src="https://www.facebook.com/tr?id=1&ev=PageView&noscript=1"/></noscript>',
     '<script>if (link.protocol === "javascript:") done();</script>',

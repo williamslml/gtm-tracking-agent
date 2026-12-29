@@ -376,8 +376,9 @@ export async function gtm_update_tag(
       : patch;
   const merged = mergeTagPatch(current, resolvedPatch);
   assertTagAllowedForTaggingStyles(property, merged);
-  // El tag del SDK conserva su código: aquí solo pueden cambiar su nombre, su pausa o sus triggers.
-  if (!isSdkInstallTag(current)) assertCustomHtmlIsSafe(merged);
+  // Solo se revisa el código que se escribe: uno que ya estaba no impide cambiar el nombre o los triggers.
+  // El del SDK no llega cambiado hasta aquí.
+  if (htmlCode(merged) !== htmlCode(current)) assertCustomHtmlIsSafe(merged);
   await assertVariableReferencesExist(client, property, workspaceId, merged.parameter ?? []);
   const trigger = await resolveEventTagFiringTrigger(
     client,
@@ -391,6 +392,9 @@ export async function gtm_update_tag(
   const updated = await client.updateTag(property, workspaceId, tagId, merged);
   return gtmTagToEntity(updated);
 }
+
+const htmlCode = (tag: tagmanager_v2.Schema$Tag) =>
+  tag.type === 'html' ? (tag.parameter?.find((item) => item.key === 'html')?.value ?? '') : null;
 
 /**
  * Publicación parcial: pausar un tag lo deja presente pero inerte en la versión que se publica, en vez de

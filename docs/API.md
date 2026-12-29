@@ -83,7 +83,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | `gtm_unpause_tag(propertyAlias, workspaceId, tagId)` | G | Reactiva un tag. |
 | `gtm_delete_elements(elements)` | B D | Borra del workspace tags, triggers y variables. La persona confirma en un solo diálogo la lista completa, con sus nombres. |
 | `gtm_adopt_entity(propertyAlias, workspaceId, entityType, entityId)` | G | Pone bajo gestión algo que ya existía. Solo si la persona lo pide. |
-| `gtm_validate_custom_html(html)` | L | Revisa la sintaxis y los patrones peligrosos. |
+| `gtm_validate_custom_html(html)` | L | Revisa la sintaxis, que el JavaScript sea ES5 estricto y los patrones peligrosos. |
 
 `gtm_delete_elements` recibe de 1 a 50 elementos `{ propertyAlias, workspaceId, type, id }`, con `type` `tag`, `trigger` o `variable`, de una o varias propiedades.
 
@@ -102,6 +102,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 
 - Un dato del evento se lee con una variable de capa de datos: `type: 'v'`, `name: 'event_data.<parámetro>'`, `dataLayerVersion: '2'`, y se usa como `{{DataLayer - <parámetro>}}`.
 - `parameter` acepta listas y mapas anidados.
+- El JavaScript que GTM compila (los `<script>` de un `html` sin `type` o con `type` de JavaScript, y la variable `jsm`) es ES5 con las reglas del modo estricto, sin agregar `"use strict"` a lo guardado. No se exige a lo que se carga con `src` ni a `<script>` de otro tipo. El código de un `<script type="module">` se rechaza. Si no lo es, no se escribe y el error dice qué sobra, en qué línea y cómo escribirlo. `gtm_update_tag` lo revisa solo cuando cambia el código.
 - En un tag de evento, el servidor envuelve el código en `<script>` si falta y cambia Initialization por Page View, porque en Init el SDK todavía no existe.
 - `type: 'gallery'` con `platform` y `tagRole` (`base` o `event`) usa la plantilla instalada de esa plataforma. El modelo nunca escribe el tipo `cvt_`.
 

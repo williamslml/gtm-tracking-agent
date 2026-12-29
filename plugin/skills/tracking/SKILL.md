@@ -121,6 +121,7 @@ Resuelve esto antes de crear o cambiar algo: qué quiere medir, qué prueba que 
 - Respeta los nombres y la estructura que ya usa el contenedor.
 - Mide un componente repetido con un solo seguimiento y datos variables, no con uno por elemento.
 - Construye cada evento con el estilo que admite la propiedad: `sdk` o `native`.
+- **Todo JavaScript que escribas para GTM es ES5 estricto,** el de cualquier `<script>` dentro de un HTML personalizado y el de las variables de JavaScript personalizado, o no se puede publicar: `var` y `function`, texto unido con `+`, `for` con índice. Nada de ES2015 o posterior (`const`, `let`, `=>`, comillas invertidas, `class`, `...`, `?.`, `??`, `async`, ni métodos como `includes` u `Object.assign`), sin `<script type="module">` ni otro `type` para esquivar la regla. Vale aunque el código del cliente esté escrito de otra forma. No agregues `"use strict"`.
 - Pide el workspace con `gtm_get_or_create_active_workspace` cada vez que vayas a escribir. Probar crea una versión y GTM reemplaza el workspace, así que un ID anterior puede no servir.
 - Llama juntas las herramientas que no dependen entre sí y no repitas una consulta cuyo resultado no pudo cambiar.
 - Si hay varios eventos por hacer, termina uno antes de empezar el siguiente. Si uno falla, sigue con los demás.

@@ -306,7 +306,7 @@ function customHtml({ version }: AuditContent): Finding[] {
     const findings: Finding[] = [];
     const add = (severity: Severity, confidence: Confidence, evidence: string, impact: string, fix: string) =>
       findings.push({ rule: 'html-riesgoso', severity, confidence, entity: tagEntity(tag), evidence, impact, fix });
-    const { errors, warnings: all } = validateCustomHTML(html);
+    const { errors, warnings: all } = validateCustomHTML(html, { es5: false });
     // Lo que carga sin cifrar tiene su propio hallazgo.
     const warnings = all.filter((warning) => !warning.endsWith('sin https'));
     if (warnings.length > 0) {

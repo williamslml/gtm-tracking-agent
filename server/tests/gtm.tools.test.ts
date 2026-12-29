@@ -304,6 +304,25 @@ describe('gtm_update_tag — validación de Custom HTML sobre el resultado del m
 
     expect(client.updateTag).toHaveBeenCalled();
   });
+
+  it('no bloquea cambiar el trigger o el nombre de un tag ajeno que no es ES5 si no se toca su código', async () => {
+    const parameter = [{ type: 'template', key: 'html', value: '<script>const a = 1;</script>' }];
+    const client = fakeClient({ getTag: vi.fn().mockResolvedValue({ tagId: 't1', type: 'html', parameter }) });
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+
+    await gtm_update_tag('demo', 'ws1', 't1', { firingTriggerId: ['7'], name: 'otro' });
+    await gtm_update_tag('demo', 'ws1', 't1', { parameter: [...parameter, { type: 'boolean', key: 'supportDocumentWrite', value: 'false' }] });
+
+    expect(client.updateTag).toHaveBeenCalledTimes(2);
+  });
+
+  it('exige ES5 al cambiar el código de un tag', async () => {
+    const client = fakeClient({ getTag: vi.fn().mockResolvedValue({ tagId: 't1', type: 'html', parameter: [{ type: 'template', key: 'html', value: '<script>const a = 1;</script>' }] }) });
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+
+    await expect(gtm_update_tag('demo', 'ws1', 't1', { parameter: [{ type: 'template', key: 'html', value: '<script>const a = 2;</script>' }] })).rejects.toThrow(/`const`/);
+    expect(client.updateTag).not.toHaveBeenCalled();
+  });
 });
 
 describe('gtm_delete_tag / gtm_delete_trigger / gtm_delete_variable', () => {
