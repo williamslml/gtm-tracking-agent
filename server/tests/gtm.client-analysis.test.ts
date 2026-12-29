@@ -147,6 +147,21 @@ describe('varios contenedores, GA4 y subdominios', () => {
     expect(analysis.askEnvironment).toEqual([]);
   });
 
+  it.each(['qa.tienda.com', 'pruebas.tienda.com'])('%s no hereda el tráfico del sitio que ya tiene otra propiedad', async (host) => {
+    await site('tienda', 'tienda.com', { add_to_cart: {} }, { ga4: '300000001' });
+    await site('otra', host, { agregarCarrito: {} });
+    ga4Rows['300000001'] = [['tienda.com', 'add_to_cart', 5]];
+    const analysis = await analyzeConventions('Cliente');
+    expect(style(analysis, 'otra')).toMatchObject({ environment: 'unknown', hosts: [] });
+    expect(style(analysis, 'tienda')).toMatchObject({ environment: 'production', hosts: ['tienda.com'] });
+  });
+
+  it('una sola propiedad registrada con su dirección de pruebas sigue siendo la del sitio', async () => {
+    await site('tienda', 'qa.tienda.com', { add_to_cart: {} }, { ga4: '300000001' });
+    ga4Rows['300000001'] = [['tienda.com', 'add_to_cart', 5]];
+    expect(style(await analyzeConventions('Cliente'), 'tienda')).toMatchObject({ environment: 'production', hosts: ['tienda.com'] });
+  });
+
   it('pregunta el entorno solo si no se sabe y cambiaría el resultado, y no repregunta', async () => {
     await site('tienda', 'tienda.com', { add_to_cart: {} });
     await site('otra', 'qa.tienda.com', { agregarCarrito: {} });

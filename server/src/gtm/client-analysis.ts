@@ -269,12 +269,20 @@ export async function collect(client: string, operation: Operation = {}): Promis
   return { client, properties, roles, versions, ga4, snapshot, taken, notReviewed };
 }
 
-/** Sin roles confirmados, una dirección de pruebas igual dice de qué sitio es la propiedad. */
-function scopeOf(property: GtmPropertyRecord, roles: readonly ContainerRoleRecord[]): ContainerScope {
-  const role = roles.find((item) => item.propertyAlias === property.alias);
-  const scope = role?.scope ?? { type: 'domain' as const, host: normalizeHost(property.baseUrl), routes: [] };
-  if (role?.confirmed || scope.type !== 'domain' || !scope.host || classifyHost(scope.host) !== 'test') return scope;
-  return { ...scope, host: productionHostOf(scope.host) };
+function ownScope(property: GtmPropertyRecord, roles: readonly ContainerRoleRecord[]): ContainerScope {
+  return roles.find((item) => item.propertyAlias === property.alias)?.scope ?? { type: 'domain', host: normalizeHost(property.baseUrl), routes: [] };
+}
+
+/**
+ * Sin roles confirmados, una dirección de pruebas igual dice de qué sitio es la propiedad. Salvo que
+ * otra ya sea ese sitio: heredar su tráfico haría pasar por producción a la de pruebas.
+ */
+function scopeOf(property: GtmPropertyRecord, roles: readonly ContainerRoleRecord[], properties: readonly GtmPropertyRecord[]): ContainerScope {
+  const scope = ownScope(property, roles);
+  const isConfirmed = roles.some((item) => item.propertyAlias === property.alias && item.confirmed);
+  if (isConfirmed || scope.type !== 'domain' || !scope.host || classifyHost(scope.host) !== 'test') return scope;
+  const host = productionHostOf(scope.host);
+  return properties.some((other) => other !== property && ownScope(other, roles).host === host) ? scope : { ...scope, host };
 }
 
 const TEST_NAME = /(^|[^a-z])(staging|stage|test|testing|pruebas|qa|dev|sandbox|uat|preprod)([^a-z]|$)/i;
@@ -294,7 +302,7 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
   const notReviewed = [...data.notReviewed];
   const choices = scopeChoicesOf(note);
   const dropped = new Set<string>();
-  const scoped: ScopedProperty[] = properties.map((property) => ({ alias: property.alias, scope: scopeOf(property, roles) }));
+  const scoped: ScopedProperty[] = properties.map((property) => ({ alias: property.alias, scope: scopeOf(property, roles, properties) }));
 
   const hosts = new Map<string, Set<string>>(properties.map((property) => [property.alias, new Set()]));
   const received = new Map<string, Map<string, number>>(properties.map((property) => [property.alias, new Map()]));

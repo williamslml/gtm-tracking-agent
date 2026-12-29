@@ -3,7 +3,7 @@ import { isUrlInScope, normalizeHost, type ContainerScope } from './container-ro
 
 export type HostKind = 'production' | 'local' | 'test' | 'proxy' | 'junk';
 
-const TEST_WORD = /^(staging|stage|stg|dev|develop|test|testing|qa|uat|sandbox|preview|preprod|demo)\d*$/;
+const TEST_WORD = /^(staging|stage|stg|dev|develop|test|testing|qa|uat|sandbox|preview|preprod|demo|prueba|pruebas)\d*$/;
 const TEST_TLD = /\.(test|invalid|example|localhost)$/;
 const TUNNEL = /(\.|^)(ngrok(-free)?\.(io|app|dev)|trycloudflare\.com)$/;
 const PROXY = /(\.|^)(translate\.goog|translate\.googleusercontent\.com|googleweblight\.com|webcache\.googleusercontent\.com|translate\.yandex\.(net|ru|com)|microsofttranslator\.com)$/;
