@@ -37,13 +37,15 @@ import {
   type ScopeChoices,
 } from './client-notes.js';
 import { listContainerRoles, normalizeHost } from './container-roles.js';
-import { isInstructionLike, type NamingStyle, type NamingSummary } from './style.js';
+import { classifyHost } from './hosts.js';
+import { isInstructionLike, safeName, type NamingStyle, type NamingSummary } from './style.js';
 
 export { namingStyleOf } from './style.js';
 
 const MAX_RULES = 20;
 const MAX_RECORDS = 100;
 const MAX_TEXT = 300;
+const MAX_HOSTS = 300;
 const MAX_AGE_DAYS = 30;
 /** Cuánto vale el análisis recién mostrado para guardarlo sin leer todo otra vez. */
 const REUSE_MS = 10 * 60_000;
@@ -177,7 +179,10 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
   // Con un contenedor sin leer no se sabe si hay algo común: si ya lo había, las reglas de todos siguen ahí.
   const isShared = analysis.common !== null || (read.length < analysis.properties.length && tableOf(readConventions(client), COMMON).length > 0);
   const rulesFor = (alias: string | null) => clean.filter((rule) => (rule.propertyAlias ?? (isShared ? null : only)) === alias).map((rule) => rule.text);
-  const hosts = [...new Set([...properties.map((property) => normalizeHost(property.baseUrl) ?? ''), ...analysis.properties.flatMap((property) => property.hosts)])].filter(Boolean).slice(0, 100);
+  // También los que no son de ninguna propiedad: así solo se avisa de los que aparezcan después. Sin leer alguna GA4, los de antes siguen.
+  const before = analysis.properties.every((property) => property.ga4Read) ? [] : (stampOf(readConventions(client))?.hosts ?? []);
+  const seen = [...analysis.properties.flatMap((property) => property.hosts), ...analysis.unassignedHosts.map((item) => item.host)];
+  const hosts = [...new Set([...properties.map((property) => normalizeHost(property.baseUrl) ?? ''), ...seen, ...before])].filter(Boolean).slice(0, MAX_HOSTS);
   const file = conventionsFile(client);
 
   // Sin ningún contenedor leído no hay nada que aprender: la nota queda como estaba.
@@ -383,7 +388,7 @@ export function readClientContext({ alias, client }: Property): Omit<ClientConte
   };
 }
 
-function staleness(text: string | null, properties: readonly GtmPropertyRecord[], unregistered: readonly string[], now: Date): string | null {
+function staleness(text: string | null, properties: readonly GtmPropertyRecord[], unregistered: readonly string[], received: readonly string[], now: Date): string | null {
   const stamp = stampOf(text);
   if (!stamp) return null;
   if (now.getTime() - Date.parse(stamp.date) > MAX_AGE_DAYS * 86_400_000) return `Las convenciones se aprendieron el ${stamp.date}, hace más de ${MAX_AGE_DAYS} días.`;
@@ -391,6 +396,9 @@ function staleness(text: string | null, properties: readonly GtmPropertyRecord[]
   if (added) return `${added.alias} no estaba cuando se aprendieron las convenciones.`;
   const host = properties.map((property) => normalizeHost(property.baseUrl)).find((item) => item && !stamp.hosts.includes(item));
   if (host) return `${host} no estaba cuando se aprendieron las convenciones.`;
+  // Con la lista llena no se sabe si faltaba o no cupo.
+  const fresh = stamp.hosts.length < MAX_HOSTS && received.find((item) => classifyHost(item) === 'production' && !stamp.hosts.includes(item));
+  if (fresh) return `GA4 recibe datos de ${safeName(fresh, 100)}, que no estaba cuando se aprendieron las convenciones.`;
   const discarded = scopeChoicesOf(text).containers;
   return unregistered.some((id) => !stamp.containers.includes(fingerprint(id)) && !discarded.includes(fingerprint(id))) ? 'La conexión alcanza un contenedor que no estaba cuando se aprendieron las convenciones.' : null;
 }
@@ -403,7 +411,9 @@ export async function getClientContext(propertyAlias: string, now = new Date()):
   const snapshot = await googleSync.snapshot();
   const unregistered = snapshot?.gtm.flatMap((account) => account.containers.map((item) => item.containerId)).filter((id) => !taken.has(id)) ?? [];
   const properties = everyone.filter((item) => item.client === property.client && !item.disconnected);
-  return { ...readClientContext(property), stale: staleness(readConventions(property.client), properties, unregistered, now) };
+  // Solo lo que ya se leyó en esta sesión: avisar no justifica consultar GA4.
+  const received = recent.get(property.client)?.data.ga4.flatMap((item) => item.rows.map((row) => row.host)) ?? [];
+  return { ...readClientContext(property), stale: staleness(readConventions(property.client), properties, unregistered, received, now) };
 }
 
 // ---- Anotar ----

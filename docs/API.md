@@ -251,7 +251,7 @@ Un fallo en un contenedor o en una GA4 no detiene lo demás, y con la cuota agot
 
 **Guardar.** Reutiliza lo analizado en los últimos 10 minutos si no cambiaron las propiedades, lo publicado ni el alcance. Reescribe solo lo generado. Lo de una propiedad que no se pudo leer se conserva, y si no se pudo leer ninguna, no escribe. Rechaza una regla que parezca una instrucción. Devuelve `contradictions`: correcciones que dicen un estilo de nombres distinto del que se ve, en los eventos o en los parámetros según de qué hablen; la corrección se mantiene.
 
-**Leer.** Una propiedad sin eventos propios recibe lo común con `inherited`. `previousRules` trae las reglas de una nota con el formato anterior: orientan, pero una corrección, lo pedido y lo aprendido valen más. `stale` dice en una frase por qué conviene volver a aprender: pasaron más de 30 días, o hay una propiedad, una dirección o un contenedor nuevo. No consulta a Google.
+**Leer.** Una propiedad sin eventos propios recibe lo común con `inherited`. `previousRules` trae las reglas de una nota con el formato anterior: orientan, pero una corrección, lo pedido y lo aprendido valen más. `stale` dice en una frase por qué conviene volver a aprender: pasaron más de 30 días, o hay una propiedad, una dirección o un contenedor nuevo, o un host nuevo en lo último que se leyó de GA4 en la sesión. No consulta a Google.
 
 - Orden para nombrar un evento nuevo: lo que pide la persona, las convenciones del cliente, con sus correcciones primero, Knowledge y, por último, la convención por defecto.
 - Las reglas y anotaciones tienen entre 3 y 300 caracteres; hasta 20 reglas por guardado y 100 anotaciones de cada tipo por propiedad. No llevan datos personales ni secretos.

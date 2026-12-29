@@ -407,6 +407,21 @@ describe('usar lo aprendido', () => {
   });
 });
 
+describe('un host nuevo en GA4', () => {
+  it('avisa con lo último leído, sin consultar GA4 para eso', async () => {
+    await site('tienda', 'tienda.com', { a_b: {} }, { ga4: '300000001' });
+    ga4Rows['300000001'] = [['tienda.com', 'a_b', 3], ['otro.com', 'a_b', 2], ['localhost', 'a_b', 1]];
+    await saveConventions('Cliente');
+    ga4Rows['300000001'] = [...(ga4Rows['300000001'] as Rows), ['promo.tienda.com', 'a_b', 9]];
+    const reads = reports.length;
+    expect((await getClientContext('tienda')).stale).toBeNull();
+    expect(reports.length).toBe(reads);
+    await analyzeConventions('Cliente');
+    expect((await getClientContext('tienda')).stale).toBe('GA4 recibe datos de promo.tienda.com, que no estaba cuando se aprendieron las convenciones.');
+    expect(reports.length).toBe(reads + 1);
+  });
+});
+
 describe('texto ajeno', () => {
   it('un contenedor o una GA4 sin registrar con nombre que da órdenes se muestra sin él', async () => {
     await site('tienda', 'tienda.com', { a_b: {} });
