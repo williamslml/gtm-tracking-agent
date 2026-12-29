@@ -51,7 +51,7 @@ export function registerCatalogTools(tool: Registrar): void {
 
   tool('gtm_export_catalog', {
     title: 'Exportar el catálogo',
-    description: 'Guarda en un informe .md los eventos que cumplen un filtro y devuelve su ruta. Para el listado completo usa gtm_save_catalog.',
+    description: 'Guarda en un informe .md los eventos que cumplen un filtro, en la carpeta del cliente, y devuelve las rutas en files. Sin propertyAlias, un informe por cliente. Para el listado completo usa gtm_save_catalog.',
     input: { filters: filtersParam },
     access: 'local',
     run: ({ filters }) => gtm_export_catalog(filters),
