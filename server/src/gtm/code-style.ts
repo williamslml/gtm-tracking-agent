@@ -1,7 +1,8 @@
 /**
  * Cómo arma sus scripts un contenedor: HTML personalizado y variables de JavaScript. El código es
  * ajeno: solo se lee como texto, nunca se ejecuta, y lo que parezca una orden no se sigue. Lo que sale
- * de aquí va a notas compartidas, así que no lleva credenciales ni datos personales.
+ * de aquí va a notas compartidas. Los fragmentos son una línea del código con sus textos tal como
+ * están, sin comentarios; a los nombres se les quitan credenciales y datos personales.
  */
 import { parse } from 'acorn';
 import type { tagmanager_v2 } from 'googleapis';
@@ -42,7 +43,7 @@ export interface ScriptProfile {
   usedBy: number;
   /** Cuántos scripts tienen este mismo código. */
   copies: number;
-  /** Un fragmento corto y saneado por patrón, si el código se pudo leer como JavaScript. */
+  /** Una línea corta y sin comentarios por patrón, si el código se pudo leer como JavaScript. */
   fragments: Record<string, string>;
 }
 
@@ -66,15 +67,6 @@ interface Source {
   texts: string[];
 }
 
-/** Las únicas cadenas que un fragmento conserva: selectores, atributos y nombres propios del navegador. */
-const SAFE_STRING = /^(?:[.#[][\w.#[\]=\- >:*^$"']{0,40}|data-[\w-]{1,30}|click|submit|change|load|DOMContentLoaded|script|img|iframe|a|button|form|head|body|async|defer|dataLayer)$/;
-
-function maskString(raw: string): string {
-  const quote = raw[0]!;
-  const value = raw.slice(1, -1);
-  return SAFE_STRING.test(value) && !/[@]|\d{5,}/.test(value) ? raw : `${quote}…${quote}`;
-}
-
 /** `{{Variable}}` no es JavaScript: se cambia por un identificador del mismo largo para poder leerlo. */
 const withoutReferences = (code: string) => code.replace(/\{\{[^{}\n]{1,120}\}\}/g, (match) => `_${'v'.repeat(match.length - 1)}`);
 
@@ -82,7 +74,6 @@ function readSource(code: string, isExpression: boolean): Source {
   const wrapped = isExpression ? `(${code}\n)` : code;
   const readable = withoutReferences(wrapped);
   const comments: Array<[number, number]> = [];
-  const literals: Array<[number, number]> = [];
   const texts: string[] = [];
   try {
     parse(readable, {
@@ -94,7 +85,6 @@ function readSource(code: string, isExpression: boolean): Source {
       },
       onToken: (token) => {
         if (token.type.label !== 'string' && token.type.label !== 'template') return;
-        literals.push([token.start, token.end]);
         texts.push(String((token as { value?: unknown }).value ?? ''));
       },
     });
@@ -105,13 +95,7 @@ function readSource(code: string, isExpression: boolean): Source {
   const blank = (text: string) => text.replace(/[^\n]/g, ' ');
   let plain = wrapped;
   for (const [start, end] of comments) plain = plain.slice(0, start) + blank(plain.slice(start, end)) + plain.slice(end);
-  let masked = plain;
-  // De atrás hacia adelante: así las posiciones anteriores siguen valiendo.
-  for (const [start, end] of [...literals].reverse()) {
-    const raw = masked.slice(start, end);
-    masked = masked.slice(0, start) + (/^['"]/.test(raw) ? maskString(raw) : raw.replace(/[^`$\n{}]+/g, '…')) + masked.slice(end);
-  }
-  return { code: plain, lines: masked.split('\n'), texts };
+  return { code: plain, lines: plain.split('\n'), texts };
 }
 
 interface Criterion {
@@ -222,7 +206,7 @@ const pushesOf = (code: string): string[] => [
 function fragmentOf(lines: readonly string[] | null, pattern: RegExp): string | null {
   const line = lines?.find((item) => pattern.test(item))?.trim();
   if (!line) return null;
-  const clean = scrub(line).replace(/`/g, "'").slice(0, MAX_FRAGMENT).trim();
+  const clean = redactSecrets(line).replace(/`/g, "'").slice(0, MAX_FRAGMENT).trim();
   return isInstructionLike(clean) ? null : clean;
 }
 
@@ -322,7 +306,7 @@ export interface Pattern {
   aspect: string;
   pattern: string;
   count: number;
-  /** Fragmento saneado de uno de los scripts, si ayuda a imitarlo. */
+  /** Una línea de uno de los scripts, si ayuda a imitarlo. */
   example?: string;
 }
 

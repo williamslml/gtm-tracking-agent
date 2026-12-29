@@ -26,7 +26,7 @@ const MAP_HEADERS = ['Acción', 'Evento', 'Plataforma', 'Datos', 'Conversión', 
 const scriptsTemplate = () =>
   noteHeader(
     'Código propio',
-    'Cómo arma este cliente su HTML personalizado y sus variables de JavaScript, para escribir código nuevo a su manera. Las tablas se reescriben al volver a aprender con `/gtm-tracking:client-context`; lo que escribas fuera se conserva. «No copiar» son costumbres que no conviene repetir. Aquí no va código completo, ni claves, ni datos personales.'
+    'Cómo arma este cliente su HTML personalizado y sus variables de JavaScript, para escribir código nuevo a su manera. Las tablas se reescriben al volver a aprender con `/gtm-tracking:client-context`; lo que escribas fuera se conserva. «No copiar» son costumbres que no conviene repetir. Aquí no va código completo: cada ejemplo es una línea tal como está en el código.'
   );
 const mapTemplate = () =>
   noteHeader(

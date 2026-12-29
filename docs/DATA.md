@@ -132,7 +132,7 @@ Una nota anterior se sigue leyendo. La primera vez que se vuelve a guardar, sus 
 
 ### scripts.md
 
-Cómo arma el cliente su código propio. La escribe `gtm_save_conventions`. `## Patrones · cliente` tiene `Aspecto | Patrón | En cuántos | Ejemplo` (los aspectos son Lee, Transforma, Envía, Cuida, Organiza y No copiar) y cada propiedad, `## <propiedad>` con `Script | Tipo | Lee | Transforma | Envía | Cuida | Organiza | No copiar | Carga | Usos`. No guarda código completo: como mucho un fragmento de una línea por patrón, con las cadenas ocultas salvo selectores. Ni comentarios, credenciales ni datos personales. No se crea si el cliente no tiene código propio.
+Cómo arma el cliente su código propio. La escribe `gtm_save_conventions`. `## Patrones · cliente` tiene `Aspecto | Patrón | En cuántos | Ejemplo` (los aspectos son Lee, Transforma, Envía, Cuida, Organiza y No copiar) y cada propiedad, `## <propiedad>` con `Script | Tipo | Lee | Transforma | Envía | Cuida | Organiza | No copiar | Carga | Usos`. No guarda código completo: como mucho un fragmento de una línea por patrón, sin comentarios y con sus textos tal como están en el código. No se crea si el cliente no tiene código propio.
 
 ### map.md
 
