@@ -220,7 +220,7 @@ export async function collect(client: string, operation: Operation = {}): Promis
     try {
       const live = await readLiveVersion(property.alias);
       versions.set(property.alias, live);
-      if (!live) notReviewed.push(`${property.alias}: el contenedor todavía no tiene una versión publicada.`);
+      if (!live) notReviewed.push(`${property.alias}: el contenedor todavía no tiene una versión publicada, o tu cuenta ya no tiene acceso a él.`);
     } catch (error) {
       operation.signal?.throwIfAborted();
       notReviewed.push(`${property.alias}: ${reasonOf(error)}`);
@@ -373,9 +373,13 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     const traffic = received.get(alias)!;
 
     const sends = live ? measurementIdsOf(live) : [];
-    const known = properties.flatMap((item) => [item.measurementId, ...item.otherGa4.map((link) => link.measurementId)]).filter(Boolean);
+    const links = properties.flatMap((item) => [...(item.ga4PropertyId ? [item.measurementId] : []), ...item.otherGa4.map((link) => link.measurementId)]);
     if (!property.ga4PropertyId) notReviewed.push(`GA4: ${alias} no tiene GA4 vinculado.${sends.length > 0 ? ` Envía a ${sends.join(', ')}.` : ''}`);
-    else if (known.length > 0) for (const id of sends) if (!known.includes(id)) notReviewed.push(`GA4: ${alias} envía a ${id}, que no está en las GA4 vinculadas.`);
+    else
+      for (const id of sends.filter((item) => !links.includes(item))) {
+        // A un vínculo sin ID de medición puede corresponder cualquiera.
+        notReviewed.push(`GA4: ${alias} envía a ${id}${links.includes(null) ? ' y no se puede comprobar que sea de una GA4 vinculada: falta el ID de medición en algún vínculo.' : ', que no está en las GA4 vinculadas.'}`);
+      }
 
     return {
       propertyAlias: alias,

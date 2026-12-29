@@ -50,7 +50,7 @@ No es una auditoría: no busca problemas ni propone arreglos. Para eso está `/g
 1. Si ya hay convenciones guardadas y pidió aprender su estilo, actualízalas y dilo.
 2. Llama a `gtm_analyze_conventions` con el cliente. Solo lee. Pide otra página con `offset` solo si necesitas más eventos para escribir las reglas, o los contenedores y GA4 sin registrar que quedaron en `omitted`.
 3. Resume su convención en tres a ocho reglas cortas, por ejemplo «Los eventos se nombran en camelCase» o «Todo evento lleva `seccion`». Una regla que vale para una sola propiedad lleva su `propertyAlias`.
-4. Guárdalas con `gtm_save_conventions`, sin preguntar. Vuelve a escribir lo aprendido y conserva las correcciones. Si responde sin error, quedaron guardadas: no llames después a `gtm_get_client_context` para comprobarlo.
+4. Guárdalas con `gtm_save_conventions`, sin preguntar. Vuelve a escribir lo aprendido y conserva las correcciones. Si responde sin error, quedaron guardadas, salvo que `rules` sea menor que las que mandaste: las demás eran de un contenedor que no se pudo leer, y lo dices. No llames después a `gtm_get_client_context` para comprobarlo.
 5. Cuenta lo que encontraste, con el modelo de «El mapa del cliente» de `wording.md`:
    - la primera línea dice el estilo general, por ejemplo «Usa eventos propios del sitio en la capa de datos, en camelCase y en español»;
    - **Cambios**: las reglas que guardaste, todas y una por línea, dónde quedó el archivo y que puede corregirlas;

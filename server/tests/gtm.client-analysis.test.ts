@@ -64,7 +64,7 @@ async function site(alias: string, host: string, events: Record<string, Record<s
   const container = await registerTestProperty(alias, { client: options.client ?? 'Cliente', baseUrl: `https://${host}`, name: options.name });
   for (const [name, parameters] of Object.entries(events)) container.addTag({ ...ga4Event(name, parameters), name: `GA4 - Evento - ${name}` });
   if (Object.keys(events).length > 0) container.publishWorkspace();
-  if (options.ga4) await linkGa4(alias, options.ga4, null);
+  if (options.ga4) await linkGa4(alias, options.ga4, 'G-ABC1234');
   return container;
 }
 const note = () => readFileSync(clientPath('Cliente', 'conventions.md'), 'utf8');
@@ -244,6 +244,35 @@ describe('fallos parciales', () => {
     expect((await getClientContext('tienda')).conventions!.events.map((event) => event.name)).toEqual(['a_b']);
   });
 
+  it.each([
+    ['una sola', ['tienda']],
+    ['dos', ['tienda', 'blog']],
+  ])('un contenedor que GTM ya no encuentra no borra lo común ni los conflictos (%s que se lee)', async (_name, rest) => {
+    await site('tienda', 'tienda.com', { purchase: {}, add_to_cart: {} });
+    await site('blog', 'blog.tienda.com', { purchase: {}, agregarCarrito: {} });
+    if (rest.length === 2) await site('ayuda', 'ayuda.tienda.com', { purchase: {}, add_to_cart: {} });
+    await saveConventions('Cliente', [{ text: 'Los eventos van en minúsculas.' }]);
+    const before = note().split('## Análisis · cliente')[0]!.match(/## (Común|Conflictos) · cliente[\s\S]*?(?=\n## |$)/g);
+    fakeGtm.fail('gtm_version_read.live', '404 Not Found', 1);
+    await saveConventions('Cliente');
+    expect(note().split('## Análisis · cliente')[0]!.match(/## (Común|Conflictos) · cliente[\s\S]*?(?=\n## |$)/g)).toEqual(before);
+    expect(before).toHaveLength(2);
+  });
+
+  it('no cuenta como guardada la regla de un contenedor que no se pudo leer', async () => {
+    await site('tienda', 'tienda.com', { a_b: {} });
+    await site('ayuda', 'ayuda.tienda.com', { c_d: {} });
+    fakeGtm.fail('gtm_version_read.live', '403 Forbidden', 1);
+    const result = await saveConventions('Cliente', [{ propertyAlias: 'tienda', text: 'Los eventos van en snake_case.' }, { propertyAlias: 'ayuda', text: 'Todo evento lleva seccion.' }]);
+    expect(result.rules).toBe(1);
+  });
+
+  it('avisa de un ID de medición que no se puede comprobar porque el vínculo no lo tiene', async () => {
+    await site('tienda', 'tienda.com', { a_b: {} });
+    await linkGa4('tienda', '300000001', null);
+    expect((await analyzeConventions('Cliente')).notReviewed).toContain('GA4: tienda envía a G-ABC1234 y no se puede comprobar que sea de una GA4 vinculada: falta el ID de medición en algún vínculo.');
+  });
+
   it('con la cuota agotada a la mitad no insiste con lo que falta', async () => {
     await site('uno', 'uno.com', { a_b: {} }, { ga4: '300000001' });
     await site('dos', 'dos.com', { c_d: {} }, { ga4: '300000002' });
@@ -258,7 +287,7 @@ describe('fallos parciales', () => {
   it('un contenedor sin publicar y una propiedad sin GA4 se dicen', async () => {
     await site('tienda', 'tienda.com');
     const analysis = await analyzeConventions('Cliente');
-    expect(analysis.notReviewed).toEqual(['tienda: el contenedor todavía no tiene una versión publicada.', 'GA4: tienda no tiene GA4 vinculado.']);
+    expect(analysis.notReviewed).toEqual(['tienda: el contenedor todavía no tiene una versión publicada, o tu cuenta ya no tiene acceso a él.', 'GA4: tienda no tiene GA4 vinculado.']);
   });
 
   it('cancelar no escribe la nota', async () => {

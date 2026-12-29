@@ -174,10 +174,14 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
 
   const analysis = await readAnalysis(client, operation, 'save');
   operation?.signal?.throwIfAborted();
-  const read = analysis.properties.filter((property) => property.read);
+  const saved = readConventions(client);
+  // Sin versión publicada puede ser que ya no haya acceso: si antes tenía eventos, cuenta como no leído.
+  const isMissing = (property: PropertyStyle) => !property.read || (!property.containerVersionId && tableOf(saved, eventsHeading(property.propertyAlias)).length > 0);
+  const read = analysis.properties.filter((property) => !isMissing(property));
+  const isComplete = read.length === analysis.properties.length;
   const only = (read.find((property) => property.events.length > 0 && property.environment !== 'test') ?? read[0])?.propertyAlias;
   // Con un contenedor sin leer no se sabe si hay algo común: si ya lo había, las reglas de todos siguen ahí.
-  const isShared = analysis.common !== null || (read.length < analysis.properties.length && tableOf(readConventions(client), COMMON).length > 0);
+  const isShared = isComplete ? analysis.common !== null : analysis.common !== null || tableOf(saved, COMMON).length > 0;
   const rulesFor = (alias: string | null) => clean.filter((rule) => (rule.propertyAlias ?? (isShared ? null : only)) === alias).map((rule) => rule.text);
   // También los que no son de ninguna propiedad: así solo se avisa de los que aparezcan después. Sin leer alguna GA4, los de antes siguen.
   const before = analysis.properties.every((property) => property.ga4Read) ? [] : (stampOf(readConventions(client))?.hosts ?? []);
@@ -194,10 +198,8 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
       const moved: string[][] = [];
       for (const property of analysis.properties) {
         // Lo que no se pudo leer conserva lo que ya había.
-        if (!property.read) continue;
+        if (isMissing(property)) continue;
         const alias = property.propertyAlias;
-        // Sin versión publicada puede ser que ya no haya acceso: no se vacía lo aprendido.
-        if (!property.containerVersionId && tableOf(text, eventsHeading(alias)).length > 0) continue;
         const before = savedRules(text, alias);
         const next = rulesFor(alias);
         const isOld = before.length > 0 && !tableOf(text, alias).some(([aspect]) => aspect === 'Analizado el');
@@ -210,7 +212,7 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
         });
       }
       // Con un contenedor sin leer no se sabe qué es común: se deja lo anterior.
-      if (analysis.properties.every((property) => property.read)) {
+      if (isComplete) {
         const { common, conflicts } = analysis;
         const commonRules = rulesFor(null);
         const kept = commonRules.length > 0 ? commonRules : savedRules(text, COMMON);
@@ -260,7 +262,8 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
     file,
     properties: read.map((property) => ({ propertyAlias: property.propertyAlias, events: property.events.length })),
     common: analysis.common !== null,
-    rules: read.length > 0 ? clean.length : 0,
+    // Las de un contenedor sin leer no se escriben.
+    rules: read.length > 0 ? read.reduce((total, property) => total + rulesFor(property.propertyAlias).length, rulesFor(null).length) : 0,
     conflicts: analysis.conflicts.length,
     contradictions: contradictions(analysis),
     notReviewed: analysis.notReviewed,
