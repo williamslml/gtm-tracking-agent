@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"file":"G:/Mi unidad/Tracking/Demo/reports/catalogo.md","events":2}
+{"files":["G:/Mi unidad/workspace-gtm-tracking/Demo/reports/catalogo.md"],"events":2}

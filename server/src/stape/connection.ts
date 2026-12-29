@@ -96,6 +96,8 @@ export function createConnections(authorize: Authorize = auth, call: StapeCall =
       }
       await updateRecord((record) => {
         record[server] = { ...record[server], email };
+        // Lo leído antes puede ser de otra cuenta: se vuelve a leer con esta.
+        if (record.snapshot) record.snapshot[server] = [];
       });
       return email;
     } catch (error) {

@@ -31,6 +31,8 @@ Se escribe completo y de una vez, con turno entre procesos.
 |---|---|
 | `version` | `1`. |
 | `notesFolder` | Carpeta de notas elegida. |
+| `clientAccounts` | Con qué cuenta de Google se trabaja cada cliente en este equipo. Se anota al registrar sus propiedades, al ver sus contenedores con la cuenta conectada y al confirmar la primera escritura. Nunca va a las notas. |
+| `trustedHosts` | Sitios de las notas que la persona registró o confirmó en este equipo: el navegador los abre sin preguntar. |
 | `properties` | Por propiedad: workspace activo, tag del SDK, su última comprobación y la última versión opcional que se avisó, confirmación de escritura y de roles, versiones preparadas y publicaciones vistas (50 de cada una), validaciones y correcciones por tag. |
 | `pendingItems` | Cambios por probar: entidad, prueba (`qaSpec`), estado, último resultado, huella aprobada y notas de aprobación o rechazo. |
 | `managedEntities` | IDs de lo que creó o adoptó el plugin en GTM. |
@@ -43,12 +45,11 @@ Si el archivo está dañado, el plugin se detiene y lo dice. No lo reemplaza por
 
 ## Carpeta de notas
 
-Se elige con `/gtm-tracking:setup`. Si detecta Google Drive para computadoras, propone `GTM Tracking Agent` en tu unidad. La primera vez copia ahí las notas locales. Si la carpeta deja de estar disponible, el plugin da un error en lugar de empezar otra.
+Se llama `workspace-gtm-tracking`, con una carpeta por cliente, y se elige con `/gtm-tracking:setup`. Con Google Drive para computadoras se busca en tu unidad y en las unidades compartidas (la raíz de cada una y sus carpetas directas; una carpeta compartida contigo aparece si le agregaste un acceso directo en tu unidad). Si existe se usa y si no se crea: compartida, un equipo trabaja con los mismos clientes, convenciones y decisiones. La primera vez copia ahí las notas locales. Si la carpeta deja de estar disponible, el plugin da un error en lugar de empezar otra.
 
 ```
-GTM Tracking Agent/
+workspace-gtm-tracking/
   glossary.md
-  _reports/                       informes de varios clientes
   <Cliente>/
     containers.md
     conventions.md
@@ -64,11 +65,17 @@ GTM Tracking Agent/
 
 `glossary.md` es Knowledge: el vocabulario propio de eventos y parámetros.
 
-Una carpeta creada antes usaba otros nombres (`knowledge.md`, `knowledge/catalogo.md`, `work/informes/`…). El plugin la renombra sola la primera vez que usa cada nota, sin tocar su contenido. Si encuentra a la vez la nota con el nombre anterior y con el nuevo, se detiene y lo dice: no elige cuál vale.
+Antes la carpeta general se llamaba `GTM Tracking Agent`. No se renombra sola: renombrar una carpeta compartida la cambia para todo el equipo, así que `gtm_set_notes_folder` lo hace solo cuando la persona lo confirma en un diálogo, y quien prefiera puede seguir usándola. Un equipo que todavía apunta al nombre anterior y ya no la encuentra usa la que está al lado con el nombre nuevo. Con las dos en el mismo lugar, el plugin se detiene y no elige. Una versión anterior del plugin no la encuentra tras el cambio de nombre y da un error; no crea otra.
+
+Dentro, una carpeta creada antes usaba otros nombres (`knowledge.md`, `knowledge/catalogo.md`, `work/informes/`…). El plugin la renombra sola la primera vez que usa cada nota, sin tocar su contenido. Si encuentra a la vez la nota con el nombre anterior y con el nuevo, se detiene y lo dice: no elige cuál vale.
+
+Los informes van siempre en la carpeta del cliente; uno de todos los clientes se parte en uno por cliente. Una carpeta antigua puede tener además `_reports/`: el plugin ya no la usa, y no la borra ni la mueve.
 
 Todo lo que el plugin guarda en esta carpeta es `.md`. Las capturas y los resultados del QA quedan en el equipo.
 
 El plugin lee cada archivo antes de escribirlo y solo cambia la tabla que corresponde. Puedes agregar texto alrededor.
+
+Cuando dos equipos guardan la misma nota a la vez, Google Drive deja una copia con ` (1)` o «conflicto» en el nombre. Con una copia junto a una nota, el plugin no elige: se detiene al usarla, nombra los dos archivos y `gtm_diagnose` lista todas. La persona pasa a la nota lo que valga y borra la copia.
 
 ### containers.md
 

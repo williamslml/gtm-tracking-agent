@@ -9,6 +9,7 @@ import { changeWatchlist, readWatchlist } from '../../ga4/watchlist.js';
 import { addDays } from '../../ga4/time.js';
 import { getProperty, listProperties } from '../../gtm/client.js';
 import { AppError } from '../../lib/errors.js';
+import { confirmPropertySite } from '../sites.js';
 import { aliasParam, pageParams, paginate, type Registrar, type ToolContext } from '../tool.js';
 
 const eventParam = z.string().trim().min(1).max(100);
@@ -59,8 +60,21 @@ export function registerMonitoringTools(tool: Registrar): void {
       'Audita lo publicado y, aparte, los cambios del workspace: duplicados, referencias rotas, SDK, HTML personalizado, datos personales, consentimiento, nombres, elementos sin uso y eventos que no llegan. scope monitored muestra solo lo que afecta a los eventos elegidos en monitoring.md; all, todo el contenedor. Lo decide la persona. No modifica nada. notReviewed dice lo que no se pudo revisar: nunca lo presentes como correcto. checkSite false omite la visita al sitio. saveReport guarda además el informe en .md.',
     input: { propertyAlias: aliasParam, scope: z.enum(['monitored', 'all']), checkSite: z.boolean().optional(), saveReport: z.boolean().optional(), ...pageParams },
     access: 'read',
-    run: async ({ propertyAlias, scope, checkSite, saveReport, ...page }, { operation }) => {
-      const report = await auditProperty(propertyAlias, { scope, checkSite }, operation);
+    run: async ({ propertyAlias, scope, checkSite, saveReport, ...page }, context) => {
+      // Sin el permiso para abrir el sitio se audita igual, y notReviewed dice que no se miró.
+      const canVisit =
+        checkSite !== false &&
+        (await confirmPropertySite(context, propertyAlias).then(
+          () => true,
+          (error: unknown) => {
+            if (!(error instanceof AppError)) throw error;
+            return false;
+          }
+        ));
+      const report = await auditProperty(propertyAlias, { scope, checkSite: canVisit }, context.operation);
+      if (!canVisit && checkSite !== false) {
+        report.notReviewed = report.notReviewed.map((item) => (item.startsWith('Sitio:') ? 'Sitio: no se abrió, porque la persona no lo confirmó.' : item));
+      }
       return {
         ...report,
         published: report.published && { ...report.published, findings: paginate(report.published.findings, page) },

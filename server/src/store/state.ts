@@ -3,6 +3,7 @@
  * guardan. No va a Drive: ahí alguien podría cambiar «falló» por «aprobado» sin
  * querer. Si se pierde, se repiten las pruebas y se vuelven a dar los permisos.
  */
+import { existsSync } from 'node:fs';
 import { dataPath } from '../lib/data-dir.js';
 import { AppError } from '../lib/errors.js';
 import type { EntityRef, QASpec, DiscoveryScreenshot, EntityType } from '../gtm/types.js';
@@ -131,6 +132,13 @@ export interface LocalState {
   version: 1;
   /** Carpeta raíz de las notas; null mientras no se elija. */
   notesFolder: string | null;
+  /**
+   * Sitios de las notas que la persona registró o confirmó en este equipo. Las notas
+   * pueden ser compartidas. null: todavía no se anotó lo que ya había al actualizar.
+   */
+  trustedHosts: string[] | null;
+  /** Cuenta de Google con la que se trabaja cada cliente en este equipo. */
+  clientAccounts: Record<string, string>;
   properties: Record<string, PropertyState>;
   pendingItems: PendingItem[];
   managedEntities: ManagedEntity[];
@@ -143,6 +151,9 @@ export interface LocalState {
 const emptyState = (): LocalState => ({
   version: 1,
   notesFolder: null,
+  // Con notas propias pero sin este archivo, lo que hay se escribió en este equipo.
+  trustedHosts: existsSync(dataPath('notas')) ? null : [],
+  clientAccounts: {},
   properties: {},
   pendingItems: [],
   managedEntities: [],
@@ -182,7 +193,8 @@ export function readState(): LocalState {
   if (parsed.version !== 1) {
     throw new AppError('CONFIG_ERROR', 'El archivo de datos local es de una versión más nueva del plugin. Actualiza el plugin y vuelve a abrir Claude.');
   }
-  return { ...emptyState(), ...parsed };
+  // Un archivo de una versión anterior no trae sitios anotados: queda en null, no vacío.
+  return Object.assign(emptyState(), { trustedHosts: null }, parsed);
 }
 
 /** Lee, cambia y guarda en un solo turno. Si `change` lanza un error, no se guarda nada. */

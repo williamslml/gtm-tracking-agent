@@ -71,7 +71,7 @@ Se sigue preguntando, además de lo que no sea del plugin:
 | `gtm_adopt_entity` | Pone bajo gestión algo de otra persona, y no hay cómo devolverlo. |
 | `gtm_resolve_conflict` | Descarta una de las dos versiones de un cambio, sin diálogo. |
 | `gtm_register_property`, `gtm_update_property` | Su dirección decide qué sitios abre el navegador sin preguntar. |
-| `gtm_set_notes_folder` | Cambia de dónde se leen y dónde se escriben las notas. |
+| `gtm_set_notes_folder` | Cambia de dónde se leen y dónde se escriben las notas, y puede renombrar la carpeta compartida (con su diálogo). |
 | Cargar una skill que Claude eligió | Es de Claude Code. Desaparece con la regla `Skill(gtm-tracking:*)`. |
 | Cualquier herramienta después de que respondes | El permiso de la skill ya venció. Desaparece con la regla del servidor ([README](../README.md#permitir-las-herramientas)). |
 
@@ -85,7 +85,7 @@ Con la regla del servidor para toda la sesión tampoco se pregunta antes de borr
 
 ## Direcciones que abre el navegador
 
-El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance, con los subdominios). Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con el sitio y la dirección (hasta 300 caracteres), porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre. Una dirección con usuario o contraseña se rechaza.
+El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance, con los subdominios) **que la persona registró o confirmó en este equipo**. La lista de confirmados vive en `state.json` (`trustedHosts`), nunca en las notas. Un sitio que otra persona agregó a una carpeta compartida pide una vez el mismo diálogo, también cuando la herramienta recibe solo la propiedad: la auditoría con visita, la comprobación del SDK, la búsqueda de un SDK propio y la instalación. Sin diálogo no se abre; la auditoría y el estado del SDK siguen y dicen que no lo miraron. Al actualizar el plugin, los sitios que ya estaban en las notas se dan por confirmados, así quien lo usaba no responde una ráfaga de preguntas; incluye lo que otra persona hubiera agregado antes de ese momento. Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con el sitio y la dirección (hasta 300 caracteres), porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre. Una dirección con usuario o contraseña se rechaza.
 
 Cambiar la dirección de una propiedad a un sitio que no es de ninguna pasa por el mismo diálogo, y el de roles dice en una línea aparte qué sitio nuevo se abrirá sin preguntar.
 
@@ -104,7 +104,8 @@ La persona confirma en un diálogo:
 - la política de ubicación;
 - el cambio de estilo de una propiedad confirmada;
 - olvidar una propiedad;
-- abrir con el navegador un sitio que no es de ninguna propiedad;
+- cambiar el nombre de la carpeta de notas anterior a `workspace-gtm-tracking`;
+- abrir con el navegador un sitio que no es de ninguna propiedad, o uno de las notas que no se había confirmado en este equipo;
 - la aprobación de las pruebas que el sitio bloqueó, cada una descrita, con una nota.
 
 Lo que una misma llamada necesita confirmar del mismo tipo va en un solo diálogo. La confirmación de escritura vale para esa cuenta de Google y ese contenedor: si algo cambia, se pide otra vez.
