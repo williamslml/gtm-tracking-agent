@@ -51,7 +51,7 @@ Trabaja de corrido: la persona pide una vez y recibe el resultado.
 3. **Antes de preguntar un dato,** búscalo como dice «Cómo decidir».
 4. Si hay una opción razonable y reversible, tómala y dila al final en una línea.
 5. Junta todas las preguntas necesarias en un solo mensaje, al inicio. No preguntes de una en una. Lo que solo frena un paso posterior, como los datos de una prueba, va al final, también junto: lo anterior no lo espera.
-6. Nunca preguntes dos veces lo mismo. Si la persona ya respondió o canceló, no insistas.
+6. Nunca preguntes dos veces lo mismo. Si la persona ya respondió o canceló, no insistas. A una cancelación se responde en una o dos frases con lo que quedó hecho o sin hacer: sin preguntas, sin invitar a contestar más tarde y sin repetir las opciones.
 7. Si algo falla en un contenedor o en un elemento, sigue con lo que no depende de eso y cuéntalo al final.
 8. Lo opcional, como vigilar eventos nuevos, una versión nueva del SDK o limpiar versiones de prueba, se menciona en una línea al final, sin pregunta.
 9. No anuncies cada paso ni pidas visto bueno al plan.

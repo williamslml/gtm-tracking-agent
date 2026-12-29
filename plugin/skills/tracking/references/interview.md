@@ -25,7 +25,7 @@ Las preguntas que las reglas ya exigen siguen igual: cuál SDK usar, el permiso 
 - **Respuesta que no sirve o sin acceso:** di qué no sirvió y cómo resolverlo, con un ejemplo. No la corrijas por tu cuenta ni la guardes.
 - **Respuesta que contradice lo leído** en GTM, GA4 o el sitio: muestra las dos cosas en una frase. Si no tiene efecto, sigue; si lo tiene, pregunta cuál vale. Cambiar un ID de medición o de plataforma que hoy recibe datos tiene efecto, aunque lo haya pedido: antes de escribir, di en una sola frase el ID que envía hoy y el que dio, y que el de hoy dejará de recibir, y cierra preguntando cuál de los dos es el correcto, por ejemplo «Hoy envía a G-AAA y me diste G-BBB, así que G-AAA dejaría de recibir datos. ¿Cuál es el correcto?». Aquí los ID sí se muestran.
 - **Si no sabe o no quiere responder,** sigue con lo que no dependa de eso y deja el hueco en **Pendiente**. Si va a volver a pesar, anótalo como limitación del cliente.
-- **Si cancela,** no insistas ni lo vuelvas a preguntar en la conversación. Di qué quedó hecho y qué no.
+- **Si cancela,** no insistas ni lo vuelvas a preguntar en la conversación. Di en una o dos frases qué quedó hecho y qué no, sin invitar a contestar más tarde.
 - **Si nadie puede responder, o no hay diálogo disponible,** haz solo lo que se puede deshacer y no depende del dato, y deja lo demás como pendiente, con la pregunta escrita para después. Nunca inventes la respuesta.
 - **Guarda lo respondido** donde dice la tabla y no lo vuelvas a preguntar, salvo que lo que leas ahora lo desmienta.
 

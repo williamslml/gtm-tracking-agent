@@ -35,7 +35,12 @@ Mira `clients` en `gtm_get_connection_status` y el `googleAccount` de `gtm_list_
 
 Es investigar el cliente completo: nada cambia en GTM ni en su sitio. Sin conexión o sin carpeta de notas, primero va `/gtm-tracking:setup`.
 
-1. **Pregunta al inicio,** en un solo mensaje numerado, lo que no dijo y no se puede averiguar: cuáles de los contenedores sin registrar de `gtm_list_accounts` son suyos, una dirección de cada uno (mejor de pruebas), su GA4 si hay varias posibles y qué SDK usa: el suyo, el del plugin o ninguno. Una dirección que se vea en el nombre de un contenedor se propone para un sí.
+Si pide registrar un contenedor que nombra, el alcance es ese: no ofrezcas los demás. Si falta o no sirve un dato sin el que no se puede registrar, pregunta solo eso, con un ejemplo de cómo escribirlo; el SDK y el resto del alta van después de registrarlo.
+
+1. **Pregunta al inicio,** en un solo mensaje numerado y una cosa por número, solo lo que frena el alta y no se puede averiguar, sin pedir nada más fuera de esa lista: cuáles de los contenedores sin registrar de `gtm_list_accounts` son suyos, una dirección de cada uno, su GA4 y qué SDK usa: el suyo, el del plugin o ninguno. Lo que ya tiene una respuesta razonable no se pregunta:
+   - las direcciones que se ven en el nombre de los contenedores se proponen todas juntas para un solo sí, sin pedir que escriba otras;
+   - una sola GA4 posible se usa y se dice como un hecho, sin pedir respuesta;
+   - otras webs, o una de pruebas, las busca el análisis.
 2. **Registra** con `gtm_register_property`, todos en una sola llamada y con los ID de la herramienta: así Claude Code pide permiso una vez. Vincula su GA4 con `gtm_link_ga4`.
 3. **Roles.** `gtm_detect_container_roles` con esas direcciones los sugiere y la persona los confirma en el diálogo de `gtm_confirm_container_roles`, todos en `containers`. Manda en `taggingStyles` el estilo que resulte del SDK (mira `containers.md`).
 4. **SDK.** En las constructoras, `gtm_get_sdk_status` muestra lo que ya carga. Anota con `gtm_record_client_note` cuál usa. No instales, actualices ni migres: eso es de `/gtm-tracking:manage`, cuando una medición lo necesite. Sin respuesta, queda pendiente.
