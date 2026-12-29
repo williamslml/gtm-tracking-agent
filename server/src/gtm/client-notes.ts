@@ -41,6 +41,8 @@ export interface ScopeChoices {
   /** Propiedades del plugin que la persona dijo que son de pruebas, o de producción. */
   testing: string[];
   production: string[];
+  /** Una fila por web: `propiedad → host`. */
+  installed: string[];
 }
 
 export const SCOPE_LABELS: Record<keyof ScopeChoices, string> = {
@@ -48,7 +50,13 @@ export const SCOPE_LABELS: Record<keyof ScopeChoices, string> = {
   ga4: 'GA4 descartada',
   testing: 'Entorno de pruebas',
   production: 'Producción',
+  installed: 'Instalado en',
 };
+
+export const installedValue = (alias: string, host: string) => `${alias} → ${host}`;
+
+export const installedHostsOf = (choices: ScopeChoices, alias: string) =>
+  choices.installed.flatMap((value) => (value.startsWith(installedValue(alias, '')) ? [value.slice(installedValue(alias, '').length)] : []));
 
 export function scopeChoicesOf(text: string | null): ScopeChoices {
   const rows = tableOf(text, SCOPE);
@@ -57,7 +65,7 @@ export function scopeChoicesOf(text: string | null): ScopeChoices {
   // Un nombre de propiedad puede tener espacios; los ID no.
   const names = (key: keyof ScopeChoices) =>
     rows.flatMap(([type = '', value = '']) => (type.trim().toLowerCase() === SCOPE_LABELS[key].toLowerCase() ? [value.trim()] : [])).filter(Boolean);
-  return { containers: of('containers'), ga4: of('ga4'), testing: names('testing'), production: names('production') };
+  return { containers: of('containers'), ga4: of('ga4'), testing: names('testing'), production: names('production'), installed: names('installed') };
 }
 
 export interface Correction {
@@ -122,7 +130,11 @@ export function retagClientNotes(client: string, from: string, to: string | null
       const column = (index: number) => (row: string[]) => row.map((cell, i) => (i === index && cell.trim() === from ? next : cell));
       rewrite(CORRECTIONS, column(1));
       rewrite(OLD_RULES, column(1));
-      rewrite(SCOPE, column(1));
+      rewrite(SCOPE, ([type = '', value = '']) => {
+        if (type.trim() !== SCOPE_LABELS.installed) return [type, value.trim() === from ? next : value];
+        const prefix = installedValue(from, '');
+        return [type, value.startsWith(prefix) ? installedValue(next, value.slice(prefix.length)) : value];
+      });
       const members = ([key = '', value = '']: string[]) => {
         if (key.trim() !== 'Propiedades') return [key, value];
         const separator = value.includes('·') ? ' · ' : ', ';

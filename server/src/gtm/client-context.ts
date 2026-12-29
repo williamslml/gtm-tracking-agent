@@ -24,6 +24,7 @@ import {
   correctionsOf,
   eventsHeading,
   fingerprint,
+  installedValue,
   OLD_RULE_HEADERS,
   OLD_RULES,
   readConventions,
@@ -96,6 +97,8 @@ const top = (items: Array<{ name: string; count: number }>, max = 5) => items.sl
 const separatorLabel = (separator: string) => `«${separator.trim() || separator}»`;
 const describeEntities = ({ total, separator, prefixes, examples }: PropertyStyle['tagNames']) =>
   total === 0 ? 'sin datos' : separator ? `separados con ${separatorLabel(separator)}, empiezan con ${top(prefixes)}` : `sin un separador fijo, como ${examples.join(', ')}`;
+const ADDRESS_SOURCE = { person: 'lo dijo la persona', container: 'según el contenedor, sin confirmar', ga4: 'según GA4', registered: 'dirección registrada', missing: '' } as const;
+const describeAddress = ({ source, hosts }: PropertyStyle['installedOn']) => (source === 'missing' ? 'sin saber' : `${hosts.join(', ')} (${ADDRESS_SOURCE[source]})`);
 const ENVIRONMENT = { production: 'producción', test: 'pruebas', unknown: 'sin saber' } as const;
 
 function cleanText(value: string, what: string): string {
@@ -122,6 +125,7 @@ function summaryRows(property: PropertyStyle, analysis: ClientAnalysis, before: 
     ['Analizado el', analysis.analyzedAt],
     ['Contenedor', property.containerPublicId ?? ''],
     ['Entorno', kept('Entorno', ENVIRONMENT[property.environment])],
+    ['Instalado en', describeAddress(property.installedOn)],
     ['Hosts en GA4', kept('Hosts en GA4', property.hosts.slice(0, 30).join(', ') || 'ninguno')],
     ['Nombres de eventos', describeNaming(property.eventNaming)],
     ['Nombres de parámetros', describeNaming(property.parameterNaming)],
@@ -275,13 +279,22 @@ export interface ScopeInput {
   discardGa4?: readonly string[];
   testProperties?: readonly string[];
   productionProperties?: readonly string[];
+  installedOn?: ReadonlyArray<{ propertyAlias: string; urls: readonly string[] }>;
 }
 
 /** Lo que la persona decidió sobre qué es de este cliente y qué es de pruebas. No se vuelve a preguntar. */
 export async function setClientScope(client: string, input: ScopeInput) {
   const aliases = new Set((await clientProperties(client)).map((property) => property.alias));
   const marked = [...(input.testProperties ?? []), ...(input.productionProperties ?? [])];
-  const unknown = marked.find((alias) => !aliases.has(alias));
+  const installed = (input.installedOn ?? []).map(({ propertyAlias, urls }) => ({
+    alias: propertyAlias,
+    hosts: urls.map((url) => {
+      const host = normalizeHost(url);
+      if (!host || classifyHost(host) === 'junk') throw new AppError('VALIDATION_ERROR', `"${clip(url)}" no es la dirección de una web.`);
+      return host;
+    }),
+  }));
+  const unknown = [...marked, ...installed.map((item) => item.alias)].find((alias) => !aliases.has(alias));
   if (unknown) throw new AppError('VALIDATION_ERROR', `"${unknown}" no es una propiedad de ${client}.`);
   const containers = (await googleSync.snapshot())?.gtm.flatMap((account) => account.containers) ?? [];
   const added: Array<[keyof ScopeChoices, string]> = [
@@ -292,12 +305,15 @@ export async function setClientScope(client: string, input: ScopeInput) {
     ...(input.discardGa4 ?? []).map((id): [keyof ScopeChoices, string] => ['ga4', fingerprint(id)]),
     ...(input.testProperties ?? []).map((alias): [keyof ScopeChoices, string] => ['testing', alias]),
     ...(input.productionProperties ?? []).map((alias): [keyof ScopeChoices, string] => ['production', alias]),
+    ...installed.flatMap(({ alias, hosts }) => hosts.map((host): [keyof ScopeChoices, string] => ['installed', installedValue(alias, host)])),
   ];
   const file = conventionsFile(client);
   updateNote(file, conventionsTemplate(), (text) => {
-    // Lo último que se dijo de un entorno reemplaza a lo anterior.
+    // Lo último que se dijo de un entorno, o de dónde está instalado, reemplaza a lo anterior.
     const environments: string[] = [SCOPE_LABELS.testing, SCOPE_LABELS.production];
-    const rows = tableOf(text, SCOPE).filter(([type = '', value = '']) => !(environments.includes(type.trim()) && marked.includes(value.trim())));
+    const isReplaced = (type: string, value: string) =>
+      (environments.includes(type) && marked.includes(value)) || (type === SCOPE_LABELS.installed && installed.some((item) => value.startsWith(installedValue(item.alias, ''))));
+    const rows = tableOf(text, SCOPE).filter(([type = '', value = '']) => !isReplaced(type.trim(), value.trim()));
     for (const [kind, value] of added) if (!rows.some(([type, saved]) => type === SCOPE_LABELS[kind] && saved === value)) rows.push([SCOPE_LABELS[kind], value]);
     return writeSectionTable(text, SCOPE, { headers: SCOPE_HEADERS, rows });
   });

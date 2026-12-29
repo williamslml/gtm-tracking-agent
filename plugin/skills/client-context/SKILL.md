@@ -54,7 +54,7 @@ No es una auditoría: no busca problemas ni propone arreglos. Para eso está `/g
 5. Cuenta lo que encontraste, con el modelo de «El mapa del cliente» de `wording.md`:
    - la primera línea dice el estilo general, por ejemplo «Usa eventos propios del sitio en la capa de datos, en camelCase y en español»;
    - **Cambios**: las reglas que guardaste, todas y una por línea, dónde quedó el archivo y que puede corregirlas;
-   - **Hallazgos**: el mapa, una línea por sitio con su contenedor y su GA4, aunque sean más de tres; qué es común (`common`, solo con dos propiedades o más) y qué es propio de cada una; y qué llega a GA4 sin salir de ningún contenedor (`notFromContainer`);
+   - **Hallazgos**: el mapa, una línea por sitio con su contenedor, su GA4 y en qué webs está instalado (`installedOn`) con de dónde salió (lo dijo la persona, los triggers del contenedor, GA4 o la dirección registrada) o que falta, aunque sean más de tres; qué es común (`common`, solo con dos propiedades o más) y qué es propio de cada una; y qué llega a GA4 sin salir de ningún contenedor (`notFromContainer`);
    - **Avisos**: lo que no se pudo mirar (`notReviewed`), lo que quedó fuera de la respuesta (`omitted`), los entornos de pruebas y hosts apartados (`otherHosts`), los `conflicts` con sus dos formas y sin juzgarlas, y cada contradicción con una corrección (`contradictions`), que se mantiene;
    - **Pendiente**: un sitio sin contenedor o sin GA4. Lo que no está registrado no se repite aquí si vas a preguntar por ello.
 
@@ -64,14 +64,18 @@ Si casi no hay eventos publicados, dilo: no hay convención que aprender, no gua
 
 ### Lo que solo la persona sabe
 
-La conexión llega a varios clientes. Si `unregistered` trae contenedores o GA4, o `askEnvironment` trae propiedades, no lo deduzcas por el nombre: después de guardar lo que ya se sabe, pregúntalo todo en un solo mensaje numerado. Ofrece los contenedores y las GA4 por su nombre, y pide la dirección del sitio de cada uno que sea de este cliente.
+La conexión llega a varios clientes, y ni el nombre de un contenedor ni el del cliente dicen dónde está instalado. Si `unregistered` trae contenedores o GA4, `askEnvironment` trae propiedades o alguna tiene `installedOn.ask`, no lo deduzcas: después de guardar lo que ya se sabe, pregúntalo todo en un solo mensaje numerado.
+
+- Ofrece los contenedores y las GA4 sin registrar por su nombre, y pide la dirección, o las direcciones, de las webs donde está instalado cada contenedor que sea de este cliente. Sin registrarlos no se pueden leer, porque pueden ser de otro.
+- Con `installedOn.ask` y `source` `missing`, pide la o las direcciones de ese contenedor. Con `container` o `ga4`, muestra los hosts que salieron y de dónde, y pide que confirme cuáles son y si hay otras. Si las decisiones guardadas ya lo dicen, anótalo sin preguntar.
+- Nunca escribas una dirección que la persona, el contenedor o GA4 no hayan mostrado, y no registres una deducida sin que la confirme.
 
 Con la respuesta:
 
-1. Registra los que son suyos con `gtm_register_property`, todos en una sola llamada y con los ID que devolvió el análisis: así Claude Code pide permiso una vez.
+1. Registra los que son suyos con `gtm_register_property`, todos en una sola llamada y con los ID que devolvió el análisis: así Claude Code pide permiso una vez. Con varias webs, registra una, mejor la de pruebas, y anótalas todas en el paso 3.
 2. Vincula cada GA4 suya con `gtm_link_ga4`, con `additional` si esa propiedad ya tiene una. Nunca reemplaces la principal aquí.
-3. Guarda con `gtm_set_client_scope`, en una sola llamada, lo que dijo que no es suyo (`discardContainers`, `discardGa4`) y cuáles son de pruebas o de producción (`testProperties`, `productionProperties`). No se vuelve a preguntar.
-4. Si registraste o vinculaste algo, o cambió un entorno, analiza y guarda otra vez.
+3. Guarda con `gtm_set_client_scope`, en una sola llamada, lo que dijo que no es suyo (`discardContainers`, `discardGa4`) cuáles son de pruebas o de producción (`testProperties`, `productionProperties`) y las webs que dio o confirmó (`installedOn`). No se vuelve a preguntar.
+4. Si registraste o vinculaste algo, o cambió un entorno o una dirección, analiza y guarda otra vez.
 
 Si no responde o no sabe, no descartes nada: queda como pendiente en una línea.
 

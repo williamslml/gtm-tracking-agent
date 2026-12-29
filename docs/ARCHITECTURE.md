@@ -196,6 +196,7 @@ Decisiones del análisis por cliente:
 - **Por cliente y no por propiedad.** Un evento puede nacer en un contenedor y enviarse desde otro, y mirar uno solo lo da por ajeno.
 - **La persona decide qué es del cliente.** La conexión alcanza varios clientes y el nombre de un contenedor no lo prueba. Lo descartado se anota para no repreguntar.
 - **GA4 por host.** Varias propiedades pueden compartir una GA4: cada host va a la de alcance más específico. Los locales, de pruebas y traductores se informan aparte. Una propiedad registrada con la dirección de pruebas, sin roles confirmados, cuenta como la de su sitio, salvo que otra ya lo sea: entonces no hereda su tráfico y queda `unknown`.
+- **Dónde está instalado, sin inventarlo.** Vale lo que dijo la persona; si no, lo que muestra el propio contenedor, después GA4 y por último la dirección registrada. Sin ninguna, o si lo deducido no coincide con la registrada, se pregunta. Los contenedores sin registrar no se leen, porque pueden ser de otro cliente: su dirección se pide al ofrecerlos.
 - **Lo común no se promedia.** Con eventos propios gana lo de la propiedad; los conflictos se muestran.
 - **Lo de la persona, en su sección.** Así volver a aprender no depende de que el modelo reenvíe sus reglas.
 - **Se lee una vez.** Otra página y el guardado salen de la misma lectura; lo que no cabe se cuenta en `omitted`.

@@ -108,7 +108,7 @@ Los eventos que la persona eligió vigilar, una sección por propiedad: `Evento 
 
 ### conventions.md
 
-Cómo etiqueta el cliente. La escribe `gtm_save_conventions` y el plugin la sigue al crear eventos nuevos. Cada propiedad tiene dos secciones: `## <propiedad>` con `Aspecto | Lo que usa` (fecha, contenedor, entorno, hosts, nombres, estilo, parámetros y triggers más usados, fuentes de los datos, nombres de tags, triggers y variables, carpetas, dimensiones de GA4 y sus reglas) y `## <propiedad> · eventos` con `Evento | Parámetros | Plataformas | Se activa con`.
+Cómo etiqueta el cliente. La escribe `gtm_save_conventions` y el plugin la sigue al crear eventos nuevos. Cada propiedad tiene dos secciones: `## <propiedad>` con `Aspecto | Lo que usa` (fecha, contenedor, entorno, dónde está instalado, hosts, nombres, estilo, parámetros y triggers más usados, fuentes de los datos, nombres de tags, triggers y variables, carpetas, dimensiones de GA4 y sus reglas) y `## <propiedad> · eventos` con `Evento | Parámetros | Plataformas | Se activa con`.
 
 Las secciones del cliente terminan en `· cliente`, que ningún nombre de propiedad puede usar:
 
@@ -118,7 +118,7 @@ Las secciones del cliente terminan en `· cliente`, que ningún nombre de propie
 | `Conflictos · cliente` | `Qué \| Detalle` | Generada. |
 | `Análisis · cliente` | `Dato \| Valor`: fecha, período, propiedades leídas, hosts y contenedores sin registrar | Generada. Con ella se avisa que conviene volver a aprender. |
 | `Correcciones · cliente` | `Fecha \| Propiedad \| Corrección \| Motivo`; `todas` vale para el cliente. Lo descartado en `Alcance · cliente` se guarda como una huella, no como ID. Al renombrar una propiedad se actualizan sus filas y títulos; al olvidarla quedan marcados « · olvidada » | La persona, a mano o con `kind: 'correction'`. No se reescribe y vale por encima de lo generado. |
-| `Alcance · cliente` | `Tipo \| Valor`: `Contenedor descartado`, `GA4 descartada`, `Entorno de pruebas` o `Producción` | `gtm_set_client_scope`, o a mano. |
+| `Alcance · cliente` | `Tipo \| Valor`: `Contenedor descartado`, `GA4 descartada`, `Entorno de pruebas`, `Producción` o `Instalado en` (`<propiedad> → <host>`) | `gtm_set_client_scope`, o a mano. |
 
 Una nota anterior se sigue leyendo. La primera vez que se vuelve a guardar, sus reglas pasan a `Reglas anteriores · cliente` para no perderlas; ahí no tienen la autoridad de una corrección, y `gtm_get_client_context` las entrega como `previousRules`. El texto que la persona escribe fuera de las tablas se conserva.
 

@@ -14,8 +14,9 @@ import type { GoogleSnapshot } from '../stape/store.js';
 import { AGENT_FOLDER_NAME, AGENT_NAME_PREFIX, isManagedEntity } from './attribution.js';
 import { listProperties, type GtmPropertyRecord } from './client.js';
 import { rowName } from './parameter-mapper.js';
-import { correctionsOf, fingerprint, readConventions, scopeChoicesOf, type Correction, type ScopeChoices } from './client-notes.js';
+import { correctionsOf, fingerprint, installedHostsOf, readConventions, scopeChoicesOf, type Correction, type ScopeChoices } from './client-notes.js';
 import { listContainerRoles, normalizeHost, type ContainerRoleRecord, type ContainerScope } from './container-roles.js';
+import { installedOn, hostsShownBy, type InstalledOn } from './installed-on.js';
 import { assignHost, classifyHost, productionHostOf, type HostKind, type ScopedProperty } from './hosts.js';
 import {
   commonOf,
@@ -69,6 +70,8 @@ export interface PropertyStyle {
   /** false: falló alguna de sus GA4, así que se conserva lo que se sabía de ella. */
   ga4Read: boolean;
   environment: Environment;
+  /** En qué webs está instalado su contenedor y cómo se sabe. */
+  installedOn: InstalledOn;
   hosts: string[];
   ga4Properties: string[];
   eventNaming: NamingSummary;
@@ -373,6 +376,19 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     const traffic = received.get(alias)!;
 
     const sends = live ? measurementIdsOf(live) : [];
+    // La GA4 de su ID de medición; a un vínculo propio sin ID se le cree a quien lo vinculó.
+    const mineGa4 = new Set(
+      properties.flatMap((item) =>
+        [{ propertyId: item.ga4PropertyId, measurementId: item.measurementId }, ...item.otherGa4].flatMap((link) =>
+          link.propertyId && ((link.measurementId && sends.includes(link.measurementId)) || (item === property && (!link.measurementId || sends.length === 0))) ? [link.propertyId] : []
+        )
+      )
+    );
+    const ofGa4 = new Map<string, number>();
+    for (const row of data.ga4.filter((item) => mineGa4.has(item.propertyId)).flatMap((item) => item.rows)) {
+      // Los que ya son de otra propiedad no dicen dónde está esta.
+      if (hosts.get(alias)!.has(row.host) || unassigned.has(row.host)) ofGa4.set(row.host, (ofGa4.get(row.host) ?? 0) + row.count);
+    }
     const links = properties.flatMap((item) => [...(item.ga4PropertyId ? [item.measurementId] : []), ...item.otherGa4.map((link) => link.measurementId)]);
     if (!property.ga4PropertyId) notReviewed.push(`GA4: ${alias} no tiene GA4 vinculado.${sends.length > 0 ? ` Envía a ${sends.join(', ')}.` : ''}`);
     else
@@ -389,6 +405,12 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       read: data.versions.has(alias),
       ga4Read: [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)].every((id) => !id || data.ga4.some((item) => item.propertyId === id)),
       environment: environmentOf(property, containerName(property), choices, hosts.get(alias)!.size > 0),
+      installedOn: installedOn({
+        person: installedHostsOf(choices, alias),
+        container: live ? hostsShownBy(live) : [],
+        ga4: [...ofGa4.entries()].sort((a, b) => b[1] - a[1]).map(([host]) => host),
+        registered: normalizeHost(property.baseUrl),
+      }),
       hosts: [...hosts.get(alias)!],
       ga4Properties: [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)].filter((id): id is string => Boolean(id)),
       eventNaming: summarizeNaming(events.map((event) => event.name)),

@@ -497,6 +497,61 @@ describe('un host nuevo en GA4', () => {
   });
 });
 
+describe('en qué webs está instalado cada contenedor', () => {
+  const on = async (alias: string) => style(await analyzeConventions('Cliente'), alias).installedOn;
+  const hostname = (value: string, type = 'equals', negate = false) => ({
+    type,
+    parameter: [{ key: 'arg0', value: '{{Page Hostname}}' }, { key: 'arg1', value }, ...(negate ? [{ key: 'negate', value: 'true' }] : [])],
+  });
+
+  it('primero lo que muestra el contenedor, y se confirma si no es la dirección registrada', async () => {
+    const container = await site('tienda', 'sitio.test', { a_b: {} }, { ga4: '300000001' });
+    const fires = container.addTrigger({ name: 'En la tienda', type: 'pageview', filter: [hostname('www.tienda.com'), hostname('otra\\.pe$', 'matchRegex'), hostname('viejo.com', 'equals', true), hostname('localhost')] });
+    const blocks = container.addTrigger({ name: 'Nunca aquí', type: 'pageview', filter: [hostname('bloqueado.com')] });
+    container.addTag({ ...ga4Event('c_d'), firingTriggerId: [fires.triggerId!], blockingTriggerId: [blocks.triggerId!] });
+    container.publishWorkspace();
+    ga4Rows['300000001'] = [['deducido-de-ga4.com', 'a_b', 3]];
+    expect(await on('tienda')).toEqual({ source: 'container', hosts: ['tienda.com', 'otra.pe'], ask: true });
+  });
+
+  it('si el contenedor no lo dice, los hosts de la GA4 de su ID de medición', async () => {
+    await site('tienda', 'tienda.com', { a_b: {} }, { ga4: '300000001' });
+    ga4Rows['300000001'] = [['tienda.com', 'a_b', 3], ['localhost', 'a_b', 1]];
+    expect(await on('tienda')).toEqual({ source: 'ga4', hosts: ['tienda.com'], ask: false });
+  });
+
+  it('no atribuye a un contenedor los hosts que ya son de otra propiedad', async () => {
+    await site('tienda', 'tienda.com', { a_b: {} }, { ga4: '300000001' });
+    await site('promo', 'qa.tienda.com', { c_d: {} }, { ga4: '300000001' });
+    ga4Rows['300000001'] = [['tienda.com', 'a_b', 3]];
+    expect(await on('promo')).toEqual({ source: 'missing', hosts: [], ask: true });
+  });
+
+  it('sin contenedor ni GA4 queda la dirección registrada, y la de pruebas no cuenta', async () => {
+    await site('tienda', 'tienda.com', { a_b: {} });
+    await site('otra', 'sitio.test', { c_d: {} });
+    expect(await on('tienda')).toEqual({ source: 'registered', hosts: ['tienda.com'], ask: false });
+    expect(await on('otra')).toEqual({ source: 'missing', hosts: [], ask: true });
+  });
+
+  it('lo que dice la persona vale, no se vuelve a preguntar y sigue a la propiedad renombrada', async () => {
+    await site('tienda', 'sitio.test', { a_b: {} });
+    await setClientScope('Cliente', { installedOn: [{ propertyAlias: 'tienda', urls: ['https://vieja.com'] }] });
+    await setClientScope('Cliente', { installedOn: [{ propertyAlias: 'tienda', urls: ['https://www.tienda.com/inicio', 'app.tienda.pe'] }] });
+    expect(await on('tienda')).toEqual({ source: 'person', hosts: ['tienda.com', 'app.tienda.pe'], ask: false });
+    await saveConventions('Cliente');
+    expect(note()).toContain('| Instalado en | tienda.com, app.tienda.pe (lo dijo la persona) |');
+    await renameProperty('tienda', 'principal');
+    expect(await on('principal')).toMatchObject({ source: 'person' });
+  });
+
+  it('rechaza lo que no es una dirección y una propiedad ajena', async () => {
+    await site('tienda', 'tienda.com');
+    await expect(setClientScope('Cliente', { installedOn: [{ propertyAlias: 'tienda', urls: ['la web del cliente'] }] })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(setClientScope('Cliente', { installedOn: [{ propertyAlias: 'otra', urls: ['tienda.com'] }] })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+});
+
 describe('texto ajeno', () => {
   it('un contenedor o una GA4 sin registrar con nombre que da órdenes se muestra sin él', async () => {
     await site('tienda', 'tienda.com', { a_b: {} });
