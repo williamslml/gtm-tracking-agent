@@ -35,6 +35,9 @@ No hay plan que aprobar. Antes de borrar o publicar, di en una o dos líneas qu�
 > **Pruebas**
 > - El clic se detecta y GA4 todavía no recibe el envío.
 >
+> **Pendiente**
+> - Tu sitio no cambió. Si no quieres lo que agregué, pídeme quitarlo.
+>
 > **Siguiente**
 > - Revisa que el ID de medición sea el de tu flujo web, con `/gtm-tracking:setup`.
 

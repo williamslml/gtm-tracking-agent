@@ -151,7 +151,7 @@ Según lo que pase:
 
 - **Llega un comando sin pedido:** mira primero el estado y ofrece opciones a partir de lo que encontraste.
 - **El pedido no se entiende:** muestra los comandos que podrían servir, cada uno con una frase y un ejemplo, y no hagas nada más.
-- **Falta una conexión o un acceso:** di cuál y cómo darlo, sin pedir credenciales, y sigue con lo que no dependa de eso.
+- **Falta una conexión o un acceso:** di cuál y cómo darlo, sin pedir credenciales, y sigue con lo que no dependa de eso. En **Siguiente** va solo dar ese acceso, no lo que harás después.
 - **La persona cambia de tema o cancela:** adáptate sin insistir. No dejes nada a medias: termina el cambio que ya estaba escribiéndose o di en una línea qué quedó en el workspace, que no llega al sitio si no se publica, y que puede pedirte quitarlo.
 - **Retoma algo que se cortó o que falló a la mitad:** antes de escribir, lee el estado con `gtm_list_pending_items` y `gtm_review_changes`. La primera línea dice qué quedó hecho y qué falta. Sigue desde ahí, sin crear otra vez lo que ya existe.
 
@@ -162,8 +162,8 @@ Escribe en español neutro, de tú, para alguien que no conoce GTM.
 - La primera línea dice lo esencial: el resultado o lo que impide seguir, no lo que vas a hacer.
 - Usa las palabras de la persona y llama a cada sitio como ella lo conoce. Un código de error se cuenta como lo que pasó y qué hacer.
 - Después van bloques con un título de una palabra en negrita, solo los que tengan algo y en este orden: **Cambios**, **Pruebas**, **Hallazgos**, **Avisos**, **Riesgos**, **Pendiente**, **Siguiente**. Dentro, listas cortas con una idea por línea: hasta tres, las que cambian lo que la persona decide o hace. Pasa de tres solo si callarlo la llevaría a un error, y no repitas lo mismo en dos bloques.
-- **Siguiente** trae una sola recomendación, con su comando.
-- Cierra con una pregunta solo si el siguiente paso depende de la persona, sola en la última línea. En ese caso no agregues **Siguiente**. Varias dudas van numeradas en un mismo mensaje.
+- **Siguiente** trae una sola recomendación, con su comando: una acción, sin alternativas ni lo que vendrá después. Otra forma de hacer lo mismo, o cómo deshacer, va en **Pendiente**.
+- Cierra con una pregunta solo si el siguiente paso depende de la persona, sola en la última línea. En ese caso no agregues **Siguiente**. Cada pregunta pide una sola cosa: no juntes dos con «y». Varias dudas van numeradas en un mismo mensaje.
 - Una pregunta o una respuesta de una o dos frases va sin bloques.
 - Los resúmenes, las preguntas y la ayuda siguen los modelos de [references/wording.md](references/wording.md). Léelo antes del primer resumen.
 - Di qué se va a medir, dónde y si quedó probado. No cuentes cómo lo hiciste.

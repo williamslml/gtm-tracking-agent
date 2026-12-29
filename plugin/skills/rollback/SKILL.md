@@ -29,4 +29,4 @@ Nunca publiques una versión `agent-qa-…`. Si la versión elegida no la prepar
 
 Di a qué versión volvió el sitio y qué dejó de medirse. Di «revertido» solo cuando la herramienta lo confirme.
 
-Avisa que el workspace no cambia: lo que causó el problema sigue ahí. Sugiere un solo paso: corregirlo con `/gtm-tracking:fix` antes de volver a publicar.
+En **Pendiente**, di que puede pedirte volver a la versión que estaba. Avisa que el workspace no cambia: lo que causó el problema sigue ahí. Sugiere un solo paso: corregirlo con `/gtm-tracking:fix` antes de volver a publicar.
