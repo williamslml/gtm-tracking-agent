@@ -67,7 +67,7 @@ Un equipo técnico puede usar el SDK sin el plugin: se instala copiando un códi
 | `/gtm-tracking:setup` | Conectar, registrar propiedades y revisar que todo funcione. |
 | `/gtm-tracking:client-context` | Ver y guardar lo que hay que saber de un cliente: cómo etiqueta, qué limita su sitio y qué se decidió. |
 | `/gtm-tracking:audit` | Auditar un contenedor sin modificarlo. |
-| `/gtm-tracking:manage` | Crear, cambiar, pausar o borrar la medición de un evento. |
+| `/gtm-tracking:manage` | Crear, cambiar, pausar o borrar la medición de un evento, también a partir de un archivo de implementación. |
 | `/gtm-tracking:fix` | Encontrar por qué falla un evento y corregirlo. |
 | `/gtm-tracking:publish` | Probar los cambios, preparar la versión y publicarla con tu confirmación. |
 | `/gtm-tracking:rollback` | Volver a una versión anterior, con tu confirmación. |

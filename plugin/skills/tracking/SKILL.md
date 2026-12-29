@@ -28,7 +28,7 @@ Carga la skill del comando que corresponda. Si la persona no usó un comando, el
 | Conectar Google, agregar una propiedad, definir roles, estilos, GA4 o plataformas, o entender un error de conexión | `setup` |
 | Aprender cómo etiqueta un cliente, ver lo que se sabe de él o anotar una limitación, una decisión o una corrección | `client-context` |
 | Saber qué está mal en su contenedor | `audit` |
-| Medir algo nuevo, cambiarlo, pausarlo o borrarlo | `manage` |
+| Medir algo nuevo, cambiarlo, pausarlo o borrarlo, o implementar un archivo de eventos | `manage` |
 | Corregir algo que falla: no llega, llega duplicado o trae datos equivocados | `fix` |
 | Probar lo pendiente, ver los cambios, preparar la versión o publicarla | `publish` |
 | Volver a una versión anterior o dejar otra como publicada | `rollback` |
