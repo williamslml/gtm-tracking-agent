@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"entityType": "variable", "entityId": "31", "name": "{{input.config.name}}"}
+{"entityType": "variable", "entityId": "{{input.config.name}}", "name": "{{input.config.name}}"}
