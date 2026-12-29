@@ -2,7 +2,7 @@
 name: client-context
 description: Reúne lo que hay que saber de un cliente antes de trabajar en su medición. Aprende cómo etiqueta leyendo juntos todos sus contenedores de Google Tag Manager y sus GA4, muestra sus convenciones, limitaciones y decisiones, y anota otras nuevas o correcciones. Úsala al empezar con un cliente que ya tiene medición, cuando no usa el SDK del plugin, cuando la persona pregunte qué se sabe de él, o cuando cuente algo que su sitio no permite o que se decidió.
 argument-hint: "[cliente, o lo que quieres anotar]"
-allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_analyze_conventions, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_detect_tagging_style, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_record_client_note, mcp__plugin_gtm-tracking_gtm__gtm_save_conventions, mcp__plugin_gtm-tracking_gtm__gtm_set_client_scope, mcp__plugin_gtm-tracking_gtm__gtm_link_ga4
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_analyze_conventions, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_detect_tagging_style, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_record_client_note, mcp__plugin_gtm-tracking_gtm__gtm_save_conventions
 ---
 
 # Lo que se sabe del cliente
