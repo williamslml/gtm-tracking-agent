@@ -436,6 +436,52 @@ describe('usar lo aprendido', () => {
   });
 });
 
+describe('reportes de GA4 incompletos o por rutas', () => {
+  /** Reemplaza solo los reportes; `rows` son las dimensiones pedidas seguidas de la cantidad. */
+  function reportsAs(extra: { rowCount?: number; metadata?: object }, rows: Array<Array<string | number>>) {
+    const asked: string[][] = [];
+    setGa4ApiForTests({
+      listAccountSummaries: async () => [],
+      getProperty: async () => ({ timeZone: 'UTC' }),
+      listCustomDimensions: async () => [],
+      runReport: async ({ dimensions, offset }) => {
+        asked.push([...dimensions]);
+        return {
+          rowCount: rows.length,
+          rows: offset ? [] : rows.map((row) => ({ dimensionValues: row.slice(0, -1).map((value) => ({ value: String(value) })), metricValues: [{ value: String(row.at(-1)) }] })),
+          ...extra,
+        };
+      },
+    });
+    return asked;
+  }
+
+  it.each([
+    ['muestreo', { metadata: { samplingMetadatas: [{}] } }, 'GA4 300000001: Google estimó una parte con una muestra.'],
+    ['«(other)»', { metadata: { dataLossFromOtherRow: true } }, 'GA4 300000001: Google agrupó valores en «(other)», así que puede faltar algún evento o host.'],
+  ])('avisa de %s', async (_name, extra, line) => {
+    await site('tienda', 'tienda.com', { a_b: {} }, { ga4: '300000001' });
+    reportsAs(extra, [['tienda.com', 'a_b', 1]]);
+    expect((await analyzeConventions('Cliente')).notReviewed).toContain(line);
+  });
+
+  it('avisa de las filas cortadas', async () => {
+    await site('tienda', 'tienda.com', { a_b: {} }, { ga4: '300000001' });
+    reportsAs({ rowCount: 100_001 }, Array.from({ length: 100_000 }, () => ['tienda.com', 'a_b', 1]));
+    expect((await analyzeConventions('Cliente')).notReviewed).toContain('GA4 300000001: se leyeron las primeras 100000 filas y quedaron otras.');
+  });
+
+  it('con alcance por rutas reparte los eventos de un mismo host según la ruta', async () => {
+    await site('web', 'tienda.com', { web_ok: {} }, { ga4: '300000001' });
+    await site('blog', 'tienda.com', { blog_ok: {} }, { ga4: '300000001' });
+    await setContainerRole('blog', { roles: ['builder'], scope: { type: 'routes', host: 'tienda.com', routes: ['/blog/*'] } }, 'a@b.pe');
+    const asked = reportsAs({}, [['tienda.com', '/', 'web_ok', 5], ['tienda.com', '/blog/nota', 'blog_ok', 4]]);
+    const analysis = await analyzeConventions('Cliente');
+    expect(asked[0]).toEqual(['hostName', 'pagePath', 'eventName']);
+    expect(analysis.properties.map((item) => [item.propertyAlias, item.received.map((event) => event.name)])).toEqual([['web', ['web_ok']], ['blog', ['blog_ok']]]);
+  });
+});
+
 describe('un host nuevo en GA4', () => {
   it('avisa con lo último leído, sin consultar GA4 para eso', async () => {
     await site('tienda', 'tienda.com', { a_b: {} }, { ga4: '300000001' });
