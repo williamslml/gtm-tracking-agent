@@ -10,7 +10,7 @@ import { googleSync } from '../stape/sync.js';
 import { parseTable, readSection, removeSection, writeSectionTable } from '../store/markdown.js';
 import { clientNotePath, noteHeader, noteName, readNote, updateNote } from '../store/notes.js';
 import { propertyState } from '../store/state.js';
-import { analyze, clientProperties, collect, compact, PERIOD, type ClientAnalysis, type PropertyStyle } from './client-analysis.js';
+import { analyze, clientProperties, collect, compact, detailOf, PERIOD, type ClientAnalysis, type PropertyStyle } from './client-analysis.js';
 import { getProperty, listProperties, type GtmPropertyRecord } from './client.js';
 import {
   ALL_PROPERTIES,
@@ -37,6 +37,7 @@ import {
   type Correction,
   type ScopeChoices,
 } from './client-notes.js';
+import { readKnowledgePart, readLearned, saveKnowledge, type Learned, type Part } from './client-knowledge.js';
 import { listContainerRoles, normalizeHost } from './container-roles.js';
 import { classifyHost } from './hosts.js';
 import { isInstructionLike, safeName, type NamingStyle, type NamingSummary } from './style.js';
@@ -78,8 +79,15 @@ async function readAnalysis(client: string, operation: Operation | undefined, us
   return analyze(data, readConventions(client));
 }
 
-export async function analyzeConventions(client: string, page: { offset?: number; limit?: number } = {}, operation?: Operation) {
+type Page = { offset?: number; limit?: number };
+
+export async function analyzeConventions(client: string, page: Page = {}, operation?: Operation) {
   return compact(await readAnalysis(client, operation, page.offset ? 'page' : 'new'), page);
+}
+
+/** Una sola parte del análisis; no vuelve a leer lo recién leído. */
+export async function analyzeDetail(client: string, part: Part, page: Page = {}, operation?: Operation) {
+  return detailOf(await readAnalysis(client, operation, 'page'), part, page);
 }
 
 // ---- Guardar ----
@@ -262,6 +270,7 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
     },
     { isVerified: true }
   );
+  const omitted = saveKnowledge(client, analysis, read);
   return {
     file,
     properties: read.map((property) => ({ propertyAlias: property.propertyAlias, events: property.events.length })),
@@ -270,7 +279,7 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
     rules: read.length > 0 ? read.reduce((total, property) => total + rulesFor(property.propertyAlias).length, rulesFor(null).length) : 0,
     conflicts: analysis.conflicts.length,
     contradictions: contradictions(analysis),
-    notReviewed: analysis.notReviewed,
+    notReviewed: [...analysis.notReviewed, ...omitted],
   };
 }
 
@@ -345,6 +354,8 @@ export interface ClientContext {
   previousRules: Array<{ date: string; text: string }>;
   conflicts: Array<{ concept: string; detail: string }>;
   records: ClientRecord[];
+  /** Resumen de `scripts.md` y `map.md`. */
+  learned: Learned;
   /** Por qué conviene volver a aprender, o null. */
   stale: string | null;
 }
@@ -387,7 +398,7 @@ const eventsOf = (text: string | null, alias: string): Conventions['events'] =>
   tableOf(text, eventsHeading(alias)).flatMap(([name = '', parameters = '']) => (bare(name) ? [{ name: bare(name), parameters: parameters.split(',').map(bare).filter(Boolean) }] : []));
 
 /** Solo lee notas. Una propiedad sin eventos propios hereda lo común; con eventos, gana lo suyo. */
-export function readClientContext({ alias, client }: Property): Omit<ClientContext, 'stale'> {
+export function readClientContext({ alias, client }: Property): Omit<ClientContext, 'stale' | 'learned'> {
   const text = readConventions(client);
   const own = conventionsOf(text, alias, eventsOf(text, alias));
   const cell = (aspect: string) => tableOf(text, COMMON).find(([name]) => name === aspect)?.[1] ?? '';
@@ -422,6 +433,12 @@ function staleness(text: string | null, properties: readonly GtmPropertyRecord[]
   return unregistered.some((id) => !stamp.containers.includes(fingerprint(id)) && !discarded.includes(fingerprint(id))) ? 'La conexión alcanza un contenedor que no estaba cuando se aprendieron las convenciones.' : null;
 }
 
+/** Lo aprendido del código o del mapa de una propiedad, solo desde las notas. */
+export async function getClientKnowledge(propertyAlias: string, part: Part, page: Page = {}) {
+  const property = await getProperty(propertyAlias);
+  return readKnowledgePart(property.client, property.alias, part, page);
+}
+
 export async function getClientContext(propertyAlias: string, now = new Date()): Promise<ClientContext> {
   const property = await getProperty(propertyAlias);
   const everyone = await listProperties({ includeDisconnected: true });
@@ -432,7 +449,7 @@ export async function getClientContext(propertyAlias: string, now = new Date()):
   const properties = everyone.filter((item) => item.client === property.client && !item.disconnected);
   // Solo lo que ya se leyó en esta sesión: avisar no justifica consultar GA4.
   const received = recent.get(property.client)?.data.ga4.flatMap((item) => item.rows.map((row) => row.host)) ?? [];
-  return { ...readClientContext(property), stale: staleness(readConventions(property.client), properties, unregistered, received, now) };
+  return { ...readClientContext(property), learned: readLearned(property.client, property.alias), stale: staleness(readConventions(property.client), properties, unregistered, received, now) };
 }
 
 // ---- Anotar ----

@@ -177,13 +177,15 @@ Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4
 
 ## 13. Lo que se aprende de cada cliente
 
-Cada cliente etiqueta distinto y cada sitio tiene sus límites. Para no descubrirlo ni preguntarlo en cada conversación, se guarda en tres notas de su carpeta:
+Cada cliente etiqueta distinto y cada sitio tiene sus límites. Para no descubrirlo ni preguntarlo en cada conversación, se guarda en notas de su carpeta:
 
 - **`conventions.md`.** `gtm_analyze_conventions` mira juntas todas las propiedades del cliente y `gtm_save_conventions` guarda lo aprendido con unas pocas reglas; la persona se entera al final. Sirve sobre todo cuando el cliente no usa el SDK del plugin.
+- **`scripts.md`.** Cómo arma su HTML personalizado y sus variables de JavaScript, para escribir código nuevo a su manera.
+- **`map.md`.** Qué acción dispara cada envío, qué llega a cada plataforma y cómo se reparten el trabajo los contenedores.
 - **`limitations.md`.** Lo que el sitio o el contenedor impiden o complican.
 - **`decisions.md`.** Lo que la persona decidió, con fecha y motivo.
 
-Las skills leen las tres antes de crear, corregir o publicar, y agregan una fila cuando aparece algo que va a repetirse.
+Las skills leen lo guardado antes de crear, corregir o publicar, y agregan una limitación o una decisión cuando aparece algo que va a repetirse. `gtm_get_client_context` entrega un resumen del código y del mapa, y el detalle por partes, para no gastar contexto.
 
 Cuándo y cómo pedir un dato que falta vive en la skill común (`references/interview.md`), con una tabla por comando que dice dónde buscarlo antes de preguntar, dónde se guarda y qué se hace si no llega. No es un paso: sin datos faltantes no hay preguntas. Está en un solo archivo para que ningún comando pregunte lo que otro ya resuelve.
 
@@ -198,6 +200,9 @@ Decisiones del análisis por cliente:
 - **GA4 por host.** Varias propiedades pueden compartir una GA4: cada host va a la de alcance más específico. Los locales, de pruebas y traductores se informan aparte. Una propiedad registrada con la dirección de pruebas, sin roles confirmados, cuenta como la de su sitio, salvo que otra ya lo sea: entonces no hereda su tráfico y queda `unknown`.
 - **Dónde está instalado, sin inventarlo.** Vale lo que dijo la persona; si no, lo que muestra el propio contenedor, después GA4 y por último la dirección registrada. Sin ninguna, o si lo deducido no coincide con la registrada, se pregunta. Los contenedores sin registrar no se leen, porque pueden ser de otro cliente: su dirección se pide al ofrecerlos.
 - **Lo común no se promedia.** Con eventos propios gana lo de la propiedad; los conflictos se muestran.
+- **El código se lee como texto.** Se reconoce con criterios (de dónde lee, cómo transforma, cómo envía, cómo se cuida), no con una lista de casos, y sin ejecutarlo. Sale de las mismas versiones ya leídas, así que no cuesta consultas. A las notas van nombres de patrones y, como mucho, una línea saneada: la carpeta es compartida.
+- **Aprender no es auditar.** Las malas costumbres se anotan para no copiarlas; proponer correcciones es de `audit`.
+- **Duplicado es idéntico.** Solo se avisa con el mismo destino, nombre, valores y condiciones, en contenedores que comparten web. Con cualquier diferencia son dos mediciones.
 - **Lo de la persona, en su sección.** Así volver a aprender no depende de que el modelo reenvíe sus reglas.
 - **Se lee una vez.** Otra página y el guardado salen de la misma lectura; lo que no cabe se cuenta en `omitted`.
 - **Varias GA4 por propiedad** solo para el análisis: el monitoreo y la auditoría usan la principal.

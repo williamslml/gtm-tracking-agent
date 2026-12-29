@@ -52,6 +52,8 @@ GTM Tracking Agent/
   <Cliente>/
     containers.md
     conventions.md
+    scripts.md
+    map.md
     decisions.md
     limitations.md
     catalog.md
@@ -121,6 +123,16 @@ Las secciones del cliente terminan en `· cliente`, que ningún nombre de propie
 | `Alcance · cliente` | `Tipo \| Valor`: `Contenedor descartado`, `GA4 descartada`, `Entorno de pruebas`, `Producción` o `Instalado en` (`<propiedad> → <host>`) | `gtm_set_client_scope`, o a mano. |
 
 Una nota anterior se sigue leyendo. La primera vez que se vuelve a guardar, sus reglas pasan a `Reglas anteriores · cliente` para no perderlas; ahí no tienen la autoridad de una corrección, y `gtm_get_client_context` las entrega como `previousRules`. El texto que la persona escribe fuera de las tablas se conserva.
+
+### scripts.md
+
+Cómo arma el cliente su código propio. La escribe `gtm_save_conventions`. `## Patrones · cliente` tiene `Aspecto | Patrón | En cuántos | Ejemplo` (los aspectos son Lee, Transforma, Envía, Cuida, Organiza y No copiar) y cada propiedad, `## <propiedad>` con `Script | Tipo | Lee | Transforma | Envía | Cuida | Organiza | No copiar | Carga | Usos`. No guarda código completo: como mucho un fragmento de una línea por patrón, con las cadenas ocultas salvo selectores. Ni comentarios, credenciales ni datos personales. No se crea si el cliente no tiene código propio.
+
+### map.md
+
+El mapa acción, GA4 y plataformas. Cada propiedad tiene `## <propiedad>` con `Acción | Evento | Plataforma | Datos | Conversión | Consentimiento | Cómo se detecta | Tag | Web en GA4` y `## <propiedad> · piezas` con `Aspecto | Detalle` sobre sus triggers y variables. Del cliente: `Contenedores · cliente` (`Evento | Lo genera | Lo envía`), `Duplicados · cliente` (`Evento | Plataforma | Tags`) y `GA4 · cliente` (`GA4 | Web | Eventos`). `sin dato` es que lo publicado no lo dice.
+
+En las dos, cada tabla guarda hasta 300 filas y avisa cuántas quedaron fuera. Las tablas se reescriben al volver a aprender; lo que se escriba fuera se conserva. Lo de una propiedad que no se pudo leer no cambia, y lo del cliente solo se reescribe si se leyeron todas. Como la carpeta es compartida, al leerlas se oculta lo que parezca una orden o una credencial.
 
 ### decisions.md
 

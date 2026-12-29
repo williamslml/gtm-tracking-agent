@@ -13,11 +13,13 @@ import { googleSync } from '../stape/sync.js';
 import type { GoogleSnapshot } from '../stape/store.js';
 import { AGENT_FOLDER_NAME, AGENT_NAME_PREFIX, isManagedEntity } from './attribution.js';
 import { listProperties, type GtmPropertyRecord } from './client.js';
-import { parameterNamesOf } from './client-map.js';
+import { buildMap, parameterNamesOf, type ClientMap, type MapRow } from './client-map.js';
+import { profileScripts, summarizePatterns, type ScriptProfile } from './code-style.js';
 import { correctionsOf, fingerprint, installedHostsOf, readConventions, scopeChoicesOf, type Correction, type ScopeChoices } from './client-notes.js';
 import { listContainerRoles, normalizeHost, type ContainerRoleRecord, type ContainerScope } from './container-roles.js';
 import { installedOn, hostsShownBy, type InstalledOn } from './installed-on.js';
 import { assignHost, classifyHost, productionHostOf, type HostKind, type ScopedProperty } from './hosts.js';
+import { paginate } from '../mcp/tool.js';
 import {
   commonOf,
   findConflicts,
@@ -40,6 +42,7 @@ const MAX_ROWS = 100_000;
 const MAX_PROPERTIES = 30;
 const MAX_PARAMETERS = 60;
 const MAX_LIST = 30;
+const MAX_MAP_PREVIEW = 25;
 
 const VARIABLE_LABELS: Record<string, string> = {
   v: 'capa de datos',
@@ -115,6 +118,13 @@ export interface ClientAnalysis {
   askEnvironment: string[];
   corrections: Correction[];
   notReviewed: string[];
+  /** Cómo arma su código propio, sin lo que creó el plugin. */
+  code: { scripts: ScriptProfile[] };
+  map: Omit<ClientMap, 'rows'> & {
+    /** `web`: dónde recibió GA4 ese evento. */
+    rows: Array<MapRow & { web: string }>;
+    webs: Array<{ ga4: string; host: string; events: Array<{ name: string; count: number }> }>;
+  };
 }
 
 function siteEventsOf(triggers: readonly tagmanager_v2.Schema$Trigger[]): string[] {
@@ -323,6 +333,17 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     snapshot?.gtm.find((account) => account.accountId === property.accountId)?.containers.find((item) => item.containerId === property.containerId)?.name ?? '';
   const generated = new Set<string>();
   let sentNames = 0;
+  // El código se lee de las mismas versiones: no cuesta consultas.
+  let suspicious = 0;
+  const coded = properties.flatMap((property) => {
+    const version = data.versions.get(property.alias);
+    if (!version) return [];
+    const found = profileScripts(property.alias, version);
+    suspicious += found.suspicious;
+    if (found.omitted > 0) notReviewed.push(`Código de ${property.alias}: ${found.omitted} script(s) quedaron sin revisar o solo en parte.`);
+    return [{ property, version, scripts: found.scripts }];
+  });
+  if (suspicious > 0) notReviewed.push(`${suspicious} script(s) traen un texto que parece una instrucción: no se sigue ni se guarda.`);
 
   const styles = properties.map((property): PropertyStyle => {
     const { alias } = property;
@@ -481,6 +502,28 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       }),
     };
   });
+  const built = buildMap(coded.map(({ property, version, scripts }) => ({ propertyAlias: property.alias, version, scripts, hosts: [...hosts.get(property.alias)!] })));
+  const webs = data.ga4.flatMap(({ propertyId, rows }, index) => {
+    const byHost = new Map<string, Map<string, number>>();
+    for (const row of rows.filter((item) => classifyHost(item.host) !== 'junk')) {
+      const events = byHost.get(row.host) ?? new Map<string, number>();
+      byHost.set(row.host, events.set(row.name, (events.get(row.name) ?? 0) + row.count));
+    }
+    const name = ga4[index]?.name || propertyId;
+    return [...byHost].map(([host, events]) => ({ ga4: name, host: safeName(host, 100), events: screenCounts(events, dropped).slice(0, MAX_LIST) }));
+  });
+  const webOf = (row: MapRow): string => {
+    if (row.platform !== 'Google Analytics 4') return '';
+    const style = styles.find((item) => item.propertyAlias === row.propertyAlias)!;
+    if (style.ga4Properties.length === 0) return 'sin GA4';
+    if (!style.ga4Read) return 'sin leer';
+    const found = webs.filter((item) => style.hosts.includes(item.host) && item.events.some((event) => event.name === row.event)).map((item) => item.host);
+    return found.join(', ') || 'sin llegada en 28 días';
+  };
+  // Lo que creó el plugin sigue en el mapa, porque mide, pero no es el estilo del cliente.
+  const own = coded.flatMap(({ property, scripts }) =>
+    scripts.filter((script) => !isManagedEntity(property.alias, script.kind === 'HTML personalizado' ? 'tag' : 'variable', script.id) && !script.name.startsWith(`${AGENT_NAME_PREFIX} `))
+  );
   if (dropped.size > 0) notReviewed.push(`${dropped.size} nombre(s) parecen instrucciones: no se muestran ni se guardan.`);
   const counted = (map: Map<string, number>) => [...map.entries()].sort((a, b) => b[1] - a[1]).map(([host, events]) => ({ host: safeName(host, 100), events }));
   return {
@@ -498,7 +541,21 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     askEnvironment,
     corrections: correctionsOf(note),
     notReviewed,
+    code: { scripts: own },
+    map: { ...built, rows: built.rows.map((row) => ({ ...row, web: webOf(row) })), webs },
   };
+}
+
+/** El detalle de una parte, por páginas. Lo del cliente entero va solo en la primera. */
+export function detailOf(analysis: ClientAnalysis, part: 'code' | 'map', page: { offset?: number; limit?: number }) {
+  const { client, map, code, notReviewed } = analysis;
+  const first = !page.offset;
+  if (part === 'code') {
+    // Los fragmentos ya van en los patrones: repetirlos por script solo ocupa lugar.
+    const items = code.scripts.map(({ fragments: _fragments, id: _id, ...script }) => script);
+    return { client, part, ...paginate(items, page), ...(first ? { patterns: summarizePatterns(code.scripts), notReviewed } : {}) };
+  }
+  return { client, part, ...paginate(map.rows, page), ...(first ? { pieces: map.pieces, relations: map.relations, duplicates: map.duplicates, webs: map.webs, notReviewed } : {}) };
 }
 
 function screenCounts(counts: Map<string, number>, dropped: Set<string>): Array<{ name: string; count: number }> {
@@ -515,6 +572,7 @@ export async function analyzeClient(client: string, operation?: Operation): Prom
  * contadas en `omitted`. `offset` pagina los eventos y lo que falta registrar.
  */
 export function compact(analysis: ClientAnalysis, { offset = 0, limit = 50 }: { offset?: number; limit?: number } = {}) {
+  const { code, map, ...rest } = analysis;
   const events = new Map<string, { name: string; properties: string[]; parameters: string[]; platforms: string[]; triggers: string[] }>();
   const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
   for (const property of analysis.properties) {
@@ -539,7 +597,14 @@ export function compact(analysis: ClientAnalysis, { offset = 0, limit = 50 }: { 
   const end = offset + limit;
   const { containers, ga4 } = analysis.unregistered;
   return {
-    ...analysis,
+    ...rest,
+    code: { total: code.scripts.length, patterns: summarizePatterns(code.scripts) },
+    map: {
+      total: map.rows.length,
+      items: cut('map.rows', map.rows, MAX_MAP_PREVIEW),
+      relations: cut('map.relations', map.relations, 15),
+      duplicates: cut('map.duplicates', map.duplicates, 10),
+    },
     properties: analysis.properties.map(({ events: own, read: _read, ga4Read: _ga4Read, ...property }) => ({
       ...property,
       hosts: cut('properties.hosts', property.hosts),

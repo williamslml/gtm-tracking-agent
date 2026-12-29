@@ -115,9 +115,11 @@ export function retagClientNotes(client: string, from: string, to: string | null
   const headings = new Map([
     [from, next],
     [eventsHeading(from), eventsHeading(next)],
+    // La sección de piezas de `map.md`.
+    [`${from} · piezas`, `${next} · piezas`],
   ]);
   const retitle = (text: string) => text.replace(/^##[ \t]+(.*?)[ \t]*$/gm, (line, title: string) => (headings.has(title) ? `## ${headings.get(title)!}` : line));
-  for (const file of [conventionsFile(client), clientNotePath(client, 'limitations'), clientNotePath(client, 'decisions')]) {
+  for (const file of [conventionsFile(client), ...(['limitations', 'decisions', 'scripts', 'map'] as const).map((note) => clientNotePath(client, note))]) {
     if (readNote(file) === null) continue;
     updateNote(file, '', (current) => {
       let text = retitle(current);

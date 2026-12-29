@@ -251,8 +251,7 @@ export interface ScriptAnalysis {
   suspicious: number;
 }
 
-/** `isOwn` aparta lo que creó el plugin: no es el estilo del cliente. */
-export function profileScripts(propertyAlias: string, version: tagmanager_v2.Schema$ContainerVersion, isPlugin: (name: string, id: string) => boolean = () => false): ScriptAnalysis {
+export function profileScripts(propertyAlias: string, version: tagmanager_v2.Schema$ContainerVersion): ScriptAnalysis {
   const uses = new Map<string, number>();
   for (const item of [...(version.tag ?? []), ...(version.variable ?? []), ...(version.trigger ?? [])]) {
     for (const name of new Set(references(item))) uses.set(name, (uses.get(name) ?? 0) + 1);
@@ -262,10 +261,10 @@ export function profileScripts(propertyAlias: string, version: tagmanager_v2.Sch
 
   const found = [
     ...(version.tag ?? [])
-      .filter((tag) => tag.type === 'html' && tag.paused !== true && !isSdkInstallTag(tag) && !isPlugin(tag.name ?? '', tag.tagId ?? ''))
+      .filter((tag) => tag.type === 'html' && tag.paused !== true && !isSdkInstallTag(tag))
       .map((tag) => ({ tag, variable: null, id: tag.tagId ?? '', name: tag.name ?? '', raw: valueOf(tag, 'html') })),
     ...(version.variable ?? [])
-      .filter((variable) => variable.type === 'jsm' && !isPlugin(variable.name ?? '', variable.variableId ?? ''))
+      .filter((variable) => variable.type === 'jsm')
       .map((variable) => ({ tag: null, variable, id: variable.variableId ?? '', name: variable.name ?? '', raw: valueOf(variable, 'javascript') })),
   ];
   let omitted = Math.max(found.length - MAX_SCRIPTS, 0);

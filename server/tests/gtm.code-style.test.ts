@@ -161,8 +161,8 @@ describe('secretos, datos personales y órdenes dentro del código', () => {
     expect(result.omitted).toBe(6);
   });
 
-  it('el SDK y lo que creó el plugin no son estilo del cliente', () => {
-    const version: Version = { tag: [html('SDK de Tracking', '<script>window.__trackingSdkDispatcher=1</script>'), html('Del plugin', '<script>1</script>'), html('Suyo', '<script>2</script>')] };
-    expect(profileScripts('tienda', version, (name) => name === 'Del plugin').scripts.map((item) => item.name)).toEqual(['Suyo']);
+  it('el SDK instalado no se revisa', () => {
+    const version: Version = { tag: [html('SDK de Tracking', '<script>window.__trackingSdkDispatcher=1</script>'), html('Suyo', '<script>2</script>')] };
+    expect(profileScripts('tienda', version).scripts.map((item) => item.name)).toEqual(['Suyo']);
   });
 });

@@ -6,6 +6,8 @@
  *     _reports/                  informes de varios clientes
  *     <Cliente>/containers.md    sus contenedores, roles y GA4
  *     <Cliente>/conventions.md   cómo etiqueta
+ *     <Cliente>/scripts.md       cómo arma su código propio
+ *     <Cliente>/map.md           acción, GA4 y plataformas
  *     <Cliente>/decisions.md     decisiones tomadas, con su motivo
  *     <Cliente>/limitations.md   lo que el sitio o el contenedor impiden
  *     <Cliente>/catalog.md       todos sus eventos publicados
@@ -84,6 +86,8 @@ const CLIENT_NOTES = {
   conventions: ['conventions.md', 'knowledge/convenciones.md'],
   decisions: ['decisions.md', 'knowledge/decisiones.md'],
   limitations: ['limitations.md', null],
+  scripts: ['scripts.md', null],
+  map: ['map.md', null],
   catalog: ['catalog.md', 'knowledge/catalogo.md'],
   parameters: ['parameters.md', 'knowledge/eventos.md'],
   monitoring: ['monitoring.md', 'knowledge/monitoreo.md'],
