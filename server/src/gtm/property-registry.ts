@@ -202,6 +202,8 @@ const containerKey = (containerId: string) => `container:${containerId}`;
  */
 export async function forgetProperty(alias: string): Promise<void> {
   const note = noteOrThrow(alias);
+  // Con una nota que no se puede reescribir, se olvidaría a medias.
+  assertRetaggable(note.client);
   updateState((state) => {
     delete state.properties[alias];
     const others = <T extends { propertyAlias: string }>(rows: T[]) => rows.filter((row) => row.propertyAlias !== alias);
