@@ -85,7 +85,7 @@ Con la regla del servidor para toda la sesión tampoco se pregunta antes de borr
 
 ## Direcciones que abre el navegador
 
-El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance, con los subdominios). Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con el sitio y la dirección (hasta 300 caracteres), porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre. Una dirección con usuario o contraseña se rechaza.
+El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance, con los subdominios). Riesgo que queda: con una carpeta de notas compartida, el sitio que agregue otra persona también se abre sin preguntar. Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con el sitio y la dirección (hasta 300 caracteres), porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre. Una dirección con usuario o contraseña se rechaza.
 
 Cambiar la dirección de una propiedad a un sitio que no es de ninguna pasa por el mismo diálogo, y el de roles dice en una línea aparte qué sitio nuevo se abrirá sin preguntar.
 

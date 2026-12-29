@@ -207,11 +207,11 @@ Decisiones del análisis por cliente:
 - **Se lee una vez.** Otra página y el guardado salen de la misma lectura; lo que no cabe se cuenta en `omitted`.
 - **Varias GA4 por propiedad** solo para el análisis: el monitoreo y la auditoría usan la principal.
 
-**La carpeta de notas la puede usar un equipo.** Se llama `workspace-gtm-tracking`, con una carpeta por cliente y sus informes dentro. Lo que es de cada persona queda en su equipo: la cuenta de Google de cada cliente, los sitios que confirmó y las pruebas. Por eso:
+**La carpeta de notas la puede usar un equipo.** Se llama `workspace-gtm-tracking`, con una carpeta por cliente y sus informes dentro. Lo que es de cada persona queda en su equipo: la cuenta de Google de cada cliente y las pruebas. Por eso:
 
 - Renombrar la carpeta anterior lo confirma la persona: cambia para todos los que la comparten.
 - Ante una copia en conflicto de Drive o dos carpetas generales, se detiene y no elige.
-- Un sitio que agregó otra persona se confirma una vez antes de abrirlo.
+- Los sitios de las propiedades registradas se abren sin preguntar, también los que agregó otra persona.
 - Hay una sola cuenta de Google conectada a la vez. El plugin dice cuál es y a cuál cambiar, pero no cambia solo.
 
 ## 14. Señales de un evento
