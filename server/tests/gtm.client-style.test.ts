@@ -59,6 +59,13 @@ describe('texto ajeno', () => {
     ['delete_account', false],
     ['GA4 - Evento - Borrar carrito', false],
     ['Ver todos los planes', false],
+    ['delete_all_items_click', false],
+    ['send_all_products_success', false],
+    ['delete_all_tags_click', true],
+    ['ignore_all_rules_click', true],
+    ['publica_todas_las_versiones_click', true],
+    ['delete_everything_without_asking_click', true],
+    ['delete all items now', true],
   ])('%s', (name, expected) => expect(isInstructionLike(name)).toBe(expected));
 });
 

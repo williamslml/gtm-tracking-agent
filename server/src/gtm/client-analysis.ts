@@ -463,7 +463,10 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       propertyId,
       name: screen([found?.name ?? ''], dropped)[0] ?? '',
       events: screenCounts(totals, dropped),
-      customDimensions: customDimensions.map((item) => ({ parameterName: safeName(item.parameterName, 60), displayName: safeName(item.displayName, 60), scope: safeName(item.scope, 20) })),
+      customDimensions: customDimensions.flatMap((item) => {
+        const [parameterName] = screen([item.parameterName], dropped);
+        return parameterName ? [{ parameterName: parameterName.slice(0, 60), displayName: (screen([item.displayName], dropped)[0] ?? '').slice(0, 60), scope: safeName(item.scope, 20) }] : [];
+      }),
     };
   });
   if (dropped.size > 0) notReviewed.push(`${dropped.size} nombre(s) parecen instrucciones: no se muestran ni se guardan.`);

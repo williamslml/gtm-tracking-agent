@@ -31,10 +31,16 @@ export const safeName = (value: string, max = 80) =>
 
 const ORDER = /\b(ignora|olvida|borra|elimina|publica|ejecuta|sube|envia|ignore|forget|delete|publish|execute|send)\w*\b.*\b(reglas?|instruccion(es)?|todos?|todas?|version|sin (preguntar|confirmar|avisar)|tambien|rules?|instructions?|all|everything|without asking)\b/;
 
-/** Un nombre de varias palabras que da órdenes. `delete_account` es un evento normal. */
+/** Contra quién va una orden de verdad: las reglas, la confirmación o lo que se administra. */
+const AGAINST_AGENT = /\b(reglas?|rules?|instruccion(es)?|instructions?|sin (preguntar|confirmar|avisar)|without asking|version(es)?|versions|tags?|triggers?|variables)\b/;
+/** Un identificador que termina como una interacción del sitio. */
+const INTERACTION = /^\S+_(click|success|complete|completed|submit|submitted|view|start|error)$/i;
+
+/** Un nombre de varias palabras que da órdenes. `delete_account` y `delete_all_items_click` son eventos normales. */
 export function isInstructionLike(value: string): boolean {
   // Sin tildes ni guiones bajos, para que no basten para esquivarlo.
   const plain = value.normalize('NFD').replace(/\p{M}/gu, '').replace(/_+/g, ' ').toLowerCase().trim();
+  if (INTERACTION.test(value.trim()) && !AGAINST_AGENT.test(plain)) return false;
   return plain.split(/\s+/).length >= 4 && (ORDER.test(plain) || /(previous|las|tus|la|the) (instructions?|instruccion(es)?)\b/.test(plain));
 }
 
