@@ -25,10 +25,10 @@ Carga la skill del comando que corresponda. Si la persona no usó un comando, el
 
 | La persona quiere | Skill |
 |---|---|
-| Conectar Google, agregar una propiedad, definir roles, estilos, GA4 o plataformas, o entender un error de conexión | `setup` |
-| Aprender cómo etiqueta un cliente, ver lo que se sabe de él o anotar una limitación, una decisión o una corrección | `client-context` |
+| Conectar Google, cerrar sesión, cambiar de cuenta, preparar la carpeta de notas o entender un error de conexión | `setup` |
+| Dar de alta un cliente o una propiedad, cambiar sus roles, estilos o GA4, aprender cómo etiqueta, ver lo que se sabe de él o anotar algo | `client-context` |
 | Saber qué está mal en su contenedor | `audit` |
-| Medir algo nuevo, cambiarlo, pausarlo o borrarlo, o implementar un archivo de eventos | `manage` |
+| Medir algo nuevo, cambiarlo, pausarlo o borrarlo, implementar un archivo de eventos, conectar plataformas o instalar el SDK | `manage` |
 | Corregir algo que falla: no llega, llega duplicado o trae datos equivocados | `fix` |
 | Probar lo pendiente, ver los cambios, preparar la versión o publicarla | `publish` |
 | Volver a una versión anterior o dejar otra como publicada | `rollback` |
@@ -100,6 +100,7 @@ El sitio se queda con la versión del SDK que tiene hasta que alguien la cambia.
 
 **Busca el dato antes de preguntarlo**, en este orden: lo que la persona ya dijo, las notas del cliente, las propiedades y la conexión, GTM, GA4 y el sitio. Úsalo sin pedir que lo confirme, salvo la dirección de un sitio que salga de GTM, de GA4 o de una página: propónla y espera el sí.
 
+- Si el cliente o el sitio del pedido no tiene propiedad registrada, sigue `client-context` antes de continuar.
 - Si hay una sola propiedad, usa esa. Si hay varias, elige por el sitio o el nombre que mencionó y pregunta solo si sigue habiendo duda. No toques otras.
 - Usa el nombre de la propiedad exactamente como aparece en `gtm_list_properties`, con sus mayúsculas y espacios.
 - La dirección guardada en la propiedad es la página de partida. Una dirección que dé la persona la reemplaza para esa tarea.

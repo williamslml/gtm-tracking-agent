@@ -1,13 +1,13 @@
 ---
 name: client-context
-description: Reúne lo que hay que saber de un cliente antes de trabajar en su medición. Aprende cómo etiqueta leyendo juntos todos sus contenedores de Google Tag Manager y sus GA4, incluido su código propio y qué alimenta a cada plataforma, muestra sus convenciones, limitaciones y decisiones, y anota otras nuevas o correcciones. Úsala al empezar con un cliente que ya tiene medición, cuando no usa el SDK del plugin, cuando la persona pregunte qué se sabe de él, o cuando cuente algo que su sitio no permite o que se decidió.
-argument-hint: "[cliente, o lo que quieres anotar]"
-allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_analyze_conventions, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_detect_tagging_style, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_record_client_note, mcp__plugin_gtm-tracking_gtm__gtm_save_conventions
+description: Da de alta un cliente nuevo y reúne lo que hay que saber antes de trabajar en su medición. Registra sus contenedores, halla en qué webs están, vincula GA4, confirma roles, anota qué SDK usa y aprende cómo etiqueta, sin cambiar nada en GTM. Úsala para dar de alta o empezar con un cliente, agregarle una propiedad, cambiar o quitar las suyas, ver lo que se sabe de él, volver a aprender cómo etiqueta o anotar lo que su sitio no permite o lo que se decidió.
+argument-hint: "[cliente nuevo o conocido, o lo que quieres anotar]"
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_analyze_conventions, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_detect_tagging_style, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_record_client_note, mcp__plugin_gtm-tracking_gtm__gtm_save_conventions, mcp__plugin_gtm-tracking_gtm__gtm_get_connection_status, mcp__plugin_gtm-tracking_gtm__gtm_list_accounts, mcp__plugin_gtm-tracking_gtm__gtm_detect_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_confirm_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_get_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_get_sdk_status, mcp__plugin_gtm-tracking_gtm__gtm_unlink_ga4, mcp__plugin_gtm-tracking_gtm__gtm_rename_property, mcp__plugin_gtm-tracking_gtm__gtm_remove_property
 ---
 
 # Lo que se sabe del cliente
 
-Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes.
+Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. Para roles, estilos y SDK, lee su referencia `containers.md`.
 
 Pedido de la persona: $ARGUMENTS
 
@@ -21,7 +21,33 @@ De cada cliente se guarda esto, en su carpeta de notas:
 | **Limitaciones**: lo que su sitio o su contenedor impiden | `limitations.md` |
 | **Decisiones**: lo que se acordó y por qué | `decisions.md` |
 
-Todo es por cliente. Elige el cliente con `gtm_list_properties`: con uno solo, usa ese; con varios, el que mencionó o el de la propiedad que nombró, y pregunta solo si no se puede saber. Después llama a `gtm_get_client_context` con una de sus propiedades, la que mencionó si nombró alguna. Mira qué quiere saber y qué hay guardado: si contó un hecho, anótalo; si pregunta cómo etiqueta y no hay convenciones, **Aprende su estilo**, porque la respuesta todavía no existe; si ya las hay, **Muestra** lo guardado sin volver a leer GTM. Si pregunta por su código o por qué alimenta a una plataforma, **Muestra el detalle**; si `learned.code` y `learned.map` son `null`, aprende primero.
+Todo es por cliente. Elige el cliente con `gtm_list_properties`: con uno solo y sin nombrar otro, usa ese; con varios, el que mencionó o el de la propiedad que nombró, y pregunta solo si no se puede saber.
+
+- **No está.** Es un cliente nuevo, sigue con **Dar de alta**, o se trabajó con otra cuenta: mira **No aparece el cliente**.
+- **Está dado de alta.** Llama a `gtm_get_client_context` con una de sus propiedades, la que mencionó si nombró alguna, y **Muestra** lo guardado sin volver a leer GTM. **Aprende su estilo** si lo pide, o si pregunta cómo etiqueta y todavía no hay convenciones. Si le falta algo del alta, dilo en una línea y complétalo solo si lo pide.
+- **Cuenta un hecho,** anótalo. Si pregunta por su código o por qué alimenta a una plataforma, **Muestra el detalle**; si `learned.code` y `learned.map` son `null`, aprende primero.
+
+## No aparece el cliente
+
+Mira `clients` en `gtm_get_connection_status` y el `googleAccount` de `gtm_list_properties`. Di con qué cuenta de Google se está conectado. Si ese cliente está registrado con otra, di cuál y ofrece cambiarla con `/gtm-tracking:setup`. Nunca la cambies tú. Sin dato de otra cuenta, puede ser nuevo. Si la conexión no muestra contenedores que puedan ser suyos, pregunta con qué cuenta entra a él.
+
+## Dar de alta
+
+Es investigar el cliente completo: nada cambia en GTM ni en su sitio. Sin conexión o sin carpeta de notas, primero va `/gtm-tracking:setup`.
+
+1. **Pregunta al inicio,** en un solo mensaje numerado, lo que no dijo y no se puede averiguar: cuáles de los contenedores sin registrar de `gtm_list_accounts` son suyos, una dirección de cada uno (mejor de pruebas), su GA4 si hay varias posibles y qué SDK usa: el suyo, el del plugin o ninguno. Una dirección que se vea en el nombre de un contenedor se propone para un sí.
+2. **Registra** con `gtm_register_property`, todos en una sola llamada y con los ID de la herramienta: así Claude Code pide permiso una vez. Vincula su GA4 con `gtm_link_ga4`.
+3. **Roles.** `gtm_detect_container_roles` con esas direcciones los sugiere y la persona los confirma en el diálogo de `gtm_confirm_container_roles`, todos en `containers`. Manda en `taggingStyles` el estilo que resulte del SDK (mira `containers.md`).
+4. **SDK.** En las constructoras, `gtm_get_sdk_status` muestra lo que ya carga. Anota con `gtm_record_client_note` cuál usa. No instales, actualices ni migres: eso es de `/gtm-tracking:manage`, cuando una medición lo necesite. Sin respuesta, queda pendiente.
+5. **Aprende su estilo** y resuelve **Lo que solo la persona sabe**.
+
+Cierra con una línea sobre lo opcional, sin preguntar: vigilar eventos (`/gtm-tracking:health`) y las plataformas que ya se ven (`/gtm-tracking:manage`).
+
+## Cambiar lo registrado
+
+- Otro contenedor del cliente: los pasos del alta, solo para él.
+- Roles y alcance, con su diálogo. Dirección, descripción o estilos, con `gtm_update_property`; el nombre, con `gtm_rename_property`; su GA4, con `gtm_link_ga4` y `gtm_unlink_ga4`.
+- Quitar una propiedad: `gtm_remove_property`. El contenedor no cambia. Usa `forget` solo si pide borrar también su ficha y sus pruebas.
 
 ## Mostrar
 
@@ -33,7 +59,7 @@ Cuenta lo guardado en tres bloques: **Convenciones**, **Limitaciones** y **Decis
 - Cuenta los `conflicts` mostrando las dos formas, sin elegir ni promediar.
 - Si `stale` trae un motivo, dilo en una línea y ofrece volver a aprender. No lo hagas sin que lo pida.
 
-Cierra con lo que falta, si falta algo: aprender su estilo o anotar una limitación.
+Cierra con lo que falta, si falta algo.
 
 ## Mostrar el detalle
 
@@ -82,18 +108,18 @@ Son criterios, no una lista de casos. Sirven también para lo que no está previ
 
 ### Lo que solo la persona sabe
 
-La conexión llega a varios clientes, y ni el nombre de un contenedor ni el del cliente dicen dónde está instalado. Si `unregistered` trae contenedores o GA4, `askEnvironment` trae propiedades o alguna tiene `installedOn.ask`, no lo deduzcas: después de guardar lo que ya se sabe, pregúntalo todo en un solo mensaje numerado.
+La conexión llega a varios clientes, y ni el nombre de un contenedor ni el del cliente dicen dónde está instalado. Las webs se buscan primero en el contenedor y después en GA4 (`installedOn`); si ninguno las muestra, se piden. Si `unregistered` trae contenedores o GA4, `askEnvironment` trae propiedades o alguna tiene `installedOn.ask`, no lo deduzcas: después de guardar lo que ya se sabe, pregúntalo todo en un solo mensaje numerado.
 
-- Ofrece los contenedores y las GA4 sin registrar por su nombre, y pide la dirección, o las direcciones, de las webs donde está instalado cada contenedor que sea de este cliente. Sin registrarlos no se pueden leer, porque pueden ser de otro.
-- Con `installedOn.ask` y `source` `missing`, pide la o las direcciones de ese contenedor. Con `container` o `ga4`, muestra los hosts que salieron y de dónde, y pide que confirme cuáles son y si hay otras. Si las decisiones guardadas ya lo dicen, anótalo sin preguntar.
+- Ofrece los contenedores y las GA4 sin registrar por su nombre, sin repetir lo ya descartado o respondido, y pide la dirección de las webs de cada contenedor que sea de este cliente. Sin registrarlos no se pueden leer, porque pueden ser de otro.
+- Con `installedOn.ask` y `source` `missing`, pide la o las direcciones. Con `container` o `ga4`, muestra los hosts que salieron y de dónde, y pide que confirme cuáles son y si hay otras. Si las decisiones guardadas ya lo dicen, anótalo sin preguntar.
 - Nunca escribas una dirección que la persona, el contenedor o GA4 no hayan mostrado, y no registres una deducida sin que la confirme.
 
 Con la respuesta:
 
-1. Registra los que son suyos con `gtm_register_property`, todos en una sola llamada y con los ID que devolvió el análisis: así Claude Code pide permiso una vez. Con varias webs, registra una, mejor la de pruebas, y anótalas todas en el paso 3.
+1. Registra los suyos con `gtm_register_property`, todos en una sola llamada. Con varias webs, registra una y anótalas todas en el paso 3.
 2. Vincula cada GA4 suya con `gtm_link_ga4`, con `additional` si esa propiedad ya tiene una. Nunca reemplaces la principal aquí.
-3. Guarda con `gtm_set_client_scope`, en una sola llamada, lo que dijo que no es suyo (`discardContainers`, `discardGa4`) cuáles son de pruebas o de producción (`testProperties`, `productionProperties`) y las webs que dio o confirmó (`installedOn`). No se vuelve a preguntar.
-4. Si registraste o vinculaste algo, o cambió un entorno o una dirección, analiza y guarda otra vez.
+3. Guarda con `gtm_set_client_scope`, en una sola llamada, lo que dijo que no es suyo (`discardContainers`, `discardGa4`), cuáles son de pruebas o de producción (`testProperties`, `productionProperties`) y las webs que dio o confirmó (`installedOn`). No se vuelve a preguntar.
+4. Si registraste o vinculaste algo, confirma sus roles y analiza y guarda otra vez. También si cambió un entorno o una dirección.
 
 Si no responde o no sabe, no descartes nada: queda como pendiente en una línea.
 
