@@ -15,7 +15,7 @@ describe('resumen de una implementación', () => {
     await registerTestProperty(ALIAS);
   });
 
-  it('lo guarda en los informes del cliente, sin correos ni consultas de una dirección', async () => {
+  it('lo guarda en los informes del cliente, con las direcciones y los correos completos y sin credenciales', async () => {
     const { file } = await saveImplementationReport(ALIAS, 'eventos.xlsx', rows);
     const text = readFileSync(file, 'utf8');
     expect(basename(dirname(file))).toBe('reports');
@@ -24,8 +24,13 @@ describe('resumen de una implementación', () => {
     expect(text).toContain('- creada: 1');
     expect(text).toContain('option iniciar \\| portada');
     expect(text).toContain('falta un dato');
-    expect(text).toContain('https://ejemplo.com/a.png');
-    expect(text).not.toMatch(/ana@|abc123|#x/);
+    expect(text).toContain('Pregunta a ana@ejemplo.com por https://ejemplo.com/a.png?token=[oculto]');
+    expect(text).not.toContain('abc123');
+  });
+
+  it('una dirección conserva su consulta y su ancla', async () => {
+    const { file } = await saveImplementationReport(ALIAS, 'eventos.xlsx', [{ row: '3', event: 'view', status: 'created', detail: 'https://ejemplo.com/p?plan=oro#precios' }]);
+    expect(readFileSync(file, 'utf8')).toContain('https://ejemplo.com/p?plan=oro#precios');
   });
 
   it('no reemplaza el resumen anterior del mismo día', async () => {

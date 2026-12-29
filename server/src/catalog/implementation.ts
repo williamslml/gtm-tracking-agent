@@ -1,6 +1,6 @@
 /** El resumen de lo implementado desde un archivo que mandaron, para el equipo que comparte la carpeta del cliente. */
 import { getProperty } from '../gtm/client.js';
-import { cleanForReport } from '../lib/redact.js';
+import { redactSecrets } from '../lib/redact.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
 import { renderTable } from '../store/markdown.js';
 import { reportPath } from '../store/reports.js';
@@ -22,9 +22,7 @@ export interface ImplementationRow {
   note?: string;
 }
 
-/** La consulta de una dirección puede traer un correo o un token. */
-const clean = (text: string) => cleanForReport(text.replace(/(https?:\/\/[^\s?#]+)[?#][^\s,;)]*/g, '$1'));
-const oneLine = (text: string) => clean(text).replace(/\s+/g, ' ').trim();
+const oneLine = (text: string) => redactSecrets(text).replace(/\s+/g, ' ').trim();
 
 export function renderImplementation(propertyAlias: string, source: string, rows: ImplementationRow[], date: string): string {
   const totals = Object.entries(IMPLEMENTATION_STATUSES).flatMap(([status, label]) => {
@@ -34,12 +32,12 @@ export function renderImplementation(propertyAlias: string, source: string, rows
   const table = renderTable({
     headers: ['Fila', 'Evento', 'Resultado', 'Detalle', 'Probado', 'Nota'],
     rows: rows.map((item) => [
-      clean(item.row),
-      clean(item.event),
+      redactSecrets(item.row),
+      redactSecrets(item.event),
       IMPLEMENTATION_STATUSES[item.status],
-      clean(item.detail ?? ''),
+      redactSecrets(item.detail ?? ''),
       item.tested === undefined ? '' : item.tested ? 'sí' : 'no',
-      clean(item.note ?? ''),
+      redactSecrets(item.note ?? ''),
     ]),
   });
   return [

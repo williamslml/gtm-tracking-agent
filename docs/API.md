@@ -227,7 +227,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | `gtm_save_knowledge_parameter(name, newName?, description?, type?)` | P | Agrega o cambia un parámetro. |
 | `gtm_delete_knowledge_parameter(name)` | P | Quita un parámetro. |
 
-`rows` tiene de 1 a 200 elementos `{ row, event, status, detail?, tested?, note? }`. `status` es `created`, `existing`, `extended`, `failed` o `missing`, y el informe los muestra como creada, ya existía, extendida, no se pudo y falta un dato. `source` es el nombre del archivo. El informe queda sin credenciales, correos ni lo que va después de `?` o `#` en una dirección, y uno nuevo no reemplaza a otro.
+`rows` tiene de 1 a 200 elementos `{ row, event, status, detail?, tested?, note? }`. `status` es `created`, `existing`, `extended`, `failed` o `missing`, y el informe los muestra como creada, ya existía, extendida, no se pudo y falta un dato. `source` es el nombre del archivo. El informe guarda el texto de las filas tal como llega, con direcciones y correos completos; solo se ocultan las credenciales con una forma conocida. Uno nuevo no reemplaza a otro.
 
 `filters`: `propertyAlias`, `status` (`active` o `removed`), `sinceDate`, `untilDate`, `search` y `missingDescription`.
 

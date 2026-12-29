@@ -79,7 +79,7 @@ export function registerCatalogTools(tool: Registrar): void {
   tool('gtm_save_implementation_report', {
     title: 'Guardar el resumen de una implementación',
     description:
-      'Guarda en la carpeta del cliente un informe .md con el resultado de cada fila de un archivo de implementación, para el equipo, y devuelve su ruta. Una llamada por propiedad. No escribe en GTM ni lee el archivo. source es solo el nombre del archivo. No mandes datos personales ni secretos.',
+      'Guarda en la carpeta del cliente un informe .md con el resultado de cada fila de un archivo de implementación, para el equipo, y devuelve su ruta. Una llamada por propiedad. No escribe en GTM ni lee el archivo. source es solo el nombre del archivo. No mandes secretos.',
     input: { propertyAlias: aliasParam, source: nameParam, rows: z.array(implementationRow).min(1).max(200) },
     access: 'local',
     run: ({ propertyAlias, source, rows }) => saveImplementationReport(propertyAlias, source, rows),

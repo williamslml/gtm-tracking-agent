@@ -154,6 +154,8 @@ El SDK del plugin es opcional y lo confirma la persona. Estas reglas son para el
 
 ## Datos personales
 
+El informe de una implementación desde un archivo guarda direcciones y correos completos en la carpeta compartida: lo que venga en ellos, también en la consulta de una dirección, lo ve todo el que tenga acceso.
+
 El SDK convierte `user_id` en un hash antes de enviarlo a la capa de datos. Otros parámetros viajan como están: la auditoría avisa si parecen datos personales, pero decidir qué se mide es responsabilidad de quien publica.
 
 ## Informar un problema
