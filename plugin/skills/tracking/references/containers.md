@@ -10,7 +10,7 @@
 - Una propiedad puede tener los dos, uno o ninguno. Con ninguno, solo se consulta.
 - La persona confirma los roles en un diálogo, el de todos los contenedores en una sola llamada a `gtm_confirm_container_roles`. `gtm_detect_container_roles` los sugiere, no los asigna.
 - El alcance limita dónde manda cada propiedad: dominio, subdominio o rutas. Si dos coinciden, gana la más específica.
-- Si una propiedad no tiene el rol que pide la tarea, busca la que sí lo tiene en ese sitio. Si no hay, explica qué falta y sugiere `setup`.
+- Si una propiedad no tiene el rol que pide la tarea, busca la que sí lo tiene en ese sitio. Si no hay, explica qué falta y sugiere `/gtm-tracking:client-context`.
 - Dos contenedores que envían el mismo evento a destinos distintos no están duplicados. Sí lo están si envían el mismo evento al mismo ID.
 
 ## Estilos
@@ -21,6 +21,29 @@
 - El SDK del plugin es opcional. Si un evento lo necesita y todavía no hay uno cargado, pregunta antes de instalarlo si la persona ya tiene uno propio en GTM o en el código de su sitio, si quiere el del plugin o si prefiere tags nativos. Una vez que hay uno en uso, no vuelvas a preguntar.
 - `gtm_detect_tagging_style` muestra cómo está hecho lo publicado. Cambiar los estilos admitidos lo decide la persona, con `gtm_update_property`.
 - No conviertas eventos de un estilo a otro si no te lo pidieron.
+
+## SDK
+
+Es opcional y solo va en propiedades constructoras. `gtm_get_sdk_status` dice qué hay. Las opciones son el que la persona ya tiene (en GTM o en el código de su sitio; recomiéndalo si existe), el del plugin, que se carga desde jsDelivr con un tag de GTM, o ninguno, con tags nativos. Solo se revisa la página de inicio: si tiene uno y no aparece, pregunta dónde se carga. Si no está anotado cuál usa, pregúntalo, y no instales, actualices ni migres sin su respuesta.
+
+Si usa uno propio, no cambies ese SDK ni el código de su sitio:
+
+- **Es el mismo** (`site.state` es `same-sdk`, o `other-origin` en GTM): déjalo y crea los eventos con `sdk`. Tiene que cargar antes que los tags de evento o incluir la cola de arranque.
+- **Es otro**: usa `native` y escucha lo que ya envía a la capa de datos (mira `native.md`). Con `name-taken`, el del plugin chocaría con el suyo.
+
+Lo que carga GTM:
+
+| Estado | Qué hacer |
+|---|---|
+| `missing` | Si eligió el del plugin, instalar con `gtm_ensure_tracking_sdk_installed`, que abre un diálogo |
+| `current` | Nada |
+| `other-version` | Mencionar en una línea la versión nueva; actualizar con `gtm_update_tracking_sdk` si lo pide |
+| `other-origin` | Carga desde otra dirección. Preguntar si la conserva o si pasa a jsDelivr con `gtm_migrate_tracking_sdk`, que pide confirmación |
+| `duplicated` | Hay más de uno. Mostrar los de `duplicates`, preguntar cuál queda y pausar el resto con `gtm_pause_tag`. Uno ajeno se adopta antes con `gtm_adopt_entity` |
+
+- Después de instalar, actualizar o migrar, compruébalo con `gtm_check_tracking_sdk`. El sitio cambia al publicar.
+- Si migra, la dirección de antes tiene que seguir en línea hasta que todos los sitios estén migrados, publicados y comprobados. Dilo antes de que la persona la apague.
+- Si todavía no se puede instalar, cuenta el motivo que da la herramienta y ofrece el estilo nativo.
 
 ## Un evento entre dos propiedades
 

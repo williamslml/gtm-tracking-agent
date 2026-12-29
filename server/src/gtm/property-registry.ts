@@ -46,7 +46,7 @@ function toRecord(note: PropertyNote, state = readState()): GtmPropertyRecord {
 
 function noteOrThrow(alias: string): PropertyNote {
   const note = findPropertyNote(alias);
-  if (!note) throw new AppError('CONFIG_ERROR', `La propiedad "${alias}" no está registrada. Regístrala con /gtm-tracking:setup.`);
+  if (!note) throw new AppError('CONFIG_ERROR', `La propiedad "${alias}" no está registrada. Regístrala con /gtm-tracking:client-context.`);
   return note;
 }
 

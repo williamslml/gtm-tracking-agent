@@ -27,15 +27,16 @@ En Claude Code:
 
 ## Primer uso
 
-1. Ejecuta `/gtm-tracking:setup`. Revisa el equipo, abre tu navegador para autorizar Tag Manager y Analytics (GA4), los dos mediante Stape y con la misma cuenta de Google, propone una carpeta para las notas y registra tu primera propiedad.
-2. Ejecuta `/gtm-tracking:audit` para saber cómo está el contenedor.
-3. Pide un cambio con tus palabras o usa `/gtm-tracking:manage`.
+1. Ejecuta `/gtm-tracking:setup`. Revisa el equipo, abre tu navegador para autorizar Tag Manager y Analytics (GA4), los dos mediante Stape y con la misma cuenta de Google, propone una carpeta para las notas. Se hace una vez por computadora.
+2. Ejecuta `/gtm-tracking:client-context` con el nombre de un cliente. Lo da de alta: registra sus contenedores, halla sus webs, vincula GA4, confirma roles y aprende cómo etiqueta, sin cambiar nada en GTM.
+3. Ejecuta `/gtm-tracking:audit` para saber cómo está el contenedor.
+4. Pide un cambio con tus palabras o usa `/gtm-tracking:manage`.
 
 Antes del primer cambio en cada contenedor, confirmas en un diálogo la cuenta y el contenedor.
 
 Pides algo una vez y el plugin lo hace de corrido. Solo te pregunta si cambia tu sitio, si no se puede deshacer, si algo dejaría de medir, si una prueba enviaría un formulario o haría una compra, o si le falta un dato.
 
-El SDK de tracking del plugin es opcional: puedes usar el tuyo, instalado en GTM o en el código de tu sitio, o medir solo con tags nativos. El plugin te pregunta antes de instalar el suyo.
+El SDK de tracking del plugin es opcional: puedes usar el tuyo, instalado en GTM o en el código de tu sitio, o medir solo con tags nativos. El plugin anota cuál usas y solo instala el suyo cuando una medición lo necesita y lo confirmas.
 
 ## Permitir las herramientas
 
@@ -64,8 +65,8 @@ Un equipo técnico puede usar el SDK sin el plugin: se instala copiando un códi
 
 | Comando | Para qué sirve |
 |---|---|
-| `/gtm-tracking:setup` | Conectar, registrar propiedades y revisar que todo funcione. |
-| `/gtm-tracking:client-context` | Ver y guardar lo que hay que saber de un cliente: cómo etiqueta, qué limita su sitio y qué se decidió. |
+| `/gtm-tracking:setup` | Conectar tu cuenta de Google, cambiarla o cerrarla, y preparar la carpeta de notas. |
+| `/gtm-tracking:client-context` | Dar de alta un cliente y guardar lo que hay que saber de él: sus propiedades, cómo etiqueta, qué limita su sitio y qué se decidió. |
 | `/gtm-tracking:audit` | Auditar un contenedor sin modificarlo. |
 | `/gtm-tracking:manage` | Crear, cambiar, pausar o borrar la medición de un evento, también a partir de un archivo de implementación. |
 | `/gtm-tracking:fix` | Encontrar por qué falla un evento y corregirlo. |

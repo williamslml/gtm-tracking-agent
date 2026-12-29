@@ -163,6 +163,13 @@ describe('herramientas nombradas', () => {
     expect([...new Set(deletes)]).toEqual([TOOL_PREFIX + 'gtm_delete_elements']);
   });
 
+  it('el alta de clientes es de client-context y no escribe en GTM', () => {
+    const of = (dir: string) => allowedOf(skills.find((skill) => skill.dir === dir)!).filter((item) => item !== READ_PLUGIN).map((tool) => tool.slice(TOOL_PREFIX.length));
+    for (const tool of ['gtm_confirm_container_roles', 'gtm_ensure_tracking_sdk_installed', 'gtm_connect_platform']) expect(of('setup')).not.toContain(tool);
+    expect(of('client-context')).toContain('gtm_confirm_container_roles');
+    expect(of('client-context').filter((tool) => /^[GB]/.test(api.get(tool)!.type))).toEqual([]);
+  });
+
   it('usa parámetros que están en la firma', () => {
     const used: Array<[string, string]> = [
       ['gtm_audit_container', 'checkSite'],

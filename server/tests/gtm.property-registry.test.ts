@@ -127,7 +127,7 @@ describe('quitar y actualizar', () => {
   });
 
   it('una propiedad desconocida se informa con el paso a seguir', async () => {
-    await expect(getProperty('nadie')).rejects.toThrow(/gtm-tracking:setup/);
+    await expect(getProperty('nadie')).rejects.toThrow(/gtm-tracking:client-context/);
   });
 });
 

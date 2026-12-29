@@ -77,7 +77,7 @@ function errorText(name: string, error: unknown, signal: AbortSignal): string {
   return `Ocurrió un error inesperado en ${name}. Vuelve a intentarlo; si se repite, usa gtm_diagnose.`;
 }
 
-const removedError = (alias: string) => new AppError('VALIDATION_ERROR', `"${alias}" se quitó del plugin. Regístrala de nuevo con /gtm-tracking:setup.`);
+const removedError = (alias: string) => new AppError('VALIDATION_ERROR', `"${alias}" se quitó del plugin. Regístrala de nuevo con /gtm-tracking:client-context.`);
 
 export async function assertConnected(alias: string) {
   const property = await getProperty(alias);
