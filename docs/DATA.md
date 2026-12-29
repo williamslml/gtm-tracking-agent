@@ -32,7 +32,6 @@ Se escribe completo y de una vez, con turno entre procesos.
 | `version` | `1`. |
 | `notesFolder` | Carpeta de notas elegida. |
 | `clientAccounts` | Con qué cuenta de Google se trabaja cada cliente en este equipo. Se anota al registrar sus propiedades, al ver sus contenedores con la cuenta conectada y al confirmar la primera escritura. Nunca va a las notas. |
-| `trustedHosts` | Sitios de las notas que la persona registró o confirmó en este equipo: el navegador los abre sin preguntar. |
 | `properties` | Por propiedad: workspace activo, tag del SDK, su última comprobación y la última versión opcional que se avisó, confirmación de escritura y de roles, versiones preparadas y publicaciones vistas (50 de cada una), validaciones y correcciones por tag. |
 | `pendingItems` | Cambios por probar: entidad, prueba (`qaSpec`), estado, último resultado, huella aprobada y notas de aprobación o rechazo. |
 | `managedEntities` | IDs de lo que creó o adoptó el plugin en GTM. |

@@ -7,8 +7,6 @@ import { readSdkInstallation, replaceTrackingSdk } from '../../gtm/tracking-sdk-
 import { checkTrackingSdk } from '../../qa/sdk-check.js';
 import { installTrackingSdkWithConsent, lookForSiteSdk } from '../../qa/site-sdk.js';
 import { propertyState } from '../../store/state.js';
-import { AppError } from '../../lib/errors.js';
-import { confirmPropertySite } from '../sites.js';
 import { aliasParam, workspaceParam, type Registrar } from '../tool.js';
 
 const inWorkspace = { propertyAlias: aliasParam, workspaceId: workspaceParam };
@@ -20,16 +18,7 @@ export function registerSdkTools(tool: Registrar): void {
       'Dice qué SDK de tracking carga lo publicado y el workspace: missing, current, other-version, other-origin (otra dirección; se puede migrar a jsDelivr) o duplicated. Si no lo carga este contenedor, abre el sitio y dice en site si ya trae uno: same-sdk (el mismo, en su código o en otro contenedor), name-taken (otra herramienta usa window.tracker) o none, con los eventos que envía solo a la capa de datos. También si a esta propiedad le corresponde tenerlo y la última comprobación en el sitio.',
     input: { propertyAlias: aliasParam, workspaceId: workspaceParam.optional() },
     access: 'read',
-    run: async ({ propertyAlias, workspaceId }, context) => {
-      const { operation } = context;
-      // Sin el permiso para abrir el sitio se responde igual, y se dice que no se miró.
-      const lookAtSite = () =>
-        confirmPropertySite(context, propertyAlias)
-          .then(() => lookForSiteSdk(propertyAlias, operation))
-          .catch((error: unknown) => {
-            if (!(error instanceof AppError)) throw error;
-            return { site: null, siteNotChecked: 'No se abrió el sitio: la persona no lo confirmó.' };
-          });
+    run: async ({ propertyAlias, workspaceId }, { operation }) => {
       const property = await getProperty(propertyAlias);
       const workspace = workspaceId ?? property.activeWorkspaceId;
       const [live, tags, blocked] = await Promise.all([
@@ -44,7 +33,7 @@ export function registerSdkTools(tool: Registrar): void {
       return {
         published,
         workspace: current && { workspaceId: workspace, ...current },
-        ...(isMissing && blocked === null ? await lookAtSite() : { site: null, siteNotChecked: null }),
+        ...(isMissing && blocked === null ? await lookForSiteSdk(propertyAlias, operation) : { site: null, siteNotChecked: null }),
         applies: blocked === null,
         reason: blocked && TRACKING_SDK_ROLE_MESSAGES[blocked],
         pluginVersion: version,
@@ -71,11 +60,7 @@ export function registerSdkTools(tool: Registrar): void {
     input: inWorkspace,
     access: 'write',
     idempotent: true,
-    run: async ({ propertyAlias, workspaceId }, context) => {
-      const { ask, operation } = context;
-      await confirmPropertySite(context, propertyAlias);
-      return installTrackingSdkWithConsent(propertyAlias, workspaceId, { ask: (question) => ask(question), operation });
-    },
+    run: ({ propertyAlias, workspaceId }, { ask, operation }) => installTrackingSdkWithConsent(propertyAlias, workspaceId, { ask: (question) => ask(question), operation }),
   });
 
   tool('gtm_update_tracking_sdk', {
@@ -118,9 +103,7 @@ export function registerSdkTools(tool: Registrar): void {
     // Sin workspaceId solo abre el sitio: no escribe en GTM, así que no hay nada que confirmar.
     ownConfirmation: true,
     idempotent: true,
-    run: async ({ propertyAlias, workspaceId }, context) => {
-      const { operation, allowWrites } = context;
-      await confirmPropertySite(context, propertyAlias);
+    run: async ({ propertyAlias, workspaceId }, { operation, allowWrites }) => {
       if (!workspaceId) return checkTrackingSdk(propertyAlias, 'published', operation);
       await allowWrites(propertyAlias);
       return checkTrackingSdk(propertyAlias, { workspaceId }, operation);

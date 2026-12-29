@@ -8,13 +8,7 @@ vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm
 vi.mock('../src/browser/page-observer.js', () => ({ observePage: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../src/lib/ssrf-guard.js', async (original) => ({ ...(await original<object>()), assertPublicHttpUrl: vi.fn(async () => undefined) }));
 
-vi.mock('../src/gtm/container-detection.js', async (original) => ({ ...(await original<object>()), detectContainerRoles: vi.fn(async () => ({ containers: [] })) }));
-vi.mock('../src/browser/sdk-check.js', () => ({ checkSdkInBrowser: vi.fn() }));
-
 const { createServer } = await import('../src/mcp/server.js');
-const { detectContainerRoles } = await import('../src/gtm/container-detection.js');
-const { checkSdkInBrowser } = await import('../src/browser/sdk-check.js');
-const { readState, updateState } = await import('../src/store/state.js');
 const { fakeGtm, registerTestProperty } = await import('./helpers/fake-gtm.js');
 const { observePage } = await import('../src/browser/page-observer.js');
 const { connections } = await import('../src/stape/connection.js');
@@ -48,74 +42,6 @@ beforeEach(async () => {
   vi.spyOn(connections, 'requireGtmEmail').mockResolvedValue('persona@empresa.test');
   await registerTestProperty('sitio');
   await updateProperty('sitio', { baseUrl: 'https://www.tienda.test/inicio' });
-});
-
-/** Otra persona del equipo agrega un sitio en las notas compartidas: aquí no pasa por ninguna herramienta. */
-async function addedByOthers(alias = 'ajeno', baseUrl = 'https://equipo.test/') {
-  // Este equipo ya tiene anotado en qué sitios confió.
-  updateState((state) => void (state.trustedHosts ??= ['tienda.test']));
-  await registerTestProperty(alias, { baseUrl });
-}
-
-describe('sitios de las notas compartidas', () => {
-  it('uno que agregó otra persona se pregunta una vez y queda confirmado en este equipo', async () => {
-    await addedByOthers();
-    const first = await connect();
-    expect((await first.observe('https://equipo.test/a')).error).toBe(false);
-    expect(first.questions).toHaveLength(1);
-    expect(first.questions[0]).toContain('notas');
-    const later = await connect();
-    await later.observe('https://equipo.test/b');
-    expect(later.questions).toEqual([]);
-    expect(readState().trustedHosts).toContain('equipo.test');
-  });
-
-  it.each<[string, ElicitResult | null]>([
-    ['cancela', { action: 'cancel' }],
-    ['no puede responder', null],
-  ])('no se abre ni se anota si la persona %s', async (_case, answer) => {
-    await addedByOthers();
-    const { observe } = await connect(answer);
-    expect((await observe('https://equipo.test/')).error).toBe(true);
-    expect(observePage).not.toHaveBeenCalled();
-    expect(readState().trustedHosts).not.toContain('equipo.test');
-  });
-
-  it('registrar aquí una propiedad que ya estaba en las notas también lo pregunta', async () => {
-    await addedByOthers();
-    const { accountId, containerId } = await getProperty('ajeno');
-    const { call, questions } = await connect({ action: 'cancel' });
-    const properties = [{ alias: 'ajeno', accountId, containerId, baseUrl: 'https://equipo.test/' }];
-    expect(await call('gtm_register_property', { client: 'Cliente', properties })).toBe(true);
-    expect(questions[0]).toContain('equipo.test');
-    expect(readState().trustedHosts).not.toContain('equipo.test');
-  });
-
-  it('tampoco por la herramienta que solo recibe la propiedad', async () => {
-    await addedByOthers();
-    vi.mocked(detectContainerRoles).mockClear();
-    const { call, questions } = await connect({ action: 'cancel' });
-    await call('gtm_audit_container', { propertyAlias: 'ajeno', scope: 'all' });
-    expect(questions[0]).toContain('equipo.test');
-    expect(detectContainerRoles).not.toHaveBeenCalled();
-    expect(await call('gtm_check_tracking_sdk', { propertyAlias: 'ajeno' })).toBe(true);
-    expect(checkSdkInBrowser).not.toHaveBeenCalled();
-  });
-
-  it('quien actualiza el plugin no vuelve a confirmar los que ya tenía', async () => {
-    await registerTestProperty('vieja', { baseUrl: 'https://vieja.test/' });
-    updateState((state) => void (state.trustedHosts = null));
-    const { observe, questions } = await connect();
-    await observe('https://vieja.test/');
-    await observe('https://tienda.test/');
-    expect(questions).toEqual([]);
-    expect(readState().trustedHosts).toEqual(expect.arrayContaining(['vieja.test', 'tienda.test']));
-  });
-
-  it('un equipo sin historial no confía en nada de lo que ya está en las notas', () => {
-    process.env.GTM_AGENT_DATA_DIR = `${process.env.GTM_AGENT_DATA_DIR}-nuevo`;
-    expect(readState().trustedHosts).toEqual([]);
-  });
 });
 
 describe('direcciones que abre el navegador', () => {
