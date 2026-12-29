@@ -130,7 +130,7 @@ describe('herramientas nombradas', () => {
   ];
 
   /** Las nombra y Claude Code sigue preguntando. */
-  const ASKS_IN: Record<string, string[]> = { 'client-context': ['gtm_set_client_scope', 'gtm_link_ga4'] };
+  const ASKS_IN: Record<string, string[]> = { 'client-context': ['gtm_set_client_scope', 'gtm_link_ga4', 'gtm_find_container_sites'] };
 
   it('cada comando preaprueba lo que nombra, salvo lo que la persona quiere revisar', () => {
     for (const skill of skills.filter((item) => item.dir !== MAIN)) {

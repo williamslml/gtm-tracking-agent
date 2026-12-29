@@ -135,7 +135,7 @@ function siteEventsOf(triggers: readonly tagmanager_v2.Schema$Trigger[]): string
   });
 }
 
-const measurementIdsOf = (version: tagmanager_v2.Schema$ContainerVersion) => [
+export const measurementIdsOf = (version: tagmanager_v2.Schema$ContainerVersion) => [
   ...new Set(
     (version.tag ?? [])
       .filter((tag) => tag.paused !== true && ['googtag', 'gaawc', 'gaawe'].includes(tag.type ?? ''))

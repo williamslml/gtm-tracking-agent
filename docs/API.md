@@ -237,10 +237,19 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
 | `gtm_analyze_conventions(client, part?, offset?, limit?)` | L | Analiza juntas todas las propiedades del cliente, con lo publicado en cada contenedor y lo que llega a cada GA4. Con `part` (`code` o `map`) devuelve solo ese detalle. |
+| `gtm_find_container_sites(client, containers, ga4?)` | L | En qué webs están unos contenedores que la persona dijo que son del cliente, antes de registrarlos. Lee solo esos y solo las GA4 que se indiquen. No registra, no guarda ni abre ninguna dirección. |
 | `gtm_save_conventions(client, rules?)` | P | Deja al día lo generado de `conventions.md`, `scripts.md` y `map.md`. `rules` es una lista de `{propertyAlias?, text}`; sin propiedad, la regla es de todo el cliente. |
 | `gtm_set_client_scope(client, discardContainers?, discardGa4?, testProperties?, productionProperties?, installedOn?)` | P | Anota lo que la persona decidió que no es del cliente, qué propiedades son de pruebas o de producción y en qué webs está instalado cada contenedor. `installedOn` es una lista de `{propertyAlias, urls}` y reemplaza lo anotado de esa propiedad; guarda solo el host, no abre esas direcciones ni las registra. No registra ni borra nada. |
 | `gtm_get_client_context(propertyAlias, part?, offset?, limit?)` | L | Convenciones de la propiedad, lo común, correcciones, reglas anteriores, conflictos, limitaciones, decisiones, vigencia y un resumen del código y del mapa. Con `part` (`code` o `map`) devuelve solo ese detalle, desde las notas. |
 | `gtm_record_client_note(propertyAlias, kind, text, reason?, allProperties?)` | P | Anota una limitación (`limitation`) en `limitations.md`, una decisión (`decision`) en `decisions.md` o una corrección (`correction`) en `conventions.md`. |
+
+**Webs antes de registrar.** `containers` tiene de 1 a 10 `{ accountId, containerId }`, y `ga4`, hasta 10 ID de propiedad. Los dos son solo los que la persona confirmó que son de `client`. Antes de leer nada, rechaza todo el pedido si un contenedor no está en la conexión, o si un contenedor o una GA4 ya es de otro cliente o el cliente los descartó. Devuelve:
+
+- `containers`: por cada uno, `publicId`, `name`, los ID de medición que envía (`measurementIds`), las webs (`hosts`) y de dónde salen (`source`): `container`, los hosts que nombran sus triggers y tablas de búsqueda; `ga4`, los `hostName` de producción de la GA4 indicada; `missing`, ninguna.
+- `ga4`: los hosts de producción de cada GA4 leída en los últimos 28 días, con su nombre.
+- `notReviewed`: lo que no se pudo leer.
+
+La conexión no dice de qué GA4 es un ID de medición. Por eso un contenedor sin hosts propios toma los de GA4 (`source` `ga4`) solo si se indicó una sola GA4 y los contenedores sin hosts envían a un mismo y único ID; si no, los hosts quedan en `ga4` y la persona dice cuál es de cada uno. Lo devuelto es una propuesta: se registra con la dirección que la persona confirme.
 
 **Análisis.** Lee cada contenedor publicado una vez y cada propiedad de GA4 una vez, con `hostName`, `eventName` y, si algún alcance es por rutas, `pagePath`. El período son los 28 días completos hasta ayer, y lee hasta 100 000 filas por GA4. Analiza hasta 30 propiedades. Devuelve:
 

@@ -35,16 +35,17 @@ Mira `clients` en `gtm_get_connection_status` y el `googleAccount` de `gtm_list_
 
 Es investigar el cliente completo: nada cambia en GTM ni en su sitio. Sin conexión o sin carpeta de notas, primero va `/gtm-tracking:setup`.
 
-Si pide registrar un contenedor que nombra, el alcance es ese: no ofrezcas los demás. Si falta o no sirve un dato sin el que no se puede registrar, pregunta solo eso, con un ejemplo de cómo escribirlo; el SDK y el resto del alta van después de registrarlo.
+Si pide registrar un contenedor que nombra, el alcance es ese: no ofrezcas los demás. Si no dio su dirección, búscala como en **Sus webs**. Si falta o no sirve un dato sin el que no se puede registrar, pregunta solo eso, con un ejemplo de cómo escribirlo; el SDK y el resto del alta van después de registrarlo.
 
-1. **Pregunta al inicio,** en un solo mensaje numerado y una cosa por número, solo lo que frena el alta y no se puede averiguar, sin pedir nada más fuera de esa lista: cuáles de los contenedores sin registrar de `gtm_list_accounts` son suyos, una dirección de cada uno, su GA4 y qué SDK usa: el suyo, el del plugin o ninguno. Lo que ya tiene una respuesta razonable no se pregunta:
-   - las direcciones que se ven en el nombre de los contenedores se proponen todas juntas para un solo sí, sin pedir que escriba otras;
+1. **Pregunta al inicio,** en un solo mensaje numerado y una cosa por número, solo lo que frena el alta y no se puede averiguar, sin pedir nada más fuera de esa lista: cuáles de los contenedores sin registrar de `gtm_list_accounts` son suyos, su GA4 y qué SDK usa: el suyo, el del plugin o ninguno. Lo que ya tiene una respuesta razonable no se pregunta:
+   - las direcciones no se piden todavía: se buscan en el paso 2;
    - una sola GA4 posible se usa y se dice como un hecho, sin pedir respuesta;
    - otras webs, o una de pruebas, las busca el análisis.
-2. **Registra** con `gtm_register_property`, todos en una sola llamada y con los ID de la herramienta: así Claude Code pide permiso una vez. Vincula su GA4 con `gtm_link_ga4`.
-3. **Roles.** `gtm_detect_container_roles` con esas direcciones los sugiere y la persona los confirma en el diálogo de `gtm_confirm_container_roles`, todos en `containers`. Manda en `taggingStyles` el estilo que resulte del SDK (mira `containers.md`).
-4. **SDK.** En las constructoras, `gtm_get_sdk_status` muestra lo que ya carga. Anota con `gtm_record_client_note` cuál usa. No instales, actualices ni migres: eso es de `/gtm-tracking:manage`, cuando una medición lo necesite. Sin respuesta, queda pendiente.
-5. **Aprende su estilo** y resuelve **Lo que solo la persona sabe**.
+2. **Sus webs.** Con los contenedores que dijo que son suyos, llama a `gtm_find_container_sites`, con su GA4 en `ga4`. Manda solo lo que confirmó: nunca elijas un contenedor o una GA4 por el nombre. Propón juntas, para un solo sí, las webs que salgan, cada una con de dónde salió (el contenedor o GA4) y que puede agregar otras. Pide en ese mismo mensaje la o las direcciones solo de los que salgan sin ninguna (`missing`), mostrando los hosts de `ga4` si los hay. Si ya te dio las direcciones, no llames ni preguntes.
+3. **Registra** con `gtm_register_property`, con las direcciones que confirmó, todos en una sola llamada y con los ID de la herramienta: así Claude Code pide permiso una vez. Vincula su GA4 con `gtm_link_ga4`.
+4. **Roles.** `gtm_detect_container_roles` con esas direcciones los sugiere y la persona los confirma en el diálogo de `gtm_confirm_container_roles`, todos en `containers`. Manda en `taggingStyles` el estilo que resulte del SDK (mira `containers.md`).
+5. **SDK.** En las constructoras, `gtm_get_sdk_status` muestra lo que ya carga. Anota con `gtm_record_client_note` cuál usa. No instales, actualices ni migres: eso es de `/gtm-tracking:manage`, cuando una medición lo necesite. Sin respuesta, queda pendiente.
+6. **Aprende su estilo** y resuelve **Lo que solo la persona sabe**.
 
 Cierra con una línea sobre lo opcional, sin preguntar: vigilar eventos (`/gtm-tracking:health`) y las plataformas que ya se ven (`/gtm-tracking:manage`).
 
@@ -115,13 +116,13 @@ Son criterios, no una lista de casos. Sirven también para lo que no está previ
 
 La conexión llega a varios clientes, y ni el nombre de un contenedor ni el del cliente dicen dónde está instalado. Las webs se buscan primero en el contenedor y después en GA4 (`installedOn`); si ninguno las muestra, se piden. Si `unregistered` trae contenedores o GA4, `askEnvironment` trae propiedades o alguna tiene `installedOn.ask`, no lo deduzcas: después de guardar lo que ya se sabe, pregúntalo todo en un solo mensaje numerado.
 
-- Ofrece los contenedores y las GA4 sin registrar por su nombre, sin repetir lo ya descartado o respondido, y pide la dirección de las webs de cada contenedor que sea de este cliente. Sin registrarlos no se pueden leer, porque pueden ser de otro.
+- Ofrece los contenedores y las GA4 sin registrar por su nombre, sin repetir lo ya descartado o respondido, y sin pedir todavía direcciones: no se lee ninguno hasta que diga cuáles son de este cliente, porque pueden ser de otro. Cuando lo diga, busca sus webs como en **Sus webs** y regístralos con las que confirme.
 - Con `installedOn.ask` y `source` `missing`, pide la o las direcciones. Con `container` o `ga4`, muestra los hosts que salieron y de dónde, y pide que confirme cuáles son y si hay otras. Si las decisiones guardadas ya lo dicen, anótalo sin preguntar.
 - Nunca escribas una dirección que la persona, el contenedor o GA4 no hayan mostrado, y no registres una deducida sin que la confirme.
 
 Con la respuesta:
 
-1. Registra los suyos con `gtm_register_property`, todos en una sola llamada. Con varias webs, registra una y anótalas todas en el paso 3.
+1. Registra los suyos con `gtm_register_property`, todos en una sola llamada y con las webs que dio o confirmó. Con varias, registra una y anótalas todas en el paso 3.
 2. Vincula cada GA4 suya con `gtm_link_ga4`, con `additional` si esa propiedad ya tiene una. Nunca reemplaces la principal aquí.
 3. Guarda con `gtm_set_client_scope`, en una sola llamada, lo que dijo que no es suyo (`discardContainers`, `discardGa4`), cuáles son de pruebas o de producción (`testProperties`, `productionProperties`) y las webs que dio o confirmó (`installedOn`). No se vuelve a preguntar.
 4. Si registraste o vinculaste algo, confirma sus roles y analiza y guarda otra vez. También si cambió un entorno o una dirección.
