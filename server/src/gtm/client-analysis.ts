@@ -525,7 +525,7 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     scripts.filter((script) => !isManagedEntity(property.alias, script.kind === 'HTML personalizado' ? 'tag' : 'variable', script.id) && !script.name.startsWith(`${AGENT_NAME_PREFIX} `))
   );
   if (dropped.size > 0) notReviewed.push(`${dropped.size} nombre(s) parecen instrucciones: no se muestran ni se guardan.`);
-  const counted = (map: Map<string, number>) => [...map.entries()].sort((a, b) => b[1] - a[1]).map(([host, events]) => ({ host: safeName(host, 100), events }));
+  const counted = (map: Map<string, number>) => [...map.entries()].sort((a, b) => b[1] - a[1]).map(([host, events]) => ({ host: isInstructionLike(host) ? '(nombre oculto)' : safeName(host, 100), events }));
   return {
     client,
     analyzedAt: now.toISOString().slice(0, 10),
