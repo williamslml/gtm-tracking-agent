@@ -7,7 +7,7 @@ allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_g
 
 # Crear, cambiar, pausar o borrar
 
-Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. De sus referencias, lee `scope.md`, `signals.md` y `events.md`, y según el estilo `event-config.md` o `native.md`.
+Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. De sus referencias, lee `standard.md`, `scope.md`, `signals.md` y `events.md`, y según el estilo `event-config.md` o `native.md`.
 
 Pedido de la persona: $ARGUMENTS
 

@@ -7,7 +7,7 @@ allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_g
 
 # Corregir
 
-Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. De sus referencias, lee `testing.md`, y `health.md` si el problema viene de una auditoría o del monitoreo.
+Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. De sus referencias, lee `standard.md` y `testing.md`, y `health.md` si el problema viene de una auditoría o del monitoreo.
 
 Pedido de la persona: $ARGUMENTS
 

@@ -114,7 +114,7 @@ El sitio se queda con la versión del SDK que tiene hasta que alguien la cambia.
 
 Lo que confirma la herramienta que escribe es suficiente: no vuelvas a listar el contenedor solo para comprobarlo.
 
-Resuelve esto antes de crear o cambiar algo: qué quiere medir, qué prueba que ocurrió (un clic, un aviso, una respuesta del servidor, un dato que el sitio guarda), qué elemento lo representa, si es único o un patrón repetido, en qué páginas, con qué excepciones, qué existe para reutilizar, qué depende de lo que vas a tocar y de dónde sale cada dato. El tag es la consecuencia de ese razonamiento, no el punto de partida.
+Resuelve esto antes de crear o cambiar algo: qué quiere medir, qué prueba que ocurrió (un clic, un aviso, una respuesta del servidor, un dato que el sitio guarda), qué elemento lo representa, si es único o un patrón repetido, en qué páginas, con qué excepciones, qué existe para reutilizar, qué depende de lo que vas a tocar y de dónde sale cada dato. El tag es la consecuencia de ese razonamiento, no el punto de partida. El orden para empezar, qué averiguar, qué incluir y qué limpiar están en [references/standard.md](references/standard.md).
 
 - Reutiliza antes de modificar, y modifica antes de crear.
 - **Antes de editar, pausar o borrar algo que ya existe,** llama a `gtm_check_impact` con cada elemento que vas a tocar, y cuenta qué se afecta. Mira abajo.
@@ -176,6 +176,7 @@ Lee solo la que necesites.
 | Archivo | Cuándo |
 |---|---|
 | [references/interview.md](references/interview.md) | Pedir un dato que falta: cuándo, cómo, dónde buscarlo antes y qué hacer si no llega |
+| [references/standard.md](references/standard.md) | Antes de crear, corregir o auditar un evento: el estándar para cualquier web |
 | [references/scope.md](references/scope.md) | Encontrar el elemento, elegir el selector y definir en qué páginas se mide |
 | [references/signals.md](references/signals.md) | Armar un evento cuando un clic no alcanza: qué señal usar y cómo combinar pasos, condiciones, memoria, tiempo y limpieza |
 | [references/events.md](references/events.md) | Elegir evento, parámetros y sus fuentes; ecommerce; el recorrido completo con el SDK |
