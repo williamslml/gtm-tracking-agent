@@ -7,6 +7,7 @@ import { diagnose } from '../../diagnosis/service.js';
 import { dataPath } from '../../lib/data-dir.js';
 import { AppError } from '../../lib/errors.js';
 import { sameAccount } from '../../stape/account.js';
+import { clientAccounts, rememberReachable } from '../../store/client-accounts.js';
 import { connections } from '../../stape/connection.js';
 import { googleSync } from '../../stape/sync.js';
 import { assertOneNotesFolder, findNotesFolders, notesFolderPair, notesRoot, renamePreviousNotesFolder, setNotesFolder } from '../../store/notes.js';
@@ -22,7 +23,37 @@ const LABEL = { gtm: 'Tag Manager', ga4: 'Analytics' } as const;
 async function connectionReport() {
   const { gtm, ga4 } = await connections.status();
   const different = gtm.email && ga4.email && !sameAccount(gtm.email, ga4.email);
-  return { gtm, ga4, warning: different ? `Tag Manager usa ${gtm.email} y Analytics usa ${ga4.email}. Usa la misma cuenta de Google en los dos.` : null };
+  return {
+    gtm,
+    ga4,
+    warning: different ? `Tag Manager usa ${gtm.email} y Analytics usa ${ga4.email}. Usa la misma cuenta de Google en los dos.` : null,
+    ...knownClients(gtm.state === 'connected' ? gtm.email : null),
+  };
+}
+
+/** La conexión se informa aunque las notas no se puedan leer. */
+function knownClients(connected: string | null) {
+  try {
+    const clients = clientAccounts().map((item) => ({ ...item, isConnected: Boolean(connected && item.googleAccount && sameAccount(connected, item.googleAccount)) }));
+    return { clients };
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    return { clients: [], clientsNotRead: error.message };
+  }
+}
+
+async function syncAndRemember() {
+  const result = await googleSync.sync();
+  const { gtm } = await connections.status();
+  if (gtm.state === 'connected' && gtm.email && !result.failed.some((item) => item.server === 'gtm')) {
+    try {
+      rememberReachable(result.snapshot.gtm, gtm.email);
+    } catch (error) {
+      // Sin notas no hay clientes que anotar.
+      if (!(error instanceof AppError)) throw error;
+    }
+  }
+  return result;
 }
 
 function waitFor<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -53,7 +84,7 @@ async function connect(name: 'gtm' | 'ga4', { server, signal, operation }: ToolC
     connections.cancel(name);
     throw error;
   }
-  const { failed } = await googleSync.sync();
+  const { failed } = await syncAndRemember();
   return { connected: true, ...(await connectionReport()), failed };
 }
 
@@ -72,7 +103,8 @@ export function registerConnectionTools(tool: Registrar): void {
 
   tool('gtm_get_connection_status', {
     title: 'Ver la conexión',
-    description: 'Dice si Tag Manager y Analytics están conectados y con qué cuenta de Google.',
+    description:
+      'Dice si Tag Manager y Analytics están conectados y con qué cuenta de Google. clients dice con qué cuenta se trabajó cada cliente en este equipo (googleAccount) y si es la conectada: si no ves un cliente, di a cuál cambiar con gtm_connect. El plugin no cambia de cuenta solo.',
     input: {},
     access: 'read',
     run: connectionReport,
@@ -86,9 +118,12 @@ export function registerConnectionTools(tool: Registrar): void {
     destructive: true,
     idempotent: true,
     run: async ({ service: name }) => {
+      const account = (await connections.status())[name].email;
       await connections.disconnect(name);
       return {
         disconnected: name,
+        account,
+        ...(await connectionReport()),
         nextStep: 'El acceso se borró de este equipo. Para quitar también el permiso, entra a myaccount.google.com/connections, elige Stape y quita el acceso.',
       };
     },
@@ -101,7 +136,7 @@ export function registerConnectionTools(tool: Registrar): void {
     access: 'read',
     run: async ({ refresh }) => {
       const saved = refresh ? null : await googleSync.snapshot();
-      return saved ? { ...saved, failed: [] } : await googleSync.sync().then(({ snapshot, failed }) => ({ ...snapshot, failed }));
+      return saved ? { ...saved, failed: [] } : await syncAndRemember().then(({ snapshot, failed }) => ({ ...snapshot, failed }));
     },
   });
 

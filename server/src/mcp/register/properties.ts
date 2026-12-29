@@ -22,6 +22,8 @@ import { gtm_detect_tagging_style } from '../tools/gtm.tools.js';
 import { AppError } from '../../lib/errors.js';
 import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
 import { googleSync } from '../../stape/sync.js';
+import { connections } from '../../stape/connection.js';
+import { clientAccounts, rememberAccount } from '../../store/client-accounts.js';
 import { propertyState } from '../../store/state.js';
 import { findPropertyNote } from '../../store/properties.js';
 import { confirmSites, isOwnHost, trustedHosts, trustHosts } from '../sites.js';
@@ -63,6 +65,7 @@ async function describeProperty(alias: string) {
     scope: describeScopeText(role.scope),
     receivesFrom: role.receivesFrom,
     writesConfirmed: propertyState(alias).writeConfirmed !== null,
+    googleAccount: clientAccounts().find((item) => item.client === property.client)?.googleAccount ?? null,
   };
 }
 
@@ -118,6 +121,9 @@ export function registerPropertyTools(tool: Registrar): void {
       }
       for (const input of inputs) await registerProperty(input);
       await trustHosts(inputs.map((input) => input.baseUrl));
+      // La conexión llegó a sus contenedores: esa es la cuenta del cliente.
+      const { gtm } = await connections.status();
+      if (gtm.state === 'connected' && gtm.email) rememberAccount(inputs[0]!.client, gtm.email);
       const saved = [];
       for (const [index, { alias }] of inputs.entries()) {
         context.operation.progress?.(index, inputs.length, 'Leyendo cómo está etiquetado');

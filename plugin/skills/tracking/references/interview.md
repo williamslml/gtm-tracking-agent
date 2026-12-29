@@ -37,6 +37,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
 |---|---|---|---|---|---|---|
+| Cuenta de Google | Llegar a los contenedores del cliente | La cuenta conectada y con cuál se trabajó ese cliente | Si no se ve el cliente y no hay dato de su cuenta | Con qué cuenta entra a ese cliente, diciendo cuál está conectada | La configuración del equipo | Sigue la cuenta conectada y se dice qué no se ve |
 | Carpeta de notas | Saber dónde quedan las notas | La carpeta general que encuentre la herramienta, también en unidades compartidas | Si hay varias, o no hay ninguna y puede ser de un equipo o no hay Google Drive | Dónde está cada una, o dónde crearla | La configuración del equipo | No se registra nada que necesite notas; el resto sigue |
 | Nombre anterior de la carpeta | Que todo el equipo use una sola | Lo que devuelve la herramienta | Si solo existe con el nombre anterior | Cambiarle el nombre, y que cambia para quienes la comparten | El diálogo de la herramienta | Se usa con el nombre que tiene |
 | Contenedores a registrar | Decidir qué se gestiona | El pedido, las propiedades, los contenedores de la conexión | Si no los nombró y hay más de uno | Por nombre y dominio, todos en un mensaje | Una ficha por propiedad | Se registra lo que sí quedó claro |

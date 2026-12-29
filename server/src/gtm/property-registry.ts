@@ -4,6 +4,7 @@
  */
 import { AppError } from '../lib/errors.js';
 import { retagClientNotes } from './client-notes.js';
+import { rememberAccount } from '../store/client-accounts.js';
 import { propertyState, readState, updateState, updatePropertyState, type SdkCheck } from '../store/state.js';
 import {
   assertAlias,
@@ -274,6 +275,7 @@ export function isWriteConfirmed(property: GtmPropertyRecord, email: string): bo
 }
 
 export function confirmWrites(property: GtmPropertyRecord, email: string): void {
+  rememberAccount(property.client, email);
   updatePropertyState(property.alias, (state) => {
     state.writeConfirmed = { accountId: property.accountId, containerId: property.containerId, email, at: new Date().toISOString() };
   });

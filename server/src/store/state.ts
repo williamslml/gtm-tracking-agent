@@ -137,6 +137,8 @@ export interface LocalState {
    * pueden ser compartidas. null: todavía no se anotó lo que ya había al actualizar.
    */
   trustedHosts: string[] | null;
+  /** Cuenta de Google con la que se trabaja cada cliente en este equipo. */
+  clientAccounts: Record<string, string>;
   properties: Record<string, PropertyState>;
   pendingItems: PendingItem[];
   managedEntities: ManagedEntity[];
@@ -151,6 +153,7 @@ const emptyState = (): LocalState => ({
   notesFolder: null,
   // Con notas propias pero sin este archivo, lo que hay se escribió en este equipo.
   trustedHosts: existsSync(dataPath('notas')) ? null : [],
+  clientAccounts: {},
   properties: {},
   pendingItems: [],
   managedEntities: [],

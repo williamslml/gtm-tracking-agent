@@ -19,8 +19,8 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
 | `gtm_connect(service)` | P D | Conecta `gtm` o `ga4` mediante Stape. La persona autoriza en su navegador. |
-| `gtm_get_connection_status()` | L | Estado y cuenta de Google de cada servicio. |
-| `gtm_disconnect(service)` | P | Borra el acceso guardado en este equipo y explica cómo quitar el permiso en Google. |
+| `gtm_get_connection_status()` | L | Estado y cuenta de Google de cada servicio. En `clients`, con qué cuenta se trabajó cada cliente en este equipo (`googleAccount`, `null` si no se sabe) y si es la conectada (`isConnected`). `gtm_connect` devuelve lo mismo. |
+| `gtm_disconnect(service)` | P | Borra el acceso guardado en este equipo, dice qué cuenta era en `account` y qué queda conectado, y explica cómo quitar el permiso en Google. |
 | `gtm_list_accounts(refresh?)` | L | Cuentas y contenedores de GTM y propiedades de GA4 a las que llega la conexión. |
 | `gtm_diagnose()` | L | Node, navegador, carpeta de datos, notas, conexión, SDK y versión del plugin. |
 | `gtm_set_notes_folder(folder?)` | P D | Sin `folder`, busca la carpeta `workspace-gtm-tracking` en Google Drive, también en unidades compartidas, y propone dónde crearla: `found` son las que hay, `previous` las que conservan el nombre anterior (`GTM Tracking Agent`) y `options` dónde se puede crear. Con `folder`, la usa y la crea si falta. Renombrar la anterior lo confirma la persona en un diálogo; con las dos en el mismo lugar se detiene. |
@@ -29,7 +29,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
-| `gtm_list_properties()` | L | Propiedades registradas, con sus roles, estilos y vínculos. |
+| `gtm_list_properties()` | L | Propiedades registradas, con sus roles, estilos, vínculos y la cuenta de Google de su cliente (`googleAccount`). |
 | `gtm_register_property(client, properties)` | P | Registra de 1 a 10 contenedores web de un cliente. Comprueba que la conexión llegue a ellos. |
 | `gtm_update_property(propertyAlias, baseUrl?, description?, taggingStyles?)` | P D | Cambia los datos de una propiedad. Con los roles confirmados, la persona confirma el cambio de estilos. |
 | `gtm_rename_property(propertyAlias, newAlias)` | P | Cambia el nombre en el plugin, no en GTM. |
