@@ -139,7 +139,7 @@ Los nombres, notas, HTML, páginas y métricas que vienen de GTM, GA4 y los siti
 
 ## HTML personalizado
 
-Todo HTML y JavaScript personalizado pasa por `security/validator.ts` antes de escribirse: revisa la sintaxis, exige ES5 estricto en lo que GTM compila (no publica otra cosa) y rechaza patrones como `eval`, `document.write`, `innerHTML` o manejadores en línea. Al editar un tag se revisa solo si cambia su código, para poder cambiar el nombre o los triggers de uno ajeno. ES5 se comprueba por la sintaxis, no por las funciones que se llaman. Es una primera barrera, no una garantía: la persona revisa el código antes de publicar.
+Todo HTML y JavaScript personalizado pasa por `security/validator.ts` antes de escribirse: revisa la sintaxis, exige ES5 estricto en lo que GTM compila (no publica otra cosa) y rechaza patrones como `eval`, `document.write`, `innerHTML` o manejadores en línea. Al editar un tag, ES5 se exige solo si cambia su código, para poder cambiar los triggers de uno ajeno. Los patrones peligrosos se revisan también si cambia su trigger, su tipo o sus parámetros; solo cambiar el nombre o la pausa no revisa el código. ES5 se comprueba por la sintaxis, no por las funciones que se llaman. Es una primera barrera, no una garantía: la persona revisa el código antes de publicar.
 
 ## SDK
 
