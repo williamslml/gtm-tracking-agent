@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
 
 import { linkGa4, linkOtherGa4, setGa4ApiForTests } from '../src/ga4/report.js';
+import { recordAgentEntity } from '../src/gtm/attribution.js';
 import { analyzeConventions, getClientContext, recordClientNote, saveConventions, setClientScope } from '../src/gtm/client-context.js';
 import { setContainerRole } from '../src/gtm/container-roles.js';
 import { forgetProperty, renameProperty } from '../src/gtm/property-registry.js';
@@ -95,6 +96,19 @@ describe('un cliente con un solo contenedor', () => {
     });
     container.publishWorkspace();
     expect((await analyzeConventions('Cliente')).events.items[0]!.parameters).toEqual(['plan_nombre']);
+  });
+
+  it('el SDK y los triggers que creó el plugin no cuentan como estilo del cliente', async () => {
+    const container = await site('tienda', 'tienda.com');
+    const own = container.addTrigger({ name: 'Del plugin', type: 'customEvent', customEventFilter: [{ type: 'equals', parameter: [{ key: 'arg0', value: '{{_event}}' }, { key: 'arg1', value: 'evento_del_plugin' }] }] });
+    const sdk = container.addTag({ name: 'SDK de Tracking', type: 'html', parameter: [{ type: 'template', key: 'html', value: '<script>window.__trackingSdkDispatcher = 1;</script>' }] });
+    container.addTag({ ...ga4Event('a_b'), name: 'GA4 - Evento - a_b', firingTriggerId: [own.triggerId!] });
+    container.publishWorkspace();
+    await recordAgentEntity('tienda', 'trigger', own.triggerId!);
+    await recordAgentEntity('tienda', 'tag', sdk.tagId!);
+    const analysis = await analyzeConventions('Cliente');
+    expect(analysis.properties[0]!.style).toMatchObject({ sdkInstalled: false, nativeEvents: 0, siteEvents: [] });
+    expect(analysis.properties[0]!.triggers).toEqual([]);
   });
 
   it('un cliente sin propiedades se rechaza', async () => {

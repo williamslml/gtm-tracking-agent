@@ -124,8 +124,8 @@ function parameterNamesOf(tag: tagmanager_v2.Schema$Tag | undefined): string[] {
   return [...new Set(names.map((name) => safeName(name, 60)))].filter(Boolean);
 }
 
-function siteEventsOf(version: tagmanager_v2.Schema$ContainerVersion): string[] {
-  return (version.trigger ?? []).flatMap((trigger) => {
+function siteEventsOf(triggers: readonly tagmanager_v2.Schema$Trigger[]): string[] {
+  return triggers.flatMap((trigger) => {
     if (canonicalTriggerType(trigger.type) !== 'customevent') return [];
     const value = trigger.customEventFilter?.[0]?.parameter?.find((parameter) => parameter.key === 'arg1')?.value;
     return value && !/^(custom|ecommerce)\.track$/.test(value) ? [value] : [];
@@ -363,8 +363,12 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     const parameterNames = events.flatMap((event) => event.parameters);
     const triggers = (live?.trigger ?? []).filter((trigger) => isOwn('trigger', trigger.triggerId, trigger.name));
     const variables = (live?.variable ?? []).filter((variable) => isOwn('variable', variable.variableId, variable.name));
-    const triggerTypes = new Map((live?.trigger ?? []).map((trigger) => [trigger.triggerId, canonicalTriggerType(trigger.type)]));
-    const style = live ? analyzeTaggingStyle({ ...live, tag: (live.tag ?? []).filter((tag) => own.has(tag.tagId) || isSdkInstallTag(tag)) }) : null;
+    // Los triggers que trae GTM no están en la lista: solo se apartan los del plugin.
+    const fromPlugin = new Set((live?.trigger ?? []).filter((trigger) => !triggers.includes(trigger)).map((trigger) => trigger.triggerId));
+    const triggerTypes = new Map(triggers.map((trigger) => [trigger.triggerId, canonicalTriggerType(trigger.type)]));
+    const style = live
+      ? analyzeTaggingStyle({ ...live, trigger: triggers, tag: (live.tag ?? []).filter((tag) => own.has(tag.tagId) || (isSdkInstallTag(tag) && isOwn('tag', tag.tagId, tag.name))) })
+      : null;
     const named = (rows: Array<{ name?: string | null }>) => summarizeEntityNames(screen(rows.map((row) => row.name ?? ''), dropped));
     const traffic = received.get(alias)!;
 
@@ -389,11 +393,11 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
         sdkInstalled: style?.sdkInstalled ?? false,
         sdkEvents: Math.max(style?.sdkEventCount ?? 0, sdkEvents),
         nativeEvents: style?.nativeEventCount ?? 0,
-        siteEvents: live ? [...new Set(screen(siteEventsOf(live), dropped))] : [],
+        siteEvents: live ? [...new Set(screen(siteEventsOf(triggers), dropped))] : [],
       },
       events,
       parameters: tally(parameterNames).slice(0, 15),
-      triggers: tally(tags.filter((tag) => tag.paused !== true).flatMap((tag) => (tag.firingTriggerId ?? []).map((id) => triggerTypes.get(id) ?? 'integrado'))),
+      triggers: tally(tags.filter((tag) => tag.paused !== true).flatMap((tag) => (tag.firingTriggerId ?? []).filter((id) => !fromPlugin.has(id)).map((id) => triggerTypes.get(id) ?? 'integrado'))),
       dataSources: tally(variables.map((variable) => VARIABLE_LABELS[variable.type ?? ''] ?? `otro (${safeName(variable.type ?? 'sin tipo', 20)})`)),
       tagNames: named(tags),
       triggerNames: named(triggers),
