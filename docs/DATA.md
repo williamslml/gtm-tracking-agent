@@ -48,7 +48,6 @@ Se elige con `/gtm-tracking:setup`. Si detecta Google Drive para computadoras, p
 ```
 GTM Tracking Agent/
   glossary.md
-  _reports/                       informes de varios clientes
   <Cliente>/
     containers.md
     conventions.md
@@ -63,6 +62,8 @@ GTM Tracking Agent/
 `glossary.md` es Knowledge: el vocabulario propio de eventos y parámetros.
 
 Una carpeta creada antes usaba otros nombres (`knowledge.md`, `knowledge/catalogo.md`, `work/informes/`…). El plugin la renombra sola la primera vez que usa cada nota, sin tocar su contenido. Si encuentra a la vez la nota con el nombre anterior y con el nuevo, se detiene y lo dice: no elige cuál vale.
+
+Los informes van siempre en la carpeta del cliente; uno de todos los clientes se parte en uno por cliente. Una carpeta antigua puede tener además `_reports/`: el plugin ya no la usa, y no la borra ni la mueve.
 
 Todo lo que el plugin guarda en esta carpeta es `.md`. Las capturas y los resultados del QA quedan en el equipo.
 

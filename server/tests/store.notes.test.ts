@@ -108,12 +108,12 @@ describe('nombres peligrosos', () => {
 
   it('un informe queda dentro del cliente, y no reemplaza al del mismo día', async () => {
     await register('..');
-    const first = await reportPath('audit', '..');
+    const first = reportPath('audit', 'Cliente', '..');
     expect(dirname(first)).toBe(join(notesRoot(), 'Cliente', 'reports'));
     write(first, 'uno');
-    const second = await reportPath('audit', '..');
+    const second = reportPath('audit', 'Cliente', '..');
     expect(second).not.toBe(first);
-    expect(dirname(await reportPath('catalog'))).toBe(join(notesRoot(), '_reports'));
+    expect(existsSync(join(notesRoot(), '_reports'))).toBe(false);
     expect(listClients()).toEqual(['Cliente']);
   });
 });
@@ -137,6 +137,15 @@ describe('carpeta de notas', () => {
 describe('nombres anteriores de las notas', () => {
   const old = (...parts: string[]) => join(notesRoot(), ...parts);
 
+  it('lo que ya había en _reports o _informes no se mueve ni se borra', () => {
+    write(old('_informes', 'catalogo.md'), 'general');
+    write(old('_reports', 'otro.md'), 'de todos');
+    reportsFolder('Cliente');
+    expect(readFileSync(old('_informes', 'catalogo.md'), 'utf8')).toBe('general');
+    expect(readFileSync(old('_reports', 'otro.md'), 'utf8')).toBe('de todos');
+    expect(listClients()).toEqual([]);
+  });
+
   it('una carpeta con los nombres anteriores se renombra sola al usarla, sin tocar el contenido', () => {
     write(old('knowledge.md'), 'vocabulario');
     write(old('Cliente', 'knowledge', 'containers.md'), 'contenedores');
@@ -145,15 +154,13 @@ describe('nombres anteriores de las notas', () => {
     write(old('Cliente', 'knowledge', 'monitoreo.md'), 'vigilados');
     write(old('Cliente', 'knowledge', 'convenciones.md'), 'convenciones');
     write(old('Cliente', 'work', 'informes', 'auditoria.md'), 'informe');
-    write(old('_informes', 'catalogo.md'), 'general');
 
     expect(readFileSync(glossaryPath(), 'utf8')).toBe('vocabulario');
     const read = (note: Parameters<typeof clientNotePath>[1]) => readFileSync(clientNotePath('Cliente', note), 'utf8');
     expect([read('containers'), read('catalog'), read('parameters'), read('monitoring'), read('conventions')]).toEqual(['contenedores', 'catálogo', 'parámetros', 'vigilados', 'convenciones']);
     expect(readdirSync(reportsFolder('Cliente'))).toEqual(['auditoria.md']);
-    expect(readdirSync(reportsFolder())).toEqual(['catalogo.md']);
 
-    expect(readdirSync(notesRoot()).sort()).toEqual(['Cliente', '_reports', 'glossary.md']);
+    expect(readdirSync(notesRoot()).sort()).toEqual(['Cliente', 'glossary.md']);
     expect(readdirSync(old('Cliente')).sort()).toEqual(['catalog.md', 'containers.md', 'conventions.md', 'monitoring.md', 'parameters.md', 'reports']);
     expect(listClients()).toEqual(['Cliente']);
   });

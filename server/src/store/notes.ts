@@ -3,7 +3,6 @@
  *
  *   GTM Tracking Agent/
  *     glossary.md                vocabulario propio de eventos y parámetros (Knowledge)
- *     _reports/                  informes de varios clientes
  *     <Cliente>/containers.md    sus contenedores, roles y GA4
  *     <Cliente>/conventions.md   cómo etiqueta
  *     <Cliente>/decisions.md     decisiones tomadas, con su motivo
@@ -129,9 +128,7 @@ export function clientNotePath(client: string, note: ClientNote): string {
 
 export const glossaryPath = (): string => adopt(join(notesRoot(), GLOSSARY_NOTE), join(notesRoot(), 'knowledge.md'));
 
-/** Carpeta de informes de un cliente, o la común si no se indica ninguno. */
-export function reportsFolder(client?: string): string {
-  if (!client) return adopt(join(notesRoot(), '_reports'), join(notesRoot(), '_informes'), { isFolder: true });
+export function reportsFolder(client: string): string {
   return adopt(clientPath(client, 'reports'), clientPath(client, 'work', 'informes'), { isFolder: true });
 }
 

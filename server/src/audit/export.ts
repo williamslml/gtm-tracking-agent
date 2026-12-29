@@ -1,4 +1,5 @@
 /** Guarda la auditoría como `.md` en la carpeta de informes del cliente. */
+import { getProperty } from '../gtm/client.js';
 import { cleanForReport } from '../lib/redact.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
 import { renderTable } from '../store/markdown.js';
@@ -24,7 +25,7 @@ export function renderAudit(report: AuditReport): string {
 }
 
 export async function exportAudit(report: AuditReport): Promise<string> {
-  const file = await reportPath('audit', report.propertyAlias);
+  const file = reportPath('audit', (await getProperty(report.propertyAlias)).client, report.propertyAlias);
   writeTextAtomic(file, renderAudit(report));
   return file;
 }
