@@ -15,7 +15,8 @@ import { clientPath } from '../src/store/notes.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
 import { ga4Event } from './helpers/release.js';
 
-type Rows = Array<[string, string, number]>;
+/** host, evento, cantidad y cuántas veces GA4 lo contó como evento clave. */
+type Rows = Array<[string, string, number, number?]>;
 let ga4Rows: Record<string, Rows | Error>;
 let reports: string[];
 
@@ -26,14 +27,14 @@ beforeEach(() => {
   setGa4ApiForTests({
     listAccountSummaries: async () => [],
     getProperty: async () => ({ timeZone: 'UTC' }),
-    runReport: async ({ propertyId, dimensions }) => {
+    runReport: async ({ propertyId, dimensions, metrics }) => {
       reports.push(propertyId);
       const rows = ga4Rows[propertyId] ?? [];
       if (rows instanceof Error) throw rows;
       return {
         rowCount: rows.length,
         dimensionHeaders: dimensions.map((name) => ({ name })),
-        rows: rows.map(([host, name, count]) => ({ dimensionValues: [{ value: host }, { value: name }], metricValues: [{ value: String(count) }] })),
+        rows: rows.map(([host, name, count, keyed = 0]) => ({ dimensionValues: [{ value: host }, { value: name }], metricValues: metrics.map((metric) => ({ value: String(metric === 'keyEvents' ? keyed : count) })) })),
       };
     },
     listCustomDimensions: async () => [],
@@ -109,6 +110,14 @@ describe('un cliente con un solo contenedor', () => {
     const analysis = await analyzeConventions('Cliente');
     expect(analysis.properties[0]!.style).toMatchObject({ sdkInstalled: false, nativeEvents: 0, siteEvents: [] });
     expect(analysis.properties[0]!.triggers).toEqual([]);
+  });
+
+  it('dice qué eventos son clave en GA4, y sin llegada no lo supone', async () => {
+    await site('tienda', 'tienda.com', { compraOk: {}, verPlan: {}, nunca_llega: {} }, { ga4: '300000001' });
+    ga4Rows['300000001'] = [['tienda.com', 'compraOk', 8, 8], ['tienda.com', 'verPlan', 40]];
+    const analysis = await analyzeConventions('Cliente');
+    expect(analysis.map.items.map((row) => [row.event, row.conversion])).toEqual([['compraOk', 'sí'], ['verPlan', 'no'], ['nunca_llega', 'sin dato']]);
+    expect(reports).toEqual(['300000001']);
   });
 
   it('un cliente sin propiedades se rechaza', async () => {

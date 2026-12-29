@@ -110,7 +110,7 @@ Son criterios, no una lista de casos. Sirven también para lo que no está previ
 - **Con qué se envía.** Tag nativo, plantilla o código propio. Lo nuevo sigue la misma forma.
 - **Cómo cuida sus scripts.** Cuándo carga, cómo evita cargar o registrar dos veces, qué tan acotados son sus triggers, cómo espera a que algo aparezca, qué reutiliza o copia, y en qué orden y con qué consentimiento corre.
 - **Quién define y quién envía.** Entre contenedores, un evento puede nacer en uno y salir por otro.
-- **Qué alimenta cada plataforma.** Evento, nombre, datos y si es conversión. Si no está, se dice.
+- **Qué alimenta cada plataforma.** Evento, nombre, datos y si es conversión (en GA4, si lo cuenta como evento clave). Si no está, se dice.
 
 ### Lo que solo la persona sabe
 

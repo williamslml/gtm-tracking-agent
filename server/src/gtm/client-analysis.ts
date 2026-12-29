@@ -164,8 +164,8 @@ const isQuota = (error: unknown) => error instanceof AppError && error.code.ends
 
 interface Ga4Data {
   propertyId: string;
-  /** host, ruta (solo si algún alcance es por rutas), evento y cantidad. */
-  rows: Array<{ host: string; path: string; name: string; count: number }>;
+  /** host, ruta (solo si algún alcance es por rutas), evento, cantidad y cuántas veces contó como evento clave. */
+  rows: Array<{ host: string; path: string; name: string; count: number; keyed: number }>;
   customDimensions: Array<{ parameterName: string; displayName: string; scope: string }>;
 }
 
@@ -241,7 +241,7 @@ export async function collect(client: string, operation: Operation = {}): Promis
     }
     try {
       const dimensions = byRoutes ? ['hostName', 'pagePath', 'eventName'] : ['hostName', 'eventName'];
-      const report = await runFullReport({ propertyId, dateRanges: [{ ...PERIOD }], dimensions, metrics: ['eventCount'] }, MAX_ROWS);
+      const report = await runFullReport({ propertyId, dateRanges: [{ ...PERIOD }], dimensions, metrics: ['eventCount', 'keyEvents'] }, MAX_ROWS);
       if (report.sampled) notReviewed.push(`GA4 ${propertyId}: Google estimó una parte con una muestra.`);
       if (report.grouped) notReviewed.push(`GA4 ${propertyId}: Google agrupó valores en «(other)», así que puede faltar algún evento o host.`);
       if (report.truncated) notReviewed.push(`GA4 ${propertyId}: se leyeron las primeras ${MAX_ROWS} filas y quedaron otras.`);
@@ -254,7 +254,7 @@ export async function collect(client: string, operation: Operation = {}): Promis
       });
       ga4.push({
         propertyId,
-        rows: report.rows.map(({ dimensions: values, metrics }) => ({ host: (values[0] ?? '').toLowerCase(), path: byRoutes ? (values[1] ?? '/') : '/', name: values.at(-1) ?? '', count: metrics[0] ?? 0 })),
+        rows: report.rows.map(({ dimensions: values, metrics }) => ({ host: (values[0] ?? '').toLowerCase(), path: byRoutes ? (values[1] ?? '/') : '/', name: values.at(-1) ?? '', count: metrics[0] ?? 0, keyed: metrics[1] ?? 0 })),
         customDimensions,
       });
     } catch (error) {
@@ -520,6 +520,17 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     const found = webs.filter((item) => style.hosts.includes(item.host) && item.events.some((event) => event.name === row.event)).map((item) => item.host);
     return found.join(', ') || 'sin llegada en 28 días';
   };
+  /** GA4 cuenta como clave lo marcado como tal: sin llegada en el período no dice nada. */
+  const conversionOf = (row: MapRow): MapRow['conversion'] => {
+    const style = styles.find((item) => item.propertyAlias === row.propertyAlias)!;
+    if (row.platform !== 'Google Analytics 4' || !style.ga4Read) return row.conversion;
+    const received = data.ga4
+      .filter((item) => style.ga4Properties.includes(item.propertyId))
+      .flatMap((item) => item.rows)
+      .filter((item) => item.name === row.event && style.hosts.includes(item.host));
+    if (received.length === 0) return row.conversion;
+    return received.some((item) => item.keyed > 0) ? 'sí' : 'no';
+  };
   // Lo que creó el plugin sigue en el mapa, porque mide, pero no es el estilo del cliente.
   const own = coded.flatMap(({ property, scripts }) =>
     scripts.filter((script) => !isManagedEntity(property.alias, script.kind === 'HTML personalizado' ? 'tag' : 'variable', script.id) && !script.name.startsWith(`${AGENT_NAME_PREFIX} `))
@@ -542,7 +553,7 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     corrections: shownCorrections(note),
     notReviewed,
     code: { scripts: own },
-    map: { ...built, rows: built.rows.map((row) => ({ ...row, web: webOf(row) })), webs },
+    map: { ...built, rows: built.rows.map((row) => ({ ...row, conversion: conversionOf(row), web: webOf(row) })), webs },
   };
 }
 
