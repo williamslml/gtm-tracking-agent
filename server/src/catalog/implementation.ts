@@ -50,8 +50,8 @@ export function renderImplementation(propertyAlias: string, source: string, rows
 }
 
 export async function saveImplementationReport(propertyAlias: string, source: string, rows: ImplementationRow[]) {
-  const { alias } = await getProperty(propertyAlias);
-  const file = await reportPath('implementation', alias);
+  const { alias, client } = await getProperty(propertyAlias);
+  const file = reportPath('implementation', client, alias);
   writeTextAtomic(file, renderImplementation(alias, source, rows, new Date().toISOString().slice(0, 10)));
   return { file, rows: rows.length };
 }

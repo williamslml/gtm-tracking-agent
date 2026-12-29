@@ -21,7 +21,6 @@ import {
   conventionsTemplate,
   CORRECTION_HEADERS,
   CORRECTIONS,
-  correctionsOf,
   eventsHeading,
   fingerprint,
   installedValue,
@@ -32,6 +31,9 @@ import {
   SCOPE_HEADERS,
   SCOPE_LABELS,
   scopeChoicesOf,
+  shownCorrections,
+  shownList,
+  shownRule,
   stampOf,
   tableOf,
   type Correction,
@@ -369,6 +371,8 @@ export type RecordKind = keyof typeof KINDS;
 const RECORD_HEADERS = ['Fecha', 'Detalle', 'Motivo'];
 
 const bare = (value: string) => value.replace(/`/g, '').trim();
+const isShownName = (value: string) => Boolean(value) && !isInstructionLike(value);
+const shownRecords = (records: ClientRecord[]) => records.map((item) => ({ ...item, date: shownRule(item.date), text: shownRule(item.text), reason: shownRule(item.reason) }));
 
 /**
  * Filas de una de las dos notas. Una nota anterior traía una columna «Tipo» y mezclaba las dos
@@ -390,12 +394,12 @@ const readRecords = (client: string, alias: string): ClientRecord[] =>
   (['limitation', 'decision'] as const).flatMap((kind) => recordsOf(readNote(recordsFile(client, kind)), alias, kind));
 
 function conventionsOf(text: string | null, heading: string, events: Conventions['events']): Conventions | null {
-  const summary = tableOf(text, heading).map(([aspect = '', value = '']) => ({ aspect, value }));
+  const summary = tableOf(text, heading).map(([aspect = '', value = '']) => ({ aspect: shownRule(aspect), value: RULE.test(aspect.trim()) ? shownRule(value) : shownList(value) }));
   return summary.length > 0 || events.length > 0 ? { summary, events } : null;
 }
 
 const eventsOf = (text: string | null, alias: string): Conventions['events'] =>
-  tableOf(text, eventsHeading(alias)).flatMap(([name = '', parameters = '']) => (bare(name) ? [{ name: bare(name), parameters: parameters.split(',').map(bare).filter(Boolean) }] : []));
+  tableOf(text, eventsHeading(alias)).flatMap(([name = '', parameters = '']) => (isShownName(bare(name)) ? [{ name: bare(name), parameters: parameters.split(',').map(bare).filter(isShownName) }] : []));
 
 /** Solo lee notas. Una propiedad sin eventos propios hereda lo común; con eventos, gana lo suyo. */
 export function readClientContext({ alias, client }: Property): Omit<ClientContext, 'stale' | 'learned'> {
@@ -406,15 +410,15 @@ export function readClientContext({ alias, client }: Property): Omit<ClientConte
   const common = conventionsOf(
     text,
     COMMON,
-    cell('Eventos en todas').split(',').map(bare).filter(Boolean).map((name) => ({ name, parameters: known.find((event) => event.name === name)?.parameters ?? [] }))
+    cell('Eventos en todas').split(',').map(bare).filter(isShownName).map((name) => ({ name, parameters: known.find((event) => event.name === name)?.parameters ?? [] }))
   );
   return {
     conventions: own && own.events.length > 0 ? own : common ? { ...common, inherited: true } : own,
     common,
-    corrections: correctionsOf(text).filter((item) => item.propertyAlias === null || item.propertyAlias === alias),
-    previousRules: tableOf(text, OLD_RULES).flatMap(([date = '', property = '', rule = '']) => (property.trim() === alias && rule.trim() ? [{ date: date.trim(), text: rule.trim() }] : [])),
-    conflicts: tableOf(text, CONFLICTS).map(([concept = '', detail = '']) => ({ concept: bare(concept), detail })),
-    records: readRecords(client, alias),
+    corrections: shownCorrections(text).filter((item) => item.propertyAlias === null || item.propertyAlias === alias),
+    previousRules: tableOf(text, OLD_RULES).flatMap(([date = '', property = '', rule = '']) => (property.trim() === alias && rule.trim() ? [{ date: shownRule(date.trim()), text: shownRule(rule.trim()) }] : [])),
+    conflicts: tableOf(text, CONFLICTS).map(([concept = '', detail = '']) => ({ concept: shownList(bare(concept)), detail: shownList(detail) })),
+    records: shownRecords(readRecords(client, alias)),
   };
 }
 
@@ -467,7 +471,7 @@ function recordCorrection(property: GtmPropertyRecord, detail: string, why: stri
     }
     return writeSectionTable(text, CORRECTIONS, { headers: CORRECTION_HEADERS, rows });
   });
-  return { file, corrections: correctionsOf(readConventions(property.client)) };
+  return { file, corrections: shownCorrections(readConventions(property.client)) };
 }
 
 /** Anota una limitación, una decisión o una corrección a las convenciones. Repetir la misma no la duplica. */
@@ -496,5 +500,5 @@ export async function recordClientNote(propertyAlias: string, kind: RecordKind |
       writeSectionTable(current, propertyAlias, { headers: RECORD_HEADERS, rows: rows.map((item) => [item.date, item.text, item.reason]) })
     );
   }
-  return { file: recordsFile(client, kind), records };
+  return { file: recordsFile(client, kind), records: shownRecords(records) };
 }

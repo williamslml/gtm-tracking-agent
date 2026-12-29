@@ -8,7 +8,7 @@ import { groupedTriggerIds, references } from '../catalog/config-fingerprint.js'
 import { platformLabel } from '../catalog/query.js';
 import { cleanName, scrub, type ScriptProfile } from './code-style.js';
 import { rowName } from './parameter-mapper.js';
-import { safeName, tally } from './style.js';
+import { isInstructionLike, safeName, tally } from './style.js';
 import { canonicalTriggerType, extractSdkEventName, extractTagEventName, isSdkInstallTag } from './tagging-style.js';
 
 type Tag = tagmanager_v2.Schema$Tag;
@@ -108,7 +108,7 @@ const OPERATORS: Record<string, string> = {
 };
 
 const labelOf = (trigger: Trigger) => TRIGGER_LABELS[canonicalTriggerType(trigger.type)] ?? `otro (${safeName(trigger.type ?? 'sin tipo', 30)})`;
-const plain = (value: string) => safeName(scrub(value), 100);
+const plain = (value: string) => (isInstructionLike(value) ? '(oculto)' : safeName(scrub(value), 100));
 
 const conditionsOf = (trigger: Trigger) => [...(trigger.filter ?? []), ...(trigger.customEventFilter ?? []), ...(trigger.autoEventFilter ?? [])];
 

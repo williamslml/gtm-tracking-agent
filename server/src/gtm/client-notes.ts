@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { listSections, parseTable, readSection, writeSectionTable } from '../store/markdown.js';
 import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes.js';
+import { isOrderInList, isOrderInRule } from './style.js';
 
 export const COMMON = 'Común · cliente';
 export const CONFLICTS = 'Conflictos · cliente';
@@ -84,6 +85,14 @@ export function correctionsOf(text: string | null): Correction[] {
   );
 }
 
+// Las notas se comparten: lo que se devuelve pasa por el mismo filtro que `scripts.md` y `map.md`. La nota no se toca.
+const HIDDEN = '(oculto: parece una instrucción)';
+export const shownRule = (value: string) => (isOrderInRule(value) ? HIDDEN : value);
+export const shownList = (value: string) => (isOrderInList(value) ? HIDDEN : value);
+
+export const shownCorrections = (text: string | null): Correction[] =>
+  correctionsOf(text).map((item) => ({ ...item, date: shownRule(item.date), text: shownRule(item.text), reason: shownRule(item.reason) }));
+
 export interface AnalysisStamp {
   date: string;
   properties: string[];
@@ -106,6 +115,14 @@ export const fingerprint = (id: string) => createHash('sha256').update(id).diges
 /** El « · » no puede estar en el nombre de una propiedad, así que lo olvidado no lo hereda otra. */
 const forgotten = (alias: string) => `${alias} · olvidada`;
 
+const RETAGGED = ['limitations', 'decisions', 'scripts', 'map'] as const;
+
+/** Lanza si alguna de las notas que se van a reescribir tiene una copia en conflicto. Se llama antes de cambiar nada. */
+export function assertRetaggable(client: string): void {
+  conventionsFile(client);
+  for (const note of RETAGGED) clientNotePath(client, note);
+}
+
 /**
  * Las notas nombran cada propiedad por su nombre: al renombrarla se actualizan y, al olvidarla (`to`
  * nulo), lo suyo se conserva marcado para que no lo reciba otra con el mismo nombre.
@@ -119,7 +136,7 @@ export function retagClientNotes(client: string, from: string, to: string | null
     [`${from} · piezas`, `${next} · piezas`],
   ]);
   const retitle = (text: string) => text.replace(/^##[ \t]+(.*?)[ \t]*$/gm, (line, title: string) => (headings.has(title) ? `## ${headings.get(title)!}` : line));
-  for (const file of [conventionsFile(client), ...(['limitations', 'decisions', 'scripts', 'map'] as const).map((note) => clientNotePath(client, note))]) {
+  for (const file of [conventionsFile(client), ...RETAGGED.map((note) => clientNotePath(client, note))]) {
     if (readNote(file) === null) continue;
     updateNote(file, '', (current) => {
       let text = retitle(current);

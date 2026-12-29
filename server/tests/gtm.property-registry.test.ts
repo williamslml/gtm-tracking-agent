@@ -172,6 +172,13 @@ describe('renameProperty', () => {
     expect((await listProperties()).map((item) => item.alias).sort()).toEqual(['otra', 'tienda']);
   });
 
+  it.each(['conventions', 'limitations', 'decisions', 'scripts', 'map'])('con una copia en conflicto de %s.md no escribe nada', async (name) => {
+    const { client } = await register('tienda', '201');
+    writeFileSync(clientPath(client, `${name} (1).md`), 'copia');
+    await expect(renameProperty('tienda', 'tienda-pe')).rejects.toThrow(/copia en conflicto/);
+    expect((await listProperties()).map((item) => item.alias)).toEqual(['tienda']);
+  });
+
   it('con el mismo nombre no hace nada, y funciona en una propiedad quitada', async () => {
     const saved = await register('tienda', '201');
     expect(await renameProperty('tienda', 'tienda')).toEqual(saved);

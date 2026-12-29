@@ -3,7 +3,7 @@
  * corregir viven en sus notas; los identificadores de trabajo, en el estado local.
  */
 import { AppError } from '../lib/errors.js';
-import { retagClientNotes } from './client-notes.js';
+import { assertRetaggable, retagClientNotes } from './client-notes.js';
 import { rememberAccount } from '../store/client-accounts.js';
 import { propertyState, readState, updateState, updatePropertyState, type SdkCheck } from '../store/state.js';
 import {
@@ -159,6 +159,8 @@ export async function renameProperty(oldAlias: string, requested: string): Promi
   const note = noteOrThrow(oldAlias);
   if (newAlias === oldAlias) return getProperty(oldAlias);
   if (findPropertyNote(newAlias)) throw new AppError('VALIDATION_ERROR', `Ya existe una propiedad llamada "${newAlias}". Elige otro nombre.`);
+  // Con la propiedad ya copiada, una nota que no se puede reescribir dejaría dos.
+  assertRetaggable(note.client);
 
   const renamed = (alias: string) => (alias === oldAlias ? newAlias : alias);
   // Primero la copia nueva: si algo se corta, quedan las dos y no se pierde ninguna.

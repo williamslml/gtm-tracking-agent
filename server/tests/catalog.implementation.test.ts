@@ -19,6 +19,7 @@ describe('resumen de una implementación', () => {
     const { file } = await saveImplementationReport(ALIAS, 'eventos.xlsx', rows);
     const text = readFileSync(file, 'utf8');
     expect(basename(dirname(file))).toBe('reports');
+    expect(basename(dirname(dirname(file)))).toBe('Cliente');
     expect(basename(file)).toMatch(/^implementation_.+\.md$/);
     expect(text).toContain('Archivo: eventos.xlsx');
     expect(text).toContain('- creada: 1');

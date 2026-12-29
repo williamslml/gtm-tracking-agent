@@ -22,13 +22,13 @@ const LOADS_SDK = /tracking-sdk[^"'\s]*(\.js|@)|__trackingSdkDispatcher/i;
 export function assertCustomHtmlIsSafe(tag: {
   type?: string | null;
   parameter?: Array<{ key?: string | null; value?: string | null }> | null;
-}): void {
+}, options: { es5?: boolean } = {}): void {
   if (tag.type !== 'html') return;
   const html = tag.parameter?.find((p) => p.key === 'html')?.value ?? '';
   if (LOADS_SDK.test(html)) {
     throw new AppError('VALIDATION_ERROR', 'Este código carga el SDK de tracking. Se instala solo con gtm_ensure_tracking_sdk_installed, que fija su versión y comprueba el archivo.');
   }
-  const result = validateCustomHTML(html);
+  const result = validateCustomHTML(html, options);
   if (!result.valid) {
     throw new AppError(
       'VALIDATION_ERROR',
