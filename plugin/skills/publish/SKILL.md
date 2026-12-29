@@ -21,7 +21,7 @@ Si pide volver a una versión anterior, o publicar una más antigua que la actua
 2. Si alguna prueba envía un formulario, registra una cuenta o compra y la persona no lo autorizó, pregúntalo al inicio, con lo de todas las propiedades junto.
 3. Corre `gtm_run_qa`, con `itemIds` si pidió solo algunos. Si una propiedad falla, sigue con las demás.
 4. Cuenta el resultado al final: primero lo que falló o quedó bloqueado, con su causa en palabras, y después lo que pasó. Un resultado bloqueado o sin correr no es un aprobado.
-5. Si algo falló, propón corregirlo con `/gtm-tracking:fix`. No detiene lo demás.
+5. Lo que falló no detiene lo demás.
 6. Si el sitio bloqueó la prueba, da los pasos de la vista previa al final, juntos. Cuando la persona confirme lo que vio, usa `gtm_approve_blocked_qa` una sola vez, con todos los que comprobó en `itemIds`: abre un solo diálogo.
 
 Si solo pidió probar, termina aquí.

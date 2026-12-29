@@ -47,4 +47,4 @@ Un tag reactivado pasa por la prueba si cambió o si nunca la pasó.
 
 Di qué se mide, dónde, a qué plataformas llega y si pasó la prueba. Si mides un resultado, di en una frase por qué esa señal prueba que ocurrió. Aclara lo que no se pudo comprobar. Lo creado no está en el sitio hasta que se publique con `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
 
-Sugiere un solo paso. Si pasó, `/gtm-tracking:publish`. Si el sitio bloqueó la prueba, los pasos de la vista previa.
+Si el sitio bloqueó la prueba, da los pasos de la vista previa.

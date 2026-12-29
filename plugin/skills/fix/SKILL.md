@@ -19,7 +19,7 @@ Si lo que pide no existe todavía, o funciona y solo quiere que sea distinto, si
 
 Lee lo que ya se sabe del cliente con `gtm_get_client_context`: una limitación anotada puede explicar la falla. Mira también `gtm_list_sdk_updates`: si el evento usa el SDK y una versión nueva corrige justo eso, actualizarlo es parte del arreglo. Reúne después la evidencia, según de dónde venga el problema:
 
-- **Un evento publicado.** Encuéntralo con `gtm_query_catalog` y abre la corrección con `gtm_start_correction`, hasta 10 por vez. Devuelve su configuración, su última prueba y lo que llega a GA4. Repite la prueba en el sitio con `gtm_validate_catalog_events`.
+- **Un evento publicado.** Encuéntralo con `gtm_query_catalog` y, cuando vayas a corregir, abre la corrección con `gtm_start_correction`, hasta 10 por vez. Devuelve su configuración, su última prueba y lo que llega a GA4. Repite la prueba en el sitio con `gtm_validate_catalog_events`.
 - **Un cambio sin publicar que no pasó la prueba.** Lee el motivo con `gtm_get_pending_item`.
 - **Un hallazgo de la auditoría.** Comprueba que siga ahí y qué más usa ese tag, trigger o variable.
 
@@ -29,7 +29,7 @@ Si no encuentras la causa, dilo con lo que comprobaste y no cambies nada.
 
 ## Corregir
 
-1. Con la causa comprobada, corrige sin pedir permiso. Si la persona solo preguntó qué pasa, explica la causa y el arreglo y cierra preguntando si lo aplicas. Pregunta también antes si el arreglo deja sin medir algo que hoy funciona.
+1. Con la causa comprobada, y si quiere que se arregle, corrige sin pedir permiso. Pregunta antes si el arreglo deja sin medir algo que hoy funciona.
 2. Pide el workspace con `gtm_get_or_create_active_workspace`.
 3. Si el tag es de otra persona, dile que quedará a cargo del plugin y pasará por su QA. Incorpóralo con `gtm_adopt_entity` solo si pidió corregirlo.
 4. Cambia lo mínimo que resuelve la causa. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Mira antes con `gtm_check_impact` qué más usa lo que vas a cambiar o pausar, y dilo.
@@ -38,10 +38,8 @@ Si no encuentras la causa, dilo con lo que comprobaste y no cambies nada.
 
 Si no hay nada que cambiar en GTM, dilo: la corrección de un evento publicado se cierra solo con un cambio real.
 
-Si la falla empezó con una versión y afecta a muchos eventos, volver atrás puede ser más rápido. Dilo y ofrece `/gtm-tracking:rollback`.
-
 ## Al terminar
 
 Di cuál era la causa, cómo la comprobaste, qué cambiaste y si pasó la prueba. El sitio sigue fallando hasta que se publique con `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
 
-Sugiere un solo paso. Si pasó, `/gtm-tracking:publish`. Si el sitio bloqueó la prueba, los pasos de la vista previa.
+Si el sitio bloqueó la prueba, da los pasos de la vista previa.

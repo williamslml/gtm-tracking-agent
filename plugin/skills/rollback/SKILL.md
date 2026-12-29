@@ -19,9 +19,8 @@ Para publicar cambios nuevos, sigue con `/gtm-tracking:publish`.
 
 1. Mira el historial con `gtm_list_publications`. Si no dijo a qué versión volver y no se deduce, muestra las últimas y pregunta. «La anterior» es la publicación previa a la actual.
 2. Llama a `gtm_explain_rollback` con esa versión. Explica qué se perdería, incluidos los cambios buenos que se publicaron después.
-3. Si el problema es un solo evento, menciona en una línea que corregirlo con `/gtm-tracking:fix` suele ser menos riesgoso, y sigue.
-4. Publica esa versión con `gtm_publish_version`, con un solo elemento en `versions`. Ella lo confirma en el diálogo. Si cancela, no insistas ni preguntes si lo abres otra vez: di que el sitio sigue igual y que puede pedirlo cuando quiera.
-5. Si el evento usa dos propiedades y pidió volver en las dos, hazlo de una en una, la distribuidora primero. Si no queda claro, pregúntalo al inicio. Cada una tiene su diálogo.
+3. Publica esa versión con `gtm_publish_version`, con un solo elemento en `versions`. Ella lo confirma en el diálogo. Si cancela, no insistas ni preguntes si lo abres otra vez: di qué cambió y qué sigue igual según lo confirmado, y que puede pedirlo cuando quiera.
+4. Si el evento usa dos propiedades y pidió volver en las dos, hazlo de una en una, la distribuidora primero. Si no queda claro, pregúntalo al inicio. Cada una tiene su diálogo.
 
 Nunca publiques una versión `agent-qa-…`. Si la versión elegida no la preparó el plugin ni estuvo publicada, avisa que no pasó las pruebas antes de pedir la confirmación.
 
@@ -29,4 +28,4 @@ Nunca publiques una versión `agent-qa-…`. Si la versión elegida no la prepar
 
 Di a qué versión volvió el sitio y qué dejó de medirse. Di «revertido» solo cuando la herramienta lo confirme.
 
-En **Pendiente**, di que puede pedirte volver a la versión que estaba. Avisa que el workspace no cambia: lo que causó el problema sigue ahí. Sugiere un solo paso: corregirlo con `/gtm-tracking:fix` antes de volver a publicar.
+En **Pendiente**, di que puede pedirte volver a la versión que estaba. Avisa que el workspace no cambia: lo que causó el problema sigue ahí.

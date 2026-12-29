@@ -19,7 +19,7 @@ El monitoreo revisa solo los eventos de `monitoring.md`, no todo el catálogo. S
 4. Di hasta qué día hay datos completos. GA4 tarda hasta 48 horas, así que un día sin terminar de procesar no es una caída.
 5. Ante una caída clara, busca la causa: compara la fecha con las versiones publicadas y prueba el evento en el sitio, como se indica abajo.
 6. `notPublished` son eventos elegidos que ya no están publicados: trátalos como una caída, salvo que los hayan quitado a propósito.
-7. Di lo que no se pudo revisar, como una propiedad sin GA4 vinculado, y sugiere `/gtm-tracking:setup`.
+7. Di lo que no se pudo revisar, como una propiedad sin GA4 vinculado.
 
 ## Versión del SDK
 
@@ -41,5 +41,3 @@ Sirve para confirmar que un evento publicado funciona hoy, lo vigiles o no.
 No inventes una causa. Si los datos no alcanzan, dilo y propón cómo comprobarlo. Publicar es de `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
 
 Si la persona quiere una revisión diaria, cuéntale que puede programar este comando en Claude Code. El plugin no envía alertas por su cuenta.
-
-Sugiere un solo paso: corregir con `/gtm-tracking:fix` si hay una falla, o volver atrás con `/gtm-tracking:rollback` si empezó con una versión y afecta a muchos eventos. Si todo está bien, no sugieras nada.

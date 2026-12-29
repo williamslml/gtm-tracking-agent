@@ -11,7 +11,7 @@ Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`
 
 Pedido de la persona: $ARGUMENTS
 
-Con un pedido concreto, haz solo esa parte. Sin pedido, revisa el estado y sigue desde el primer paso que falte. No repitas lo que ya está listo. Haz todos los pasos que no necesiten datos y pregunta lo que falte en un solo mensaje, numerado, sin títulos propios: deduce antes lo que muestren la dirección, el contenedor y el sitio. Di en la primera línea qué está listo y deja lo que falta en **Pendiente**. Lo opcional se menciona en una línea al final, sin preguntar.
+Con un pedido concreto, haz lo que ese objetivo necesite y nada más. Sin pedido, revisa el estado y sigue desde el primer paso que falte. No repitas lo que ya está listo. Haz todos los pasos que no necesiten datos y pregunta lo que falte en un solo mensaje, numerado, sin títulos propios: deduce antes lo que muestren la dirección, el contenedor y el sitio. Di en la primera línea qué está listo y deja lo que falta en **Pendiente**. Lo opcional se menciona en una línea al final, sin preguntar.
 
 ## Pasos
 
@@ -78,4 +78,4 @@ Con la regla siguen igual los diálogos del plugin y sus hooks, como el que preg
 
 ## Al terminar
 
-Di qué quedó listo y qué falta, y sugiere un solo paso. Con una propiedad que ya tenía tags, `/gtm-tracking:client-context`, para seguir el estilo del cliente. Con una vacía, `/gtm-tracking:manage`.
+Di qué quedó listo y qué encontraste en el contenedor, porque eso decide qué falta: un estilo por aprender o nada medido todavía.

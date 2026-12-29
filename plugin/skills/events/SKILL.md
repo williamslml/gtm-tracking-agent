@@ -2,7 +2,7 @@
 name: events
 description: Consulta los eventos publicados en Google Tag Manager, con sus datos, plataformas, estado e historial, y exporta la documentación. Mantiene Knowledge, el vocabulario de eventos y parámetros. Úsala para saber qué se mide, dónde, desde cuándo o qué significa un parámetro.
 argument-hint: "[propiedad, evento o búsqueda]"
-allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_list_event_contracts, mcp__plugin_gtm-tracking_gtm__gtm_update_catalog_description, mcp__plugin_gtm-tracking_gtm__gtm_save_catalog, mcp__plugin_gtm-tracking_gtm__gtm_export_catalog, mcp__plugin_gtm-tracking_gtm__gtm_save_knowledge_event, mcp__plugin_gtm-tracking_gtm__gtm_save_knowledge_parameter
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_list_pending_items, mcp__plugin_gtm-tracking_gtm__gtm_list_event_contracts, mcp__plugin_gtm-tracking_gtm__gtm_update_catalog_description, mcp__plugin_gtm-tracking_gtm__gtm_save_catalog, mcp__plugin_gtm-tracking_gtm__gtm_export_catalog, mcp__plugin_gtm-tracking_gtm__gtm_save_knowledge_event, mcp__plugin_gtm-tracking_gtm__gtm_save_knowledge_parameter
 ---
 
 # Eventos publicados
@@ -17,7 +17,7 @@ Sin pedido, resume lo publicado: cuántos eventos hay por propiedad y cuáles ne
 
 - Usa `gtm_query_catalog` con los filtros del pedido: propiedad, estado, fechas, búsqueda o descripciones que faltan. Si hay más de una página, sigue con `offset` antes de dar un total.
 - Empieza por lo que tiene problemas. Para cada evento di qué mide, dónde, con qué datos y a qué plataformas llega.
-- El catálogo muestra lo publicado. Lo que está en el workspace todavía no cuenta: para eso está `/gtm-tracking:publish`.
+- El catálogo muestra lo publicado. Lo que está en el workspace todavía no está en el sitio: léelo con `gtm_list_pending_items` y cuéntalo aparte.
 - Para el historial, usa `gtm_list_publications`. Aclara que cubre lo que vio el plugin y que el historial completo está en GTM.
 - Que un evento esté publicado no prueba que llegue. Si la pregunta es esa, sigue con `/gtm-tracking:health`.
 
@@ -35,4 +35,4 @@ Sin pedido, resume lo publicado: cuántos eventos hay por propiedad y cuáles ne
 - Los eventos de ecommerce de GA4 mantienen su nombre.
 - Borra con `gtm_delete_knowledge_event` o `gtm_delete_knowledge_parameter` solo si lo pide. Knowledge no cambia lo publicado.
 
-Publicar es de `/gtm-tracking:publish`: no publiques ni reviertas por otro medio. Sugiere un paso siguiente solo si algo lo necesita.
+Publicar es de `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.

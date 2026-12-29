@@ -48,8 +48,6 @@ Si nada necesita atención, dilo primero y da el total revisado.
 | Se activa y llega, pero hay menos | Menos tráfico o el alcance ya no cubre todas las páginas |
 | Cae desde el día de una versión | Un cambio de esa versión |
 
-Si hay que corregir, sigue con `fix`. Si conviene volver atrás, con `rollback`.
-
 ## Leer la auditoría
 
 - **Di el alcance.** Con `monitored` solo se muestran los hallazgos de los eventos elegidos y lo que afecta a todo el contenedor: que no haya problemas ahí no dice nada del resto.
@@ -58,4 +56,4 @@ Si hay que corregir, sigue con `fix`. Si conviene volver atrás, con `rollback`.
 - Separa lo `comprobado` de lo que está `por revisar`.
 - Separa lo que ya está publicado de lo que traen los cambios del workspace.
 - **Di siempre lo que no se revisó** (`notReviewed`) y por qué. No revisado no es lo mismo que correcto.
-- Auditar no autoriza a corregir. Propón el arreglo más importante y espera la respuesta.
+- Auditar no autoriza a corregir.
