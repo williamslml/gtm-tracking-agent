@@ -33,7 +33,7 @@ async function linkAnalytics(extra: object = {}) {
     listCustomDimensions: async () => [{ parameterName: 'planNombre', displayName: 'Plan', scope: 'EVENT' }],
     ...extra,
   } as never);
-  await linkGa4(ALIAS, '30', null);
+  await linkGa4(ALIAS, '30', 'G-ABC1234');
 }
 function publishClientEvents() {
   container.addTag(ga4Event('verPlan', { planNombre: '{{DL - plan}}', seccion: 'home' }));
@@ -115,7 +115,7 @@ describe('analizar las convenciones', () => {
   it('sin nada publicado lo declara', async () => {
     const analysis = await analyzeOne();
     expect(analysis.one.eventNaming.dominant).toBeNull();
-    expect(analysis.notReviewed).toContain(`${ALIAS}: el contenedor todavía no tiene una versión publicada.`);
+    expect(analysis.notReviewed).toContain(`${ALIAS}: el contenedor todavía no tiene una versión publicada, o tu cuenta ya no tiene acceso a él.`);
   });
 });
 

@@ -23,7 +23,7 @@ const PAGE_FILE = /\.(html?|php|aspx?|jsp|cgi)$/;
 
 /** Los hosts escritos tal cual en un valor; en una expresión regular, sin sus escapes. */
 function hostsIn(value: string, isUrl: boolean): string[] {
-  const plain = value.replace(/\\(?=[.\/-])/g, '').trim().toLowerCase();
+  const plain = value.replace(/\\(?=[./-])/g, '').trim().toLowerCase();
   // De una dirección solo cuenta el host: el resto es la ruta.
   const text = isUrl ? (plain.replace(/^\^?(https?\??:\/\/)?/, '').split('/')[0] ?? '') : plain;
   return (text.match(/(?:[a-z0-9-]+\.)+[a-z]{2,}/g) ?? []).filter((host) => !PAGE_FILE.test(host));
