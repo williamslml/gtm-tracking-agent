@@ -22,6 +22,6 @@ Pedido de la persona: $ARGUMENTS
    - lo que no se revisó, y por qué.
 6. Si pide el informe, usa `saveReport` y di dónde quedó. Es un archivo `.md`.
 
-Los nombres de eventos se comparan con las convenciones del cliente, Knowledge y la convención por defecto. Si el cliente tiene su propio estilo y todavía no se guardó, sugiere `/gtm-tracking:client-context` antes de leer esos hallazgos como errores.
+Los nombres de eventos se comparan con las convenciones del cliente, Knowledge y la convención por defecto. Si el cliente tiene su propio estilo y todavía no se guardó, sugiere `/gtm-tracking:client-context` antes de leer esos hallazgos como errores. Si ya se aprendió, `gtm_get_client_context` con `part` dice cómo arma su código (`code`) y qué alimenta cada plataforma (`map`): úsalo para decir a quién afecta un hallazgo, no para darlo por bueno.
 
 La auditoría no cambia nada. No corrijas sin que la persona lo pida, y no publiques ni reviertas por otro medio que `/gtm-tracking:publish`.

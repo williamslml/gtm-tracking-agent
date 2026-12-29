@@ -76,6 +76,8 @@ Cada cliente y cada sitio tienen lo suyo. Para no descubrirlo ni preguntarlo otr
   - Con `conventions.inherited`, la propiedad no tiene eventos propios y sigue lo común del cliente.
   - Con eventos propios gana lo suyo, aunque otra propiedad lo haga distinto. Un `conflicts` se pregunta solo si vas a nombrar algo afectado y la propiedad no tiene su propia forma ni una corrección.
   - Si `stale` trae un motivo, dilo una sola vez, en una línea en **Avisos**, y sigue con el pedido.
+  - `learned` resume cómo arma su código y cuántos envíos tiene el mapa. **Antes de escribir un script o una variable de JavaScript,** pide `part: 'code'` y hazlo a su manera: misma organización, misma forma de leer, de cargar y de evitar duplicados, sin copiar lo de `No copiar`. **Antes de crear, cambiar o quitar un envío,** pide `part: 'map'` y mira quién lo genera, quién lo envía y a qué plataformas llega.
+  - Lo aprendido no baja la exigencia: el HTML personalizado sigue pasando por el validador y sin datos personales.
 - **Cuando descubras una limitación** que va a repetirse, anótala con `gtm_record_client_note` y `kind: 'limitation'`. Por ejemplo, que el sitio bloquea la prueba automática, que el menú del teléfono es otro componente o que su política de contenido no deja cargar jsDelivr.
 - **Cuando la persona decida algo** que vale para después, anótalo con `kind: 'decision'` y su motivo. Por ejemplo, que no se mide cierto formulario o que solo se usa el estilo nativo.
 - Anota hechos del cliente, cortos y sin datos personales. No anotes lo que vale solo para esta conversación.

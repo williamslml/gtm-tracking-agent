@@ -17,7 +17,7 @@ Si lo que pide no existe todavía, o funciona y solo quiere que sea distinto, si
 
 ## Encontrar la causa
 
-Lee lo que ya se sabe del cliente con `gtm_get_client_context`: una limitación anotada puede explicar la falla. Mira también `gtm_list_sdk_updates`: si el evento usa el SDK y una versión nueva corrige justo eso, actualizarlo es parte de la corrección. Reúne después la evidencia, según de dónde venga el problema:
+Lee lo que ya se sabe del cliente con `gtm_get_client_context`: una limitación anotada puede explicar la falla, y el mapa (`part: 'map'`) dice quién genera y quién envía ese evento. Mira también `gtm_list_sdk_updates`: si el evento usa el SDK y una versión nueva corrige justo eso, actualizarlo es parte de la corrección. Reúne después la evidencia, según de dónde venga el problema:
 
 - **Un evento publicado.** Encuéntralo con `gtm_query_catalog` y mira lo que llega a GA4 con `gtm_get_event_trend`. Cuando vayas a corregir, abre la corrección con `gtm_start_correction`, hasta 10 por vez: devuelve además su última prueba. Repite la prueba en el sitio con `gtm_validate_catalog_events`.
 - **Un cambio sin publicar que no pasó la prueba.** Lee el motivo con `gtm_get_pending_item`.
@@ -33,7 +33,7 @@ Si no encuentras la causa, dilo con lo que comprobaste y no cambies nada.
 2. Pide el workspace con `gtm_get_or_create_active_workspace`.
 3. Si el tag es de otra persona, dile que quedará a cargo del plugin y pasará por su QA. Incorpóralo con `gtm_adopt_entity` solo si pidió corregirlo.
 4. Cambia lo mínimo que resuelve la causa. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Mira antes con `gtm_check_impact` qué más usa lo que vas a cambiar o pausar, y dilo.
-5. Si hay duplicados, pausa la copia y di cuál quedó y por qué. Bórrala solo si la persona lo pide, con `gtm_delete_elements`.
+5. Si hay duplicados, confirma primero que lo sean (misma acción, destino, valores y condiciones, como dice «Duplicados» en `events.md`), pausa la copia y di cuál quedó y por qué. Bórrala solo si la persona lo pide, con `gtm_delete_elements`.
 6. Registra el tag con `gtm_register_pending_item` y prueba con `gtm_run_qa`. Después de dos intentos sin éxito, detente y cuenta qué probaste.
 
 Si no hay nada que cambiar en GTM, dilo: la corrección de un evento publicado se cierra solo con un cambio real.

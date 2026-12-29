@@ -30,7 +30,7 @@ const files = readdirSync(skillsDir, { recursive: true, encoding: 'utf8' })
 const handwritten = files.filter((file) => !file.name.includes('/generated/'));
 
 /** Notas de la persona que las skills nombran: no son referencias del plugin. */
-const NOTES = new Set(['catalog.md', 'monitoring.md', 'conventions.md', 'decisions.md', 'limitations.md', 'glossary.md', 'parameters.md', 'containers.md']);
+const NOTES = new Set(['catalog.md', 'monitoring.md', 'conventions.md', 'decisions.md', 'limitations.md', 'glossary.md', 'parameters.md', 'containers.md', 'scripts.md', 'map.md']);
 
 /** Cada herramienta de docs/API.md, con su tipo y los parámetros de su firma. */
 const api = new Map(

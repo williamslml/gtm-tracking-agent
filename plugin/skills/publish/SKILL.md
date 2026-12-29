@@ -30,7 +30,7 @@ Si solo pidió probar, termina aquí.
 
 Con varias propiedades, haz los pasos 1 a 5 en todas antes de pedir cualquier confirmación.
 
-1. Llama a `gtm_review_changes`. Lo que se agrega, cambia o quita y lo que queda en espera va en el resumen.
+1. Llama a `gtm_review_changes`. Lo que se agrega, cambia o quita y lo que queda en espera va en el resumen. Si un cambio toca un envío del mapa del cliente (`gtm_get_client_context` con `part: 'map'`), di qué plataforma lo recibe.
 2. Si pidió publicar o preparar, sigue en el mismo turno con lo que pasó la prueba. Si solo quería ver los cambios, termina aquí.
 3. Lo que no pasó la prueba queda en espera: no detiene lo demás. Dilo.
 4. Prepara la versión con `gtm_prepare_version` y un nombre que diga qué cambia, por ejemplo «Medición de cotizaciones». Usa `itemIds` si eligió solo algunos. No pidas permiso. Di lo que devuelva en `warnings`.
