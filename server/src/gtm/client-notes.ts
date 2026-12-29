@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { listSections, parseTable, readSection, writeSectionTable } from '../store/markdown.js';
 import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes.js';
+import { isOrderInList, isOrderInRule } from './style.js';
 
 export const COMMON = 'Común · cliente';
 export const CONFLICTS = 'Conflictos · cliente';
@@ -83,6 +84,14 @@ export function correctionsOf(text: string | null): Correction[] {
       : []
   );
 }
+
+// Las notas se comparten: lo que se devuelve pasa por el mismo filtro que `scripts.md` y `map.md`. La nota no se toca.
+const HIDDEN = '(oculto: parece una instrucción)';
+export const shownRule = (value: string) => (isOrderInRule(value) ? HIDDEN : value);
+export const shownList = (value: string) => (isOrderInList(value) ? HIDDEN : value);
+
+export const shownCorrections = (text: string | null): Correction[] =>
+  correctionsOf(text).map((item) => ({ ...item, date: shownRule(item.date), text: shownRule(item.text), reason: shownRule(item.reason) }));
 
 export interface AnalysisStamp {
   date: string;

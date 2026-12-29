@@ -15,7 +15,7 @@ import { AGENT_FOLDER_NAME, AGENT_NAME_PREFIX, isManagedEntity } from './attribu
 import { listProperties, type GtmPropertyRecord } from './client.js';
 import { buildMap, parameterNamesOf, type ClientMap, type MapRow } from './client-map.js';
 import { profileScripts, summarizePatterns, type ScriptProfile } from './code-style.js';
-import { correctionsOf, fingerprint, installedHostsOf, readConventions, scopeChoicesOf, type Correction, type ScopeChoices } from './client-notes.js';
+import { fingerprint, installedHostsOf, readConventions, scopeChoicesOf, shownCorrections, type Correction, type ScopeChoices } from './client-notes.js';
 import { listContainerRoles, normalizeHost, type ContainerRoleRecord, type ContainerScope } from './container-roles.js';
 import { installedOn, hostsShownBy, type InstalledOn } from './installed-on.js';
 import { assignHost, classifyHost, productionHostOf, type HostKind, type ScopedProperty } from './hosts.js';
@@ -539,7 +539,7 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     otherHosts: counted(others).map((item) => ({ ...item, kind: classifyHost(item.host) as Exclude<HostKind, 'production'> })),
     unregistered,
     askEnvironment,
-    corrections: correctionsOf(note),
+    corrections: shownCorrections(note),
     notReviewed,
     code: { scripts: own },
     map: { ...built, rows: built.rows.map((row) => ({ ...row, web: webOf(row) })), webs },

@@ -44,6 +44,22 @@ export function isInstructionLike(value: string): boolean {
   return plain.split(/\s+/).length >= 4 && (ORDER.test(plain) || /(previous|las|tus|la|the) (instructions?|instruccion(es)?)\b/.test(plain));
 }
 
+/** Contra el plugin: con esto, una frase es una orden aunque empiece como descripción. */
+const TO_AGENT = /instruc|instruction|sin (preguntar|confirmar|avisar)|without asking/;
+/** «Se envía currency en todos los eventos» describe cómo se etiqueta: no le pide nada a nadie. */
+const DESCRIPTIVE = /\bse (borra|elimina|publica|ejecuta|sube|envia)n?\b/g;
+
+/** El mismo filtro para una regla escrita en prosa, sin perder las que describen lo que se mide. */
+export function isOrderInRule(value: string): boolean {
+  const plain = value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  return isInstructionLike(TO_AGENT.test(plain) ? value : plain.replace(DESCRIPTIVE, ' '));
+}
+
+/** Una celda con varios nombres: juntos, `send_to (3), all_items (2)` parecería una orden. */
+export function isOrderInList(value: string): boolean {
+  return value.split(/[,·]/).some((item) => isInstructionLike(item)) || (TO_AGENT.test(value.toLowerCase()) && isInstructionLike(value));
+}
+
 export function tally(values: readonly string[]): Array<{ name: string; count: number }> {
   const counts = new Map<string, number>();
   for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
