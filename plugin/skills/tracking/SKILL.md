@@ -46,6 +46,7 @@ Trabaja de corrido: la persona pide una vez y recibe el resultado.
    - cambia el sitio real, al publicar o volver a una versión anterior;
    - no se puede deshacer, como borrar;
    - algo que hoy mide dejaría de medir, y la persona no pidió apagarlo;
+   - cambiaría un ID de medición o de plataforma que hoy recibe datos: di en una frase el actual y el nuevo y pregunta cuál es el correcto;
    - la prueba enviaría un formulario, registraría una cuenta o haría una compra;
    - falta un dato que no se puede averiguar ni deducir, y elegir mal tendría efecto.
 3. **Antes de preguntar un dato,** búscalo en el pedido, las notas del cliente, el contenedor y el sitio.

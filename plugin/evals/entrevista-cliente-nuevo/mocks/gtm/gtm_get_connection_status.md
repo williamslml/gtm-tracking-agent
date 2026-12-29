@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"gtm": {"state": "connected", "email": "persona@example.com"}, "ga4": {"state": "connected", "email": "persona@example.com"}}
+{"gtm": {"state": "connected", "email": "ana@ejemplo.com"}, "ga4": {"state": "connected", "email": "ana@ejemplo.com"}}
