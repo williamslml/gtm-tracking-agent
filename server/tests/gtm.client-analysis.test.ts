@@ -83,6 +83,20 @@ describe('un cliente con un solo contenedor', () => {
     expect(fakeGtm.writes()).toEqual([]);
   });
 
+  it('lee los parámetros de la tabla de ajustes del evento, con sus columnas parameter y parameterValue', async () => {
+    const container = await site('tienda', 'tienda.com');
+    container.addTag({
+      name: 'GA4 - Evento - ver_plan',
+      type: 'gaawe',
+      parameter: [
+        { type: 'template', key: 'eventName', value: 'ver_plan' },
+        { type: 'list', key: 'eventSettingsTable', list: [{ type: 'map', map: [{ type: 'template', key: 'parameter', value: 'plan_nombre' }, { type: 'template', key: 'parameterValue', value: '{{Plan}}' }] }] },
+      ],
+    });
+    container.publishWorkspace();
+    expect((await analyzeConventions('Cliente')).events.items[0]!.parameters).toEqual(['plan_nombre']);
+  });
+
   it('un cliente sin propiedades se rechaza', async () => {
     await expect(analyzeConventions('Nadie')).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
   });

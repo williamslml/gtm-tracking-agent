@@ -13,6 +13,7 @@ import { googleSync } from '../stape/sync.js';
 import type { GoogleSnapshot } from '../stape/store.js';
 import { AGENT_FOLDER_NAME, AGENT_NAME_PREFIX, isManagedEntity } from './attribution.js';
 import { listProperties, type GtmPropertyRecord } from './client.js';
+import { rowName } from './parameter-mapper.js';
 import { correctionsOf, fingerprint, readConventions, scopeChoicesOf, type Correction, type ScopeChoices } from './client-notes.js';
 import { listContainerRoles, normalizeHost, type ContainerRoleRecord, type ContainerScope } from './container-roles.js';
 import { assignHost, classifyHost, productionHostOf, type HostKind, type ScopedProperty } from './hosts.js';
@@ -117,7 +118,7 @@ export interface ClientAnalysis {
 /** Datos que envía un tag: las filas de sus tablas nombre/valor y, en un evento del SDK, las claves de su lista. */
 function parameterNamesOf(tag: tagmanager_v2.Schema$Tag | undefined): string[] {
   const names = (tag?.parameter ?? []).flatMap((parameter) => {
-    if (parameter.type === 'list') return (parameter.list ?? []).flatMap((row) => row.map?.find((entry) => entry.key === 'name')?.value ?? []);
+    if (parameter.type === 'list') return (parameter.list ?? []).flatMap((row) => rowName(row) ?? []);
     if (parameter.key === 'html') return [...(parameter.value ?? '').matchAll(/["']?\bkey["']?\s*:\s*['"]([\w.-]{1,60})['"]/g)].map((match) => match[1]!);
     return [];
   });
