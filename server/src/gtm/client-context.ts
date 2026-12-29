@@ -303,6 +303,8 @@ export interface ClientContext {
   conventions: Conventions | null;
   common: Conventions | null;
   corrections: Correction[];
+  /** Reglas de una nota con el formato anterior: orientan, pero no tienen la autoridad de una corrección. */
+  previousRules: Array<{ date: string; text: string }>;
   conflicts: Array<{ concept: string; detail: string }>;
   records: ClientRecord[];
   /** Por qué conviene volver a aprender, o null. */
@@ -361,6 +363,7 @@ export function readClientContext({ alias, client }: Property): Omit<ClientConte
     conventions: own && own.events.length > 0 ? own : common ? { ...common, inherited: true } : own,
     common,
     corrections: correctionsOf(text).filter((item) => item.propertyAlias === null || item.propertyAlias === alias),
+    previousRules: tableOf(text, OLD_RULES).flatMap(([date = '', property = '', rule = '']) => (property.trim() === alias && rule.trim() ? [{ date: date.trim(), text: rule.trim() }] : [])),
     conflicts: tableOf(text, CONFLICTS).map(([concept = '', detail = '']) => ({ concept: bare(concept), detail })),
     records: readRecords(client, alias),
   };

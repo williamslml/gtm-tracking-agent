@@ -235,7 +235,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | `gtm_analyze_conventions(client, offset?, limit?)` | L | Analiza juntas todas las propiedades del cliente, con lo publicado en cada contenedor y lo que llega a cada GA4. |
 | `gtm_save_conventions(client, rules?)` | P | Deja al día lo generado de `conventions.md`. `rules` es una lista de `{propertyAlias?, text}`; sin propiedad, la regla es de todo el cliente. |
 | `gtm_set_client_scope(client, discardContainers?, discardGa4?, testProperties?, productionProperties?)` | P | Anota lo que la persona decidió que no es del cliente y qué propiedades son de pruebas o de producción. No registra ni borra nada. |
-| `gtm_get_client_context(propertyAlias)` | L | Convenciones de la propiedad, lo común, correcciones, conflictos, limitaciones, decisiones y vigencia. |
+| `gtm_get_client_context(propertyAlias)` | L | Convenciones de la propiedad, lo común, correcciones, reglas anteriores, conflictos, limitaciones, decisiones y vigencia. |
 | `gtm_record_client_note(propertyAlias, kind, text, reason?, allProperties?)` | P | Anota una limitación (`limitation`) en `limitations.md`, una decisión (`decision`) en `decisions.md` o una corrección (`correction`) en `conventions.md`. |
 
 **Análisis.** Lee cada contenedor publicado una vez y cada propiedad de GA4 una vez, con `hostName`, `eventName` y, si algún alcance es por rutas, `pagePath`. El período son los 28 días completos hasta ayer, y lee hasta 100 000 filas por GA4. Analiza hasta 30 propiedades. Devuelve:
@@ -251,7 +251,7 @@ Un fallo en un contenedor o en una GA4 no detiene lo demás, y con la cuota agot
 
 **Guardar.** Reutiliza lo analizado en los últimos 10 minutos si no cambiaron las propiedades, lo publicado ni el alcance. Reescribe solo lo generado. Lo de una propiedad que no se pudo leer se conserva, y si no se pudo leer ninguna, no escribe. Rechaza una regla que parezca una instrucción. Devuelve `contradictions`: correcciones que dicen un estilo de nombres distinto del que se ve; la corrección se mantiene.
 
-**Leer.** Una propiedad sin eventos propios recibe lo común con `inherited`. `stale` dice en una frase por qué conviene volver a aprender: pasaron más de 30 días, o hay una propiedad, una dirección o un contenedor nuevo. No consulta a Google.
+**Leer.** Una propiedad sin eventos propios recibe lo común con `inherited`. `previousRules` trae las reglas de una nota con el formato anterior: orientan, pero una corrección, lo pedido y lo aprendido valen más. `stale` dice en una frase por qué conviene volver a aprender: pasaron más de 30 días, o hay una propiedad, una dirección o un contenedor nuevo. No consulta a Google.
 
 - Orden para nombrar un evento nuevo: lo que pide la persona, las convenciones del cliente, con sus correcciones primero, Knowledge y, por último, la convención por defecto.
 - Las reglas y anotaciones tienen entre 3 y 300 caracteres; hasta 20 reglas por guardado y 100 anotaciones de cada tipo por propiedad. No llevan datos personales ni secretos.

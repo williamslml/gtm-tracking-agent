@@ -26,6 +26,7 @@ Todo es por cliente. Elige el cliente con `gtm_list_properties`: con uno solo, u
 Cuenta lo guardado en tres bloques: **Convenciones**, **Limitaciones** y **Decisiones**, con el motivo de cada decisión si lo tiene. Si uno está vacío, dilo en una línea. No agregues nada que no esté guardado.
 
 - Lo de `corrections` vale por encima de lo aprendido: cuéntalo así.
+- `previousRules` son reglas de una nota anterior: cuéntalas como tales, sin darles el peso de una corrección.
 - Con `conventions.inherited`, la propiedad no tiene eventos propios y sigue lo común del cliente.
 - Cuenta los `conflicts` mostrando las dos formas, sin elegir ni promediar.
 - Si `stale` trae un motivo, dilo en una línea y ofrece volver a aprender. No lo hagas sin que lo pida.

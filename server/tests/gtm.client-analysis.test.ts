@@ -273,7 +273,7 @@ describe('volver a aprender', () => {
     expect((await getClientContext('tienda')).corrections).toMatchObject([{ propertyAlias: null, text: 'Los eventos van en camelCase.' }]);
   });
 
-  it('una nota con el formato anterior se lee y sus reglas pasan a Correcciones sin perderse', async () => {
+  it('una nota con el formato anterior conserva sus reglas, sin la autoridad de una corrección', async () => {
     await site('tienda', 'tienda.com', { add_to_cart: {} });
     await saveConventions('Cliente');
     writeFileSync(
@@ -286,7 +286,9 @@ describe('volver a aprender', () => {
     await saveConventions('Cliente', [{ text: 'Los eventos van en snake_case.' }]);
     expect(note()).toContain('Apunte viejo.');
     expect(note()).toMatch(/## Reglas anteriores · cliente[\s\S]*\| tienda \| Todo evento lleva seccion\. \|/);
-    expect((await getClientContext('tienda')).corrections).toEqual([]);
+    const after = await getClientContext('tienda');
+    expect(after.corrections).toEqual([]);
+    expect(after.previousRules).toEqual([{ date: expect.any(String), text: 'Todo evento lleva seccion.' }]);
   });
 });
 

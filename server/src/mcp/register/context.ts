@@ -47,7 +47,7 @@ export function registerContextTools(tool: Registrar): void {
   tool('gtm_get_client_context', {
     title: 'Ver lo que ya se sabe del cliente',
     description:
-      'Devuelve las convenciones de la propiedad (conventions, null si todavía no se analizó; con inherited son las comunes del cliente), lo común, las correcciones de la persona, que valen por encima de lo generado, los conflictos entre propiedades, las limitaciones y decisiones (records) y stale, por qué conviene volver a aprender. Léelo antes de crear, corregir o publicar.',
+      'Devuelve las convenciones de la propiedad (conventions, null si todavía no se analizó; con inherited son las comunes del cliente), lo común, las correcciones de la persona, que valen por encima de lo generado, previousRules (reglas de una nota anterior: orientan, sin la autoridad de una corrección), los conflictos entre propiedades, las limitaciones y decisiones (records) y stale, por qué conviene volver a aprender. Léelo antes de crear, corregir o publicar.',
     input: { propertyAlias: aliasParam },
     access: 'read',
     run: ({ propertyAlias }) => getClientContext(propertyAlias),
