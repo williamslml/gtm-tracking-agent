@@ -2914,9 +2914,12 @@
             _flowStep: i,
           });
         }
-        this._sweepFlows();
+        var self = this;
+        // Un recorrido vencido envía su aviso: también espera a que la persona abra la página.
+        whenActivated(function () {
+          self._sweepFlows();
+        });
         if (!this._flowTimer) {
-          var self = this;
           this._flowTimer = setInterval(function () {
             self._sweepFlows();
           }, FLOW_SWEEP_MS);
@@ -3003,6 +3006,7 @@
 
       /** Quita los recorridos vencidos y, si el flujo lo pide, avisa de cada uno con `otherwise`. */
       _sweepFlows: function () {
+        if (document.prerendering) return;
         var self = this;
         for (var id in this._flows) {
           if (!Object.prototype.hasOwnProperty.call(this._flows, id)) continue;

@@ -522,6 +522,29 @@ describe('SDK - detección', () => {
     await site.close();
   });
 
+  it('una página cargada por adelantado no avisa de un recorrido vencido hasta que se abre', async () => {
+    const site = await open({
+      before: () => {
+        localStorage.setItem('tracker_flow_pago', JSON.stringify([{ s: 1, t: 1, m: {} }]));
+        Object.defineProperty(document, 'prerendering', { configurable: true, get: () => !(window as any).abierta });
+      },
+      events: [
+        {
+          ...{ id: 'pago', name: 'pago', eventType: 'custom' },
+          steps: [click, { trigger: 'copy', selector: '#go' }],
+          otherwise: { name: 'abandono' },
+        },
+      ],
+    });
+    expect(await site.names()).toEqual([]);
+    await site.page.evaluate(() => {
+      Object.assign(window, { abierta: true });
+      document.dispatchEvent(new Event('prerenderingchange'));
+    });
+    expect(await site.names()).toEqual(['abandono']);
+    await site.close();
+  });
+
   it('una página cargada por adelantado no mide red, almacenamiento ni mensajes hasta que se abre', async () => {
     const custom = { eventType: 'custom' };
     const site = await open({
