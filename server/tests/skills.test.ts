@@ -170,6 +170,13 @@ describe('herramientas nombradas', () => {
     expect(of('client-context').filter((tool) => /^[GB]/.test(api.get(tool)!.type))).toEqual([]);
   });
 
+  it('client-context busca la web que falta en las páginas ya confirmadas antes de preguntarla', () => {
+    const { text } = skills.find((skill) => skill.dir === 'client-context')!;
+    const roles = text.split(/\r?\n/).find((line) => line.startsWith('4. **Roles.**'))!;
+    expect(roles).toContain('pages[].containerIds');
+    expect(roles).toContain('`missing`');
+  });
+
   it('usa parámetros que están en la firma', () => {
     const used: Array<[string, string]> = [
       ['gtm_audit_container', 'checkSite'],
