@@ -1,11 +1,8 @@
 /** Un dato que salió del sitio, antes de guardarlo o mostrarlo: sin credenciales ni datos personales. */
 import type { QASuiteResult } from '../browser/types.js';
 import { fixedPersonalData } from '../gtm/personal-data.js';
-import { hasEmail, hideEmails } from '../lib/email.js';
-import { redactDeep, redactSecrets } from '../lib/redact.js';
-
-/** Sin credenciales ni correos, también los codificados. */
-const cleanText = (text: string): string => hideEmails(redactSecrets(text));
+import { hasEmail } from '../lib/email.js';
+import { cleanForReport as cleanText, isSecretName, redactDeep } from '../lib/redact.js';
 
 export type Value = string | number | boolean;
 
@@ -40,14 +37,18 @@ function decoded(text: string): string {
   return result;
 }
 
-/** Una parte de la ruta que es un correo, un teléfono o un documento. */
+/** Lo que sigue a `/reset-password/` o `/token/` es la credencial, salvo que sea una palabra. */
+const isPathSecret = (previous: string | undefined, text: string): boolean =>
+  previous !== undefined && isSecretName(previous) && (/\d/.test(text) || text.length >= 16);
+
+/** Una parte de la ruta que es un correo, un teléfono, un documento o una credencial. */
 function cleanPath(path: string): string {
   return path
     .split('/')
-    .map((part) => {
+    .map((part, index, parts) => {
       const text = decoded(part);
       const isNumber = !/\p{L}/u.test(text) && text.replace(/\D/g, '').length >= 7;
-      return isNumber || hasEmail(text) ? '[oculto]' : part;
+      return isNumber || hasEmail(text) || isPathSecret(parts[index - 1], text) ? '[oculto]' : part;
     })
     .join('/');
 }

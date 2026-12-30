@@ -11,6 +11,12 @@ describe('datos personales en rutas y con varias codificaciones', () => {
     expect(cleanValue('dl', 'https://sitio.com/cliente/12345678')).toBe('https://sitio.com/cliente/[oculto]');
     expect(cleanValue('ep.path', '/cliente/12345678#/ver/ana@mail.com')).toBe('/cliente/[oculto]#/ver/[oculto]');
     expect(cleanValue('dl', 'https://ana:clave@sitio.com/a')).toBe('https://sitio.com/a');
+    expect(cleanValue('dl', 'https://sitio.com/reset-password/k3jXa9/fin')).toBe(
+      'https://sitio.com/reset-password/[oculto]/fin'
+    );
+    expect(cleanValue('dl', 'https://sitio.com/reset-password/gracias')).toBe(
+      'https://sitio.com/reset-password/gracias'
+    );
   });
 
   it('codificada una, dos o tres veces', () => {
