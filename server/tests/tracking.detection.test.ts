@@ -185,6 +185,16 @@ describe('providers (match + parse)', () => {
     expect(tiktokProvider.validate(hit).join(' ')).toMatch(/No se pudo leer el envío de TikTok/);
   });
 
+  it('Meta: el registro de atribución que acompaña al envío no cuenta como otro evento', () => {
+    const query = 'id=111222333444555&ev=Purchase&cd[value]=10';
+    const { hits } = analyzeTrackingRequests([
+      req({ url: `https://www.facebook.com/tr/?${query}` }),
+      req({ url: `https://www.facebook.com/privacy_sandbox/pixel/register/trigger/?${query}` }),
+      req({ url: 'https://www.facebook.com/tr/?id=111222333444555&ev=Microdata' }),
+    ]);
+    expect(hits.map((hit) => hit.event)).toEqual(['Purchase']);
+  });
+
   it('reconoce el resto de las plataformas por su hit real', () => {
     const casos: Array<[string, string, string]> = [
       ['https://px.ads.linkedin.com/collect?pid=1234567&conversionId=9876543', 'linkedin', '9876543'],
