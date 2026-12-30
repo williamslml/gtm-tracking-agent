@@ -10,13 +10,26 @@ import type { QASuiteResult } from '../browser/types.js';
 import { looksLikeExternalBlock } from '../browser/external-block.js';
 import { PREVIEW_NOT_SERVED } from '../browser/route-interceptor.js';
 import { PAGE_PROBLEMS_SEPARATOR } from '../browser/qa-checks.js';
+import { NOT_EMITTED_BY_CONFIG, UNATTRIBUTABLE } from '../browser/attribution.js';
 
 export const MAX_RETRIES_PER_ITEM = 3;
 
 export type FailureCategory =
-  'external_block' | 'preview_not_served' | 'selector_not_found' | 'misconfigured_trigger_or_dynamic_render' | 'empty_parameter' | 'unknown';
+  'external_block' | 'preview_not_served' | 'unattributable' | 'selector_not_found' | 'misconfigured_trigger_or_dynamic_render' | 'empty_parameter' | 'unexpected_count' | 'intermittent' | 'wrong_event_name' | 'invalid_test' | 'emitter_failed' | 'unknown';
 
 export type QaAction = 'approved' | 'retry' | 'in_review';
+
+/** Fallos que redacta el propio plugin: su texto ya es la causa y repetir la prueba no la cambia. */
+const OWN_FAILURES: ReadonlyArray<[RegExp, FailureCategory]> = [
+  [/^(Contrato por plataforma: )?se esperaban \d+ /i, 'unexpected_count'],
+  [/^El item es INTERMITENTE/, 'intermittent'],
+  [/^El evento llegó con event_name /, 'wrong_event_name'],
+  [/^El item no tiene nada que validar/, 'invalid_test'],
+  [/^El emisor nunca disparó/, 'emitter_failed'],
+];
+
+/** Igual, pero el tag todavía puede llegar a disparar. */
+const OWN_NOT_FIRED = /^(No se vio ningún request|Timeout: el SDK de la página no registró)/;
 
 export interface FailureClassification {
   action: QaAction;
@@ -68,6 +81,22 @@ export function classifyFailure(result: QASuiteResult, attempt: number): Failure
   // El sitio carga GTM desde su propio dominio o no lo tiene en esa página: repetir no lo cambia.
   if (message.startsWith(PREVIEW_NOT_SERVED)) {
     return needsReview('preview_not_served', `${message.split(' | ')[0]!} Comprueba que sea la página correcta. Si el sitio carga GTM desde su propio dominio, pruébalo con la vista previa de GTM y apruébalo a mano.`);
+  }
+
+  // Antes que las reglas por palabras: el detalle nombra claves como "selector".
+  if (message.startsWith(UNATTRIBUTABLE)) {
+    return needsReview('unattributable', `${message.split(PAGE_PROBLEMS_SEPARATOR)[0]!} Corrígelo y vuelve a probar, o compruébalo con la vista previa de GTM y apruébalo a mano.`);
+  }
+  if (message.startsWith(NOT_EMITTED_BY_CONFIG)) {
+    return retryOrGiveUp(attempt, 'misconfigured_trigger_or_dynamic_render', 'Este tag todavía no envió el evento. Se vuelve a intentar.', message.split(PAGE_PROBLEMS_SEPARATOR)[0]!.slice(0, 400));
+  }
+
+  // También antes que las reglas por palabras: estos textos nombran "selector" o el dataLayer.
+  const cause = message.split(PAGE_PROBLEMS_SEPARATOR)[0]!.slice(0, 400);
+  const own = OWN_FAILURES.find(([pattern]) => pattern.test(cause));
+  if (own) return needsReview(own[1], cause);
+  if (OWN_NOT_FIRED.test(cause)) {
+    return retryOrGiveUp(attempt, 'misconfigured_trigger_or_dynamic_render', `${cause} Se vuelve a intentar.`, cause);
   }
 
   // Falla del contrato por plataforma (`tracking/expectations.ts`): el hit no apareció, o apareció sin el

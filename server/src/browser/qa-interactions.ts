@@ -64,16 +64,23 @@ export async function waitForTrackerRegistration(
 ): Promise<void> {
   const id = eventConfig?.id;
   if (typeof id !== 'string' || id === '') return;
-  await page.waitForFunction(
+  const registration = page.waitForFunction(
     (eventId: string) => {
-      const tracker = (globalThis as unknown as { tracker?: { registerEvent?: unknown; _events?: Record<string, unknown>; _flows?: Record<string, unknown> } })
+      type Registry = Record<string, unknown>;
+      const tracker = (globalThis as unknown as { tracker?: { registerEvent?: unknown; _events?: Registry; _flows?: Registry; _multiTriggerState?: Registry } })
         .tracker;
-      // Un evento con pasos se guarda como flujo, no como evento suelto.
-      return Boolean(tracker?.registerEvent && tracker._events && (tracker._events[eventId] || tracker._flows?.[eventId]));
+      // Un evento con pasos se guarda como flujo, y uno con varios disparadores, con un id por cada uno.
+      return Boolean(tracker?.registerEvent && tracker._events && (tracker._events[eventId] || tracker._flows?.[eventId] || tracker._multiTriggerState?.[eventId]));
     },
     id,
     { timeout: timeoutMs, polling: 100 }
   );
+  try {
+    await registration;
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== 'TimeoutError') throw error;
+    throw new Error(`Timeout: el SDK de la página no registró el evento "${id}" en ${timeoutMs / 1000} segundos. Revisa que el tag del evento dispare en esa página.`, { cause: error });
+  }
 }
 
 /**

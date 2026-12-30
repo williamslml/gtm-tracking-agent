@@ -66,5 +66,18 @@ export async function gtm_cleanup_discarded_versions(propertyAlias: string, vers
   if (foreign.length > 0) {
     throw new AppError('VALIDATION_ERROR', `No se borró ninguna: estas versiones no son de prueba del plugin: ${foreign.join(', ')}. Si ya no sirven, bórralas en GTM.`);
   }
-  for (const id of versionIds) await client.deleteVersion(property, id);
+  const deleted: string[] = [];
+  const failed: string[] = [];
+  for (const id of versionIds) {
+    await client.deleteVersion(property, id).then(
+      () => deleted.push(id),
+      () => failed.push(id)
+    );
+  }
+  if (failed.length > 0) {
+    throw new AppError(
+      'GTM_API_ERROR',
+      `Se borraron: ${deleted.join(', ') || 'ninguna'}. No se pudieron borrar: ${failed.join(', ')}. GTM no deja borrar la versión más reciente de un contenedor: se podrá cuando exista otra.`
+    );
+  }
 }
