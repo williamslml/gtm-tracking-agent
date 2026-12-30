@@ -20,11 +20,12 @@ interface SdkManifest {
 }
 interface SdkBuild {
   FILE_NAME: string;
+  installBlock(manifest: SdkManifest): string;
   buildSdk(options?: { source?: string; release?: unknown }): { content: string; manifest: SdkManifest };
 }
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const { buildSdk, FILE_NAME } = createRequire(import.meta.url)('../../sdk/build.cjs') as SdkBuild;
+const { buildSdk, installBlock, FILE_NAME } = createRequire(import.meta.url)('../../sdk/build.cjs') as SdkBuild;
 const source = "window.__trackingSdkVersion = '3.2.1'; window.tracker = {};";
 const COMMIT = 'a'.repeat(40);
 const unpublished = { repository: 'prueba/sdk', published: null };
@@ -103,6 +104,45 @@ describe('construcción', () => {
         release: { ...unpublished, published: { version: '3.2.0', commit: COMMIT }, sizeLimits: limits },
       }).manifest.commit
     ).toBeNull();
+  });
+});
+
+describe('código de instalación', () => {
+  /** Ejecuta el código de la guía en una página de mentira. */
+  const install = (window: Record<string, unknown>) => {
+    const code = /<script>([\s\S]*)<\/script>/.exec(installBlock(manifest))![1]!;
+    const listeners = new Map<string, (event: object) => void>();
+    const scripts: Record<string, unknown>[] = [];
+    const document = {
+      addEventListener: (type: string, listener: (event: object) => void) => listeners.set(type, listener),
+      removeEventListener: (type: string) => listeners.delete(type),
+      createElement: () => ({}),
+      head: { appendChild: (script: Record<string, unknown>) => scripts.push(script) },
+    };
+    new Function('window', 'document', 'location', code)(window, document, { pathname: '/' });
+    return { listeners, scripts };
+  };
+
+  it('pide el archivo exacto, anota los clics tempranos y deja de escuchar cuando el SDK llega', () => {
+    const window: Record<string, unknown> = {};
+    const { listeners, scripts } = install(window);
+    expect(scripts).toEqual([
+      expect.objectContaining({
+        src: expect.stringContaining(`@${manifest.commit}/sdk/releases/${manifest.version}/`),
+        integrity: manifest.integrity,
+        crossOrigin: 'anonymous',
+      }),
+    ]);
+    listeners.get('click')!({ type: 'click', target: {} });
+    expect(window.trackerQueue).toHaveLength(1);
+    window.__trackingSdkDispatcher = true;
+    listeners.get('click')!({ type: 'click', target: {} });
+    expect(window.trackerQueue).toHaveLength(1);
+    expect(listeners.size).toBe(0);
+  });
+
+  it('no pide el SDK si el sitio ya lo tiene', () => {
+    expect(install({ __trackingSdkDispatcher: true })).toEqual({ listeners: new Map(), scripts: [] });
   });
 });
 

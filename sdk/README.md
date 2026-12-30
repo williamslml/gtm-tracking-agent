@@ -29,10 +29,17 @@ Copia este código completo. Ya trae la última versión publicada, con su direc
     ecommerce: function (name, data, ecommerce) { queue.push(['ecommerce', name, data, ecommerce]); }
   };
 
+  // Si el sitio ya cargó el SDK por otro lado, no lo pide otra vez.
+  if (window.__trackingSdkDispatcher) return;
+
   // Clics y envíos que ocurren mientras el archivo viaja: el SDK los mide al llegar.
   var count = 0;
   function note(e) {
-    if (window.__trackingSdkDispatcher) return;
+    if (window.__trackingSdkDispatcher) {
+      document.removeEventListener('click', note, true);
+      document.removeEventListener('submit', note, true);
+      return;
+    }
     if (e.target && count++ < 20) queue.push(['early', e.type, e.target, location.pathname, Date.now()]);
   }
   document.addEventListener('click', note, true);
