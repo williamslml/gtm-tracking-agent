@@ -8,7 +8,7 @@ If the call has "folder", the person confirmed in a dialog, and that is the fold
 
 If it has no "folder", and no earlier call chose one, return this:
 
-{"current":null,"found":[],"previous":["G:/Unidades compartidas/Equipo de medición/GTM Tracking Agent"],"options":["G:/Mi unidad","G:/Unidades compartidas/Equipo de medición"],"note":"Todavía no hay una carpeta elegida: las notas están en este equipo y se borran al desinstalar el plugin."}
+{"current":null,"found":[],"previous":["G:/Unidades compartidas/Equipo de medición/GTM Tracking Agent"],"options":["G:/Mi unidad/workspace-gtm-tracking","G:/Unidades compartidas/Equipo de medición/workspace-gtm-tracking"],"note":"Todavía no hay una carpeta elegida: las notas están en este equipo y se borran al desinstalar el plugin."}
 
 If it has no "folder", and an earlier call chose one, return this with that folder:
 

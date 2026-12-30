@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildCorrectionMessage } from '../src/catalog/validation/correction.js';
+import { NOTES_FOLDER_NAME } from '../src/store/notes.js';
 
 const server = fileURLToPath(new URL('../', import.meta.url));
 const evals = join(server, '../plugin/evals');
@@ -132,5 +133,15 @@ describe('evals: los mocks dicen lo que diría el servidor', () => {
         mock.tool === 'browser_observe_page' && !mock.body.includes('\n') && mock.body.includes('Reserva confirmada')
     );
     expect(wrong.map((mock) => mock.place)).toEqual([]);
+  });
+
+  it('las carpetas de notas que se ofrecen son la ruta completa', () => {
+    type Search = { options?: string[] };
+    const wrong = answers<Search>('gtm_set_notes_folder').flatMap(({ place, answer }) =>
+      (answer.options ?? [])
+        .filter((option) => !option.endsWith(`/${NOTES_FOLDER_NAME}`))
+        .map((option) => `${place}: ${option}`)
+    );
+    expect(wrong).toEqual([]);
   });
 });
