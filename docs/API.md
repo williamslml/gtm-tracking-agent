@@ -242,7 +242,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 
 | Herramienta | Tipo | Qué hace |
 | --- | --- | --- |
-| `gtm_query_catalog(filters, offset?, limit?)` | L | Eventos publicados, leídos de GTM, con su estado. Si más de un trigger activa el evento, los demás van en `otherTriggers`. |
+| `gtm_query_catalog(filters, offset?, limit?)` | L | Eventos publicados, leídos de GTM, con su estado. Si más de un trigger activa el evento, los demás van en `otherTriggers`. Un tag del SDK que envía más de un evento (otro `registerEvent` o el `otherwise` de un recorrido) tiene una fila por evento; las que no son la principal llevan `secondary: true`, sin prueba guardada ni salud propia del sitio. |
 | `gtm_export_catalog(filters)` | P | Guarda en un informe `.md` los eventos que cumplen un filtro, en `<Cliente>/reports/`. Sin `propertyAlias`, uno por cliente. Devuelve `files`. |
 | `gtm_save_catalog(propertyAlias?)` | P | Deja al día `catalog.md` con todos los eventos publicados del cliente, o de todos. |
 | `gtm_save_implementation_report(propertyAlias, source, rows)` | P | Guarda en un informe `.md` del cliente el resultado de cada fila de un archivo de implementación. |

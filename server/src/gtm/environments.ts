@@ -2,7 +2,7 @@
  * Environments de la API de GTM, el mecanismo del QA de navegador. `gtm_bind_qa_environment` usa el
  * environment estándar `latest` en solo lectura.
  *
- * No se crea uno propio porque crearlo o reautorizarlo exige permiso Publish, que el plugin no usa (ver
+ * No se crea uno propio porque crearlo o reautorizarlo exige permiso Publish, que el plugin no usa para environments (ver
  * SECURITY.md). `latest` ya existe en todo contenedor, trae su `authorizationCode` y **sirve la última
  * versión CREADA**, no la publicada: justo la que el ciclo de QA acaba de crear.
  *
