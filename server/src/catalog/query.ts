@@ -34,6 +34,19 @@ const log = childLogger('catalog.query');
 /** Cuántas publicaciones anteriores se miran para encontrar eventos eliminados y fechar los cambios de estado. */
 const LOOKBACK = 3;
 
+export interface TriggerSummary {
+  triggerName: string;
+  triggerType: string | null;
+  triggerConditionDetail: string | null;
+}
+
+/** Los que GTM trae de fábrica no figuran en la versión: solo se conocen por su ID. */
+const BUILT_IN_TRIGGERS: Record<string, tagmanager_v2.Schema$Trigger> = {
+  '2147479553': { name: 'All Pages', type: 'pageview' },
+  '2147479572': { name: 'Consent Initialization - All Pages', type: 'consentInit' },
+  '2147479573': { name: 'Initialization - All Pages', type: 'init' },
+};
+
 export interface CatalogRow {
   /** `propiedad:ID de tag`. */
   id: string;
@@ -48,6 +61,8 @@ export interface CatalogRow {
   triggerType: string | null;
   /** Condiciones del trigger en JSON; null si no tiene. */
   triggerConditionDetail: string | null;
+  /** Los demás triggers que también lo activan. */
+  otherTriggers?: TriggerSummary[];
   /** Cómo detecta la acción un evento del SDK; null si el tag no lo declara. */
   detection: string | null;
   parameters: CatalogParameter[];
@@ -144,6 +159,7 @@ type TagEvent = Pick<
   | 'triggerName'
   | 'triggerType'
   | 'triggerConditionDetail'
+  | 'otherTriggers'
   | 'detection'
   | 'parameters'
   | 'fixed'
@@ -153,6 +169,14 @@ type TagEvent = Pick<
   | 'expectedInGa4'
   | 'configFingerprint'
 >;
+
+function summaryOf(trigger: tagmanager_v2.Schema$Trigger | undefined): TriggerSummary {
+  return {
+    triggerName: trigger?.name ? stripAgentPrefix(trigger.name) : 'sin trigger asociado',
+    triggerType: trigger?.type ?? null,
+    triggerConditionDetail: conditionsOf(trigger),
+  };
+}
 
 export function eventsInVersion(
   propertyAlias: string,
@@ -171,7 +195,9 @@ export function eventsInVersion(
     const known = extractTagEventName(tag) ?? sdkEvent;
     // Lo que no creó el plugin y no declara un evento es un tag base, no un evento.
     if (!known && !managed) return [];
-    const trigger = version.trigger?.find((item) => item.triggerId === tag.firingTriggerId?.[0]);
+    const [first, ...others] = (tag.firingTriggerId ?? []).flatMap(
+      (id) => version.trigger?.find((item) => item.triggerId === id) ?? BUILT_IN_TRIGGERS[id] ?? []
+    );
     return [
       {
         id: `${propertyAlias}:${tag.tagId}`,
@@ -181,9 +207,8 @@ export function eventsInVersion(
         tagName,
         tagType: tag.type ?? null,
         platform: platformLabel(tag, version.customTemplate ?? [], sdkEvent !== null),
-        triggerName: trigger?.name ? stripAgentPrefix(trigger.name) : 'sin trigger asociado',
-        triggerType: trigger?.type ?? null,
-        triggerConditionDetail: conditionsOf(trigger),
+        ...summaryOf(first),
+        ...(others.length > 0 ? { otherTriggers: others.map(summaryOf) } : {}),
         detection: sdkEvent !== null ? describeSdkAction(readSdkEvent(tag)!.config).detection : null,
         parameters: mapGtmParameters(tag.parameter),
         fixed: fixedValues(tag),

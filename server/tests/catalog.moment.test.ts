@@ -45,6 +45,44 @@ describe('lo que se escribe en el catálogo compartido', () => {
   });
 });
 
+describe('cuándo se activa un tag', () => {
+  const custom = (triggerId: string, value: string) => ({
+    triggerId,
+    name: value,
+    type: 'customEvent',
+    customEventFilter: [
+      {
+        type: 'equals',
+        parameter: [
+          { key: 'arg0', value: '{{_event}}' },
+          { key: 'arg1', value },
+        ],
+      },
+    ],
+  });
+  const when = (firingTriggerId: string[]) =>
+    momentOf(
+      eventsInVersion(
+        'sitio',
+        {
+          tag: [{ tagId: '1', name: 'x', type: 'gaawe', firingTriggerId }],
+          trigger: [custom('1', 'uno'), custom('2', 'dos')],
+        },
+        new Set(['1'])
+      )[0]!
+    );
+
+  it('entiende los triggers que GTM trae de fábrica', () => {
+    expect(when(['2147479553'])).toBe('Al cargar la página');
+    expect(when(['2147479573'])).toBe('Al empezar la página');
+    expect(when([])).toBe('Sin un momento definido');
+  });
+
+  it('con varios triggers los dice todos', () => {
+    expect(when(['1', '2'])).toBe('Cuando el sitio avisa «uno»; o cuando el sitio avisa «dos»');
+  });
+});
+
 describe('cuándo se activa un evento del SDK', () => {
   it('dice la acción de su configuración y no el trigger que lo registra', () => {
     expect(moment({ name: 'a', trigger: 'click', selector: '#b' })).toBe('Al hacer clic');

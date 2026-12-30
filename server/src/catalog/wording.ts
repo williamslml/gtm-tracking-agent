@@ -22,6 +22,8 @@ const OPERATORS: Record<string, string> = {
 };
 
 const MOMENTS: Record<string, string> = {
+  consentinit: 'Al empezar la página, antes que lo demás',
+  init: 'Al empezar la página',
   pageview: 'Al cargar la página',
   domready: 'Cuando la página termina de armarse',
   windowloaded: 'Cuando la página termina de cargar',
@@ -66,13 +68,23 @@ interface Condition {
   parameter?: Array<{ key?: string; value?: string }>;
 }
 
-/** Cuándo se activa, sin nombres de GTM. */
-export function momentOf(trigger: {
+interface TriggerWords {
   triggerName: string;
   triggerType: string | null;
   triggerConditionDetail: string | null;
   detection?: string | null;
-}): string {
+}
+
+/** Cuándo se activa, sin nombres de GTM. Con varios triggers, todos: basta uno. */
+export function momentOf({ otherTriggers = [], ...trigger }: TriggerWords & { otherTriggers?: TriggerWords[] }): string {
+  // Un evento del SDK se activa por su configuración; sus triggers solo lo registran.
+  const isSdkEvent = trigger.detection && trigger.detection !== 'sin dato';
+  return [...new Set([trigger, ...(isSdkEvent ? [] : otherTriggers)].map(momentOfTrigger))]
+    .map((moment, i) => (i === 0 ? moment : moment.replace(/^(Al|Cuando) /, (word) => word.toLowerCase())))
+    .join('; o ');
+}
+
+function momentOfTrigger(trigger: TriggerWords): string {
   const type = canonicalTriggerType(trigger.triggerType);
   const detail = trigger.triggerConditionDetail
     ? (JSON.parse(trigger.triggerConditionDetail) as Condition[] | Record<string, Condition[]>)
