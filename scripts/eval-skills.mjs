@@ -12,12 +12,18 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 const plugin = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugin');
+const found = spawnSync('claude', ['--version'], { stdio: 'ignore' });
+if (found.error) {
+  console.error('No se encontró el programa claude. Instala Claude Code, abre otra terminal y vuelve a intentarlo.');
+  process.exit(1);
+}
+
 const data = mkdtempSync(join(tmpdir(), 'gtm-eval-'));
 const client = new Client({ name: 'eval-skills', version: '1.0.0' });
 try {
   await client.connect(
     new StdioClientTransport({
-      command: 'node',
+      command: process.execPath,
       args: [join(plugin, 'server', 'index.mjs')],
       env: { ...process.env, GTM_AGENT_DATA_DIR: data },
     })
@@ -30,4 +36,6 @@ try {
 }
 
 const options = ['--runs', '1', '--ablation', 'none', '--no-publish', '--trust-plugin', ...process.argv.slice(2)];
-process.exitCode = spawnSync('claude', ['plugin', 'eval', plugin, ...options], { stdio: 'inherit' }).status ?? 1;
+const result = spawnSync('claude', ['plugin', 'eval', plugin, ...options], { stdio: 'inherit' });
+if (result.status === null) console.error(`Las evals se interrumpieron: ${result.error?.message ?? result.signal}.`);
+process.exitCode = result.status ?? 1;
