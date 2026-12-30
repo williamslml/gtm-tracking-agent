@@ -1,7 +1,7 @@
 ---
 description: Para medir un resultado busca la señal real en vez del clic del intento
 max_turns: 30
-timeout_seconds: 400
+timeout_seconds: 600
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
