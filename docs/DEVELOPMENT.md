@@ -2,12 +2,11 @@
 
 ## Preparar
 
-Windows, Node 22 o posterior y Edge o Chrome.
+Windows, Node 22.13 o posterior y Edge o Chrome. Para usar el plugin alcanza con Node 22.1: las pruebas piden más.
 
 ```bash
-npm install
-npm run sdk:build
-node scripts/build-plugin.mjs
+npm ci
+npm run check
 ```
 
 Para probar el plugin sin instalarlo, desde la raíz:
@@ -22,16 +21,23 @@ Después de un cambio, empaqueta otra vez y ejecuta `/reload-plugins`. Usa una c
 
 | Orden | Qué hace |
 | --- | --- |
-| `npm run typecheck --workspace=server` | Comprueba los tipos. |
-| `npm run lint --workspace=server` | ESLint. |
-| `npm run test --workspace=server` | Pruebas ([TESTING](TESTING.md)). |
+| `npm run check` | Todo lo que tiene que pasar antes de integrar: lo generado al día, los `.md`, los tipos, ESLint y las pruebas. |
+| `npm run typecheck` | Tipos del servidor, los scripts, el hook y la construcción del SDK. |
+| `npm run lint` | ESLint en todo el repositorio. |
+| `npm run test` | Pruebas ([TESTING](TESTING.md)). |
+| `npm run eval` | Prueba las skills con Claude ([TESTING](TESTING.md#pruebas-de-las-skills)). |
+| `npm run build` | Escribe las referencias generadas y empaqueta el servidor. |
+| `node scripts/check-server.mjs` | Arranca el servidor empaquetado y lista sus herramientas. |
+| `npm run check:docs` | Revisa enlaces, encabezados, bloques y frontmatter de los `.md`. |
 | `node scripts/build-plugin.mjs` | Empaqueta el servidor en `plugin/server/`. Con `--check`, falla si no coincide con el código. |
 | `node scripts/generate-references.mjs` | Escribe las referencias de la skill que salen del código y la de configuración de eventos, que sale de `sdk/CONFIGURATION.md`. Admite `--check`. |
 | `npm run sdk:build` | Construye el SDK y su manifiesto. `node sdk/build.cjs --check` solo compara. |
 | `node scripts/announce-sdk.mjs` | Muestra el anuncio de la versión publicada del SDK. Con `--publish`, crea el release en GitHub. |
-| `claude plugin validate ./plugin --strict` | Valida el manifiesto, los hooks y las skills. |
+| `claude plugin validate ./plugin --strict` | Valida el manifiesto, los hooks y las skills. Con `.` en lugar de `./plugin`, el marketplace. |
 
 `plugin/server/` y las referencias generadas se versionan: van en el mismo commit que el código que las cambia.
+
+GitHub Actions repite estas comprobaciones en cada solicitud de cambios (`.github/workflows/check.yml`).
 
 ## Agregar una herramienta
 
@@ -67,11 +73,11 @@ La salida estándar lleva solo el protocolo MCP: un `console.log` lo rompe. Todo
 
 1. Sube `version` en `plugin/.claude-plugin/plugin.json`. Sin ese cambio, nadie recibe la actualización.
 2. Empaqueta: el servidor incluye esa versión.
-3. Pasa las comprobaciones de la tabla.
-4. Sube el cambio a `main`, que es de donde instala el marketplace.
+3. Pasa `npm run check` y las dos validaciones.
+4. Integra el cambio en `main`, que es de donde instala el marketplace, cuando la persona lo confirme.
 
 El SDK tiene su propio proceso: [SDK_RELEASE](SDK_RELEASE.md).
 
-## Commits
+## Ramas y commits
 
-Uno por cambio, en `main`, con un mensaje que diga qué cambia. Sin firmas de herramientas ni números de versión.
+Cada trabajo va en su rama, con un commit por cambio y un mensaje que diga qué cambia. Sin firmas de herramientas ni números de versión. No se integra en `main` sin que la persona lo confirme.

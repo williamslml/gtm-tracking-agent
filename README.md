@@ -8,7 +8,7 @@ Plugin de Claude Code para trabajar con Google Tag Manager y GA4. Audita contene
 
 - Windows.
 - Claude Code 2.1.323 o posterior.
-- Node 22 o posterior.
+- [Node](https://nodejs.org) 22.1 o posterior. Para saber si lo tienes, ejecuta `node --version` en una terminal. Sin Node, el plugin se instala pero no aparece ninguna de sus herramientas: instálalo y vuelve a abrir Claude Code.
 - Microsoft Edge o Google Chrome. El plugin no descarga navegadores.
 - Una cuenta de Google con permiso **Aprobar** en el contenedor: crear versiones, que el QA necesita, no alcanza con **Editar**. Para usar GA4, también acceso de lectura a su propiedad.
 - Opcional: Google Drive para computadoras, para tener las notas en Drive.
@@ -19,7 +19,7 @@ La conexión con Google pasa por los servidores MCP de [Stape](https://stape.io)
 
 En Claude Code:
 
-```
+```text
 /plugin marketplace add williamslml/gtm-tracking-agent
 /plugin install gtm-tracking@gtm-tracking-agent
 /reload-plugins
@@ -27,7 +27,7 @@ En Claude Code:
 
 ## Primer uso
 
-1. Ejecuta `/gtm-tracking:setup`. Revisa el equipo, abre tu navegador para autorizar Tag Manager y Analytics (GA4), los dos mediante Stape y con la misma cuenta de Google, propone una carpeta para las notas. Se hace una vez por computadora.
+1. Ejecuta `/gtm-tracking:setup`. Revisa el equipo, abre tu navegador para autorizar Tag Manager y Analytics (GA4), los dos mediante Stape y con la misma cuenta de Google, y propone una carpeta para las notas. Se hace una vez por computadora.
 2. Ejecuta `/gtm-tracking:client-context` con el nombre de un cliente. Lo da de alta: registra sus contenedores, halla sus webs, vincula GA4, confirma roles y aprende cómo etiqueta, sin cambiar nada en GTM.
 3. Ejecuta `/gtm-tracking:audit` para saber cómo está el contenedor.
 4. Pide un cambio con tus palabras o usa `/gtm-tracking:manage`.
@@ -79,7 +79,7 @@ También puedes pedir lo mismo sin comandos.
 
 ## Dónde quedan los datos
 
-- **Notas** (propiedades, roles, Knowledge, catálogo de eventos, eventos que vigilas e informes): solo archivos `.md`, en la carpeta que elijas, normalmente en Google Drive.
+- **Notas** (propiedades, roles, Knowledge, catálogo de eventos, eventos que vigilas e informes): archivos `.md`, y las capturas de cada pedido, en la carpeta que elijas, normalmente en Google Drive.
 - **Datos locales** (acceso cifrado, pendientes, resultados de QA, consentimientos y evidencias): `%USERPROFILE%\.claude\plugins\data\gtm-tracking-gtm-tracking-agent`.
 - **Lo publicado y las métricas** no se guardan: se leen de GTM y de GA4 cada vez.
 
@@ -87,7 +87,7 @@ Mientras no elijas una carpeta, las notas están en los datos locales y se borra
 
 ## Actualizar
 
-```
+```bash
 claude plugin update gtm-tracking@gtm-tracking-agent
 ```
 

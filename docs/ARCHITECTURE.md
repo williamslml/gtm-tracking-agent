@@ -4,7 +4,7 @@ Un plugin de Claude Code con un servidor MCP local. Claude conversa y decide qu�
 
 ## 1. Piezas
 
-```
+```text
 Claude Code
   ├─ skills y hooks (plugin/)
   └─ servidor MCP «gtm» (stdio, plugin/server/)
@@ -19,7 +19,7 @@ Claude Code
 | `plugin/` | Lo único que se instala: manifiesto, hooks, skills y el servidor empaquetado en `plugin/server/`. |
 | `server/` | Código del servidor en TypeScript y sus pruebas. |
 | `sdk/` | SDK de tracking que corre en los sitios ([README](../sdk/README.md)). |
-| `scripts/` | Empaquetado y referencias generadas. |
+| `scripts/` | Empaquetado, referencias generadas, evals y comprobaciones. |
 
 `plugin/server/` se versiona porque Claude Code instala desde el repositorio, sin compilar.
 
@@ -32,7 +32,8 @@ Dentro de `server/src`:
 | `gtm/` | Cliente de GTM, propiedades, roles, plataformas, SDK y pendientes. |
 | `browser/`, `tracking/`, `qa/` | Navegador, lectura de envíos y ciclo de QA. |
 | `approval/`, `catalog/`, `audit/`, `ga4/` | Versiones, catálogo, auditoría y monitoreo. |
-| `security/`, `lib/`, `store/` | Validador de HTML, utilidades y archivos. |
+| `requirements/`, `diagnosis/` | Carpeta de cada pedido y revisión del equipo. |
+| `security/`, `lib/`, `store/`, `config/` | Validador de HTML, utilidades, archivos y versiones del plugin y del SDK. |
 
 El contrato de las herramientas está en [API.md](API.md) y lo que se guarda, en [DATA.md](DATA.md).
 

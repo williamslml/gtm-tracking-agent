@@ -1,11 +1,11 @@
 # Pruebas
 
 ```bash
-npm run test --workspace=server
+npm run check
 npm run test --workspace=server -- tests/qa.run-qa-cycle.test.ts
 ```
 
-Usan Vitest y viven en `server/tests/`, incluidas las del SDK (`sdk.*.test.ts`).
+`npm run check` corre todo; la segunda orden, un solo archivo. Usan Vitest y viven en `server/tests/`, incluidas las del SDK (`sdk.*.test.ts`), los hooks, las skills y los documentos.
 
 ## Reglas
 
@@ -21,7 +21,7 @@ Usan Vitest y viven en `server/tests/`, incluidas las del SDK (`sdk.*.test.ts`).
 
 | Regla | Qué se comprueba |
 | --- | --- |
-| No se publica | La lista permitida rechaza publicar, fijar la última versión, borrar contenedores y gestionar usuarios. |
+| Lista permitida | Publicar existe solo en el camino `publish`. Fijar la última versión, borrar contenedores y gestionar usuarios se rechazan siempre. |
 | Contrato | Las herramientas y los parámetros coinciden con [API.md](API.md). |
 | Hooks | Niegan publicar con otros servidores o desde la terminal y cambiar a mano las pruebas guardadas. Preguntan antes de borrar versiones de prueba. |
 | Publicación | Varias versiones abren un solo diálogo, cancelar no publica ninguna, un fallo detiene las siguientes, no sale una versión de prueba y sin diálogo no se hace nada. |
@@ -30,7 +30,8 @@ Usan Vitest y viven en `server/tests/`, incluidas las del SDK (`sdk.*.test.ts`).
 | Versiones | Lo que no pasó el QA no queda activo y no se apaga algo publicado sin aviso. |
 | Archivos | Un `state.json` dañado no se reemplaza y el texto ajeno de las notas se conserva. |
 | Navegador | No abre direcciones internas y detiene los envíos a plataformas. |
-| Paquete | `plugin/server/` coincide con el código. |
+| Paquete | `plugin/server/` coincide con el código, arranca copiado a otra carpeta y lleva las licencias de lo que incluye. |
+| Documentos | Los enlaces funcionan y `AGENTS.md` es la única fuente de las instrucciones. |
 
 ## Pruebas de las skills
 
@@ -45,4 +46,4 @@ Los casos `guia-*` y `publish-dialogo-cancelado` miden además la conversación:
 
 ## Pruebas reales
 
-Las automáticas no demuestran que GTM, GA4 o un sitio respondan como se espera. Antes de una versión importante, recorre en un **contenedor de prueba**: conectar, crear, probar, preparar, publicar a mano, detectar la publicación y revertir a mano. Lo que falta comprobar está en [ROADMAP](../ROADMAP.md).
+Las automáticas no demuestran que GTM, GA4 o un sitio respondan como se espera. Antes de una versión importante, recorre en un **contenedor de prueba**: conectar, crear, probar, preparar, publicar y revertir con su diálogo, y detectar una publicación hecha en la web de GTM.

@@ -67,7 +67,7 @@ Las skills guían la conversación. El detalle está en `tracking/SKILL.md` y lo
 | Tipos y clases        | `PascalCase`                                                   | `GtmClient`            |
 | Constantes de módulo  | `SCREAMING_SNAKE_CASE`                                         | `QA_VERSION_PREFIX`    |
 | Archivos              | `kebab-case`                                                   | `route-interceptor.ts` |
-| Variables de entorno  | `GTM_AGENT_*`                                                  | `GTM_AGENT_DATA_DIR`   |
+| Variables de entorno  | `GTM_AGENT_*`; las de una prueba, `QA_*`                       | `GTM_AGENT_DATA_DIR`   |
 
 - El nombre del producto sale de `APP_NAME`. No se escribe a mano en el código ni se usa para formar identificadores.
 - Un nombre dice qué hace la pieza, no con qué está hecha. La marca de un proveedor solo aparece en el módulo que lo implementa (`stape/`).

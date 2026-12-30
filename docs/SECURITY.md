@@ -44,18 +44,17 @@ Las dos primeras son del servidor y no dependen de Claude Code. El hook que nieg
 
 ### Riesgo aceptado: publicar tiene una sola confirmación
 
-El hook ya no pregunta antes de `gtm_publish_version`: la única confirmación es el diálogo del servidor, para no pedir dos veces lo mismo. Un hook `Elicitation` de Claude Code (propio, de un proyecto o de otro plugin) puede contestar ese diálogo sin que la persona lo vea; antes quedaba además la pregunta del hook `PreToolUse`. Se acepta ese riesgo. Quien quiera la segunda pregunta puede agregar en sus permisos una regla `ask` para `mcp__plugin_gtm-tracking_gtm__gtm_publish_version`. Para un límite firme está la cuenta sin permiso de publicación.
+La única confirmación de `gtm_publish_version` es el diálogo del servidor, para no pedir dos veces lo mismo. Un hook `Elicitation` de Claude Code (propio, de un proyecto o de otro plugin) puede contestar ese diálogo sin que la persona lo vea. Se acepta ese riesgo. Quien quiera la segunda pregunta puede agregar en sus permisos una regla `ask` para `mcp__plugin_gtm-tracking_gtm__gtm_publish_version`. Para un límite firme está la cuenta sin permiso de publicación.
 
 Con el borrado de tags, triggers y variables pasa lo mismo: el único paso de la persona es el diálogo de `gtm_delete_elements`, y no se puede deshacer en el workspace sin descartar otros cambios.
 
 ### Hooks por modo de permisos
 
-| Caso                                                               | Resultado                                   |
-| ------------------------------------------------------------------ | ------------------------------------------- |
-| `deny` en `default`, `bypassPermissions`, `dontAsk` y `auto`       | Comprobado: bloquea.                        |
+| Caso | Resultado |
+| --- | --- |
+| `deny` en `default`, `plan`, `acceptEdits`, `bypassPermissions`, `dontAsk` y `auto` | Comprobado: bloquea. |
 | Un hook que falla o no responde a tiempo, con `onFailure: "block"` | Comprobado en `bypassPermissions`: bloquea. |
-| Modos `plan` y `acceptEdits`                                       | Sin comprobar.                              |
-| `ask` en una sesión interactiva                                    | Sin comprobar.                              |
+| `ask` en una sesión interactiva | Pregunta, según la documentación de Claude Code. Nada que publique depende de esto: se niega con `deny`. |
 
 ## Permisos de Claude Code
 
@@ -71,13 +70,17 @@ Se sigue preguntando, además de lo que no sea del plugin:
 | `gtm_adopt_entity` | Pone bajo gestión algo de otra persona, y no hay cómo devolverlo. |
 | `gtm_resolve_conflict` | Descarta una de las dos versiones de un cambio, sin diálogo. |
 | `gtm_register_property`, `gtm_update_property` | Su dirección decide qué sitios abre el navegador sin preguntar. |
+| `gtm_link_ga4`, `gtm_set_client_scope`, `gtm_find_container_sites` | Deciden qué datos y qué contenedores se toman como de un cliente. |
+| `gtm_set_tag_placement_policy` | Asigna roles; tiene además su diálogo. |
+| `gtm_sync_agent_folder` | Cambia la lista de lo que gestiona el plugin. |
+| `gtm_create_version`, `gtm_bind_qa_environment`, `browser_run_qa_suite` | Son pasos sueltos de las pruebas; los comandos usan la prueba completa. |
 | `gtm_set_notes_folder` | Cambia de dónde se leen y dónde se escriben las notas, y puede renombrar la carpeta compartida (con su diálogo). |
 | Cargar una skill que Claude eligió | Es de Claude Code. Desaparece con la regla `Skill(gtm-tracking:*)`. |
 | Cualquier herramienta después de que respondes | El permiso de la skill ya venció. Desaparece con la regla del servidor ([README](../README.md#permitir-las-herramientas)). |
 
 Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin esa pregunta. Lo que impide enviar un formulario o comprar en tu sitio es el acuerdo previo que exige la skill, no el permiso de Claude Code. Publicar queda preaprobado en `publish` y `rollback`: la confirmación es su diálogo.
 
-`client-context` y `events` preaprueban anotar convenciones, notas del cliente y Knowledge. `client-context` no preaprueba registrar, vincular GA4 ni definir qué es del cliente, y los roles siguen en su diálogo. Tampoco `gtm_find_container_sites`, que lee contenedores sin registrar: Claude Code muestra cuáles antes de leerlos, y el servidor rechaza los de otro cliente, los descartados y sus GA4 antes de leer nada. No abre las direcciones que halla: el navegador las abre sin preguntar recién cuando quedan en una propiedad registrada. Sí preaprueba desvincular GA4 y renombrar una propiedad (`gtm_unlink_ga4`, `gtm_rename_property`), que antes estaban en `setup` y no tienen diálogo: solo cambian lo que guarda el plugin, nada en GTM ni en Google. Un texto ajeno podría dejar algo anotado que después influya en nombres o datos; son archivos `.md` que puedes leer y corregir. El servidor no vincula una GA4 que ya usa otro cliente, rechaza las correcciones que parecen órdenes y guarda solo una huella de los contenedores sin registrar. Ese filtro atrapa descuidos, no a alguien que redacta para esquivarlo.
+`client-context` y `events` preaprueban anotar convenciones, notas del cliente y Knowledge. `client-context` no preaprueba registrar, vincular GA4 ni definir qué es del cliente, y los roles siguen en su diálogo. Tampoco `gtm_find_container_sites`, que lee contenedores sin registrar: Claude Code muestra cuáles antes de leerlos, y el servidor rechaza los de otro cliente, los descartados y sus GA4 antes de leer nada. No abre las direcciones que halla: el navegador las abre sin preguntar recién cuando quedan en una propiedad registrada. Sí preaprueba desvincular GA4, renombrar una propiedad y quitarla (`gtm_unlink_ga4`, `gtm_rename_property`, `gtm_remove_property`), que no tienen diálogo: solo cambian lo que guarda el plugin, nada en GTM ni en Google. Quitarla se deshace registrándola otra vez; borrar además su ficha y sus pruebas (`forget`) sí abre un diálogo. Un texto ajeno podría dejar algo anotado que después influya en nombres o datos; son archivos `.md` que puedes leer y corregir. El servidor no vincula una GA4 que ya usa otro cliente, rechaza las correcciones que parecen órdenes y guarda solo una huella de los contenedores sin registrar. Ese filtro atrapa descuidos, no a alguien que redacta para esquivarlo.
 
 El análisis de un cliente lee su HTML personalizado y sus variables de JavaScript como texto: no los ejecuta. No devuelve el código ni lo guarda: de él salen nombres de patrones, direcciones de librerías sin parámetros, nombres de eventos y de datos y, como mucho, una línea por patrón sin comentarios. A los nombres, también a los que van a `map.md`, se les quitan credenciales, correos y números largos. Riesgo que queda: la línea de ejemplo conserva sus textos tal como están, así que una clave, un correo o un identificador escrito en ella llega a la carpeta compartida y la ve todo el que tenga acceso; solo se ocultan las credenciales con una forma conocida.
 
