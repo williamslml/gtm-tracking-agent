@@ -487,4 +487,139 @@ describe('SDK - detección', () => {
     expect((await site.names()).sort()).toEqual(['guardado', 'mensaje', 'red']);
     await site.close();
   });
+
+  it('elige por el enlace, el tipo de pedido y el valor propio de cada activador', async () => {
+    const site = await open({
+      pages: {
+        '*': '<div>abuelo<p>padre<a href="#ayuda">Uno</a><a href="#pago"><img id="foto" src="/foto.png" alt="">Dos</a></p></div><button id="go">Ir</button>',
+      },
+      api: { '/api/x': { body: '{}' } },
+      events: [
+        {
+          id: 'enlace',
+          name: 'enlace',
+          eventType: 'custom',
+          trigger: 'click',
+          selector: 'a',
+          selectorHref: '#pago',
+          parameters: [
+            param('padre', 'parent'),
+            param('abuelo', 'grandparent'),
+            param('ancestro', 'ancestor', { parentLevel: 2 }),
+            param('foto', 'src', { targetSelector: '#foto' }),
+          ],
+        },
+        {
+          id: 'red',
+          name: 'solo_xhr',
+          eventType: 'custom',
+          trigger: 'http-request',
+          xhrConfig: { endpoint: '/api/x', requestType: 'xhr' },
+        },
+        {
+          id: 'cual',
+          name: 'cual',
+          eventType: 'custom',
+          multiTriggerMode: 'or',
+          triggers: [
+            { id: 'mensaje', trigger: 'postmessage', postMessageConfig: { messageType: 'nunca' } },
+            { id: 'boton', trigger: 'click', selector: '#go' },
+          ],
+          parameters: [param('origen', 'fixed', { value: 'otro', triggerValues: { mensaje: 'm', boton: 'b' } })],
+        },
+      ],
+    });
+    await site.page.click('a[href="#ayuda"]');
+    await site.page.evaluate(() => fetch('/api/x'));
+    expect(await site.names()).toEqual([]);
+    await site.page.click('a[href="#pago"]');
+    await site.page.evaluate(() => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', '/api/x');
+      xhr.send();
+    });
+    await expect.poll(() => site.names(0)).toEqual(['enlace', 'solo_xhr']);
+    await site.page.click('#go');
+    const [link, , which] = await site.events();
+    expect(link).toMatchObject({ padre: 'padreunodos', foto: `${ORIGIN}/foto.png` });
+    expect(link.abuelo).toContain('abuelo');
+    expect(link.ancestro).toBe(link.abuelo);
+    expect(which).toEqual({ name: 'cual', origen: 'b' });
+    await site.close();
+  });
+
+  it('borra lo guardado al empezar, en la siguiente interacción y cuando un flujo vence', async () => {
+    const site = await open({
+      before: () => {
+        localStorage.setItem('setItem', 'function (k, v) { /* storageArea */ }');
+        for (const key of ['al_empezar', 'despues', 'al_vencer']) localStorage.setItem(key, '1');
+        document.cookie = 'galleta=1';
+      },
+      events: [
+        {
+          ...click,
+          id: 'b',
+          name: 'borra',
+          deleteStorageConfigs: [
+            { storageType: 'localStorage', key: 'al_empezar', timing: 'init' },
+            { storageType: 'cookie', key: 'galleta', timing: 'init' },
+            { storageType: 'localStorage', key: 'despues', timing: 'after' },
+          ],
+        },
+        {
+          id: 'f',
+          name: 'flujo',
+          eventType: 'custom',
+          within: 60_000,
+          steps: [
+            { trigger: 'click', selector: '#go' },
+            { trigger: 'click', selector: '#nunca' },
+          ],
+          otherwise: {
+            name: 'abandono',
+            cleanup: { removeStorage: [{ storageType: 'localStorage', key: 'al_vencer' }] },
+          },
+        },
+        {
+          id: 's',
+          name: 'cambio',
+          eventType: 'custom',
+          trigger: 'storage-change',
+          storageChangeConfig: { storageType: 'localStorage', key: 'nada' },
+        },
+      ],
+    });
+    const kept = () =>
+      site.page.evaluate(() => [
+        ...['setItem', 'al_empezar', 'despues', 'al_vencer'].filter((key) => localStorage.getItem(key) !== null),
+        ...(document.cookie.includes('galleta') ? ['galleta'] : []),
+      ]);
+    // El resto que dejaban versiones anteriores se quita al vigilar el almacenamiento.
+    expect(await kept()).toEqual(['al_empezar', 'despues', 'al_vencer', 'galleta']);
+    await site.page.click('#go');
+    expect(await site.names()).toEqual(['borra']);
+    expect(await kept()).toEqual(['despues', 'al_vencer']);
+    await site.page.dispatchEvent('body', 'pointerdown');
+    expect(await kept()).toEqual(['al_vencer']);
+    await site.advance(61_000);
+    expect(await site.names()).toEqual(['borra', 'abandono']);
+    expect(await kept()).toEqual([]);
+    await site.close();
+  });
+
+  it('duplicateConfig con alcance de página vuelve a contar en otra página', async () => {
+    const site = await open({
+      events: [{ ...click, id: 'd', name: 'una', duplicateConfig: { enabled: true, timeout: 60_000, scope: 'page' } }],
+    });
+    const press = async () => {
+      await site.page.waitForTimeout(2100);
+      await site.page.click('#go');
+      return (await site.names()).length;
+    };
+    expect(await press()).toBe(1);
+    expect(await press()).toBe(1);
+    await site.push('/otra');
+    expect(await press()).toBe(2);
+    await site.close();
+  });
 });

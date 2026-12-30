@@ -407,11 +407,14 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
         eventType: 'custom',
         trigger: 'page-view',
         filters: { pageFilter: { enabled: false } },
-        parameters: [],
+        // Lee el contenido: por eso espera `load`, y solo el respaldo del rebote puede adelantarlo.
+        parameters: [{ key: 'boton', source: 'innerText', targetSelector: '#go' }],
       });
       // Rebote: la pestana se oculta antes de que `load` llegue.
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
-      document.dispatchEvent(new Event('visibilitychange'));
+      document.addEventListener('DOMContentLoaded', () => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
     });
 
     await page.goto(pageUrl(), { waitUntil: 'commit' });
