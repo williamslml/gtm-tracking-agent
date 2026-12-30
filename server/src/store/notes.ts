@@ -340,7 +340,10 @@ export const readNote = (file: string): string | null => readNoteIfExists(file);
 
 /** Deja al día la fecha de «Última verificación» si la nota la tiene. */
 function stamp(text: string): string {
-  return text.replace(/(\| Última verificación \|\r?\n\|-+\|\r?\n\| )[^|\n]*( \|)/, `$1${localDay()}$2`);
+  return text.replace(
+    /(\|[ \t]*Última verificación[ \t]*\|[ \t]*\r?\n[ \t]*\|[ \t]*:?-+:?[ \t]*\|[ \t]*\r?\n[ \t]*\|[ \t]*)[^|\n]*?([ \t]*\|)/,
+    `$1${localDay()}$2`
+  );
 }
 
 /** Relee la nota dentro del turno, aplica el cambio y la guarda solo si cambió. */

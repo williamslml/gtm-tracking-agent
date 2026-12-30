@@ -218,6 +218,10 @@ describe('notas de contenedores', () => {
     expect(readFileSync(file, 'utf8')).toBe(text);
     updateNote(file, '', (current) => `${current}\nnuevo\n`);
     expect(readFileSync(file, 'utf8')).not.toContain('2020-01-01');
+    // Como la deja un editor que alinea las tablas.
+    write(file, '# X\n\n| Última verificación |\n| ------------------- |\n| 2020-01-01          |\n');
+    updateNote(file, '', (current) => `${current}\nnuevo\n`);
+    expect(readFileSync(file, 'utf8')).toContain(`| ${localDay()} `);
   });
 });
 
