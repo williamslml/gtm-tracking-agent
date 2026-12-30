@@ -59,7 +59,7 @@ it('sin acciones dice qué guarda y qué pide la página, sin mostrar ningún va
   expect(seen.stored.localStorage).toContainEqual({ key: 'theme', paths: [] });
   expect(seen.stored.sessionStorage).toEqual([{ key: 'visits', paths: [] }]);
   expect(seen.stored.cookies).toEqual(['promo']);
-  expect(seen.requests).toEqual([{ when: 'al cargar', method: 'GET', url: `http://public.test:${site.port}/api/config`, status: 200, count: 1 }]);
+  expect(seen.requests).toEqual([{ when: 'al cargar', method: 'GET', url: `http://public.test:${site.port}/api/config`, status: 200, count: 1, received: [{ key: 'ok', type: 'sí o no', value: true }] }]);
   expect(seen.dataLayerEvents).toEqual(['page_ready']);
   expect(seen.changes).toEqual([]);
   const text = JSON.stringify(seen);
@@ -79,7 +79,7 @@ it('con una acción dice qué cambió: el dato que subió, la ruta, el pedido, e
   expect(seen.changes).toHaveLength(3);
   expect(seen.routeChanges).toEqual(['/gracias']);
   expect(seen.endUrl).toBe(`http://public.test:${site.port}/gracias`);
-  expect(seen.requests).toContainEqual({ when: 'tras las acciones', method: 'POST', url: `http://public.test:${site.port}/api/pay`, status: 200, count: 1 });
+  expect(seen.requests).toContainEqual({ when: 'tras las acciones', method: 'POST', url: `http://public.test:${site.port}/api/pay`, status: 200, count: 1, received: [{ key: 'ok', type: 'sí o no', value: true }] });
   expect(seen.messages).toEqual([{ origin: `http://public.test:${site.port}`, type: 'PAYMENT_DONE', keys: ['type', 'amount', 'card'], count: 1 }]);
   expect(seen.dataLayerEvents).toEqual(['page_ready', 'pago_ok']);
   expect(seen.appeared).toEqual([{ kind: 'aviso', selector: '[role="alert"]', text: 'Recarga exitosa' }]);

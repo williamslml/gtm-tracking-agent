@@ -12,6 +12,10 @@ import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { performInteraction } from './qa-interactions.js';
 import { closeBrowser, defaultLauncher, pendingBrowsers, type BrowserLauncher } from './sessions.js';
+import { recordEndpoints, type ObservedEndpoint } from './endpoint-shape.js';
+import { answerConsent, contextOptionsFor, type ConsentChoice, type Viewport } from './page-conditions.js';
+import { applyResponseSimulation, assertSimulationRules } from './response-simulator.js';
+import type { SimulationRule } from './simulation-types.js';
 import type { Interaction } from './types.js';
 
 const SETTLE_MS = 1_500;
@@ -42,8 +46,8 @@ export interface PageObservation {
   stored: { localStorage: StoredKey[]; sessionStorage: StoredKey[]; cookies: string[] };
   /** Lo que cambió después de las acciones. Sin acciones queda vacío. */
   changes: Array<{ where: 'localStorage' | 'sessionStorage' | 'cookie'; key: string; change: 'nuevo' | 'quitado' | 'cambió'; paths: Array<{ path: string; change: PathChange }> }>;
-  /** Pedidos al servidor, sin parámetros de la dirección. */
-  requests: Array<{ when: 'al cargar' | 'tras las acciones'; method: string; url: string; status: number; count: number }>;
+  /** Pedidos al servidor, sin parámetros de la dirección: su forma y, de lo recibido, el resultado. */
+  requests: Array<Omit<ObservedEndpoint, 'path'> & { when: 'al cargar' | 'tras las acciones'; simulated?: SimulationRule['outcome'] }>;
   /** Mensajes de otras ventanas o de un iframe. */
   messages: Array<{ origin: string; type: string | null; keys: string[]; count: number }>;
   dataLayerEvents: string[];
@@ -171,38 +175,36 @@ function diffKey(before: Record<string, FlatValue> | undefined, after: Record<st
 export async function observePage(
   baseUrl: string,
   interactions: readonly Interaction[] = [],
-  { launchBrowser = defaultLauncher, signal }: { launchBrowser?: BrowserLauncher; signal?: AbortSignal } = {}
+  {
+    launchBrowser = defaultLauncher,
+    signal,
+    viewport,
+    consent,
+    simulate = [],
+  }: { launchBrowser?: BrowserLauncher; signal?: AbortSignal; viewport?: Viewport; consent?: ConsentChoice; simulate?: readonly SimulationRule[] } = {}
 ): Promise<PageObservation> {
   await assertPublicHttpUrl(baseUrl);
+  assertSimulationRules(simulate);
   const browser = await launchBrowser();
   pendingBrowsers.set(browser, Date.now());
   try {
     signal?.throwIfAborted();
-    const context = await newGuardedContext(browser);
+    const context = await newGuardedContext(browser, contextOptionsFor(viewport));
     // Los envíos a plataformas se detienen; los pedidos del propio sitio siguen, para verlo funcionar.
     await installLiveTrafficGuard(context, [], { blockSiteWrites: false });
     await context.addInitScript(installRecorders);
     const page = await context.newPage();
     let phase: 'al cargar' | 'tras las acciones' = 'al cargar';
-    const requests = new Map<string, PageObservation['requests'][number]>();
-    page.on('response', (response) => {
-      const request = response.request();
-      if (!['fetch', 'xhr'].includes(request.resourceType())) return;
-      let url: string;
-      try {
-        const parsed = new URL(request.url());
-        url = `${parsed.origin}${parsed.pathname}`.slice(0, 200);
-      } catch {
-        return;
-      }
-      const key = `${phase} ${request.method()} ${url} ${response.status()}`;
-      const known = requests.get(key);
-      if (known) known.count += 1;
-      else if (requests.size < 200) requests.set(key, { when: phase, method: request.method(), url, status: response.status(), count: 1 });
+    const simulation = await applyResponseSimulation(page, simulate);
+    const endpoints = recordEndpoints(page, (request) => {
+      const simulated = simulation.outcomeOf(request);
+      return { when: phase, ...(simulated ? { simulated } : {}) };
     });
 
     await gotoPublicUrl(page, baseUrl);
     await page.waitForTimeout(SETTLE_MS);
+    const notes: string[] = [];
+    if (consent && !(await answerConsent(page, consent))) notes.push('No se encontró un aviso de cookies que responder.');
     const startUrl = page.url();
     const before = await page.evaluate(takeSnapshot);
     const cookiesBefore = new Map((await context.cookies()).map((cookie) => [cookie.name, cookie.value]));
@@ -212,7 +214,6 @@ export async function observePage(
     });
 
     phase = 'tras las acciones';
-    const notes: string[] = [];
     for (const interaction of interactions) {
       signal?.throwIfAborted();
       try {
@@ -266,7 +267,7 @@ export async function observePage(
       routeChanges: seen?.routes ?? [],
       stored: { localStorage: list('localStorage'), sessionStorage: list('sessionStorage'), cookies: [...cookiesAfter.keys()].slice(0, MAX_LIST).map((name) => name.slice(0, 80)) },
       changes: changes.slice(0, MAX_LIST),
-      requests: [...requests.values()].slice(0, MAX_LIST),
+      requests: (await endpoints.read()).slice(0, MAX_LIST).map(({ path: _path, ...request }) => request),
       messages: [...messages.values()].slice(0, MAX_LIST),
       dataLayerEvents: [...new Set(dataLayer.map((entry) => (typeof entry.event === 'string' ? entry.event : '')).filter((name) => name && !name.startsWith('gtm.')))].slice(0, MAX_LIST),
       appeared: ((seen?.appeared ?? []) as PageObservation['appeared']).slice(interactions.length > 0 ? marks.appeared : 0),
