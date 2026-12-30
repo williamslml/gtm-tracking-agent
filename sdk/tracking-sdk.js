@@ -13,7 +13,7 @@
  * Opcional: si la página llama a `window.tracker.*` desde HTML propio antes
  * de que este script cargue, el snippet de cola (`sdk/README.md`) encola esas
  * llamadas y acá se procesan al arrancar; sin snippet, nada cambia.
- * Dos piezas, en un solo archivo que se publica en npm y se sirve por jsDelivr:
+ * Dos piezas, en un solo archivo que se sirve por jsDelivr desde este repositorio:
  *
  *   1. DESPACHO — limpieza/normalización de datos y envío final al
  *      dataLayer (`track`/`ecommerce`). Se expone primero como
@@ -814,6 +814,8 @@
     return value === '' || value === null || value === undefined;
   }
   var OWN_KEY_PREFIX = 'tracker_'; // Lo que guarda el propio SDK no cuenta como cambio del sitio
+
+  var FREQUENCY_KEY = OWN_KEY_PREFIX + 'frequency';
 
   // Al repetir un clic anterior al arranque, la página puede ser otra: vale la ruta en la que ocurrió.
   var replayPath = null;
@@ -2956,16 +2958,12 @@
 
       // ─── Frecuencia ───────────────────────────────────────────────────
 
-      _frequencyKey: function (config) {
-        return OWN_KEY_PREFIX + 'frequency';
-      },
-
       _frequencyCount: function (config) {
         var per = config.frequency.per || 'page';
         if (per === 'page') return this._frequency[config.id] || 0;
         try {
           var store = JSON.parse(
-            storageGet(per === 'session' ? 'sessionStorage' : 'localStorage', this._frequencyKey(config)) || '{}'
+            storageGet(per === 'session' ? 'sessionStorage' : 'localStorage', FREQUENCY_KEY) || '{}'
           );
           return Number(store[config.id]) || 0;
         } catch (err) {
@@ -2990,12 +2988,12 @@
         var type = per === 'session' ? 'sessionStorage' : 'localStorage';
         var store = {};
         try {
-          store = JSON.parse(storageGet(type, this._frequencyKey(config)) || '{}') || {};
+          store = JSON.parse(storageGet(type, FREQUENCY_KEY) || '{}') || {};
         } catch (err) {
           store = {};
         }
         store[config.id] = count;
-        storageSet(type, this._frequencyKey(config), JSON.stringify(store));
+        storageSet(type, FREQUENCY_KEY, JSON.stringify(store));
       },
 
       // ─── Flujos ───────────────────────────────────────────────────────
