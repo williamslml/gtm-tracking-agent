@@ -60,6 +60,8 @@ beforeAll(async () => {
   site = await localServer((request, response) => {
     requests.push(`${request.method} ${decodeURIComponent(request.url!)}`);
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    if (request.url === '/rota')
+      return void response.end("<script>document.querySelectorAll = () => { throw new Error('roto') }</script>");
     if (request.url === '/muchos-menus') return void response.end(MANY_MENUS);
     if (request.url === '/carga-por-post') return void response.end(LOADS_BY_POST);
     response.end(
@@ -111,4 +113,12 @@ it('abrir menús en un contexto no frena lo que otro pide para cargar', async ()
   expect(visit.endpoints).toEqual([expect.objectContaining({ path: '/graphql', status: 200, count: 3 })]);
   expect(visit.elements.map((element) => element.label)).toEqual(['Producto a', 'Producto b', 'Producto c']);
   expect(requests).not.toContain('POST /escribe');
+});
+
+it('una página que no se deja leer queda omitida y no detiene el recorrido', async () => {
+  const explorer = await createExplorer(await shared.launcher(), 'desktop', 'accept');
+  expect(await explorer.visit(`http://public.test:${site.port}/rota`, () => true)).toEqual({
+    skipped: 'no se pudo leer la página',
+  });
+  await explorer.close();
 });

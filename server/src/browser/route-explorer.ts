@@ -422,9 +422,10 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
         banner: answered,
       };
     } catch (error) {
-      // Una página que se cuelga no detiene el recorrido.
-      if (hasStopped(page)) return { skipped: 'dejó de responder' };
-      throw error;
+      // Sin navegador no hay recorrido; lo que falle en una página no detiene las demás.
+      if (browser.isConnected?.() === false) throw error;
+      // El texto del error puede venir de la página: no se repite.
+      return { skipped: hasStopped(page) ? 'dejó de responder' : 'no se pudo leer la página' };
     } finally {
       // Al salir, la página todavía puede enviar lo que dejó pendiente una acción.
       isPressing = true;
