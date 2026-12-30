@@ -67,7 +67,7 @@ export const xAdsProvider: TrackingProvider = {
     const params = matchParams(payload.params, { txn_id: /^[\w]{5,}$/, p_id: /^[\w:{}.|+-]{2,}$/ });
     return scoreMatch({ host, path, params });
   },
-  parse(request, payload) {
+  parse(_request, payload) {
     return {
       accountId: firstParam(payload.params, ['txn_id']),
       event: firstParam(payload.params, ['p_id']),
