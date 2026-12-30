@@ -366,3 +366,18 @@ describe('X Ads', () => {
     expect(hitsOf(twitter, twitter)).toHaveLength(2);
   });
 });
+
+describe('GA4 sin prefijo', () => {
+  it('la página, su título, el referrer, el idioma y el usuario se leen con su nombre', () => {
+    const url =
+      'https://www.google-analytics.com/g/collect?tid=G-PRUEBA0001&en=page_view&dl=https%3A%2F%2Fsitio.test%2Fa&dt=Inicio&dr=https%3A%2F%2Fotro.test%2F&ul=es-pe&uid=u-1';
+    const [hit] = analyzeTrackingRequests([req({ url })]).hits;
+    expect(hit!.params).toEqual({
+      page_location: 'https://sitio.test/a',
+      page_title: 'Inicio',
+      page_referrer: 'https://otro.test/',
+      language: 'es-pe',
+      user_id: 'u-1',
+    });
+  });
+});

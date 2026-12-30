@@ -42,6 +42,7 @@ export const ga4Provider: TrackingProvider = {
       accountId: firstParam(payload.params, ['tid']),
       event: firstParam(payload.params, ['en']),
       params: {
+        ...renamed(payload.params),
         ...withoutPrefix(payload.params, ['ep.', 'epn.']),
         ...(payload.params.cu ? { currency: payload.params.cu } : {}),
       },
@@ -55,6 +56,20 @@ export const ga4Provider: TrackingProvider = {
     return problems;
   },
 };
+
+/** Lo que GA4 manda con nombre corto y sin prefijo. */
+const SHORT_NAMES: Record<string, string> = {
+  dl: 'page_location',
+  dt: 'page_title',
+  dr: 'page_referrer',
+  ul: 'language',
+  uid: 'user_id',
+};
+
+const renamed = (params: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(SHORT_NAMES).flatMap(([short, name]) => (params[short] ? [[name, params[short]]] : []))
+  );
 
 const ADS_HOSTS = ['googleadservices.com', 'googleads.g.doubleclick.net'];
 
