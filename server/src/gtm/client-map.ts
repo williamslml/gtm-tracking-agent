@@ -4,7 +4,7 @@
  * dice la versión publicada: lo que no dice queda como «sin dato».
  */
 import type { tagmanager_v2 } from 'googleapis';
-import { groupedTriggerIds, references } from '../catalog/config-fingerprint.js';
+import { groupedTriggerIds, references, usedIn } from '../catalog/config-fingerprint.js';
 import { platformLabel } from '../catalog/query.js';
 import { cleanName, type ScriptProfile } from './code-style.js';
 import { rowName } from './parameter-mapper.js';
@@ -350,12 +350,11 @@ function piecesOf(version: Version): Array<[string, string]> {
   const firing = new Map<string, number>();
   for (const tag of tags) for (const id of tag.firingTriggerId ?? []) firing.set(id, (firing.get(id) ?? 0) + 1);
   const blocking = new Set(tags.flatMap((tag) => tag.blockingTriggerId ?? []));
-  const grouped = new Set(triggers.flatMap((trigger) => groupedTriggerIds(trigger)));
 
   const uses = new Map(
     variables.map((variable) => [variable.name ?? '', references(variable).filter((name) => name !== variable.name)])
   );
-  const used = new Set(references([tags, triggers, variables]));
+  const used = usedIn(version);
   const known = new Map<string, string[]>();
   /** La cadena más larga que empieza en una variable. Cada una se calcula una vez, y un ciclo se corta donde se repite. */
   const chain = (name: string): string[] => {
@@ -401,18 +400,7 @@ function piecesOf(version: Version): Array<[string, string]> {
     ],
     [
       'Triggers sin uso',
-      counted(
-        triggers
-          .filter(
-            (trigger) =>
-              ![
-                firing.has(trigger.triggerId ?? ''),
-                blocking.has(trigger.triggerId ?? ''),
-                grouped.has(trigger.triggerId ?? ''),
-              ].includes(true)
-          )
-          .map(triggerName)
-      ),
+      counted(triggers.filter((trigger) => !used.triggers.has(trigger.triggerId ?? '')).map(triggerName)),
     ],
     ['Variables', variables.length === 0 ? 'ninguna' : String(variables.length)],
     [
@@ -428,7 +416,7 @@ function piecesOf(version: Version): Array<[string, string]> {
       'Variables sin uso',
       counted(
         variables
-          .filter((variable) => !used.has(variable.name ?? ''))
+          .filter((variable) => !used.variables.has(variable.name ?? ''))
           .map((variable) => cleanName(variable.name ?? '') || '(nombre oculto)')
       ),
     ],

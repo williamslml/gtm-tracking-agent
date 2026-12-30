@@ -3,7 +3,7 @@
  * hallazgos. Nunca leen ni escriben en GTM, y lo que no pueden comprobar lo marcan «por revisar».
  */
 import type { tagmanager_v2 } from 'googleapis';
-import { groupedTriggerIds, references, referencesOf } from '../catalog/config-fingerprint.js';
+import { references, referencesOf, usedIn } from '../catalog/config-fingerprint.js';
 import { compareVersions, sdkRelease } from '../config/sdk-release.js';
 import type { Knowledge } from '../gtm/knowledge.js';
 import { suggestPlatforms } from '../gtm/platform-suggestions.js';
@@ -278,24 +278,9 @@ function unusedAndInactive({ version, now = new Date() }: AuditContent): Finding
       });
     }
   }
-  const usedTriggers = new Set([
-    ...(version.tag ?? []).flatMap((tag) => [...(tag.firingTriggerId ?? []), ...(tag.blockingTriggerId ?? [])]),
-    ...(version.trigger ?? []).flatMap(groupedTriggerIds),
-    ...(version.zone ?? []).flatMap((zone) => zone.boundary?.customEvaluationTriggerId ?? []),
-  ]);
-  const unusedTriggers = (version.trigger ?? []).filter((trigger) => !usedTriggers.has(trigger.triggerId ?? ''));
-  const usedVariables = new Set(
-    [
-      version.tag,
-      version.trigger,
-      version.variable,
-      version.client,
-      version.transformation,
-      version.gtagConfig,
-      version.zone,
-    ].flatMap((list) => (list ?? []).flatMap((item: object) => referencesOf(item)))
-  );
-  const unusedVariables = (version.variable ?? []).filter((variable) => !usedVariables.has(variable.name ?? ''));
+  const used = usedIn(version);
+  const unusedTriggers = (version.trigger ?? []).filter((trigger) => !used.triggers.has(trigger.triggerId ?? ''));
+  const unusedVariables = (version.variable ?? []).filter((variable) => !used.variables.has(variable.name ?? ''));
   for (const [kind, unused] of [
     ['trigger', unusedTriggers],
     ['variable', unusedVariables],

@@ -108,6 +108,26 @@ export const groupedTriggerIds = (trigger: tagmanager_v2.Schema$Trigger | undefi
   return walk(trigger?.parameter);
 };
 
+/** Los triggers y las variables que algo del contenedor usa. Una zona también usa los dos. */
+export function usedIn(version: tagmanager_v2.Schema$ContainerVersion): {
+  triggers: ReadonlySet<string>;
+  variables: ReadonlySet<string>;
+} {
+  const { tag, trigger, variable, client, transformation, gtagConfig, zone } = version;
+  return {
+    triggers: new Set([
+      ...(tag ?? []).flatMap((item) => [...(item.firingTriggerId ?? []), ...(item.blockingTriggerId ?? [])]),
+      ...(trigger ?? []).flatMap(groupedTriggerIds),
+      ...(zone ?? []).flatMap((item) => item.boundary?.customEvaluationTriggerId ?? []),
+    ]),
+    variables: new Set(
+      [tag, trigger, variable, client, transformation, gtagConfig, zone].flatMap((list) =>
+        (list ?? []).flatMap((item: Named) => referencesOf(item))
+      )
+    ),
+  };
+}
+
 /** Un campo sin nada escrito no cuenta: así la huella de quien no lo usa es la misma de siempre. */
 const filled = <T>(list: readonly T[] | null | undefined) => (list?.length ? list : undefined);
 

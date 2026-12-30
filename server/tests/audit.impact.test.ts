@@ -123,6 +123,14 @@ describe('quién lo usa', () => {
   });
 });
 
+it('una zona que lee la variable impide borrarla', () => {
+  const version: Version = {
+    variable: [{ variableId: '3', name: 'Pais', type: 'v' }],
+    zone: [{ zoneId: '1', name: 'Tienda', boundary: { condition: [equals('Pais', 'pe')] } }],
+  };
+  expect(uses(version, 'variable', '3')).toEqual(['zone 1: decide cuándo carga']);
+});
+
 it('una zona que usa el trigger impide borrarlo', () => {
   const version: Version = {
     trigger: [{ triggerId: '5', name: 'Solo tienda' }],

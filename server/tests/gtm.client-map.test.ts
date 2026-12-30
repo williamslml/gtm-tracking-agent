@@ -305,6 +305,23 @@ describe('piezas del contenedor', () => {
       'Variables sin uso': '1: Olvidada',
     });
   });
+
+  it('lo que solo usa una zona no figura sin uso', () => {
+    const version: Version = {
+      trigger: [custom('3', 'tienda')],
+      variable: [{ variableId: '1', name: 'Pais', type: 'v' }],
+      zone: [
+        {
+          boundary: {
+            customEvaluationTriggerId: ['3'],
+            condition: [{ type: 'equals', parameter: [param('arg0', '{{Pais}}'), param('arg1', 'pe')] }],
+          },
+        },
+      ],
+    };
+    const pieces = Object.fromEntries(mapOf({ tienda: version }).pieces.tienda!);
+    expect(pieces).toMatchObject({ 'Triggers sin uso': 'ninguno', 'Variables sin uso': 'ninguno' });
+  });
 });
 
 describe('evento del SDK: la acción la declara su configuración, no el trigger que la registra', () => {

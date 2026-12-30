@@ -166,6 +166,14 @@ export function dependentsOf(version: Version, { type, id }: Ref, bases?: Bases)
   for (const trigger of version.trigger ?? []) if (reads(trigger)) add('trigger', trigger, trigger.triggerId ?? '');
   for (const variable of version.variable ?? [])
     if (variable.variableId !== id && reads(variable)) add('variable', variable, variable.variableId ?? '');
+  for (const zone of version.zone ?? [])
+    if (reads(zone))
+      found.push({
+        type: 'zone',
+        id: zone.zoneId ?? '',
+        name: nameOf(zone, zone.zoneId ?? ''),
+        use: 'decide cuándo carga',
+      });
   return found;
 }
 
@@ -184,7 +192,7 @@ export function affectedTags(version: Version, start: Ref): Tag[] {
   return (version.tag ?? []).filter((tag) => seen.has(`tag ${tag.tagId}`));
 }
 
-/** `zonesUnread`: no se pudo saber si una zona usa un trigger. Quien borre tiene que decirlo. */
+/** `zonesUnread`: no se pudo saber si una zona usa un trigger o una variable. Quien borre tiene que decirlo. */
 export type WorkspaceContent = Version & { zonesUnread: boolean };
 
 export async function readWorkspaceContent(

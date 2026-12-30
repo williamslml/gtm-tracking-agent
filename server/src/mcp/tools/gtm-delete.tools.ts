@@ -208,7 +208,7 @@ export async function deleteElements(
               resolved.filter((item) => item.workspaceId === workspaceId)
             );
             mine.push(...plan.order);
-            zonesUnread ||= content.zonesUnread && plan.order.some((item) => item.type === 'trigger');
+            zonesUnread ||= content.zonesUnread && plan.order.some((item) => item.type !== 'tag');
             excluded.push(...plan.excluded);
           }
         } catch (error) {
@@ -230,7 +230,9 @@ export async function deleteElements(
               (item) => `• ${LABEL[item.type]} «${dialogText(item.name, 80)}»${isLive(item) ? ' (publicado)' : ''}`
             ),
             ...(live === undefined ? ['No se pudo comprobar qué está publicado.'] : []),
-            ...(zonesUnread ? ['No se pudo comprobar si alguna zona del contenedor usa estos triggers.'] : []),
+            ...(zonesUnread
+              ? ['No se pudo comprobar si alguna zona del contenedor usa estos triggers o variables.']
+              : []),
           ].join('\n')
         );
       }

@@ -447,25 +447,27 @@ describe('borrar con contratiempos', () => {
   });
 });
 
-describe('borrar un trigger sin poder leer las zonas', () => {
-  const NOTICE = 'No se pudo comprobar si alguna zona del contenedor usa estos triggers.';
-  const messageFor = async (type: 'tag' | 'trigger', error: Error | null) => {
+describe('borrar un trigger o una variable sin poder leer las zonas', () => {
+  const NOTICE = 'No se pudo comprobar si alguna zona del contenedor usa estos triggers o variables.';
+  const messageFor = async (type: 'tag' | 'trigger' | 'variable', error: Error | null) => {
     const { container, tagId, element } = await setup();
     const { triggerId } = container.addTrigger({ name: 'Suelto', type: 'pageview' });
     await recordAgentEntity('sitio', 'trigger', triggerId!);
+    const { variableId } = container.addVariable({ name: 'Suelta', type: 'v' });
+    await recordAgentEntity('sitio', 'variable', variableId!);
     if (error) vi.spyOn(GtmClient.prototype, 'getLiveVersion').mockRejectedValue(error);
     const ask = vi.fn(async (_question: { message: string }) => ({ note: '' }));
-    const target = type === 'tag' ? element('tag', tagId) : element('trigger', triggerId!);
+    const target = element(type, { tag: tagId, trigger: triggerId!, variable: variableId! }[type]);
     await deleteElements([target] as Parameters<typeof deleteElements>[0], { ask, allowWrites: async () => undefined });
     return ask.mock.calls[0]![0].message;
   };
 
-  it('el diálogo lo dice', async () => {
-    expect(await messageFor('trigger', new Error('sin red'))).toContain(NOTICE);
+  it.each(['trigger', 'variable'] as const)('el diálogo lo dice: %s', async (type) => {
+    expect(await messageFor(type, new Error('sin red'))).toContain(NOTICE);
   });
 
   it.each<[string, 'tag' | 'trigger', Error | null]>([
-    ['no se borra ningún trigger', 'tag', new Error('sin red')],
+    ['solo se borra un tag', 'tag', new Error('sin red')],
     ['todavía no hay nada publicado', 'trigger', new AppError('GTM_NOT_FOUND', 'No existe.')],
     ['las zonas se leyeron', 'trigger', null],
   ])('no lo dice si %s', async (_case, type, error) => {
