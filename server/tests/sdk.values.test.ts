@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 // Corre el SDK real (JS plano) y lee globals del navegador sin tipos propios.
 /** Datos: qué se lee, cómo se limpia y qué nunca sale en claro. */
 import { createHash } from 'node:crypto';
