@@ -172,7 +172,7 @@ describe('filtros que deciden si el hook corre', () => {
   };
   const runs = (tool: string, text: string) =>
     hooks.PreToolUse.filter(({ matcher }) => matcher.split('|').includes(tool)).some(({ hooks: commands }) =>
-      commands.some((command) => matches(command.if as string, tool, text))
+      commands.some((command) => command.if !== undefined && matches(command.if as string, tool, text))
     );
 
   it.each([
@@ -196,7 +196,7 @@ describe('filtros que deciden si el hook corre', () => {
     expect(runs('PowerShell', command)).toBe(true);
   });
 
-  it('no corre en lo demás', () => {
+  it('ningún filtro corre en lo demás', () => {
     expect(runs('Bash', 'npm test')).toBe(false);
     expect(runs('PowerShell', 'Get-ChildItem src')).toBe(false);
     expect(runs('Write', 'C:\\proyecto\\src\\a.ts')).toBe(false);
@@ -204,9 +204,18 @@ describe('filtros que deciden si el hook corre', () => {
 
   it('cada herramienta del matcher tiene su filtro: Edit(…) no cubre Write', () => {
     for (const { matcher, hooks: commands } of hooks.PreToolUse.filter((group) => !group.matcher.startsWith('^')))
-      expect([...new Set(commands.map((command) => String(command.if).split('(')[0]))].sort()).toEqual(
-        matcher.split('|').sort()
-      );
+      expect(
+        [...new Set(commands.flatMap((command) => (command.if ? [String(command.if).split('(')[0]] : [])))].sort()
+      ).toEqual(matcher.split('|').sort());
+  });
+
+  it('la terminal se revisa también sin filtro, porque el filtro no ve el destino de `>`', () => {
+    for (const tool of ['Bash', 'PowerShell']) {
+      const open = hooks.PreToolUse.filter((group) => group.matcher === tool)
+        .flatMap((group) => group.hooks)
+        .filter((command) => command.if === undefined);
+      expect(open).toHaveLength(1);
+    }
   });
 
   it.each([
@@ -444,7 +453,14 @@ describe('ejecución', () => {
       '{"tool_name":"Edit","tool_input":{}}',
     ])
       expect(run(input).status, input).not.toBe(0);
+    const terminals = hooks.PreToolUse.filter(({ matcher }) => ['Bash', 'PowerShell'].includes(matcher)).flatMap(
+      ({ hooks: commands }) => commands
+    );
     for (const command of hooks.PreToolUse.flatMap(({ hooks: commands }) => commands))
-      expect(command).toMatchObject({ command: 'node', onFailure: 'block' });
+      // Sin filtro corre en cada orden: si bloqueara al fallar, sin Node no se podría usar la terminal.
+      expect(command).toMatchObject({
+        command: 'node',
+        onFailure: command.if === undefined && terminals.includes(command) ? 'continue' : 'block',
+      });
   });
 });
