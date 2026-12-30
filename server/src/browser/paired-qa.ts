@@ -9,7 +9,7 @@ import { childLogger } from '../lib/logger.js';
 import { describeUnreachable, looksLikeExternalBlock } from './external-block.js';
 import { hasStopped, PAGE_STOPPED } from './responsiveness.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
-import { installLiveTrafficGuard } from './live-traffic-guard.js';
+import { installLiveTrafficGuard, withoutGuardFailures } from './live-traffic-guard.js';
 import { contextOptionsFor } from './page-conditions.js';
 import { captureNetwork } from './network-capture.js';
 import {
@@ -22,7 +22,7 @@ import {
   type BrowserLauncher,
   defaultLauncher,
 } from './sessions.js';
-import { describePayloadProblem } from './qa-checks.js';
+import { describePageProblems, describePayloadProblem, PAGE_PROBLEMS_SEPARATOR } from './qa-checks.js';
 import { runNetworkSmoke } from './qa-network-smoke.js';
 import { runInteractionsWithSdkReady } from './qa-interactions.js';
 import { installSdkWatch } from './sdk-watch.js';
@@ -75,7 +75,9 @@ async function runPairedSession(
   const liveTraffic = await installLiveTrafficGuard(context, networkCalls, { blockSiteWrites: false });
   // Igual que en la prueba de un solo elemento: un envío cancelado no tiene cuerpo legible.
   const abortedUrls = new Set<string>();
-  collectPageProblems(page, [], [], abortedUrls);
+  const pageErrors: string[] = [];
+  const failedRequests: string[] = [];
+  collectPageProblems(page, pageErrors, failedRequests, abortedUrls);
 
   const preview = await installGtmPreview(context, null, config.containerConfigs);
 
@@ -94,11 +96,18 @@ async function runPairedSession(
 
   const withSent = (result: QASuiteResult): QASuiteResult => ({
     ...result,
+    pageErrors: withoutGuardFailures(pageErrors),
+    failedRequests: withoutGuardFailures(failedRequests),
     sentToSite: liveTraffic.sentToSite,
     ...(hasStopped(page) ? { passed: false, error: PAGE_STOPPED } : {}),
   });
 
+  /** Lo que falló en la página, para explicar por qué no llegó el evento. */
+  const problemsOf = (item: QaSuiteItem) =>
+    describePageProblems(withoutGuardFailures(pageErrors), withoutGuardFailures(failedRequests), item);
+
   function failBoth(reason: string, observedDataLayer: DataLayerEvent[] = []): [QASuiteResult, QASuiteResult] {
+    const cause = reason.split(PAGE_PROBLEMS_SEPARATOR)[0]!;
     return [
       {
         itemId: config.emitter.itemId,
@@ -116,8 +125,8 @@ async function runPairedSession(
         observedDataLayer,
         // Si la página no abrió, la causa es la misma para los dos.
         error:
-          looksLikeExternalBlock(reason) || describeUnreachable(reason)
-            ? reason
+          looksLikeExternalBlock(cause) || describeUnreachable(cause)
+            ? cause
             : 'El constructor nunca envió el evento esperado. Revisa el resultado de su tag para ver el detalle.',
       },
     ];
@@ -152,7 +161,7 @@ async function runPairedSession(
   } catch (error) {
     const observedDataLayer = await readDataLayer(page).catch(() => []);
     const [emitter, receiver] = failBoth(
-      error instanceof Error ? error.message : 'error desconocido durante el QA',
+      `${error instanceof Error ? error.message : 'error desconocido durante el QA'}${problemsOf(config.emitter)}`,
       observedDataLayer
     );
     return [withSent(preview.check(emitter)), withSent(preview.check(receiver))];
@@ -199,7 +208,7 @@ async function runPairedSession(
       passed: false,
       expectedEvent: config.receiver.expectedEvent,
       observedDataLayer: await readDataLayer(page).catch(() => []),
-      error: error instanceof Error ? error.message : 'error desconocido durante el QA',
+      error: `${error instanceof Error ? error.message : 'error desconocido durante el QA'}${problemsOf(config.receiver)}`,
     };
   }
 

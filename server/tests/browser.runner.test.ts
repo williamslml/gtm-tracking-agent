@@ -945,6 +945,28 @@ describe('runPairedQaSuite (QA cruzado entre 2 contenedores)', () => {
     expect(emitterResult.sessionId).toBe(receiverResult.sessionId);
   });
 
+  it('los errores de la página explican el fallo de los dos lados, igual que en la prueba de un solo elemento', async () => {
+    const page = fakePage();
+    const { launcher } = fakeLauncher(page);
+    page.click = vi.fn(async () => {
+      for (const [event, listener] of page.on.mock.calls as unknown as Array<[string, (value: unknown) => void]>)
+        if (event === 'pageerror') listener(new Error('tracker is undefined'));
+    }) as unknown as typeof page.click;
+    vi.mocked(waitForDataLayerEvent).mockRejectedValueOnce(new Error('timeout esperando el evento'));
+    const [emitter, receiver] = await runPairedQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        containerConfigs: {},
+        emitter: { itemId: 'a', interactions: [{ type: 'click', selector: '#cta' }], expectedEvent: 'generate_lead' },
+        receiver: { itemId: 'b', interactions: [], expectedEvent: 'generate_lead' },
+      },
+      launcher
+    );
+    expect(emitter.error).toMatch(/^timeout esperando el evento Además: .*tracker is undefined/);
+    expect(emitter.pageErrors).toEqual(['tracker is undefined']);
+    expect(receiver.pageErrors).toEqual(['tracker is undefined']);
+  });
+
   it('si solo falla el lado receptor, el emisor queda aprobado y el receptor fallido, sobre la misma sesión', async () => {
     vi.mocked(waitForDataLayerEvent)
       .mockResolvedValueOnce(undefined)
