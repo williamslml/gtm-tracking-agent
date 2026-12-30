@@ -125,4 +125,12 @@ describe('evals: los mocks dicen lo que diría el servidor', () => {
     );
     expect(wrong.map((mock) => mock.place)).toEqual([]);
   });
+
+  it('el aviso de reserva confirmada no está al cargar la página que la pide', () => {
+    const wrong = mocks.filter(
+      (mock) =>
+        mock.tool === 'browser_observe_page' && !mock.body.includes('\n') && mock.body.includes('Reserva confirmada')
+    );
+    expect(wrong.map((mock) => mock.place)).toEqual([]);
+  });
 });
