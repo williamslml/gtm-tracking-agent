@@ -42,6 +42,8 @@ Se escribe completo y de una vez, con turno entre procesos.
 | `tagPlacement` | Si cada contenedor es independiente o se separan por tipo. |
 | `notedParameters` | Parámetros que el plugin escribió en cada evento de un requerimiento. Los demás son de la persona y no se quitan. |
 
+De una prueba que se repite sin aprobar se guardan los últimos cinco intentos reemplazados. Lo aprobado, lo rechazado y lo ligado a un requerimiento se conserva siempre.
+
 Si el archivo está dañado, el plugin se detiene y lo dice. No lo reemplaza por uno vacío, porque perdería las aprobaciones sin avisar. Para empezar de nuevo, cámbiale el nombre: habrá que repetir el QA y los consentimientos.
 
 ## Carpeta de notas
@@ -133,11 +135,13 @@ Las secciones del cliente terminan en `· cliente`, que ningún nombre de propie
 | `Correcciones · cliente` | `Fecha \| Propiedad \| Corrección \| Motivo`; `todas` vale para el cliente. Lo descartado en `Alcance · cliente` se guarda como una huella, no como ID. Al renombrar una propiedad se actualizan sus filas y títulos; al olvidarla quedan marcados « · olvidada » | La persona, a mano o con `kind: 'correction'`. No se reescribe y vale por encima de lo generado. |
 | `Alcance · cliente` | `Tipo \| Valor`: `Contenedor descartado`, `GA4 descartada`, `Entorno de pruebas`, `Producción` o `Instalado en` (`<propiedad> → <host>`) | `gtm_set_client_scope`, o a mano. |
 
+Las columnas y secciones que agrega la persona se conservan. Si la nota no alcanza para todas las propiedades, la fila «Propiedades sin analizar» dice cuáles faltan.
+
 Una nota anterior se sigue leyendo. La primera vez que se vuelve a guardar, sus reglas pasan a `Reglas anteriores · cliente` para no perderlas; ahí no tienen la autoridad de una corrección, y `gtm_get_client_context` las entrega como `previousRules`. El texto que la persona escribe fuera de las tablas se conserva.
 
 ### scripts.md
 
-Cómo arma el cliente su código propio. La escribe `gtm_save_conventions`. `## Patrones · cliente` tiene `Aspecto | Patrón | En cuántos | Ejemplo` (los aspectos son Lee, Transforma, Envía, Cuida, Organiza y No copiar) y cada propiedad, `## <propiedad>` con `Script | Tipo | Lee | Transforma | Envía | Cuida | Organiza | No copiar | Carga | Usos`. No guarda código completo: como mucho un fragmento de una línea por patrón, sin comentarios y con sus textos tal como están en el código. No se crea si el cliente no tiene código propio.
+Cómo arma el cliente su código propio. La escribe `gtm_save_conventions`. `## Patrones · cliente` tiene `Aspecto | Patrón | En cuántos | Ejemplo` (los aspectos son Lee, Transforma, Envía, Cuida, Organiza y No copiar) y cada propiedad, `## <propiedad>` con `Script | Tipo | Lee | Transforma | Envía | Cuida | Organiza | No copiar | Carga | Usos`. No guarda código completo: como mucho un fragmento de una línea por patrón, sin comentarios y con los correos, las credenciales y los números largos ocultos. No se crea si el cliente no tiene código propio.
 
 ### map.md
 

@@ -17,6 +17,7 @@ Puede haber varias conexiones de la misma plataforma, cada una con su alias. Si 
 | `not-installed`           | Falta el tag base                                                                   |
 | `paused`                  | La base existe, pero está en pausa. Reactívala, no crees otra                       |
 | `installed-not-published` | La base está en el workspace y sale con la próxima versión                          |
+| `publication-unknown`     | No se pudo leer lo publicado. Dilo así y vuelve a consultar; no crees otra base     |
 | `installed`               | Lista                                                                               |
 
 ## Tag base

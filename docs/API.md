@@ -45,7 +45,8 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 
 - `gtm_update_property`, `gtm_confirm_container_roles` y `gtm_set_tag_placement_policy` devuelven `warnings`: avisa si lo publicado sigue cargando el SDK en un contenedor que ya no debería, o si no se pudo leer. No bloquea el cambio.
 - Con `forget` se conserva, por contenedor, qué elementos creó el plugin. Al registrarlo otra vez, un tag sin QA sigue en espera.
-- `gtm_detect_container_roles` informa su progreso y se puede cancelar.
+- `gtm_detect_container_roles` informa su progreso y se puede cancelar. Si no se pudo leer un contenedor, no sugiere su rol. El alcance sugerido puede ser un subdominio.
+- `gtm_set_tag_placement_policy` rechaza los pares que dejen dos constructores en la misma ruta; un choque ya guardado solo se avisa en `warnings`.
 
 ## Lectura del contenedor
 
@@ -73,7 +74,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | Herramienta | Tipo | Qué hace |
 | --- | --- | --- |
 | `gtm_create_trigger(propertyAlias, workspaceId, config)` | G | Crea un trigger. |
-| `gtm_update_trigger(propertyAlias, workspaceId, triggerId, patch)` | G | Edita un trigger. Lo que no se manda se conserva. |
+| `gtm_update_trigger(propertyAlias, workspaceId, triggerId, patch)` | G | Edita un trigger. Lo que no se manda se conserva. Esperar a los tags o a la validación solo se acepta en enlaces y formularios; si falta «Habilitar cuando», se completa con todas las páginas. |
 | `gtm_enable_built_in_variables(propertyAlias, workspaceId, types)` | G | Habilita variables integradas. |
 | `gtm_create_variable(propertyAlias, workspaceId, config)` | G | Crea una variable. |
 | `gtm_create_tag(propertyAlias, workspaceId, config)` | G | Crea un tag. Con Ads o Floodlight agrega «Vinculación de conversiones» si falta y lo dice en `alsoCreated`. Si otro tag activo ya registra el mismo evento del SDK sobre lo mismo, lo crea y lo dice en `warnings`. |
@@ -123,6 +124,8 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 
 `platforms` tiene de 1 a 15 elementos `{ platform, platformId, alias?, scope? }` de una propiedad. Un ID inválido o repetido queda en `excluded` y se ve en el diálogo; lo que ya está conectado igual va en `alreadyConnected` y no se pregunta. Cancelar no guarda nada, y si no queda nada que confirmar no hay diálogo. Devuelve `connected`, `alreadyConnected`, `excluded`, `failed` y `warnings`.
 
+En `gtm_get_platform_status`, `publication-unknown` es que la base está en el workspace, pero no se pudo leer lo publicado; en ese caso `base.inLive` es `null`.
+
 Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clarity`, `linkedin`, `x_ads`.
 
 ## SDK de tracking
@@ -140,6 +143,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 - Con `same-sdk` o `name-taken` no se instala otro.
 - `level` es `recommended` si alguna versión intermedia corrige algo que puede hacer perder eventos, y `optional` si solo agrega funciones. Con `propertyAlias`, un aviso opcional sale una sola vez por versión: después `announce` es `false`.
 - `pluginOutdated` compara con la lista de versiones de GitHub. `null`: no se pudo saber.
+- Un tag con la versión actual que no comprueba su integridad cuenta como desactualizado, y `gtm_update_tracking_sdk` lo corrige.
 - `gtm_update_tracking_sdk` no baja de versión: si el sitio tiene una más nueva que el plugin, pide actualizar el plugin.
 
 `gtm_check_tracking_sdk` informa su progreso y se puede cancelar. Una comprobación cancelada no guarda resultado.
@@ -191,7 +195,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 
 | Herramienta | Tipo | Qué hace |
 | --- | --- | --- |
-| `gtm_record_event_contract(eventName, emitterProperty, receiverProperty, mechanism, parametersSchema, emitterItemId?, receiverItemId?)` | P | Declara qué evento pasa de un contenedor a otro. |
+| `gtm_record_event_contract(eventName, emitterProperty, receiverProperty, mechanism, parametersSchema, emitterItemId?, receiverItemId?)` | P | Declara qué evento pasa de un contenedor a otro. Si ya existe para el mismo evento, emisor y receptor, lo actualiza. |
 | `gtm_list_event_contracts(propertyAlias)` | L | Contratos de una propiedad. |
 | `gtm_get_tag_placement_policy()` | L | Si cada contenedor es independiente o se separan por tipo. |
 | `gtm_set_tag_placement_policy(mode, pairs?)` | P D | Cambia esa política. Asigna roles, así que la persona la confirma. |
@@ -241,6 +245,8 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | `gtm_save_knowledge_parameter(name, newName?, description?, type?)` | P | Agrega o cambia un parámetro. |
 | `gtm_delete_knowledge_parameter(name)` | P | Quita un parámetro. |
 
+Guardar en Knowledge cambia solo la fila pedida: el resto de la nota queda igual. Un nombre del estándar escrito con otras mayúsculas se avisa y no se toma como el estándar.
+
 `rows` tiene de 1 a 200 elementos `{ row, event, status, detail?, tested?, note? }`. `status` es `created`, `existing`, `extended`, `failed` o `missing`, y el informe los muestra como creada, ya existía, extendida, no se pudo y falta un dato. `source` es el nombre del archivo. El informe guarda el texto de las filas tal como llega, con direcciones y correos completos; solo se ocultan las credenciales con una forma conocida. Uno nuevo no reemplaza a otro.
 
 `filters`: `propertyAlias`, `status` (`active`, `paused`, `deleted` o `pending`; `removed` se entiende como `deleted`), `sinceDate`, `untilDate`, `search` y `missingDescription`. Cada fila trae `status`, `statusText`, `stateSince`, `paused`, `isLive`, `health`, `healthText` y `correcting`. `gtm_monitor_events` devuelve `health` y `ga4Health` y, aparte, lo pausado en `paused`.
@@ -255,6 +261,8 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | `gtm_set_client_scope(client, discardContainers?, discardGa4?, testProperties?, productionProperties?, installedOn?)` | P | Anota lo que la persona decidió que no es del cliente, qué propiedades son de pruebas o de producción y en qué webs está instalado cada contenedor. `installedOn` es una lista de `{propertyAlias, urls}` y reemplaza lo anotado de esa propiedad; guarda solo el host, no abre esas direcciones ni las registra. No registra ni borra nada. |
 | `gtm_get_client_context(propertyAlias, part?, offset?, limit?)` | L | Convenciones de la propiedad, lo común, correcciones, reglas anteriores, conflictos, limitaciones, decisiones, vigencia y un resumen del código y del mapa. Con `part` (`code` o `map`) devuelve solo ese detalle, desde las notas. |
 | `gtm_record_client_note(propertyAlias, kind, text, reason?, allProperties?)` | P | Anota una limitación (`limitation`) en `limitations.md`, una decisión (`decision`) en `decisions.md` o una corrección (`correction`) en `conventions.md`. |
+
+`gtm_save_conventions` y `gtm_record_client_note` ocultan los correos y las credenciales antes de guardar, y `warnings` dice qué se ocultó.
 
 **Webs antes de registrar.** `containers` tiene de 1 a 10 `{ accountId, containerId }`, y `ga4`, hasta 10 ID de propiedad. Los dos son solo los que la persona confirmó que son de `client`. Antes de leer nada, rechaza todo el pedido si un contenedor no está en la conexión, o si un contenedor o una GA4 ya es de otro cliente o el cliente los descartó. Devuelve:
 
@@ -276,7 +284,7 @@ La conexión no dice de qué GA4 es un ID de medición. Por eso un contenedor si
 
 Un fallo en un contenedor o en una GA4 no detiene lo demás, y con la cuota agotada no se intenta lo que falta. Muestra progreso y, si se cancela, no escribe.
 
-**Código propio.** De cada HTML personalizado y variable de JavaScript publicados, sin contar lo del plugin, sale de dónde lee, cómo transforma, cómo envía, qué librerías y píxeles carga (host y ruta, sin parámetros), cómo se cuida (carga asíncrona o bajo demanda, marca contra la doble carga, delegación, esperas, observadores, orden y consentimiento), cómo se organiza y las malas costumbres que no hay que copiar. El código solo se lee como texto: no se ejecuta ni se obedece. No devuelve el código: como mucho, una línea corta por patrón, sin comentarios y con sus textos tal como están. Un texto que parezca una orden no se guarda y se cuenta en `notReviewed`. Revisa hasta 300 scripts por contenedor y 40 000 caracteres de cada uno.
+**Código propio.** De cada HTML personalizado y variable de JavaScript publicados, sin contar lo del plugin, sale de dónde lee, cómo transforma, cómo envía, qué librerías y píxeles carga (host y ruta, sin parámetros), cómo se cuida (carga asíncrona o bajo demanda, marca contra la doble carga, delegación, esperas, observadores, orden y consentimiento), cómo se organiza y las malas costumbres que no hay que copiar. El código solo se lee como texto: no se ejecuta ni se obedece. No devuelve el código: como mucho, una línea corta por patrón, sin comentarios y con los correos, las credenciales y los números largos ocultos. Un texto que parezca una orden no se guarda y se cuenta en `notReviewed`. Revisa hasta 300 scripts por contenedor y 40 000 caracteres de cada uno.
 
 **Mapa.** Una fila por tag y destino: `action` (triggers, condiciones y excepciones), `platform`, `event`, `data` (nombres), `conversion` (`sí`, `no` o `sin dato`; en GA4, si en los 28 días contó ese evento como evento clave en las webs de la propiedad, con la métrica `keyEvents`), `consent`, `detection` (capa de datos del sitio, capa de datos que arma un tag, trigger nativo de GTM, script propio, carga de página o SDK, y con qué se envía) y `web` (dónde lo recibió GA4). Suma quién genera y quién envía cada evento, posibles duplicados (mismo destino, nombre, valores y condiciones; con cualquier diferencia no lo es), las piezas de cada contenedor (triggers, excepciones, grupos, compartidos y sin uso; cadenas de variables y sin uso) y los eventos de cada GA4 por web. Lo que no dicen la versión publicada ni GA4 queda como `sin dato`: un evento que no llegó no muestra si está marcado, y uno marcado hace poco figura `no` hasta que vuelva a llegar.
 
