@@ -218,4 +218,35 @@ describe('SDK - datos', () => {
     expect([event.t0, event.t2, event.t5]).toEqual(['2026-12-30', '10:30', '1/2']);
     expect(numbers.map(([text], i) => [text, event[`n${i}`]])).toEqual(numbers);
   });
+
+  it('storageConfigs guarda y lee entero un valor con punto y coma en una cookie', async () => {
+    const site = await open({
+      pages: { '*': '<button id="go" data-a="100% real; x=1" data-b="simple 50%">Ir</button>' },
+      events: [
+        {
+          ...click,
+          id: 'g',
+          name: 'guarda',
+          parameters: [param('a', 'data-attribute', { value: 'a' }), param('b', 'data-attribute', { value: 'b' })],
+          storageConfigs: [
+            { storageType: 'cookie', key: 'uno', parameterIds: ['a'] },
+            { storageType: 'cookie', key: 'dos', parameterIds: ['b'] },
+          ],
+        },
+        {
+          id: 'l',
+          name: 'lee',
+          eventType: 'custom',
+          trigger: 'postmessage',
+          parameters: [param('uno', 'cookie', { value: 'uno' }), param('dos', 'cookie', { value: 'dos' })],
+        },
+      ],
+    });
+    await site.page.click('#go');
+    await site.page.evaluate(() => window.postMessage('ya', '*'));
+    expect((await site.events())[1]).toEqual({ name: 'lee', uno: '100% real x=1', dos: 'simple 50%' });
+    // Lo que no necesita protección se guarda igual que antes: el sitio puede estar leyéndolo.
+    expect(await site.page.evaluate(() => document.cookie)).toContain('dos=simple 50%');
+    await site.close();
+  });
 });

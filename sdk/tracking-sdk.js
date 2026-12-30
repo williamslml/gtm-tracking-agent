@@ -3648,6 +3648,8 @@
           var joined = values.join('|');
 
           if (cfg.storageType === 'cookie') {
+            // El punto y coma termina la cookie. Al leerla, el SDK decodifica.
+            if (joined.indexOf(';') !== -1) joined = encodeURIComponent(joined);
             setCookie(cfg.key + '=' + joined + ';path=/');
           } else {
             storageSet(cfg.storageType, cfg.key, joined);
