@@ -986,4 +986,28 @@ describe('SDK - detección', () => {
     expect(await site.events()).toEqual([{ name: 'pagar', total: 55 }]);
     await site.close();
   });
+
+  it('expiresMs vence también lo recordado en la página', async () => {
+    const remember = [{ as: 'cupon', source: 'fixed', value: 'x', scope: 'page', expiresMs: 60000 }];
+    const site = await open({
+      pages: { '*': '<button id="go">Ir</button><button id="b">Leer</button>' },
+      events: [
+        { ...click, id: 'a', name: 'a', emit: false, remember },
+        {
+          ...click,
+          id: 'b',
+          name: 'leer',
+          selector: '#b',
+          parameters: [param('cupon', 'remembered', { value: 'cupon' })],
+        },
+      ],
+    });
+    await site.page.click('#go');
+    await site.page.click('#b');
+    await site.advance(61_000);
+    await site.page.waitForTimeout(600);
+    await site.page.click('#b');
+    expect(await site.events()).toEqual([{ name: 'leer', cupon: 'x' }, { name: 'leer' }]);
+    await site.close();
+  });
 });

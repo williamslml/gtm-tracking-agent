@@ -2748,6 +2748,7 @@
       // `session` (la pestaña) y `user` (el navegador).
 
       _memoryStore: function (scope) {
+        if (scope === 'page') return this._pageMemory;
         try {
           var store = JSON.parse(
             storageGet(scope === 'session' ? 'sessionStorage' : 'localStorage', OWN_KEY_PREFIX + 'memory') || '{}'
@@ -2775,8 +2776,7 @@
 
       _memoryGet: function (name) {
         if (this._activeRun && this._activeRun.m && !isEmpty(this._activeRun.m[name])) return this._activeRun.m[name];
-        if (!isEmpty(this._pageMemory[name])) return this._pageMemory[name];
-        var scopes = ['session', 'user'];
+        var scopes = ['page', 'session', 'user'];
         for (var i = 0; i < scopes.length; i++) {
           var entry = this._memoryStore(scopes[i])[name];
           if (entry && (!entry.e || entry.e > now()) && !isEmpty(entry.v)) return entry.v;
@@ -2787,11 +2787,12 @@
       _memorySet: function (name, value, scope, expiresMs) {
         if (!name || isEmpty(value)) return;
         if (typeof value === 'string') value = value.slice(0, VALUE_MAX);
+        var entry = { v: value, t: now(), e: Number(expiresMs) > 0 ? now() + Number(expiresMs) : 0 };
         if (scope === 'flow' && this._activeRun) this._activeRun.m[name] = value;
-        else if (scope === 'page' || scope === 'flow') this._pageMemory[name] = value;
+        else if (scope === 'page' || scope === 'flow') this._pageMemory[name] = entry;
         else {
           var store = this._memoryStore(scope);
-          store[name] = { v: value, t: now(), e: Number(expiresMs) > 0 ? now() + Number(expiresMs) : 0 };
+          store[name] = entry;
           this._memoryWrite(scope, store);
         }
       },
