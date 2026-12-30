@@ -1,13 +1,15 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const plugin = join(root, 'plugin');
+const playwright = dirname(createRequire(import.meta.url).resolve('playwright-core/package.json'));
 const json = (path: string) => JSON.parse(readFileSync(join(root, path), 'utf8'));
 const temp = mkdtempSync(join(tmpdir(), 'gtm-plugin-'));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -20,6 +22,37 @@ describe('paquete del plugin', () => {
     expect(stderr).toBe('');
     expect(status).toBe(0);
   }, 120_000);
+
+  it('los scripts también corren desde una carpeta enlazada', () => {
+    const link = join(temp, 'enlace');
+    symlinkSync(join(root, 'scripts'), link, 'junction');
+    try {
+      const { status, stdout } = spawnSync(process.execPath, [join(link, 'announce-sdk.mjs')], { encoding: 'utf8' });
+      expect(status).toBe(0);
+      expect(stdout).toContain('No se creó nada');
+      const build = spawnSync(process.execPath, [join(link, 'build-plugin.mjs'), '--check'], { encoding: 'utf8' });
+      expect(build.stdout + build.stderr).not.toBe('');
+    } finally {
+      unlinkSync(link);
+    }
+  }, 120_000);
+
+  it('las licencias incluyen las de las bibliotecas que Playwright trae dentro', () => {
+    const plain = (text: string) => text.replaceAll('\r\n', '\n').trim();
+    const licenses = readFileSync(join(plugin, 'server/THIRD_PARTY_LICENSES.txt'), 'utf8');
+    const notices = plain(readFileSync(join(playwright, 'lib/utilsBundle.js.LICENSE'), 'utf8'));
+    expect(licenses.includes(notices)).toBe(true);
+  });
+
+  it('npm run eval dice qué falta si no está Claude Code', () => {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH'));
+    const { status, stderr } = spawnSync(process.execPath, [join(root, 'scripts/eval-skills.mjs')], {
+      encoding: 'utf8',
+      env: { ...env, PATH: temp },
+    });
+    expect(status).toBe(1);
+    expect(stderr).toContain('Instala Claude Code');
+  }, 60_000);
 
   it('el marketplace y el plugin usan el mismo nombre, y la versión está en un solo lugar', () => {
     const [entry] = json('.claude-plugin/marketplace.json').plugins;

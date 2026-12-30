@@ -4,7 +4,7 @@
  *   node scripts/build-plugin.mjs --check   falla si lo versionado no coincide
  */
 import { build } from 'esbuild';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,11 +44,16 @@ function licenses(inputs) {
     const files = readdirSync(join(root, folder))
       .filter((file) => /^(licen[cs]e|notice|thirdpartynotices)/i.test(file))
       .sort();
+    // Playwright trae otras bibliotecas ya empaquetadas, con sus avisos junto a cada archivo.
+    const bundled = Object.keys(inputs)
+      .filter((path) => path.startsWith(`${folder}/`) && existsSync(join(root, `${path}.LICENSE`)))
+      .sort()
+      .map((path) => `${path.slice(folder.length + 1)}.LICENSE`);
     texts.set(
       `${name}@${packageVersion}`,
       [
         `${name}@${packageVersion} (${license ?? 'ver texto'})`,
-        ...files.map((file) => text(join(root, folder, file)).trim()),
+        ...[...files, ...bundled].map((file) => text(join(root, folder, file)).trim()),
       ].join('\n\n')
     );
   }
@@ -88,13 +93,16 @@ export async function bundle() {
     },
     logLevel: 'warning',
   });
-  return new Map([
-    ...outputFiles.map((file) => [relative(out, file.path).replaceAll('\\', '/'), Buffer.from(file.contents)]),
-    ['THIRD_PARTY_LICENSES.txt', Buffer.from(licenses(metafile.inputs))],
-  ]);
+  return new Map(
+    /** @type {[string, Buffer][]} */ ([
+      ...outputFiles.map((file) => [relative(out, file.path).replaceAll('\\', '/'), Buffer.from(file.contents)]),
+      ['THIRD_PARTY_LICENSES.txt', Buffer.from(licenses(metafile.inputs))],
+    ])
+  );
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// Por una ruta enlazada, `argv[1]` no es la ruta real y la comprobación no correría.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const files = await bundle();
   if (process.argv.includes('--check')) {
     const outdated = [...files].filter(
