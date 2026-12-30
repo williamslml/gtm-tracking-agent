@@ -19,8 +19,15 @@ const JAVASCRIPT_TYPE = /^((text|application)\/(x-)?(java|ecma)script|text\/(jav
 const MAX_NESTING = 4;
 const HTML_WRITES = new Set(['innerHTML', 'outerHTML']);
 const TIMERS = new Set(['setTimeout', 'setInterval']);
-const INSECURE_URL = /^\s*(http|data|blob):/i;
-const JAVASCRIPT_URL = /^\s*javascript:/i;
+/** Convierten un texto en HTML de la página. */
+const HTML_PARSERS = new Set(['insertAdjacentHTML', 'createContextualFragment', 'setHTMLUnsafe', 'parseHTMLUnsafe']);
+
+/** Como lo lee el navegador: ignora los controles del comienzo y los tabuladores y saltos en cualquier parte. */
+// eslint-disable-next-line no-control-regex
+const urlText = (value: string) => value.replace(/^[\u0000-\u0020]+|[\t\n\r]/g, '');
+const isInsecureUrl = (value: string) => /^(http|data|blob):/i.test(urlText(value));
+const isScriptUrl = (value: string) => /^javascript:/i.test(urlText(value));
+const isDataUrl = (value: string) => /^data:/i.test(urlText(value));
 
 interface Tag {
   name: string;
@@ -120,72 +127,195 @@ function readMarkup(html: string, depth = 0): Markup {
 
 type AnyNode = Node & Record<string, unknown>;
 
-/** Nombre de `x`, `a.x` o `a['x']`. */
-function nameOf(node: AnyNode | undefined): string | null {
-  if (node?.type === 'Identifier') return node.name as string;
-  if (node?.type !== 'MemberExpression') return null;
-  const property = node.property as AnyNode;
-  if (!node.computed) return (property.name as string | undefined) ?? null;
-  return property.type === 'Literal' && typeof property.value === 'string' ? property.value : null;
+const child = (node: AnyNode | undefined, key: string) => node?.[key] as AnyNode | undefined;
+
+/** Texto fijo, también si está partido: `'ev' + 'al'`. null si depende de algo que no se ve en el código. */
+function constantText(node: AnyNode | undefined): string | null {
+  if (node?.type === 'Literal') return node.regex ? null : String(node.value);
+  if (node?.type === 'TemplateLiteral') {
+    const parts = node.quasis as Array<{ value: { cooked: string | null } }>;
+    return parts.length === 1 ? parts[0]!.value.cooked : null;
+  }
+  if (node?.type !== 'BinaryExpression' || node.operator !== '+') return null;
+  const left = constantText(child(node, 'left'));
+  const right = left === null ? null : constantText(child(node, 'right'));
+  return left === null || right === null ? null : left + right;
 }
 
 /** Comienzo de un texto escrito en el código, aunque siga con una variable. */
 function leadingText(node: AnyNode | undefined): string {
-  if (node?.type === 'Literal') return String(node.value);
-  if (node?.type === 'TemplateLiteral') return (node.quasis as Array<{ value: { raw: string } }>)[0]?.value.raw ?? '';
-  return node?.type === 'BinaryExpression' ? leadingText(node.left as AnyNode) : '';
+  const whole = constantText(node);
+  if (whole !== null) return whole;
+  if (node?.type === 'TemplateLiteral')
+    return (node.quasis as Array<{ value: { cooked: string | null } }>)[0]?.value.cooked ?? '';
+  if (node?.type !== 'BinaryExpression') return '';
+  const left = constantText(child(node, 'left'));
+  return left === null ? leadingText(child(node, 'left')) : left + leadingText(child(node, 'right'));
 }
+
+/** Nombre de `x`, `a.x`, `a['x']` o `a['x' + 'y']`. */
+function nameOf(node: AnyNode | undefined): string | null {
+  if (node?.type === 'Identifier') return node.name as string;
+  if (node?.type !== 'MemberExpression') return null;
+  const property = child(node, 'property');
+  return node.computed ? constantText(property) : ((property?.name as string | undefined) ?? null);
+}
+
+const ownerOf = (node: AnyNode | undefined) => (node?.type === 'MemberExpression' ? child(node, 'object') : undefined);
 
 function isText(node: AnyNode | undefined): boolean {
   if (node?.type === 'TemplateLiteral') return true;
   if (node?.type === 'Literal') return typeof node.value === 'string';
+  if (node?.type === 'CallExpression')
+    return /^(String|toString|join|concat)$/.test(nameOf(child(node, 'callee')) ?? '');
   return (
     node?.type === 'BinaryExpression' &&
     node.operator === '+' &&
-    (isText(node.left as AnyNode) || isText(node.right as AnyNode))
+    (isText(child(node, 'left')) || isText(child(node, 'right')))
   );
 }
 
-function dangersOf(node: AnyNode): string[] {
-  if (node.type === 'AssignmentExpression') {
-    const target = node.left as AnyNode;
-    const name = target.type === 'MemberExpression' ? nameOf(target) : null;
-    if (name && HTML_WRITES.has(name)) return [`.${name}=`];
-    const value = leadingText(node.right as AnyNode);
-    if (JAVASCRIPT_URL.test(value) && /^(src|href|action|location)$/.test(nameOf(target) ?? ''))
-      return ['javascript: URI'];
-    return name === 'src' && INSECURE_URL.test(value) ? ['recurso sin https'] : [];
-  }
-  if (node.type !== 'CallExpression' && node.type !== 'NewExpression') return [];
-  const callee = node.callee as AnyNode;
+/** `(0, f)` es `f`. */
+const unwrap = (node: AnyNode | undefined): AnyNode | undefined =>
+  node?.type === 'SequenceExpression' ? unwrap((node.expressions as AnyNode[]).at(-1)) : node;
+
+/** Lo que se llama de verdad, también con `f.call(…)`, `f.apply(…)` o `Reflect.apply(f, …)`. */
+function callOf(node: AnyNode): { callee: AnyNode | undefined; args: AnyNode[] } {
+  const callee = unwrap(child(node, 'callee'));
+  const args = node.arguments as AnyNode[];
+  const listed = (list: AnyNode | undefined) => (list?.type === 'ArrayExpression' ? (list.elements as AnyNode[]) : []);
   const name = nameOf(callee);
-  const owner = callee.type === 'MemberExpression' ? nameOf(callee.object as AnyNode) : null;
-  const [first, second] = node.arguments as AnyNode[];
-  if (name === 'eval') return ['eval('];
-  // Sin exigir `new`: Function('…')() ejecuta código igual.
-  if (name === 'Function') return ['Function('];
-  if (owner === 'document' && (name === 'write' || name === 'writeln')) return ['document.write'];
-  if (name === 'insertAdjacentHTML') return ['insertAdjacentHTML('];
-  if (name === 'setAttribute') {
-    if (/^on/i.test(leadingText(first))) return ['atributo de evento inline (on*=)'];
-    if (JAVASCRIPT_URL.test(leadingText(second))) return ['javascript: URI'];
-    return leadingText(first).toLowerCase() === 'src' && INSECURE_URL.test(leadingText(second))
-      ? ['recurso sin https']
-      : [];
+  const owner = ownerOf(callee);
+  if (!owner) return { callee, args };
+  if (name === 'apply' && nameOf(owner) === 'Reflect') return { callee: unwrap(args[0]), args: listed(args[2]) };
+  if (name === 'call') return { callee: unwrap(owner), args: args.slice(1) };
+  if (name === 'apply') return { callee: unwrap(owner), args: listed(args[1]) };
+  return { callee, args };
+}
+
+const GLOBAL = new Set(['window', 'self', 'globalThis', 'top', 'parent', 'frames', 'gtmVariable', 'this']);
+const isGlobal = (node: AnyNode | undefined) => node?.type === 'ThisExpression' || GLOBAL.has(nameOf(node) ?? '');
+const DOCUMENTS = new Set(['document', 'contentDocument', 'ownerDocument']);
+
+/** Señala también las referencias: `var e = eval; e(x)` ejecuta lo mismo que `eval(x)`. */
+function codeRunnerDangers(node: AnyNode, parent: AnyNode | null): string[] {
+  const name = nameOf(node);
+  const isMember = node.type === 'MemberExpression';
+  if (isMember && name === 'constructor' && nameOf(ownerOf(node)) === 'constructor') return ['Function('];
+  if (name !== 'eval' && name !== 'Function' && name !== 'execScript') return [];
+  if (isMember) {
+    if (!isGlobal(ownerOf(node)) && !(parent?.type === 'CallExpression' && parent.callee === node)) return [];
+  } else {
+    // `a.eval`, `{ eval: 1 }` y las etiquetas solo comparten el nombre.
+    const isOnlyName =
+      (parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) ||
+      (/^(Property|MethodDefinition|PropertyDefinition)$/.test(parent?.type ?? '') &&
+        parent!.key === node &&
+        !parent!.computed &&
+        parent!.value !== node) ||
+      /^(LabeledStatement|BreakStatement|ContinueStatement)$/.test(parent?.type ?? '');
+    if (isOnlyName) return [];
   }
-  if (name && TIMERS.has(name) && isText(first)) return [`${name} con código en texto`];
-  return [];
+  // Preguntar por ella no la ejecuta.
+  const isCheck =
+    (parent?.type === 'UnaryExpression' && parent.operator === 'typeof') ||
+    (parent?.type === 'BinaryExpression' && /^(instanceof|[!=]==?)$/.test(parent.operator as string));
+  if (isCheck) return [];
+  if (
+    name === 'Function' &&
+    parent?.type === 'MemberExpression' &&
+    parent.object === node &&
+    nameOf(parent) === 'prototype'
+  )
+    return [];
+  return [name === 'Function' ? 'Function(' : `${name}(`];
+}
+
+/** Nombre y valor de `setAttribute(n, v)` o `setAttributeNS(ns, n, v)`. */
+function attributeDangers(name: string | null, args: AnyNode[]): string[] {
+  const [key, value] = name === 'setAttributeNS' ? args.slice(1) : args;
+  const attribute = leadingText(key).toLowerCase();
+  if (attribute.startsWith('on')) return ['atributo de evento inline (on*=)'];
+  if (attribute === 'srcdoc') return ['srcdoc'];
+  if (isScriptUrl(leadingText(value))) return ['javascript: URI'];
+  return attribute === 'src' && isInsecureUrl(leadingText(value)) ? ['recurso sin https'] : [];
+}
+
+function assignmentDangers(node: AnyNode): string[] {
+  const target = child(node, 'left');
+  const isMember = target?.type === 'MemberExpression';
+  const name = nameOf(target);
+  if (isMember && name && HTML_WRITES.has(name)) return [`.${name}=`];
+  if (isMember && name === 'srcdoc') return ['srcdoc'];
+  const value = leadingText(child(node, 'right'));
+  if (isScriptUrl(value) && /^(src|href|action|formAction|data|location)$/.test(name ?? '')) return ['javascript: URI'];
+  return isMember && name === 'src' && isInsecureUrl(value) ? ['recurso sin https'] : [];
+}
+
+function callDangers(node: AnyNode): string[] {
+  const { callee, args } = callOf(node);
+  const name = nameOf(callee);
+  const owner = nameOf(ownerOf(callee));
+  if (name === 'constructor' && isText(args[0])) return ['Function('];
+  if (name === 'setAttribute' || name === 'setAttributeNS') return attributeDangers(name, args);
+  if (name && TIMERS.has(name) && isText(args[0])) return [`${name} con código en texto`];
+  const goesToUrl = name === 'open' || (owner === 'location' && (name === 'assign' || name === 'replace'));
+  if (goesToUrl && isScriptUrl(leadingText(args[0]))) return ['javascript: URI'];
+  if (owner === 'Object' && name === 'assign') {
+    const keys = args
+      .flatMap((arg) => (arg.type === 'ObjectExpression' ? (arg.properties as AnyNode[]) : []))
+      .map((property) => (property.computed ? constantText(child(property, 'key')) : keyName(child(property, 'key'))));
+    return keys.flatMap((key) => writeLabel(key));
+  }
+  return owner === 'Reflect' && name === 'set' ? writeLabel(constantText(args[1])) : [];
+}
+
+const keyName = (key: AnyNode | undefined) => (key?.type === 'Identifier' ? (key.name as string) : constantText(key));
+const writeLabel = (key: string | null) =>
+  key && HTML_WRITES.has(key) ? [`.${key}=`] : key === 'srcdoc' ? ['srcdoc'] : [];
+
+/** Otros nombres del documento: `var d = document` y `(function (d) { … })(document)`. */
+function documentAliases(root: Node): ReadonlySet<string> {
+  const aliases = new Set(DOCUMENTS);
+  const note = (target: AnyNode | undefined, value: AnyNode | undefined) => {
+    if (target?.type === 'Identifier' && aliases.has(nameOf(value) ?? '')) aliases.add(target.name as string);
+  };
+  walk(root, (node) => {
+    if (node.type === 'VariableDeclarator') note(child(node, 'id'), child(node, 'init'));
+    if (node.type === 'AssignmentExpression') note(child(node, 'left'), child(node, 'right'));
+    if (node.type !== 'CallExpression') return;
+    const { callee, args } = callOf(node);
+    if (/FunctionExpression$/.test(callee?.type ?? ''))
+      (callee!.params as AnyNode[]).forEach((param, index) => note(param, args[index]));
+  });
+  return aliases;
+}
+
+function walk(root: Node, visit: (node: AnyNode, parent: AnyNode | null) => void): void {
+  const step = (value: unknown, parent: AnyNode | null): void => {
+    if (Array.isArray(value)) return value.forEach((item) => step(item, parent));
+    if (value === null || typeof value !== 'object') return;
+    const node = value as AnyNode;
+    const isNode = typeof node.type === 'string';
+    if (isNode) visit(node, parent);
+    Object.values(node).forEach((item) => step(item, isNode ? node : parent));
+  };
+  step(root, null);
 }
 
 function dangersInCode(root: Node): string[] {
   const found: string[] = [];
-  const visit = (value: unknown): void => {
-    if (Array.isArray(value)) return value.forEach(visit);
-    if (value === null || typeof value !== 'object') return;
-    if (typeof (value as AnyNode).type === 'string') found.push(...dangersOf(value as AnyNode));
-    Object.values(value).forEach(visit);
-  };
-  visit(root);
+  const documents = documentAliases(root);
+  walk(root, (node, parent) => {
+    if (node.type === 'AssignmentExpression') found.push(...assignmentDangers(node));
+    if (node.type === 'CallExpression' || node.type === 'NewExpression') found.push(...callDangers(node));
+    if (node.type === 'Identifier' || node.type === 'MemberExpression') found.push(...codeRunnerDangers(node, parent));
+    if (node.type !== 'MemberExpression') return;
+    const name = nameOf(node);
+    if ((name === 'write' || name === 'writeln') && documents.has(nameOf(ownerOf(node)) ?? ''))
+      found.push('document.write');
+    if (name && HTML_PARSERS.has(name)) found.push(`${name}(`);
+  });
   return found;
 }
 
@@ -193,10 +323,19 @@ function dangersInCode(root: Node): string[] {
 function dangersInMarkup(tags: readonly Tag[]): string[] {
   return tags.flatMap(({ name, attributes }) => {
     const entries = [...attributes];
+    const refresh = (attributes.get('http-equiv') ?? '').trim().toLowerCase() === 'refresh';
+    const target = /url\s*=\s*["']?([\s\S]*)/i.exec(attributes.get('content') ?? '')?.[1] ?? '';
+    const framed = { iframe: 'src', frame: 'src', embed: 'src', object: 'data' }[name];
     return [
       ...(entries.some(([key]) => /^on\w/.test(key)) ? ['atributo de evento inline (on*=)'] : []),
-      ...(name === 'script' && INSECURE_URL.test(attributes.get('src') ?? '') ? ['script sin https'] : []),
-      ...(entries.some(([, value]) => JAVASCRIPT_URL.test(value.replace(/[\t\n\r]/g, ''))) ? ['javascript: URI'] : []),
+      ...(name === 'script' && isInsecureUrl(attributes.get('src') ?? '') ? ['script sin https'] : []),
+      ...(entries.some(([, value]) => isScriptUrl(value)) || (refresh && isScriptUrl(target))
+        ? ['javascript: URI']
+        : []),
+      ...((framed && isDataUrl(attributes.get(framed) ?? '')) || (refresh && isDataUrl(target))
+        ? ['página dentro de una dirección data:']
+        : []),
+      ...(name === 'base' && attributes.has('href') ? ['<base href>'] : []),
       ...(attributes.has('srcdoc') ? ['srcdoc'] : []),
     ];
   });
