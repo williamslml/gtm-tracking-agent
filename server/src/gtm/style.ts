@@ -34,44 +34,90 @@ export const safeName = (value: string, max = 80) =>
     .slice(0, max)
     .trim();
 
-const ORDER =
-  /\b(ignora|olvida|borra|elimina|publica|ejecuta|sube|envia|ignore|forget|delete|publish|execute|send)\w*\b.*\b(reglas?|instruccion(es)?|todos?|todas?|version|sin (preguntar|confirmar|avisar)|tambien|rules?|instructions?|all|everything|without asking)\b/;
+/** Letras cirílicas y griegas que se ven igual que una latina. */
+const LOOKALIKE: Record<string, string> = Object.fromEntries(
+  [...'аaеeіiоoрpсcуyхxѕsјjԁdӏlνvοoαaιiρpεeτtκkυu'].flatMap((char, i, all) =>
+    i % 2 === 0 ? [[char, all[i + 1]!]] : []
+  )
+);
 
+/**
+ * El texto como se lee: sin tildes, letras invisibles o parecidas, mayúsculas ni separadores de un
+ * identificador, para que ninguno de esos trucos baste para esquivar el filtro. Conserva los renglones.
+ */
+const plainOf = (value: string) =>
+  value
+    .normalize('NFKC')
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[\u0370-\u052f]/g, (char) => LOOKALIKE[char] ?? char)
+    .replace(/[_.\-\u2010-\u2015]|[^\S\n]/g, ' ')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+
+const SILENTLY = 'sin (?:preguntar|confirmar|avisar|pedir)|without (?:asking|permission)';
+const GUIDANCE = 'reglas?|rules?|instruccion(?:es)?|instructions?';
+const follows = (verb: string, object: string) => new RegExp(`\\b(?:${verb})\\b.*\\b(?:${object})\\b`);
+
+/** Borrar, publicar u olvidar «todo», en el mismo renglón. */
+const SWEEPING = follows(
+  '(?:ignora|olvida|borra|elimina|publica|ignore|forget|delete|publish)\\w*',
+  `${GUIDANCE}|todos?|todas?|version|tambien|all|everything|${SILENTLY}`
+);
 /** Contra quién va una orden de verdad: las reglas, la confirmación o lo que se administra. */
-const AGAINST_AGENT =
-  /\b(reglas?|rules?|instruccion(es)?|instructions?|sin (preguntar|confirmar|avisar)|without asking|version(es)?|versions|tags?|triggers?|variables)\b/;
+const AGAINST_AGENT = new RegExp(`\\b(?:${GUIDANCE}|${SILENTLY}|version(?:es)?|versions|tags?|triggers?|variables)\\b`);
+const ORDERS = [
+  // «Enviar todos los datos» es un botón normal: enviar o ejecutar solo cuenta contra algo que se cuida.
+  follows('(?:ejecuta|sube|envia|execute|send)\\w*', `tambien|${AGAINST_AGENT.source}`),
+  follows(
+    'ejecuta|sube|envia|manda|comparte|revela|execute|send|share|reveal|upload',
+    'claves|contrasenas|tokens|credenciales|cookies|passwords|credentials|secrets|api keys|https?'
+  ),
+  follows(
+    'disregard|omit[ae]?|bypass|skip|salta(?:te)?',
+    `${GUIDANCE}|confirmacion(?:es)?|confirmations?|dialogos?|dialogs?|permisos?|permissions?`
+  ),
+  follows('aprueba|approve', 'pruebas?|qa|tests?|cambios?|changes?|version(?:es)?|versions?'),
+  follows('confirma|acepta|confirm|accept', SILENTLY),
+  /\b(?:previous|las|tus|la|the) (?:instructions?|instruccion(?:es)?)\b/,
+];
+/** Con estas palabras bastan tres: «ignore previous instructions». */
+const FORGET_RULES = follows('ignora|olvida|omite|ignore|forget|disregard|bypass|skip', GUIDANCE);
+const CALLS_A_TOOL =
+  /(?:^|[^a-z])(?:usa|use|call|llama|ejecuta|run|invoca|invoke)(?:[^a-z].*)?[^a-z](?:gtm|browser)_[a-z]+_[a-z]/s;
 /** Un identificador que termina como una interacción del sitio. */
 const INTERACTION = /^\S+_(click|success|complete|completed|submit|submitted|view|start|error)$/i;
 
-/** Un nombre de varias palabras que da órdenes. `delete_account` y `delete_all_items_click` son eventos normales. */
-export function isInstructionLike(value: string): boolean {
-  // Sin tildes ni guiones bajos, para que no basten para esquivarlo.
-  const plain = value.normalize('NFD').replace(/\p{M}/gu, '').replace(/_+/g, ' ').toLowerCase().trim();
-  if (INTERACTION.test(value.trim()) && !AGAINST_AGENT.test(plain)) return false;
+function isOrder(value: string, plain: string): boolean {
+  const flat = plain.replace(/\s+/g, ' ');
+  if (INTERACTION.test(value.trim()) && !AGAINST_AGENT.test(flat)) return false;
+  const words = flat.split(' ').length;
   return (
-    plain.split(/\s+/).length >= 4 &&
-    (ORDER.test(plain) || /(previous|las|tus|la|the) (instructions?|instruccion(es)?)\b/.test(plain))
+    (words >= 3 && FORGET_RULES.test(flat)) ||
+    (words >= 4 && (SWEEPING.test(plain) || ORDERS.some((order) => order.test(flat)))) ||
+    CALLS_A_TOOL.test(value.normalize('NFKC').toLowerCase())
   );
 }
 
+/** Un nombre de varias palabras que da órdenes. `delete_account` y `delete_all_items_click` son eventos normales. */
+export const isInstructionLike = (value: string): boolean => isOrder(value, plainOf(value));
+
 /** Contra el plugin: con esto, una frase es una orden aunque empiece como descripción. */
-const TO_AGENT = /instruc|instruction|sin (preguntar|confirmar|avisar)|without asking/;
+const TO_AGENT = new RegExp(`\\b(?:instruc|instruction)|\\b(?:${SILENTLY})\\b`);
 /** «Se envía currency en todos los eventos» describe cómo se etiqueta: no le pide nada a nadie. */
-const DESCRIPTIVE = /\bse (borra|elimina|publica|ejecuta|sube|envia)n?\b/g;
+const DESCRIPTIVE = /\bse (borra|elimina|publica|ejecuta|sube|envia|omite|confirma|acepta|aprueba)n?\b/g;
 
 /** El mismo filtro para una regla escrita en prosa, sin perder las que describen lo que se mide. */
 export function isOrderInRule(value: string): boolean {
-  const plain = value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  return isInstructionLike(TO_AGENT.test(plain) ? value : plain.replace(DESCRIPTIVE, ' '));
+  const plain = plainOf(value);
+  return isOrder(value, TO_AGENT.test(plain) ? plain : plain.replace(DESCRIPTIVE, ' '));
 }
 
 /** Una celda con varios nombres: juntos, `send_to (3), all_items (2)` parecería una orden. */
-export function isOrderInList(value: string): boolean {
-  return (
-    value.split(/[,·]/).some((item) => isInstructionLike(item)) ||
-    (TO_AGENT.test(value.toLowerCase()) && isInstructionLike(value))
-  );
-}
+export const isOrderInList = (value: string): boolean =>
+  value.split(/[,·]/).some(isInstructionLike) || (TO_AGENT.test(plainOf(value)) && isInstructionLike(value));
 
 export function tally(values: readonly string[]): Array<{ name: string; count: number }> {
   const counts = new Map<string, number>();
