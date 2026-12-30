@@ -139,8 +139,7 @@ export function setNotesFolder(folder: string): string {
 
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 
-/** Un nombre de cliente es una sola carpeta: nunca una ruta. */
-export function assertClientName(name: string): string {
+function validClientName(name: string): string {
   const clean = name.trim();
   const hasControl = [...clean].some((char) => char.charCodeAt(0) < 32);
   if (
@@ -163,10 +162,27 @@ export function assertClientName(name: string): string {
 /** Una carpeta que la persona puso junto a las de los clientes, con un nombre que no puede ser uno. */
 function isClientName(name: string): boolean {
   try {
-    return assertClientName(name) === name;
+    return validClientName(name) === name;
   } catch {
     return false;
   }
+}
+
+/**
+ * Un nombre de cliente es una sola carpeta: nunca una ruta. Si ya hay una que se lee igual, con otras mayúsculas o
+ * con la tilde guardada aparte como hace macOS, es esa: si no, un cliente quedaría repartido en dos.
+ */
+export function assertClientName(name: string, root = notesRoot()): string {
+  const clean = validClientName(name);
+  let names: string[];
+  try {
+    names = readdirSync(root);
+  } catch {
+    return clean;
+  }
+  if (names.includes(clean)) return clean;
+  const key = (text: string) => text.normalize('NFC').toLowerCase();
+  return names.find((other) => key(other) === key(clean) && isDirectory(join(root, other))) ?? clean;
 }
 
 export function listClients(): string[] {
@@ -182,7 +198,10 @@ export function listClients(): string[] {
 export const ignoredClientFolders = (): string[] =>
   subfolders(notesRoot()).filter((path) => !/^[._]/.test(basename(path)) && !isClientName(basename(path)));
 
-export const clientPath = (client: string, ...parts: string[]) => join(notesRoot(), assertClientName(client), ...parts);
+export function clientPath(client: string, ...parts: string[]): string {
+  const root = notesRoot();
+  return join(root, assertClientName(client, root), ...parts);
+}
 
 /** Nombre de cada nota y, a la derecha, dónde estaba antes: una carpeta con los nombres anteriores se renombra sola al usarla. */
 const CLIENT_NOTES = {

@@ -263,6 +263,14 @@ describe('nombres peligrosos', () => {
     expect(assertClientName(' Peñón & Cía 2 ')).toBe('Peñón & Cía 2');
   });
 
+  it('la tilde guardada como en macOS y otras mayúsculas son el mismo cliente, en la carpeta que ya existe', async () => {
+    const mac = 'Peñón'.normalize('NFD');
+    await register('sitio', mac);
+    await registerProperty({ alias: 'otra', client: 'PEÑÓN', accountId: '10', containerId: '21', baseUrl: null });
+    expect(readdirSync(dataPath('notas'))).toEqual([mac]);
+    expect([findPropertyNote('sitio')!.client, findPropertyNote('otra')!.client]).toEqual([mac, mac]);
+  });
+
   it.each(['a,b', 'a|b', 'a\n## b', '# a', 'a·b', '', 'x'.repeat(61)])('no acepta %j como propiedad', (alias) => {
     expect(() => assertAlias(alias)).toThrow(/no sirve/);
   });
