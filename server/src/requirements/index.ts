@@ -142,7 +142,12 @@ export async function gtm_get_requirement(client: string, requirementId?: string
   }
   const { file, folder, text } = existing(name, requirementId);
   const request = readRequest(text);
-  const sections = readEvents(text);
+  const written = new Set<string>();
+  // La nota es compartida: lo que sale de ella, también el alias, se filtra antes de usarlo.
+  const sections = readEvents(text).map((section) => {
+    written.add(headingOf(section.propertyAlias, section.event));
+    return { ...section, propertyAlias: shown(section.propertyAlias) };
+  });
   const events = sections.map((section) => ({
     propertyAlias: section.propertyAlias,
     event: shown(section.event),
@@ -154,7 +159,6 @@ export async function gtm_get_requirement(client: string, requirementId?: string
     publishedVersion: shown(section.publishedVersion),
   }));
   // Lo que todavía no está en la nota porque no pasó la prueba.
-  const written = new Set(sections.map((section) => headingOf(section.propertyAlias, section.event)));
   for (const item of readState().pendingItems) {
     if (item.requirementId !== requirementId || item.rejectedAt || item.entityType !== 'tag') continue;
     const event = item.qaSpec?.expectedEvent || item.entityName;
@@ -172,7 +176,7 @@ export async function gtm_get_requirement(client: string, requirementId?: string
     ticket: shown(request.ticket),
     requestedBy: shown(request.requestedBy),
     routes: request.routes.map(shown),
-    status: request.status,
+    status: shown(request.status) as RequirementStatus,
     events,
     created: changesOf(sections, 'creó'),
     changed: changesOf(sections, 'cambió'),
