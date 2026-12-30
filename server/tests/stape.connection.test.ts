@@ -315,7 +315,9 @@ describe('intentos de conexión', () => {
     vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
       if (url.startsWith('http://127.0.0.1')) return realFetch(input, init);
-      requests.push({ url, body: String(init?.body ?? '') });
+      const sent = init?.body;
+      const body = typeof sent === 'string' || sent instanceof URLSearchParams ? sent.toString() : '';
+      requests.push({ url, body });
       if (url.includes('oauth-protected-resource')) return new Response('', { status: 404 });
       if (url.includes('.well-known')) {
         return json({
@@ -327,7 +329,7 @@ describe('intentos de conexión', () => {
           code_challenge_methods_supported: ['S256'],
         });
       }
-      if (url.endsWith('/register')) return json({ ...JSON.parse(String(init?.body)), client_id: 'registrado' }, 201);
+      if (url.endsWith('/register')) return json({ ...JSON.parse(body), client_id: 'registrado' }, 201);
       if (url.endsWith('/token')) return json(tokensFor(EMAIL));
       throw new Error(`Petición inesperada: ${url}`);
     });
