@@ -1308,6 +1308,8 @@
             whenActivated(function () {
               self._setupTimer(config);
             });
+          } else {
+            this._bindDirectly(config);
           }
         }
       },
@@ -1997,9 +1999,8 @@
       _setupMutationObserver: function () {
         if (this._observer) return;
         var self = this;
-        // http-request se excluye acá también: no se resuelve por delegación
-        // ni bindeo directo, se resuelve por intercepción de red.
-        var excluded = DELEGATABLE_TRIGGERS.concat(['http-request']);
+        // Las señales de red tampoco se enlazan a un elemento: las resuelve la intercepción.
+        var excluded = DELEGATABLE_TRIGGERS.concat(NETWORK_TRIGGERS);
 
         this._observer = new MutationObserver(function (mutations) {
           // Una pasada por tanda de cambios, no una por cada cambio: un redibujado trae cientos.
@@ -2021,7 +2022,12 @@
                 continue;
               }
               if (cfg._isMultiTrigger || includes(SELF_OBSERVED_TRIGGERS, cfg.trigger)) continue;
-              if (!includes(excluded, cfg.trigger)) self._bindDirectly(cfg);
+              if (includes(excluded, cfg.trigger)) continue;
+              try {
+                self._bindDirectly(cfg);
+              } catch (e) {
+                // Un selector roto no frena a los demás eventos.
+              }
             }
           }
         });

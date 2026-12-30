@@ -386,4 +386,26 @@ describe('SDK - detección', () => {
     expect(await site.names()).toEqual(['visible']);
     await site.close();
   });
+
+  it('un activador que no se delega funciona desde el registro, y un selector roto no frena a los demás', async () => {
+    const site = await open({
+      events: [
+        { id: 'roto', name: 'roto', eventType: 'custom', trigger: 'dblclick', selector: '##(' },
+        { id: 'doble', name: 'doble', eventType: 'custom', trigger: 'dblclick', selector: '#go, #nuevo' },
+        { id: 'v', name: 'visible', eventType: 'custom', trigger: 'element-visible', selector: '#nuevo' },
+      ],
+    });
+    const errors: string[] = [];
+    site.page.on('pageerror', (error) => errors.push(error.message));
+    await site.page.dblclick('#go');
+    expect(await site.names()).toEqual(['doble']);
+    expect(await site.reasons('roto')).toEqual(['invalid']);
+    await site.page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<button id="nuevo">Nuevo</button>'));
+    expect(await site.names()).toEqual(['doble', 'visible']);
+    await site.page.waitForTimeout(2100);
+    await site.page.dblclick('#nuevo');
+    expect(await site.names()).toEqual(['doble', 'visible', 'doble']);
+    expect(errors).toEqual([]);
+    await site.close();
+  });
 });
