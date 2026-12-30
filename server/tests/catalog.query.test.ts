@@ -119,11 +119,12 @@ describe('eventos publicados', () => {
     expect(await names({ status: 'removed' })).toEqual(['viejo']);
   });
 
-  it('filtra por texto y por día completo', async () => {
+  it('filtra por texto y por día completo, en la hora del equipo', async () => {
+    const lateAt = new Date(2026, 8, 10, 23, 30).toISOString();
     await addEvent(container, 'Compra_Web', { qa: true });
     container.publishWorkspace();
     await syncPublished(ALIAS);
-    updatePropertyState(ALIAS, (state) => void (state.publications[0]!.detectedAt = '2026-09-10T23:30:00.000Z'));
+    updatePropertyState(ALIAS, (state) => void (state.publications[0]!.detectedAt = lateAt));
     expect(await names({ search: 'compra' })).toEqual(['Compra_Web']);
     expect(await names({ search: 'otra' })).toEqual([]);
     expect(await names({ sinceDate: '2026-09-10', untilDate: '2026-09-10' })).toEqual(['Compra_Web']);

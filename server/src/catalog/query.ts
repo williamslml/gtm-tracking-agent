@@ -16,6 +16,7 @@ import { listVocabulary } from '../gtm/knowledge.js';
 import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
 import { propertyState, readState, type CatalogValidation, type PendingItem } from '../store/state.js';
+import { localDay } from '../store/today.js';
 import { references, testedFingerprint, type ContainerContent } from './config-fingerprint.js';
 import { readDescriptions } from './descriptions.js';
 import { syncPublished, type PublishedState } from './published.js';
@@ -453,8 +454,8 @@ export async function queryFilteredCatalog(filters: CatalogFilters): Promise<Cat
     (row) =>
       (!status || row.status === status) &&
       (!search || row.eventName.toLowerCase().includes(search)) &&
-      (!filters.sinceDate || (row.publishedAt !== null && row.publishedAt.slice(0, 10) >= filters.sinceDate)) &&
-      (!filters.untilDate || (row.publishedAt !== null && row.publishedAt.slice(0, 10) <= filters.untilDate)) &&
+      (!filters.sinceDate || (row.publishedAt !== null && localDay(row.publishedAt) >= filters.sinceDate)) &&
+      (!filters.untilDate || (row.publishedAt !== null && localDay(row.publishedAt) <= filters.untilDate)) &&
       (!filters.missingDescription || row.parameters.some((parameter) => !parameter.description))
   );
 }
