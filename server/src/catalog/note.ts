@@ -6,7 +6,8 @@
 import type { tagmanager_v2 } from 'googleapis';
 import { stripAgentPrefix } from '../gtm/attribution.js';
 import { extractSdkEventName, extractTagEventName } from '../gtm/tagging-style.js';
-import type { MarkdownTable } from '../store/markdown.js';
+import { cleanForReport } from '../lib/redact.js';
+import { inertText, type MarkdownTable } from '../store/markdown.js';
 import { readState, type PendingItem } from '../store/state.js';
 import { testedFingerprint, type ContainerContent } from './config-fingerprint.js';
 import type { CatalogRow } from './query.js';
@@ -46,6 +47,12 @@ export interface Line {
   versions: string[];
   requirement: string;
 }
+
+/** Como queda escrito en la nota: así se compara lo de hoy con lo que ya decía. */
+export const written = (text: string): string => inertText(cleanForReport(text));
+const OWN_LINK = /^\[[\w.-]+\]\((\.\.\/)?work\/[\w.-]+\/[\w.-]+\.md\)$/;
+/** Las celdas de una fila: todo lo ajeno queda inerte; el enlace al requerimiento, que es del plugin, sigue. */
+export const writtenCell = (cell: string): string => (OWN_LINK.test(cell) ? cell : written(cell));
 
 export const requirementLink = (id: string, base = '') => `[${id}](${base}work/${id}/${id}.md)`;
 
@@ -105,11 +112,11 @@ export function lineOf(row: CatalogRow, meaning: string, linkBase = ''): Line {
   const requirement = items.find((item) => item.requirementId)?.requirementId;
   return {
     alias: row.propertyAlias,
-    eventName: row.eventName,
+    eventName: written(row.eventName),
     meaning,
     platforms: [row.platform],
     // El evento puede seguir activo con uno de sus tags en pausa.
-    tags: [row.paused && row.status !== 'paused' ? `${row.tagName}${PAUSED_MARK}` : row.tagName],
+    tags: [written(row.paused && row.status !== 'paused' ? `${row.tagName}${PAUSED_MARK}` : row.tagName)],
     activation: activationOf(row, items),
     data,
     values: valuesOf(row, data, items),
@@ -184,7 +191,7 @@ export function draftFinder(live: ContainerContent | null, workspaces: readonly 
     workspaces.some((content) =>
       (content.tag ?? []).some(
         (tag: tagmanager_v2.Schema$Tag) =>
-          (tags.includes(stripAgentPrefix(tag.name ?? '')) || (extractTagEventName(tag) ?? extractSdkEventName(tag)) === eventName) &&
+          (tags.includes(written(stripAgentPrefix(tag.name ?? ''))) || written(extractTagEventName(tag) ?? extractSdkEventName(tag) ?? '') === eventName) &&
           testedFingerprint(content, tag.tagId!) !== (live && testedFingerprint(live, tag.tagId!))
       )
     );

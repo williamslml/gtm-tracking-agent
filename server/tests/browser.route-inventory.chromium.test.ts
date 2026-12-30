@@ -1,7 +1,7 @@
 /** Inventario de rutas de una propiedad registrada: una tienda y un consultorio, con navegador real. */
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
-const HOSTS = vi.hoisted(() => new Set(['public.test']));
+const HOSTS = vi.hoisted(() => new Set(['public.test', 'otro.test']));
 vi.mock('../src/lib/ssrf-guard.js', async (importOriginal) => {
   const { guardWithLocalHosts } = await import('./helpers/browser.js');
   return guardWithLocalHosts(await importOriginal<typeof import('../src/lib/ssrf-guard.js')>(), HOSTS);
@@ -15,7 +15,7 @@ import { localServer, REAL_BROWSER_TIMEOUT_MS, sharedBrowser, type LocalServer }
 vi.setConfig({ testTimeout: REAL_BROWSER_TIMEOUT_MS * 3, hookTimeout: REAL_BROWSER_TIMEOUT_MS });
 
 const page = (body: string) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>@media (max-width: 500px) { .wide { display: none } } @media (min-width: 501px) { .narrow { display: none } }</style></head><body>${body}</body></html>`;
-const banner = `<div id="cookie-banner" role="dialog">Usamos cookies <button onclick="localStorage.consent=1; this.parentNode.remove(); ">Aceptar todo</button><button onclick="localStorage.consent=0; this.parentNode.remove(); document.body.insertAdjacentHTML('beforeend','<a href=/tienda/sin-seguimiento>Aviso</a>')">Rechazar</button></div><script>if (localStorage.consent !== undefined) document.getElementById('cookie-banner').remove()</script>`;
+const banner = `<div id="cookie-banner" role="dialog">Usamos cookies <button onclick="localStorage.consent=1; fetch('/api/consentimiento', {method:'POST'}); this.parentNode.remove(); ">Aceptar todo</button><button onclick="localStorage.consent=0; this.parentNode.remove(); document.body.insertAdjacentHTML('beforeend','<a href=/tienda/sin-seguimiento>Aviso</a>')">Rechazar</button></div><script>if (localStorage.consent !== undefined) document.getElementById('cookie-banner').remove()</script>`;
 
 const SHOP: Record<string, string> = {
   '/tienda': page(`${banner}<h1>Tienda</h1><nav><a href="/tienda/producto/1?ref=x">Uno</a> <a href="/tienda/producto/2">Dos</a> <a href="/tienda/producto/3">Tres</a> <a href="/tienda/envios">Envíos</a> <a href="/otra-area">Fuera</a> <a href="https://ajeno.test/">Ajeno</a></nav>
@@ -45,6 +45,8 @@ const shared = sharedBrowser();
 let shop: LocalServer;
 let clinic: LocalServer;
 let requests: string[] = [];
+let outside: LocalServer;
+let outsideRequests = 0;
 const serve = (pages: Record<string, string>, extra: Record<string, () => [number, string, string]> = {}) =>
   localServer((request, response) => {
     const path = request.url!.split('?')[0]!;
@@ -57,9 +59,13 @@ const serve = (pages: Record<string, string>, extra: Record<string, () => [numbe
   });
 
 beforeAll(async () => {
+  outside = await localServer((_request, response) => {
+    outsideRequests += 1;
+    response.writeHead(200, { 'content-type': 'application/xml' }).end('<urlset></urlset>');
+  });
   shop = await serve(SHOP, {
     '/tienda/pedidos': () => [302, '/tienda/cuenta', ''],
-    '/sitemap.xml': () => [200, '', `<urlset><url><loc>http://public.test/tienda/desde-el-mapa</loc></url></urlset>`],
+    '/sitemap.xml': () => [200, '', `<urlset><url><loc>http://public.test/tienda/desde-el-mapa</loc></url><sitemap><loc>http://public.test:${shop.port}@otro.test:${outside.port}/mapa.xml</loc></sitemap></urlset>`],
   });
   clinic = await serve(CLINIC);
 });
@@ -69,6 +75,7 @@ beforeEach(() => {
 afterAll(async () => {
   await shared.close();
   shop.close();
+  outside.close();
   clinic.close();
 });
 
@@ -93,6 +100,8 @@ it('recorre la tienda, abre lo que solo muestra contenido y no pulsa ni deja esc
   expect(requests.filter((line) => !line.startsWith('GET'))).toEqual([]);
   expect(requests).not.toContain('GET /otra-area');
   expect(progress).toHaveBeenCalled();
+  // Una dirección que solo empieza como la del sitio es de otro.
+  expect(outsideRequests).toBe(0);
 
   const home = byPath.get('/tienda')!;
   expect(home.viewports).toEqual(['desktop', 'mobile']);

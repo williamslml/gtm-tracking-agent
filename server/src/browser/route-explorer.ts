@@ -153,12 +153,14 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
   // Los envíos a plataformas se detienen; al cargar, el sitio pide lo que pide a cualquier visita.
   await installLiveTrafficGuard(context, [], { blockSiteWrites: false });
   let isPressing = false;
+  // Al responder el aviso se frenan las escrituras, pero la página puede recargarse.
+  let isAnswering = false;
   let answered = false;
   let attempts: string[] = [];
   await context.route('**/*', async (route) => {
     const request = route.request();
     const leaves = request.isNavigationRequest() && request.frame().parentFrame() === null;
-    if (isPressing && (isSideEffectRequest(request.method()) || leaves)) {
+    if (((isPressing || isAnswering) && isSideEffectRequest(request.method())) || (isPressing && leaves)) {
       if (!isPlatformHitRequest(request.url(), request.resourceType()) && isSideEffectRequest(request.method())) {
         attempts.push(`${request.method()} ${templatePath(new URL(request.url()).pathname)}`);
       }
@@ -171,7 +173,7 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
   await context.routeWebSocket(/.*/, (socket) => {
     const server = socket.connectToServer();
     socket.onMessage((message) => {
-      if (isPressing) attempts.push('mensaje por WebSocket');
+      if (isPressing || isAnswering) attempts.push('mensaje por WebSocket');
       else server.send(message);
     });
   });
@@ -216,8 +218,10 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
       if (endPath !== asked && info.hasPassword) return { skipped: 'exige sesión', needsSession: true };
       if (looksLikeBlockPage(collected.notice)) return { skipped: 'parece una página de verificación o bloqueo' };
 
+      isAnswering = true;
       if (!answered) answered = await answerConsent(page, consent);
       if (answered) collected = await settle(page);
+      isAnswering = false;
       await page.evaluate(getFinderInjectionSource());
 
       const elements = new Map<string, FoundElement>();
@@ -307,6 +311,7 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
       };
     } finally {
       isPressing = false;
+      isAnswering = false;
       await page.close().catch(() => {});
     }
   }

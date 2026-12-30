@@ -252,7 +252,7 @@ export function registerQaTools(tool: Registrar): void {
   tool('browser_observe_page', {
     title: 'Mirar qué hace la página por dentro',
     description:
-      'Abre el sitio y devuelve lo que no se ve en pantalla: qué guarda en localStorage, sessionStorage y cookies (nombres y forma, nunca valores; de las respuestas del servidor, solo el valor de los campos que dicen el resultado), qué pide a su servidor, qué mensajes recibe de otras ventanas o iframes, qué eventos envía a la capa de datos y qué avisos o errores aparecen. Con interactions repite acciones y dice qué cambió después: un dato que subió, una ruta nueva, un pedido, un aviso. Úsala para elegir la señal de un evento cuando un clic no alcanza, por ejemplo para medir un resultado y no un intento. No envía datos a las plataformas.',
+      'Abre el sitio y devuelve lo que no se ve en pantalla: qué guarda en localStorage, sessionStorage y cookies (nombres y forma, nunca valores; de las respuestas del servidor, solo el valor de los campos que dicen el resultado), qué pide a su servidor, qué mensajes recibe de otras ventanas o iframes, qué eventos envía a la capa de datos y qué avisos o errores aparecen. Con interactions repite acciones y dice qué cambió después: un dato que subió, una ruta nueva, un pedido, un aviso. Mientras las repite, ningún pedido que escriba (todo lo que no sea GET, HEAD u OPTIONS) llega al sitio: aparece en requests con blocked. Para ver qué pasa tras la respuesta, simúlala con simulate. Al cargar la página, el sitio envía lo que envía con cualquier visita. Úsala para elegir la señal de un evento cuando un clic no alcanza, por ejemplo para medir un resultado y no un intento. No envía datos a las plataformas.',
     input: {
       baseUrl: siteParam,
       interactions: z.array(interactionSchema).max(50).optional(),
@@ -298,7 +298,7 @@ export function registerQaTools(tool: Registrar): void {
 
   tool('browser_get_network_calls', {
     title: 'Ver los envíos',
-    description: 'Devuelve los pedidos de red de una sesión de prueba cuya dirección contiene filter.',
+    description: 'Devuelve los pedidos de red de una sesión de prueba cuya dirección contiene filter. De un envío a una plataforma, la dirección y el cuerpo sin credenciales ni datos personales; de un pedido del sitio, el método, la ruta con los identificadores como :id y la forma de lo enviado, sin valores.',
     input: { sessionId: idParam, filter: z.string().max(300) },
     access: 'read',
     run: ({ sessionId, filter }) => browser.browser_get_network_calls(sessionId, filter),

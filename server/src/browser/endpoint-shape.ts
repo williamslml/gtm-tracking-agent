@@ -81,6 +81,8 @@ export function cleanResultText(text: string, known: readonly string[] = []): st
   clean = clean
     .replace(/[\w.+%-]+@[\w-]+(\.[\w-]+)+/g, '[correo]')
     .replace(/\bhttps?:\/\/\S+/gi, '[dirección]')
+    // `palabra.palabra` suele ser un usuario o un dominio.
+    .replace(/(?<![\p{L}\p{N}_-])\p{L}[\p{L}\p{N}_-]*(\.\p{L}[\p{L}\p{N}_-]*)+/gu, '[dato]')
     .replace(/(?<![\p{L}])(["'«“‘])(?!\s)[^"'»”’]{1,120}(["'»”’])(?![\p{L}])/gu, '[dato]')
     .replace(/\+?\d[\d\s().-]{4,}\d/g, '[número]')
     .replace(/(?<![\p{L}\p{N}])(?=[\p{L}_-]*\d)(?=[\d_-]*\p{L})[\p{L}\p{N}_-]{5,}(?![\p{L}\p{N}])/gu, '[dato]')
@@ -105,8 +107,9 @@ function resultValue(key: string, value: unknown, parents: readonly string[], fa
   if (STATUS_KEYS.has(name) || isErrorCode) {
     if (typeof value === 'number') return Number.isInteger(value) && Math.abs(value) < 100_000 ? value : undefined;
     if (typeof value !== 'string') return undefined;
+    if (redactSecrets(value) !== value) return '[oculto]';
     // Un código es una palabra de sistema (`ok`, `OUT_OF_STOCK`, `E42`). «Jalisco», que también es un estado, no.
-    if (/^(\d{1,5}|[a-z]+([_.-][a-z0-9]+)*\d{0,3}|[A-Z]+([_.-][A-Z0-9]+)*\d{0,3}|[a-z]+([A-Z][a-z]+)+)$/.test(value) && value.length <= 40) return value;
+    if (/^(\d{1,5}|[a-z]+([_-][a-z0-9]+)*\d{0,3}|[A-Z]+([_-][A-Z0-9]+)*\d{0,3}|[a-z]+([A-Z][a-z]+)+)$/.test(value) && value.length <= 40) return value;
     return failed || inError ? cleanResultText(value, known) : undefined;
   }
   const isText = ERROR_TEXT_KEYS.has(name) || (TEXT_KEYS.has(name) && (failed || inError));
@@ -161,7 +164,7 @@ export function shapeOfExchange({ status, sent, received, query = [] }: Exchange
 }
 
 /** JSON, formulario o multipart. De otro texto no sale nada: podría ser el dato mismo. */
-function parseBody(text: string | null | undefined, contentType: string): unknown {
+export function parseBody(text: string | null | undefined, contentType: string): unknown {
   if (!text || text.length > MAX_BODY) return undefined;
   const trimmed = text.trim();
   if (/^[[{]/.test(trimmed)) {

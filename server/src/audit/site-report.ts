@@ -3,7 +3,7 @@ import { templatePath } from '../browser/endpoint-shape.js';
 import { getProperty } from '../gtm/client.js';
 import { cleanForReport } from '../lib/redact.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
-import { renderTable } from '../store/markdown.js';
+import { inertText, renderTable } from '../store/markdown.js';
 import { reportPath } from '../store/reports.js';
 import type { Severity } from './rules.js';
 
@@ -57,12 +57,7 @@ function cleanAddress(found: string): string {
 }
 
 /** Lo del sitio queda en una línea, sin datos de nadie y sin que abra enlaces, imágenes ni HTML. */
-const clean = (text: string): string =>
-  cleanForReport(text.replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').replace(ADDRESS, cleanAddress).replace(LOOSE_QUERY, ''))
-    .replace(/</g, '‹')
-    .replace(/>/g, '›')
-    .replace(/\]\(/g, '] (')
-    .trim();
+const clean = (text: string): string => inertText(cleanForReport(text.replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').replace(ADDRESS, cleanAddress).replace(LOOSE_QUERY, '')));
 
 /** Fuera de una tabla, el primer carácter no puede convertir el texto en un título o un bloque. */
 const paragraph = (text: string): string => clean(text).replace(/^(?=[#`~=*+_[-])/, '\\');

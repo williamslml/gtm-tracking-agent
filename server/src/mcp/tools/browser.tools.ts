@@ -2,6 +2,7 @@
  * Herramientas browser_* de docs/API.md, con la firma exacta documentada ahí. El QA corre con Playwright
  * sobre el environment que arma gtm_bind_qa_environment (gtm.tools.ts).
  */
+import type { NetworkCallView } from '../../browser/network-view.js';
 import type { SimulationRule } from '../../browser/simulation-types.js';
 import {
   findElement,
@@ -16,7 +17,6 @@ import type {
   BrowserRunQaSuiteConfig,
   DataLayerEvent,
   Interaction,
-  NetworkCall,
   QASuiteResult,
 } from '../../browser/types.js';
 
@@ -50,7 +50,7 @@ export async function browser_get_datalayer(sessionId: string): Promise<DataLaye
   return getSessionDataLayer(sessionId);
 }
 
-export async function browser_get_network_calls(sessionId: string, filter: string): Promise<NetworkCall[]> {
+export async function browser_get_network_calls(sessionId: string, filter: string): Promise<NetworkCallView[]> {
   return getSessionNetworkCalls(sessionId, filter);
 }
 

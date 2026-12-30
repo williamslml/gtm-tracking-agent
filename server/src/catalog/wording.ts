@@ -1,6 +1,6 @@
 /** Lo que dicen el catálogo y los requerimientos sobre un evento, en palabras simples. */
 import type { SimulationRule } from '../browser/simulation-types.js';
-import { PERSONAL } from '../gtm/personal-data.js';
+import { isPersonalName } from '../gtm/personal-data.js';
 import { isInstructionLike } from '../gtm/style.js';
 import { canonicalTriggerType } from '../gtm/tagging-style.js';
 import { cleanForReport } from '../lib/redact.js';
@@ -112,7 +112,7 @@ function safeValue(value: string): string | null {
   return clean && !/\[(correo|oculto)\]/.test(clean) && !isInstructionLike(clean) ? clean : null;
 }
 
-export const isPersonalName = (name: string): boolean => PERSONAL.test(name.replace(/^(user|customer|client|cliente)[_-]/i, ''));
+export { isPersonalName };
 
 export const UNCONFIRMED = 'sin confirmar';
 export const PERSONAL_VALUES = 'dato personal, no se anota';

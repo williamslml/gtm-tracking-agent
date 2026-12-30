@@ -14,13 +14,14 @@ vi.setConfig({ testTimeout: REAL_BROWSER_TIMEOUT_MS, hookTimeout: REAL_BROWSER_T
 
 const SECRETS = ['SECRETO_ENVIADO', 'SECRETO_QUERY', 'SECRETO_CABECERA', 'SECRETO_COOKIE', 'SECRETO_STORAGE', 'SECRETO_RECIBIDO', 'SECRETO_ANIDADO', 'ana@ejemplo.com', '45879632', 'Ana', 'Quispe', 'SECRETO_FORM', 'SECRETO_TEXTO'];
 
-const PAGE = `<!doctype html><html><body><button id="go">Enviar</button><script>
+const PAGE = `<!doctype html><html><body><script>
   localStorage.setItem('session', 'SECRETO_STORAGE'); document.cookie = 'sid=SECRETO_COOKIE';
-  document.getElementById('go').onclick = async () => {
+  // Al cargar: mientras se repiten acciones, las escrituras no llegan al servidor.
+  (async () => {
     await fetch('/api/pedidos/45879632?token=SECRETO_QUERY', { method: 'POST', headers: { 'x-auth': 'SECRETO_CABECERA', 'content-type': 'application/json' }, body: JSON.stringify({ status: 'SECRETO_ENVIADO', nombre: 'Ana Quispe' }) });
     await fetch('/api/form', { method: 'POST', body: new URLSearchParams({ clave: 'SECRETO_FORM' }) });
     await fetch('/api/texto', { method: 'POST', body: 'SECRETO_TEXTO' });
-  };
+  })();
 </script></body></html>`;
 
 const RESPONSE = JSON.stringify({
@@ -47,7 +48,7 @@ afterAll(async () => {
 });
 
 it('el resultado trae clave y tipo, y el valor solo del resultado', async () => {
-  const seen = await observePage(`http://public.test:${site.port}/`, [{ type: 'click', selector: '#go' }, { type: 'wait', ms: 500 }], { launchBrowser: shared.launcher });
+  const seen = await observePage(`http://public.test:${site.port}/`, [], { launchBrowser: shared.launcher });
   const text = JSON.stringify(seen);
   for (const secret of SECRETS) expect(text).not.toContain(secret);
   const order = seen.requests.find((item) => item.url.endsWith('/api/pedidos/:id'))!;

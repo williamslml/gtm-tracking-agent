@@ -17,6 +17,7 @@ import { getGtmClient, getProperty, type GtmPropertyRecord } from '../gtm/client
 import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
 import { cleanForReport } from '../lib/redact.js';
+import { inertText } from '../store/markdown.js';
 import { updateNote } from '../store/notes.js';
 import { readState, type PendingItem } from '../store/state.js';
 import { eventHeadings, headingOf, PUBLISHED, readEvent, readRequest, readRequirement, writeEvent, writeRequest, type EventSection, type RequirementStatus } from './note.js';
@@ -56,7 +57,7 @@ function changesOf(content: ContainerContent, live: ContainerContent | null, tag
   if (!tag) return [];
   const changes: string[] = [];
   const note = (kind: string, name: string | null | undefined, before: string | undefined, now: string) => {
-    if (before !== now) changes.push(`${before === undefined ? 'creó' : 'cambió'} ${kind} ${cleanForReport(stripAgentPrefix(name ?? ''))}`);
+    if (before !== now) changes.push(`${before === undefined ? 'creó' : 'cambió'} ${kind} ${inertText(cleanForReport(stripAgentPrefix(name ?? '')))}`);
   };
   const before = live?.tag?.find((item) => item.tagId === tagId);
   note('tag', tag.name, before && eventConfigFingerprint(before, undefined), eventConfigFingerprint(tag, undefined));
@@ -115,15 +116,20 @@ function draftsOf(propertyAlias: string, content: ContainerContent, items: reado
     const passed = evidence.filter((entry) => entry.status === 'passed');
     const rules = found.flatMap(({ item }) => item.qaSpec?.simulate ?? []);
     const images = new Map<string, string>();
+    let withheld = false;
     for (const { screenshot, viewport } of passed) {
       const extension = screenshot ? extname(screenshot.path).toLowerCase() : '';
       if (!screenshot || !IMAGES.has(extension) || !existsSync(screenshot.path)) continue;
+      // Una página completa puede traer datos de la persona: no va a la carpeta compartida.
+      if (screenshot.of === 'page') {
+        withheld = true;
+        continue;
+      }
       images.set(`${slug(propertyAlias)}_${slug(eventName)}${viewport === 'mobile' ? '_movil' : ''}${extension}`, screenshot.path);
     }
     const isSensitive =
       images.size > 0 &&
-      (passed.some((entry) => entry.screenshot?.of === 'page') ||
-        found.some(({ item }) => item.qaSpec?.interactions.some((step) => step.type === 'fill')) ||
+      (found.some(({ item }) => item.qaSpec?.interactions.some((step) => step.type === 'fill')) ||
         [...parameters.keys()].some(isPersonalName));
     return {
       section: {
@@ -141,6 +147,7 @@ function draftsOf(propertyAlias: string, content: ContainerContent, items: reado
         parameters: [...parameters],
         images: [...images.keys()].map((name) => `img/${name}`),
         isSensitive,
+        withheld,
       },
       images: [...images].map(([name, from]) => ({ from, to: name })),
       routes: unique(passed.map((entry) => cleanRoute(entry.route))),
@@ -188,6 +195,7 @@ function writeRequirement({ client, requirementId, drafts, complete }: Write, re
     if (!section) continue;
     copyImages(found.folder, draft);
     written.push({ draft, section });
+    if (section.withheld) result.warnings.push(`La captura de página completa de «${section.event}» no se copió: puede mostrar datos personales.`);
     if (section.isSensitive) result.warnings.push(`La captura de «${section.event}» puede mostrar datos personales: revísala antes de compartir.`);
   }
   if (written.length === 0) return;
