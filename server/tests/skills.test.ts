@@ -497,6 +497,18 @@ describe('guía de la conversación', () => {
   });
 });
 
+describe('validar lo publicado', () => {
+  // La validación no deja salir envíos al sitio ni recibe datos: pedir permiso prometería un envío que no ocurre.
+  it('health no acuerda pruebas con efectos ni pide datos para ellas', () => {
+    const skill = read(join(skillsDir, 'health/SKILL.md'));
+    const section = skill.split('\n## Probar en el sitio\n')[1]!.split('\n## ')[0]!;
+    expect(section).toContain('Ningún envío al sitio sale');
+    expect(section).not.toContain('acuérdala');
+    const interview = read(join(skillsDir, MAIN, 'references/interview.md'));
+    expect(interview.split('\n### health\n')[1]!.split('\n### ')[0]).not.toContain('pruebas con efectos');
+  });
+});
+
 describe('respuestas simuladas de las pruebas de las skills', () => {
   const evals = join(root, 'plugin/evals');
   const values = readdirSync(evals, { recursive: true, encoding: 'utf8' })

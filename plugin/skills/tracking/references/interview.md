@@ -127,7 +127,6 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 | --- | --- | --- | --- | --- | --- | --- |
 | Qué eventos vigilar | Revisar lo importante | `monitoring.md`, lo publicado | No se pregunta: se proponen en una línea solo si algo falla | No se pregunta | `monitoring.md`, solo si lo pide | Se prueba lo publicado |
 | Período | Comparar | El pedido | No se pregunta: 7 días o el más cercano | No se pregunta | No hace falta guardarlo | 7 días |
-| Permiso para pruebas con efectos | No causar efectos reales | El pedido, las decisiones del cliente | Si es una prueba con efectos | La página y datos ficticios | Las decisiones del cliente | Se prueba lo demás |
 
 ### audit
 

@@ -32,7 +32,7 @@ Si hay eventos caídos y también versiones nuevas, primero va la caída.
 Sirve para confirmar que un evento publicado funciona hoy, lo vigiles o no.
 
 1. Usa `gtm_validate_catalog_events`, con `tagIds` si pidió solo algunos. Prueba lo que está publicado, sin cambiar nada.
-2. Si alguna es una prueba con efectos, acuérdala antes con la persona. Las demás córrelas sin preguntar.
+2. Córrelas sin preguntar y sin pedir datos. Ningún envío al sitio sale: un evento que dependa de un envío real queda para revisar a mano.
 3. Lo que viene en `withoutTest` no se comprobó: dilo y menciona que se le puede crear una prueba con `/gtm-tracking:manage`.
 4. Un resultado bloqueado o sin correr no es un aprobado.
 5. Si `reason` dice que el envío al sitio se contestó con un éxito simulado, dilo: no comprueba que el sitio lo acepte.
