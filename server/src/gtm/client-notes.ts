@@ -33,6 +33,23 @@ export function tableOf(text: string | null, heading: string): string[][] {
   return parseTable(readSection(text ?? '', heading) ?? '')?.rows ?? [];
 }
 
+/**
+ * Agrega o cambia filas de una tabla sin perder lo que la persona escribió en ella: sus títulos, sus
+ * columnas de más y las filas que el plugin no entiende.
+ */
+export function editTable(
+  text: string,
+  heading: string,
+  headers: readonly string[],
+  edit: (rows: string[][]) => string[][]
+): string {
+  const table = parseTable(readSection(text, heading) ?? '');
+  const own = table?.headers ?? [];
+  const all = [...own, ...headers.slice(own.length)];
+  const fill = (row: string[]) => all.map((_, index) => row[index] ?? '');
+  return writeSectionTable(text, heading, { headers: all, rows: edit((table?.rows ?? []).map(fill)).map(fill) });
+}
+
 export const readConventions = (client: string) => readNote(conventionsFile(client));
 
 export interface ScopeChoices {
@@ -118,15 +135,21 @@ export const shownCorrections = (text: string | null): Correction[] =>
   correctionsOf(text).map((item) => ({
     ...item,
     date: shownRule(item.date),
+    propertyAlias: item.propertyAlias && shownRule(item.propertyAlias),
     text: shownRule(item.text),
     reason: shownRule(item.reason),
   }));
+
+/** Fila de «Análisis · cliente». Las notas anteriores no la traen. */
+export const SKIPPED = 'Propiedades sin analizar';
 
 export interface AnalysisStamp {
   date: string;
   properties: string[];
   hosts: string[];
   containers: string[];
+  /** Las que no se analizaron porque el cliente tiene más de las que se leen de una vez. */
+  skipped: string[];
 }
 
 const list = (value: string) =>
@@ -144,6 +167,7 @@ export function stampOf(text: string | null): AnalysisStamp | null {
     properties: list(rows.get('Propiedades') ?? ''),
     hosts: list(rows.get('Hosts') ?? ''),
     containers: list(rows.get('Contenedores sin registrar') ?? ''),
+    skipped: list(rows.get(SKIPPED) ?? ''),
   };
 }
 
@@ -191,19 +215,19 @@ export function retagClientNotes(client: string, from: string, to: string | null
         row.map((cell, i) => (i === index && cell.trim() === from ? next : cell));
       rewrite(CORRECTIONS, column(1));
       rewrite(OLD_RULES, column(1));
-      rewrite(SCOPE, ([type = '', value = '']) => {
-        if (type.trim() !== SCOPE_LABELS.installed) return [type, value.trim() === from ? next : value];
+      rewrite(SCOPE, ([type = '', value = '', ...rest]) => {
+        if (type.trim() !== SCOPE_LABELS.installed) return [type, value.trim() === from ? next : value, ...rest];
         const prefix = installedValue(from, '');
-        return [type, value.startsWith(prefix) ? installedValue(next, value.slice(prefix.length)) : value];
+        return [type, value.startsWith(prefix) ? installedValue(next, value.slice(prefix.length)) : value, ...rest];
       });
-      const members = ([key = '', value = '']: string[]) => {
-        if (key.trim() !== 'Propiedades') return [key, value];
+      const members = ([key = '', value = '', ...rest]: string[]) => {
+        if (key.trim() !== 'Propiedades' && key.trim() !== SKIPPED) return [key, value, ...rest];
         const separator = value.includes('·') ? ' · ' : ', ';
         const names = value
           .split(separator.trim())
           .map((item) => item.trim())
           .flatMap((item) => (item === from ? (to ? [to] : []) : item || []));
-        return [key, names.join(separator)];
+        return [key, names.join(separator), ...rest];
       };
       rewrite(COMMON, members);
       rewrite(ANALYSIS, members);

@@ -6,16 +6,20 @@
  */
 import { AppError } from '../lib/errors.js';
 import type { Operation } from '../lib/operation.js';
+import { hideEmails } from '../lib/email.js';
+import { redactSecrets } from '../lib/redact.js';
 import { googleSync } from '../stape/sync.js';
 import { parseTable, readSection, removeSection, writeSectionTable } from '../store/markdown.js';
 import { clientNotePath, noteHeader, noteName, readNote, updateNote } from '../store/notes.js';
 import { propertyState } from '../store/state.js';
+import { localDay } from '../store/today.js';
 import {
   analyze,
   clientProperties,
   collect,
   compact,
   detailOf,
+  MAX_PROPERTIES,
   PERIOD,
   type ClientAnalysis,
   type PropertyStyle,
@@ -30,6 +34,7 @@ import {
   conventionsTemplate,
   CORRECTION_HEADERS,
   CORRECTIONS,
+  editTable,
   eventsHeading,
   fingerprint,
   installedValue,
@@ -43,6 +48,7 @@ import {
   shownCorrections,
   shownList,
   shownRule,
+  SKIPPED,
   stampOf,
   tableOf,
   type Correction,
@@ -59,6 +65,8 @@ const MAX_RULES = 20;
 const MAX_RECORDS = 100;
 const MAX_TEXT = 300;
 const MAX_HOSTS = 300;
+const MAX_EVENTS = 100;
+const MAX_CONFLICTS = 50;
 const MAX_AGE_DAYS = 30;
 /** Cuánto vale el análisis recién mostrado para guardarlo sin leer todo otra vez. */
 const REUSE_MS = 10 * 60_000;
@@ -66,7 +74,6 @@ const REUSE_MS = 10 * 60_000;
 type Property = Pick<GtmPropertyRecord, 'alias' | 'client'>;
 
 const clip = (value: string, max = 100) => value.replace(/\s+/g, ' ').trim().slice(0, max);
-const today = () => new Date().toISOString().slice(0, 10);
 
 // ---- Analizar ----
 
@@ -161,6 +168,11 @@ export interface Rule {
   text: string;
 }
 
+/** Las notas se comparten: un correo o una credencial se ocultan al guardar, y se avisa. */
+const withoutSecrets = (value: string) => hideEmails(redactSecrets(value));
+const HIDDEN_WARNING =
+  'Se ocultó un correo o una credencial antes de guardar, porque la nota se comparte. Revisa que se entienda sin ese dato.';
+
 const RULE = /^Regla \d+$/;
 const ruleRows = (rules: readonly string[]) => rules.map((rule, index) => [`Regla ${index + 1}`, rule]);
 const savedRules = (text: string | null, heading: string) =>
@@ -236,7 +248,9 @@ function contradictions(analysis: ClientAnalysis): string[] {
 /** Vuelve a analizar y reescribe solo lo generado. Las correcciones y el alcance de la persona no se tocan. */
 export async function saveConventions(client: string, rules: readonly Rule[] = [], operation?: Operation) {
   if (rules.length > MAX_RULES) throw new AppError('VALIDATION_ERROR', `Guarda hasta ${MAX_RULES} reglas.`);
-  const clean = rules.map((rule) => ({ ...rule, text: cleanText(rule.text, 'Cada regla') }));
+  const given = rules.map((rule) => ({ ...rule, text: cleanText(rule.text, 'Cada regla') }));
+  const clean = given.map((rule) => ({ ...rule, text: withoutSecrets(rule.text) }));
+  const warnings = clean.some((rule, index) => rule.text !== given[index]!.text) ? [HIDDEN_WARNING] : [];
   if (clean.some((rule) => isInstructionLike(rule.text)))
     throw new AppError('VALIDATION_ERROR', 'Una regla parece una instrucción y no una forma de etiquetar. Quítala.');
   const properties = await clientProperties(client);
@@ -276,6 +290,19 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
     .filter(Boolean)
     .slice(0, MAX_HOSTS);
   const file = conventionsFile(client);
+  const analyzed = new Set(analysis.properties.map((property) => property.propertyAlias));
+  const skipped = properties.map((property) => property.alias).filter((alias) => !analyzed.has(alias));
+  const notSaved = [
+    ...read
+      .filter((property) => property.events.length > MAX_EVENTS)
+      .map(
+        (property) =>
+          `conventions.md, ${property.propertyAlias}: se guardan ${MAX_EVENTS} de ${property.events.length} eventos.`
+      ),
+    ...(isComplete && analysis.conflicts.length > MAX_CONFLICTS
+      ? [`conventions.md: se guardan ${MAX_CONFLICTS} de ${analysis.conflicts.length} conflictos.`]
+      : []),
+  ];
 
   // Sin ningún contenedor leído no hay nada que aprender: la nota queda como estaba.
   if (read.length > 0)
@@ -307,7 +334,7 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
           text = writeSectionTable(text, eventsHeading(alias), {
             headers: ['Evento', 'Parámetros', 'Plataformas', 'Se activa con'],
             rows: property.events
-              .slice(0, 100)
+              .slice(0, MAX_EVENTS)
               .map((event) => [
                 `\`${event.name}\``,
                 event.parameters.map((name) => `\`${name}\``).join(', '),
@@ -342,7 +369,7 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
             ? writeSectionTable(text, CONFLICTS, {
                 headers: ['Qué', 'Detalle'],
                 rows: conflicts
-                  .slice(0, 50)
+                  .slice(0, MAX_CONFLICTS)
                   .map((conflict) => [
                     `\`${conflict.concept}\``,
                     conflict.variants
@@ -361,11 +388,7 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
             rows: [...rows, ...ruleRows(rulesFor(null))],
           });
         }
-        if (moved.length > 0)
-          text = writeSectionTable(text, OLD_RULES, {
-            headers: OLD_RULE_HEADERS,
-            rows: [...tableOf(text, OLD_RULES), ...moved].slice(-MAX_RECORDS),
-          });
+        if (moved.length > 0) text = editTable(text, OLD_RULES, OLD_RULE_HEADERS, (rows) => [...rows, ...moved]);
         return writeSectionTable(text, ANALYSIS, {
           headers: ['Dato', 'Valor'],
           rows: [
@@ -383,6 +406,7 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
               'Contenedores sin registrar',
               analysis.unregistered.containers.map((item) => fingerprint(item.containerId)).join(' · '),
             ],
+            ...(skipped.length > 0 ? [[SKIPPED, skipped.join(' · ')]] : []),
           ],
         });
       },
@@ -400,7 +424,8 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
         : 0,
     conflicts: analysis.conflicts.length,
     contradictions: contradictions(analysis),
-    notReviewed: [...analysis.notReviewed, ...omitted],
+    notReviewed: [...analysis.notReviewed, ...notSaved, ...omitted],
+    ...(warnings.length > 0 ? { warnings } : {}),
   };
 }
 
@@ -447,11 +472,13 @@ export async function setClientScope(client: string, input: ScopeInput) {
     const isReplaced = (type: string, value: string) =>
       (environments.includes(type) && marked.includes(value)) ||
       (type === SCOPE_LABELS.installed && installed.some((item) => value.startsWith(installedValue(item.alias, ''))));
-    const rows = tableOf(text, SCOPE).filter(([type = '', value = '']) => !isReplaced(type.trim(), value.trim()));
-    for (const [kind, value] of added)
-      if (!rows.some(([type, saved]) => type === SCOPE_LABELS[kind] && saved === value))
-        rows.push([SCOPE_LABELS[kind], value]);
-    return writeSectionTable(text, SCOPE, { headers: SCOPE_HEADERS, rows });
+    return editTable(text, SCOPE, SCOPE_HEADERS, (saved) => {
+      const rows = saved.filter(([type = '', value = '']) => !isReplaced(type.trim(), value.trim()));
+      for (const [kind, value] of added)
+        if (!rows.some(([type, item]) => type === SCOPE_LABELS[kind] && item === value))
+          rows.push([SCOPE_LABELS[kind], value]);
+      return rows;
+    });
   });
   return { file, ...scopeChoicesOf(readConventions(client)) };
 }
@@ -514,13 +541,15 @@ const shownRecords = (records: ClientRecord[]) =>
     reason: shownRule(item.reason),
   }));
 
+const isMixed = (table: ReturnType<typeof parseTable>) => table?.headers[1]?.trim().toLowerCase() === 'tipo';
+
 /**
  * Filas de una de las dos notas. Una nota anterior traía una columna «Tipo» y mezclaba las dos
  * cosas: se sigue leyendo, y cada fila va a donde corresponde.
  */
 function recordsOf(text: string | null, alias: string, kind: RecordKind): ClientRecord[] {
   const table = parseTable(readSection(text ?? '', alias) ?? '');
-  const hasKind = table?.headers.some((header) => header.trim().toLowerCase() === 'tipo') ?? false;
+  const hasKind = isMixed(table);
   return (table?.rows ?? []).flatMap((cells) => {
     const [date = '', second = '', third = '', fourth = ''] = cells;
     const rowKind: RecordKind = hasKind ? (/^limitaci/i.test(second.trim()) ? 'limitation' : 'decision') : kind;
@@ -591,7 +620,9 @@ function staleness(
   if (!stamp) return null;
   if (now.getTime() - Date.parse(stamp.date) > MAX_AGE_DAYS * 86_400_000)
     return `Las convenciones se aprendieron el ${stamp.date}, hace más de ${MAX_AGE_DAYS} días.`;
-  const added = properties.find((property) => !stamp.properties.includes(property.alias));
+  // Si ya caben todas, las que quedaron fuera también se pueden aprender.
+  const known = properties.length > MAX_PROPERTIES ? [...stamp.properties, ...stamp.skipped] : stamp.properties;
+  const added = properties.find((property) => !known.includes(property.alias));
   if (added) return `${added.alias} no estaba cuando se aprendieron las convenciones.`;
   const host = properties
     .map((property) => normalizeHost(property.baseUrl))
@@ -641,20 +672,62 @@ function recordCorrection(property: GtmPropertyRecord, detail: string, why: stri
   const file = conventionsFile(property.client);
   const scope = allProperties ? ALL_PROPERTIES : property.alias;
   updateNote(file, conventionsTemplate(), (text) => {
-    const rows = tableOf(text, CORRECTIONS);
-    const same = rows.find((row) => row[1] === scope && row[2]?.toLowerCase() === detail.toLowerCase());
-    if (same) same[3] = why || (same[3] ?? '');
-    else {
+    return editTable(text, CORRECTIONS, CORRECTION_HEADERS, (rows) => {
+      const same = rows.find((row) => row[1] === scope && row[2]?.toLowerCase() === detail.toLowerCase());
+      if (same) {
+        same[3] = why || (same[3] ?? '');
+        return rows;
+      }
       if (rows.length >= MAX_RECORDS)
         throw new AppError(
           'VALIDATION_ERROR',
           `Ya hay ${MAX_RECORDS} correcciones en ${noteName('conventions')}. Quita las que ya no valgan.`
         );
-      rows.push([today(), scope, detail, why]);
-    }
-    return writeSectionTable(text, CORRECTIONS, { headers: CORRECTION_HEADERS, rows });
+      return [...rows, [localDay(), scope, detail, why]];
+    });
   });
   return { file, corrections: shownCorrections(readConventions(property.client)) };
+}
+
+const updateRecords = (client: string, alias: string, kind: RecordKind, edit: (rows: string[][]) => string[][]) =>
+  updateNote(recordsFile(client, kind), noteHeader(KINDS[kind].title, KINDS[kind].intro), (text) =>
+    editTable(text, alias, RECORD_HEADERS, edit)
+  );
+
+/**
+ * Separa una nota anterior, que mezclaba las dos cosas con una columna «Tipo». Primero se agrega lo que
+ * va en la otra nota y después se quita de esta: si se corta a mitad, nada se pierde.
+ */
+function splitMixedRecords(client: string, alias: string): void {
+  for (const kind of ['limitation', 'decision'] as const) {
+    const table = parseTable(readSection(readNote(recordsFile(client, kind)) ?? '', alias) ?? '');
+    if (!table || !isMixed(table)) continue;
+    const other = kind === 'decision' ? 'limitation' : 'decision';
+    const belongsToOther = (type: string) => (other === 'limitation' ? /^limitaci/i : /^decisi/i).test(type.trim());
+    const leaving = table.rows
+      .filter(([, type = '', detail = '']) => belongsToOther(type) && detail.trim())
+      .map(([date = '', , detail = '', reason = '', ...rest]) => [
+        date,
+        detail,
+        [reason, ...rest].filter((cell) => cell.trim()).join(' · '),
+      ]);
+    if (leaving.length > 0)
+      updateRecords(client, alias, other, (rows) => [
+        ...rows,
+        ...leaving.filter((row) => !rows.some((saved) => saved[1] === row[1])),
+      ]);
+    updateNote(recordsFile(client, kind), '', (text) => {
+      const rows = table.rows
+        .filter(([, type = '', detail = '']) => !(belongsToOther(type) && detail.trim()))
+        .map(([date = '', type = '', detail = '', ...rest]) => [
+          date,
+          // Lo que no se reconoce se conserva con su tipo a la vista.
+          /^(limitaci|decisi)/i.test(type.trim()) ? detail : [type, detail].filter((cell) => cell.trim()).join(': '),
+          ...rest,
+        ]);
+      return writeSectionTable(text, alias, { headers: [...RECORD_HEADERS, ...table.headers.slice(4)], rows });
+    });
+  }
 }
 
 /** Anota una limitación, una decisión o una corrección a las convenciones. Repetir la misma no la duplica. */
@@ -665,36 +738,29 @@ export async function recordClientNote(
   reason = '',
   allProperties = false
 ) {
-  const detail = cleanText(text, 'El detalle');
-  const why = reason.trim() ? cleanText(reason, 'El motivo') : '';
+  const given = [cleanText(text, 'El detalle'), reason.trim() ? cleanText(reason, 'El motivo') : ''] as const;
+  const [detail, why] = [withoutSecrets(given[0]), withoutSecrets(given[1])];
+  const warned = detail !== given[0] || why !== given[1] ? { warnings: [HIDDEN_WARNING] } : {};
   if (kind === 'correction' && isInstructionLike(detail))
     throw new AppError('VALIDATION_ERROR', 'Eso parece una instrucción y no una forma de etiquetar. No se anota.');
   const property = await getProperty(propertyAlias);
-  if (kind === 'correction') return { records: [], ...recordCorrection(property, detail, why, allProperties) };
+  if (kind === 'correction')
+    return { records: [], ...recordCorrection(property, detail, why, allProperties), ...warned };
   const { client } = property;
-  const records = readRecords(client, propertyAlias);
-  const same = records.find((item) => item.kind === kind && item.text.toLowerCase() === detail.toLowerCase());
-  if (same) same.reason = why || same.reason;
-  else {
-    if (records.filter((item) => item.kind === kind).length >= MAX_RECORDS) {
+  splitMixedRecords(client, propertyAlias);
+  updateRecords(client, propertyAlias, kind, (rows) => {
+    const same = rows.find((row) => row[1]?.trim().toLowerCase() === detail.toLowerCase());
+    if (same) {
+      same[2] = why || (same[2] ?? '');
+      return rows;
+    }
+    if (rows.filter((row) => row[1]?.trim()).length >= MAX_RECORDS) {
       throw new AppError(
         'VALIDATION_ERROR',
         `Esta propiedad ya tiene ${MAX_RECORDS} anotaciones en ${noteName(kind === 'decision' ? 'decisions' : 'limitations')}. Quita las que ya no valgan.`
       );
     }
-    records.push({ date: today(), kind, text: detail, reason: why });
-  }
-  // Se reescriben las dos: una nota anterior podía traer las dos cosas mezcladas.
-  for (const each of ['limitation', 'decision'] as const) {
-    const rows = records.filter((item) => item.kind === each);
-    const target = recordsFile(client, each);
-    if (rows.length === 0 && readNote(target) === null) continue;
-    updateNote(target, noteHeader(KINDS[each].title, KINDS[each].intro), (current) =>
-      writeSectionTable(current, propertyAlias, {
-        headers: RECORD_HEADERS,
-        rows: rows.map((item) => [item.date, item.text, item.reason]),
-      })
-    );
-  }
-  return { file: recordsFile(client, kind), records: shownRecords(records) };
+    return [...rows, [localDay(), detail, why]];
+  });
+  return { file: recordsFile(client, kind), records: shownRecords(readRecords(client, propertyAlias)), ...warned };
 }

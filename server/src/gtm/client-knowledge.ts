@@ -178,7 +178,7 @@ const screen = (cell: string) =>
 
 function rowsOf(text: string | null, heading: string): { headers: string[]; rows: string[][] } {
   const table = parseTable(readSection(text ?? '', heading) ?? '');
-  return { headers: table?.headers ?? [], rows: (table?.rows ?? []).map((row) => row.map(screen)) };
+  return { headers: (table?.headers ?? []).map(screen), rows: (table?.rows ?? []).map((row) => row.map(screen)) };
 }
 
 export interface Learned {

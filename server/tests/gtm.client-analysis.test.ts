@@ -8,6 +8,7 @@ import { linkGa4, linkOtherGa4, setGa4ApiForTests } from '../src/ga4/report.js';
 import { recordAgentEntity } from '../src/gtm/attribution.js';
 import {
   analyzeConventions,
+  analyzeDetail,
   getClientContext,
   recordClientNote,
   saveConventions,
@@ -958,5 +959,35 @@ describe('lo que queda en la nota', () => {
       context.common?.events ?? [],
     ]);
     expect(note()).not.toContain('| Entorno de pruebas | tienda |');
+  });
+});
+
+describe('límites que no se callan', () => {
+  it('con más propiedades de las que se analizan, no pide volver a aprender por las que quedaron fuera', async () => {
+    for (let index = 0; index < 32; index += 1) await site(`p${String(index).padStart(2, '0')}`, `s${index}.com`);
+    await site('p00b', 's0b.com', { a_b: {} });
+    const result = await saveConventions('Cliente');
+    expect(result.notReviewed.join(' ')).toMatch(/se analizan 30 de 33/);
+    expect(note()).toMatch(/\| Propiedades sin analizar \| p\w+ · p\w+ · p\w+ \|/);
+    expect((await getClientContext('p00b')).stale).toBeNull();
+    await site('nueva', 'nueva.com');
+    expect((await getClientContext('p00b')).stale).toMatch(/nueva no estaba/);
+  });
+
+  it('dice cuántos eventos no cupieron en la nota', async () => {
+    await site('uno', 'uno.com', Object.fromEntries(Array.from({ length: 103 }, (_, i) => [`evento_${i}`, {}])));
+    expect((await saveConventions('Cliente')).notReviewed).toContain(
+      'conventions.md, uno: se guardan 100 de 103 eventos.'
+    );
+  });
+
+  it('un evento con poco volumen llega a su web aunque no esté entre los más frecuentes', async () => {
+    await site('uno', 'uno.com', { raro_uno: {} }, { ga4: '300000001' });
+    ga4Rows['300000001'] = [
+      ...Array.from({ length: 40 }, (_, i): [string, string, number] => ['uno.com', `evento_${i}`, 500 - i]),
+      ['uno.com', 'raro_uno', 1, 1],
+    ];
+    const detail = await analyzeDetail('Cliente', 'map');
+    expect(detail.items[0]).toMatchObject({ event: 'raro_uno', web: 'uno.com', conversion: 'sí' });
   });
 });
