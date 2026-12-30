@@ -146,4 +146,62 @@ describe('SDK - detección', () => {
     expect(await site.names()).toEqual(['secuencia']);
     await site.close();
   });
+
+  it.each(['or', 'and', 'sequence'])(
+    'una combinación %s sigue viva si la primera vez no cumplió el filtro o la condición, y sale una sola vez',
+    async (multiTriggerMode) => {
+      const site = await open({
+        pages: { '*': '<button id="a">A</button><button id="b">B</button>' },
+        events: [
+          {
+            id: 'm',
+            name: 'combinado',
+            eventType: 'custom',
+            multiTriggerMode,
+            triggers: [
+              { id: 'a', trigger: 'click', selector: '#a' },
+              { id: 'b', trigger: 'click', selector: '#b' },
+            ],
+            filters: { pageFilter: { enabled: true, paths: ['/pago'], matchType: 'exact' } },
+            when: [{ value: { source: 'localStorage', value: 'listo' }, equals: 'si' }],
+          },
+        ],
+      });
+      const press = async () => {
+        for (const id of ['#a', '#b']) await site.page.click(id);
+        const names = await site.names(600);
+        return names.length;
+      };
+      expect(await press()).toBe(0);
+      await site.push('/pago');
+      expect(await press()).toBe(0);
+      await site.set('listo', 'si');
+      expect(await press()).toBe(1);
+      expect(await press()).toBe(1);
+      await site.close();
+    }
+  );
+
+  it('mientras una combinación espera un dato no se repite, y si el dato no llega vuelve a estar disponible', async () => {
+    const site = await open({
+      events: [
+        {
+          id: 'm',
+          name: 'espera',
+          eventType: 'custom',
+          multiTriggerMode: 'or',
+          triggers: [{ id: 'a', trigger: 'click', selector: '#go' }],
+          waitFor: { source: 'localStorage', value: 'pedido', timeoutMs: 800 },
+        },
+      ],
+    });
+    await site.page.click('#go');
+    await expect.poll(() => site.reasons('m')).toEqual(['waitFor']);
+    await site.page.click('#go');
+    await site.page.waitForTimeout(550);
+    await site.page.click('#go');
+    await site.set('pedido', '1');
+    expect(await site.names(1000)).toEqual(['espera']);
+    await site.close();
+  });
 });

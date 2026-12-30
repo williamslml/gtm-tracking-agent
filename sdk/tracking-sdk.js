@@ -1672,17 +1672,20 @@
       },
 
       _handleMultiTriggerLogic: function (config, parentConfigId, state, triggerIndex, mode, event, element) {
+        var self = this;
+        // Mientras decide queda cerrada, para no salir dos veces. Si el evento no sale, se vuelve a abrir.
+        var complete = function (reopen) {
+          state.triggered = true;
+          self._handleEvent(config, event, element, function () {
+            state.triggered = false;
+            if (reopen) reopen();
+          });
+        };
         if (mode === 'or') {
-          this._handleEvent(config, event, element);
-          this._markMultiTriggerComplete(parentConfigId, true);
+          complete();
         } else if (mode === 'and') {
-          if (!includes(state.completedTriggers, triggerIndex)) {
-            state.completedTriggers.push(triggerIndex);
-            if (state.completedTriggers.length === config._triggerCount) {
-              this._handleEvent(config, event, element);
-              this._markMultiTriggerComplete(parentConfigId, true);
-            }
-          }
+          if (!includes(state.completedTriggers, triggerIndex)) state.completedTriggers.push(triggerIndex);
+          if (state.completedTriggers.length === config._triggerCount) complete();
         } else if (mode === 'sequence') {
           var at = now();
           var timeout = (config._sequenceConfig && config._sequenceConfig.timeout) || SEQUENCE_TIMEOUT_MS;
@@ -1693,14 +1696,11 @@
           state.lastTriggerTime = at;
           state.sequenceStep++;
           if (state.sequenceStep === config._triggerCount) {
-            this._handleEvent(config, event, element);
-            this._markMultiTriggerComplete(parentConfigId, true);
+            complete(function () {
+              state.sequenceStep--;
+            });
           }
         }
-      },
-
-      _markMultiTriggerComplete: function (eventId, triggered) {
-        if (this._multiTriggerState[eventId]) this._multiTriggerState[eventId].triggered = triggered;
       },
 
       // ═══════════════════════════════════════════════════════════════
@@ -2540,30 +2540,35 @@
        * Lo que pasa cuando se cumple el trigger de un evento, en orden: filtros de página y sección,
        * espera (`delayMs`, `waitFor`), paso de un flujo o condiciones (`when`), frecuencia y envío.
        */
-      _handleEvent: function (config, event, element) {
+      _handleEvent: function (config, event, element, onRejected) {
+        var self = this;
+        var reject = function (reason) {
+          if (reason) self._note(config.id, reason);
+          if (onRejected) onRejected();
+        };
         try {
           var filters = config.filters;
           if (filters && filters.pageFilter && filters.pageFilter.enabled && !this._checkPageFilter(filters.pageFilter))
-            return;
+            return reject();
           if (
             filters &&
             filters.sectionFilter &&
             filters.sectionFilter.enabled &&
             !this._checkSectionFilter(filters.sectionFilter, element)
           )
-            return;
+            return reject();
 
           if (config._notify) return config._notify(event, element);
 
-          var self = this;
           var triggerId = config._currentTriggerId;
-          this._afterWait(config, element, triggerId, function () {
+          var proceed = function () {
             if (config._flowOf) return self._advanceFlow(config, event, element, triggerId);
-            if (config.when && !self._conditionsPass(config.when, element, triggerId))
-              return self._note(config.id, 'when');
-            if (!self._frequencyAllows(config)) return self._note(config.id, 'frequency');
+            if (config.when && !self._conditionsPass(config.when, element, triggerId)) return reject('when');
+            if (!self._frequencyAllows(config)) return reject('frequency');
+            if (self._isDuplicate(config)) return reject('duplicate');
             self._emit(config, event, element, triggerId);
-          });
+          };
+          this._afterWait(config, element, triggerId, proceed, reject);
         } catch (err) {
           if (this._debug) console.warn('Tracker Exception:', err, config);
         }
@@ -2576,8 +2581,6 @@
         var parameters = config.parameters || [];
         var storageConfigs = config.storageConfigs;
         var deleteStorageConfigs = config.deleteStorageConfigs;
-
-        if (this._isDuplicate(config)) return this._note(config.id, 'duplicate');
 
         var initDeletes = filterByTiming(deleteStorageConfigs, 'init');
         if (initDeletes.length > 0) this._deleteStorageItems(initDeletes);
@@ -2634,7 +2637,7 @@
       },
 
       /** `delayMs` espera un tiempo fijo; `waitFor` espera hasta que un dato exista. */
-      _afterWait: function (config, element, triggerId, next) {
+      _afterWait: function (config, element, triggerId, next, reject) {
         var self = this;
         var wait = config.waitFor;
         var delay = Math.min(Number(config.delayMs) || 0, 10000);
@@ -2656,7 +2659,7 @@
               ready = false;
             }
             if (ready) return run();
-            if (Date.now() >= until) return self._note(config.id, 'waitFor');
+            if (Date.now() >= until) return reject('waitFor');
             setTimeout(poll, 100);
           };
           poll();
@@ -3027,6 +3030,7 @@
         this._withRun(run, function () {
           if (flow.when && !self._conditionsPass(flow.when, element, triggerId)) return self._note(flow.id, 'when');
           if (!self._frequencyAllows(flow)) return self._note(flow.id, 'frequency');
+          if (self._isDuplicate(flow)) return self._note(flow.id, 'duplicate');
           self._emit(flow, event, element, triggerId);
         });
       },
