@@ -5,7 +5,7 @@
 La persona describe lo que ve («el botón Comprar»), no el elemento técnico. Puede ser un botón, un enlace o un contenedor con varios hijos. Identifica el que recibe la interacción.
 
 1. Llama a `browser_find_element` con la página y la descripción completa: texto, sección, posición y lo que lo rodea. Nunca escribas un selector de memoria.
-2. Si nombró una página sin dar su ruta («la de contacto»), pide la ruta. No la adivines.
+2. Si nombró una página sin dar su ruta («la de contacto»), búscala en los enlaces del sitio, en lo publicado y en las notas. Pídela solo si no aparece o hay dos posibles. No la adivines.
 3. Mira primero la sección y después el elemento. Cada candidato trae `section`, con su bloque y lo que contiene. Dos botones con el mismo texto se distinguen por ahí.
 4. La herramienta entiende posiciones simples (header, footer, izquierda, centro, derecha). Para «el segundo», «debajo de» o «al lado de», razona con los textos y las secciones que devolvió. Si no alcanza, usa `browser_screenshot`.
 5. Di qué tipo de elemento es si no es un botón o un enlace: «campo de correo», «lista de país», «formulario de contacto». Sin eso, los campos y formularios no se buscan.

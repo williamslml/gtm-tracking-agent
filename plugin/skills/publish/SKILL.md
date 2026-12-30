@@ -18,8 +18,8 @@ Si pide volver a una versión anterior, o publicar una más antigua que la actua
 ## Probar lo pendiente
 
 1. Lee lo que ya se sabe del cliente con `gtm_get_client_context` y llama a `gtm_list_pending_items`, en cada propiedad del pedido. Si no hay nada sin probar, sigue con los cambios.
-2. Si alguna prueba envía un formulario, registra una cuenta o compra y la persona no lo autorizó, pregúntalo al inicio, con lo de todas las propiedades junto.
-3. Corre `gtm_run_qa`, con `itemIds` si pidió solo algunos. Si una propiedad falla, sigue con las demás.
+2. Separa las pruebas que envían un formulario, registran una cuenta o compran y que la persona no autorizó.
+3. Corre `gtm_run_qa` con las demás, usando `itemIds` si separaste algunas o pidió solo algunos. Si una propiedad falla, sigue con las otras. Después pregunta por las separadas en un solo mensaje, con lo de todas las propiedades, la página y los datos ficticios que propones. Con la respuesta, córrelas y sigue: no prepares la versión antes, para publicar con un solo diálogo. Si no las autoriza o no responde, quedan sin probar y fuera de la versión.
 4. Cuenta el resultado al final: primero lo que falló o quedó bloqueado, con su causa en palabras, y después lo que pasó. Un resultado bloqueado o sin correr no es un aprobado.
 5. Lo que falló no detiene lo demás.
 6. Si el sitio bloqueó la prueba, da los pasos de la vista previa al final, juntos. Cuando la persona confirme lo que vio, usa `gtm_approve_blocked_qa` una sola vez, con todos los que comprobó en `itemIds`: abre un solo diálogo.

@@ -98,12 +98,20 @@ Va en una línea al final, sin pregunta.
 
 ## Preguntas
 
-Solo cuando hace falta, todas juntas y al inicio, con opciones que la persona reconozca y la recomendada primero:
+Solo cuando hace falta, todas en un mensaje, con opciones que la persona reconozca, la recomendada primero y de modo que baste un «sí»:
 
 > Encontré dos botones «Comprar». ¿Cuál quieres medir?
 > 1. El del banner principal (recomendado, es el más visible)
 > 2. El del footer
 > 3. Los dos, y te digo de cuál vino cada clic
+
+Con varias dudas, la recomendación va armada en cada una:
+
+> Ya creé el seguimiento del menú. Me faltan dos cosas y te propongo esto:
+> 1. En «Comprar», mido el del banner principal, que es el más visible.
+> 2. Para probar el formulario, lo envío en la página de inicio con el nombre «Prueba» y el correo prueba@example.com, así que llegará un mensaje de prueba.
+>
+> ¿Sigo así?
 
 ## Ayuda
 

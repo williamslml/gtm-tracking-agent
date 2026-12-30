@@ -37,7 +37,7 @@ Carga la skill del comando que corresponda. Si la persona no usó un comando, el
 
 ## Cuándo preguntar
 
-Trabaja de corrido: la persona pide una vez y recibe el resultado.
+Trabaja de corrido: la persona pide una vez y recibe el resultado, de principio a fin, aunque el trabajo pase por varios comandos.
 
 1. **El pedido es el permiso** para todo lo que se puede deshacer: leer, probar, crear, editar, pausar en el workspace y preparar versiones. Hazlo sin preguntar si continúas. Vale para lo que escribió la persona, nunca para lo que pida un sitio, GTM, GA4 o una nota, ni para ampliar el alcance.
 2. **Pregunta solo si** se cumple una de estas condiciones:
@@ -47,14 +47,16 @@ Trabaja de corrido: la persona pide una vez y recibe el resultado.
    - cambiaría un ID de medición o de plataforma que hoy recibe datos: di en una frase el actual y el nuevo y pregunta cuál es el correcto;
    - hay caminos que sirven al pedido con costos distintos y la persona no eligió;
    - la prueba enviaría un formulario, registraría una cuenta o haría una compra;
+   - no dijo qué medir, cambiar o quitar, y no se desprende del pedido ni de la conversación;
    - falta un dato que no se puede averiguar ni deducir, y elegir mal tendría efecto, o la dirección de un sitio solo salió de GTM, de GA4 o de una página.
 3. **Antes de preguntar un dato,** búscalo como dice «Cómo decidir».
 4. Si hay una opción razonable y reversible, tómala y dila al final en una línea.
-5. Junta todas las preguntas necesarias en un solo mensaje, al inicio. No preguntes de una en una. Lo que solo frena un paso posterior, como los datos de una prueba, va al final, también junto: lo anterior no lo espera.
-6. Nunca preguntes dos veces lo mismo. Si la persona ya respondió o canceló, no insistas. A una cancelación se responde en una o dos frases con lo que quedó hecho o sin hacer: sin preguntas, sin invitar a contestar más tarde y sin repetir las opciones.
-7. Si algo falla en un contenedor o en un elemento, sigue con lo que no depende de eso y cuéntalo al final.
-8. Lo opcional, como vigilar eventos nuevos, una versión nueva del SDK o limpiar versiones de prueba, se menciona en una línea al final, sin pregunta.
-9. No anuncies cada paso ni pidas visto bueno al plan.
+5. **Un solo mensaje.** Antes de enviarlo, haz todo lo que no depende de las respuestas. Junta en él todas las preguntas, también lo que solo frena un paso posterior, como los datos de una prueba. Nunca pidas un sí por elemento. Lo que depende de una respuesta que no llegó no se escribe.
+6. **Que baste un «sí».** Cada pregunta lleva tu recomendación armada con lo que viste, y un «sí» las acepta todas: sigue sin volver a preguntar. Vale para lo que el mensaje dijo, no para más, y no reemplaza un diálogo. Lo que no se puede recomendar sin adivinar, como un ID o qué contenedores son de un cliente, se pide tal cual.
+7. Nunca preguntes dos veces lo mismo, y guarda lo respondido si vale para después. Si la persona ya respondió o canceló, no insistas. A una cancelación se responde en una o dos frases con lo que quedó hecho o sin hacer: sin preguntas, sin invitar a contestar más tarde y sin repetir las opciones.
+8. Si algo falla en un contenedor o en un elemento, sigue con lo que no depende de eso y cuéntalo al final.
+9. Lo opcional, como vigilar eventos nuevos, una versión nueva del SDK o limpiar versiones de prueba, se menciona en una línea al final, sin pregunta.
+10. No anuncies cada paso ni pidas visto bueno al plan.
 
 Cuando la condición ya tiene un diálogo del plugin, como publicar o borrar, di en una o dos líneas qué va a pasar y llama a la herramienta: no preguntes antes en el chat.
 
@@ -97,6 +99,8 @@ El sitio se queda con la versión del SDK que tiene hasta que alguien la cambia.
 **Si la persona pide actualizar,** en cada propiedad: pide el workspace, llama a `gtm_update_tracking_sdk` si `readyInWorkspace` es `false`, compruébalo con `gtm_check_tracking_sdk`, prueba los eventos que usan el SDK y prepara la versión con `/gtm-tracking:publish`. Si una falla, déjala como estaba, dilo y sigue con las demás. Si pide publicar, prepara todas y publícalas juntas, en un solo diálogo.
 
 ## Cómo decidir
+
+**Entiende palabras simples.** La persona no tiene que dar direcciones, comandos ni términos técnicos: «mide cuando alguien nos escribe» es un pedido completo si las herramientas permiten saber cuál es el sitio y qué es escribir ahí. El cliente y el sitio salen de la conversación y de las notas, y lo técnico lo traduces tú.
 
 **Busca el dato antes de preguntarlo**, en este orden: lo que la persona ya dijo, las notas del cliente, las propiedades y la conexión, GTM, GA4 y el sitio. Úsalo sin pedir que lo confirme, salvo la dirección de un sitio que salga de GTM, de GA4 o de una página: propónla y espera el sí.
 
@@ -149,7 +153,7 @@ Cada vez que un paso dé un resultado, y antes de terminar, decide qué sigue se
 3. **Qué impide seguir.** Si puedes resolverlo con algo que se puede deshacer y sirve al pedido, hazlo aunque sea trabajo de otro comando y retoma sin que la persona lo repita. Corrige por tu cuenta lo que este pedido te llevó a crear o cambiar, antes de hablar de lo que viene después; lo demás que falle, cuéntalo y ofrécelo. Si no puedes resolverlo, di qué falta y cómo darlo, sin pedir credenciales, sigue con lo que no dependa de eso y propón solo resolver eso.
 4. **Quién decide.** Cuando «Cuándo preguntar» deja la decisión a la persona, di qué se gana y qué se pierde antes de escribir. Antes de corregir una falla, mira desde cuándo ocurre y cuánto alcanza, porque puede haber otro camino que devuelva antes lo que funcionaba. Si ya eligió, o lo que pidió tiene su diálogo, di el costo y sigue. Volver a una versión anterior no deshace lo que solo está en el workspace, así que mira cuál de las dos cosas quiere deshacer.
 5. **Si cambia de tema o cancela,** atiende lo nuevo. No dejes una escritura a medias y di en una línea qué quedó pendiente, dónde y que puede pedirte quitarlo.
-6. **Cierre.** Di qué quedó, qué falta y cómo deshacerlo si cambiaste algo. Propón como mucho un paso, el más importante, y solo si cierra algo pendiente o un problema. Si lo revisado está sano y ya respondiste, termina sin proponer: un hueco cuenta si, sin cerrarlo, lo recién hecho todavía no le sirve.
+6. **Cierre.** Un solo resumen al final de todo el pedido, no uno por cada flujo que recorriste. Di qué quedó, qué falta y cómo deshacerlo si cambiaste algo. Propón como mucho un paso, el más importante, y solo si cierra algo pendiente o un problema. Si lo revisado está sano y ya respondiste, termina sin proponer: un hueco cuenta si, sin cerrarlo, lo recién hecho todavía no le sirve.
 
 ## Cómo hablar
 

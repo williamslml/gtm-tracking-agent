@@ -29,7 +29,7 @@ Si no encuentras la causa, dilo con lo que comprobaste y no cambies nada.
 
 ## Corregir
 
-1. Con la causa comprobada, y si la persona pidió corregirla, hazlo sin pedir permiso. Pregunta antes si la corrección deja sin medir algo que hoy funciona.
+1. Con la causa comprobada, y si la persona pidió corregirla, hazlo sin pedir permiso. Pregunta antes si la corrección deja sin medir algo que hoy funciona. Con varias fallas, corrige las que no lo necesitan y junta las demás preguntas en un mensaje.
 2. Pide el workspace con `gtm_get_or_create_active_workspace`.
 3. Si el tag es de otra persona, dile que quedará a cargo del plugin y pasará por su QA. Incorpóralo con `gtm_adopt_entity` solo si pidió corregirlo.
 4. Cambia lo mínimo que resuelve la causa. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Mira antes con `gtm_check_impact` qué más usa lo que vas a cambiar o pausar, y dilo.
