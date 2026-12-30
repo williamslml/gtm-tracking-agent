@@ -119,6 +119,30 @@ describe('publicar con otros nombres o con otras herramientas', () => {
   ])('deja pasar %s %j', (name, input) => expect(outcome(name, input)).toBe('normal'));
 });
 
+describe('la herramienta Monitor también ejecuta órdenes', () => {
+  const version = 'https://tagmanager.googleapis.com/tagmanager/v2/accounts/1/containers/2/versions/3';
+
+  it.each<[string, string]>([
+    [`curl -X POST ${version}:publish`, 'deny'],
+    ['rm ~/.claude/plugins/data/gtm-tracking-x/state.json', 'deny'],
+    ['curl -X DELETE https://tagmanager.googleapis.com/tagmanager/v2/accounts/1', 'ask'],
+    ['tail -f app.log | grep --line-buffered ERROR', 'normal'],
+  ])('decide sobre %s', (command, decision) => {
+    expect(outcome('Monitor', { command, description: 'x' })).toBe(decision);
+  });
+
+  it('una conexión WebSocket no es una orden y sigue su curso', () => {
+    expect(outcome('Monitor', { ws: { url: 'wss://sitio.test/eventos' }, description: 'x' })).toBe('normal');
+  });
+
+  it('su hook corre siempre, sin filtro, y si falla la bloquea', () => {
+    const commands = hooks.PreToolUse.filter(({ matcher }) => matcher === 'Monitor').flatMap((group) => group.hooks);
+    expect(commands).toHaveLength(1);
+    expect(commands[0]).toMatchObject({ command: 'node', onFailure: 'block' });
+    expect(commands[0]).not.toHaveProperty('if');
+  });
+});
+
 describe('confirmación antes de borrar', () => {
   it('pide confirmar el borrado de versiones del plugin y ninguna otra herramienta propia', () => {
     const asked = createServer().tools.filter(({ name }) => outcome(own(name)) !== 'normal');
@@ -211,7 +235,9 @@ describe('filtros que deciden si el hook corre', () => {
   });
 
   it('cada herramienta del matcher tiene su filtro: Edit(…) no cubre Write', () => {
-    for (const { matcher, hooks: commands } of hooks.PreToolUse.filter((group) => !group.matcher.startsWith('^')))
+    for (const { matcher, hooks: commands } of hooks.PreToolUse.filter(({ matcher }) =>
+      ['Bash', 'PowerShell', 'Write|Edit'].includes(matcher)
+    ))
       expect(
         [...new Set(commands.flatMap((command) => (command.if ? [(command.if as string).split('(')[0]] : [])))].sort()
       ).toEqual(matcher.split('|').sort());

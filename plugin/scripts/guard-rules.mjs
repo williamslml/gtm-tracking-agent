@@ -555,6 +555,8 @@ const required = (value, what) => {
 };
 
 export function decide(toolName, input, dataDir = process.env.CLAUDE_PLUGIN_DATA) {
+  // Monitor también abre un WebSocket, que solo recibe y no lleva ninguna orden.
+  if (toolName === 'Monitor' && input?.command === undefined && typeof input?.ws?.url === 'string') return null;
   if (['Bash', 'PowerShell', 'Monitor'].includes(toolName))
     return decideTerminal(required(input?.command, 'la orden'), dataDir);
   if (['Write', 'Edit'].includes(toolName)) return decideFile(required(input?.file_path, 'la ruta'), dataDir);
