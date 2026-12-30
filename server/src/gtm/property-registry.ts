@@ -8,12 +8,14 @@ import { rememberAccount } from '../store/client-accounts.js';
 import { propertyState, readState, updateState, updatePropertyState, type SdkCheck } from '../store/state.js';
 import {
   assertAlias,
+  copyPropertyNote,
   deletePropertyNote,
   findPropertyNote,
   listPropertyNotes,
   savePropertyNote,
   type PropertyNote,
 } from '../store/properties.js';
+import { inertText } from '../store/markdown.js';
 import { assertClientName } from '../store/notes.js';
 import { saveReceivesFrom } from './container-roles.js';
 import type { GtmPropertyRecord } from './gtm-client.js';
@@ -170,7 +172,7 @@ export async function renameProperty(oldAlias: string, requested: string): Promi
 
   const renamed = (alias: string) => (alias === oldAlias ? newAlias : alias);
   // Primero la copia nueva: si algo se corta, quedan las dos y no se pierde ninguna.
-  savePropertyNote({ ...note, alias: newAlias });
+  copyPropertyNote(note, newAlias);
   updateState((state) => {
     if (Object.hasOwn(state.properties, oldAlias)) {
       state.properties[newAlias] = state.properties[oldAlias]!;
@@ -187,6 +189,15 @@ export async function renameProperty(oldAlias: string, requested: string): Promi
       pair.customHtmlProperty = renamed(pair.customHtmlProperty);
       pair.listenerProperty = renamed(pair.listenerProperty);
     }
+    // La clave termina en `/<propiedad> · <evento>`.
+    state.notedParameters = Object.fromEntries(
+      Object.entries(state.notedParameters).map(([key, names]) => [
+        key.startsWith(`${note.client}/`)
+          ? key.replace(`/${inertText(oldAlias)} · `, () => `/${inertText(newAlias)} · `)
+          : key,
+        names,
+      ])
+    );
   });
   for (const other of listPropertyNotes()) {
     if (other.receivesFrom.includes(oldAlias) && other.alias !== oldAlias) {

@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
 
+import { readDescriptions, saveDescription } from '../src/catalog/descriptions.js';
+import { changeWatchlist, readWatchlist } from '../src/ga4/watchlist.js';
 import { computePublishSplit } from '../src/approval/publish-split.js';
 import { listAgentManagedEntities, recordAgentEntity } from '../src/gtm/attribution.js';
 import {
@@ -228,7 +230,7 @@ describe('renameProperty', () => {
     expect((await listProperties()).map((item) => item.alias).sort()).toEqual(['otra', 'tienda']);
   });
 
-  it.each(['conventions', 'limitations', 'decisions', 'scripts', 'map'])(
+  it.each(['conventions', 'limitations', 'decisions', 'scripts', 'map', 'monitoring', 'parameters'])(
     'con una copia en conflicto de %s.md no escribe nada',
     async (name) => {
       const { client } = await register('tienda', '201');
@@ -237,6 +239,26 @@ describe('renameProperty', () => {
       expect((await listProperties()).map((item) => item.alias)).toEqual(['tienda']);
     }
   );
+
+  it('no pierde lo que la persona escribió en su ficha ni deja atrás lo que vigila y describe', async () => {
+    const { client } = await register('tienda', '201');
+    const containers = clientPath(client, 'containers.md');
+    writeFileSync(
+      containers,
+      readFileSync(containers, 'utf8').replace(/(\| Sitio \|[^\n]*)/, '| Contacto | Ana |\n$1') +
+        '\nOjo: avisar a Ana.\n'
+    );
+    changeWatchlist({ alias: 'tienda', client }, [{ eventName: 'compra', reason: 'ventas' }], []);
+    saveDescription(client, 'tienda', 'compra', 'valor', 'total');
+    writeFileSync(clientPath(client, 'catalog.md'), '## tienda\n\n| Evento |\n|---|\n| compra |\n');
+
+    await renameProperty('tienda', 'tienda $& pe');
+    expect(readFileSync(containers, 'utf8')).toContain('| Contacto | Ana |');
+    expect(readFileSync(containers, 'utf8').split('Ojo: avisar a Ana.')).toHaveLength(2);
+    expect(readWatchlist({ alias: 'tienda $& pe', client })).toEqual([{ eventName: 'compra', reason: 'ventas' }]);
+    expect([...readDescriptions(client, 'tienda $& pe').values()]).toEqual(['total']);
+    expect(readFileSync(clientPath(client, 'catalog.md'), 'utf8')).toContain('## tienda $& pe\n');
+  });
 
   it('con el mismo nombre no hace nada, y funciona en una propiedad quitada', async () => {
     const saved = await register('tienda', '201');
@@ -247,6 +269,17 @@ describe('renameProperty', () => {
 });
 
 describe('forgetProperty', () => {
+  it('otra propiedad con el mismo nombre no recibe lo que vigilaba ni describía la olvidada', async () => {
+    const { client } = await register('tienda', '201');
+    changeWatchlist({ alias: 'tienda', client }, [{ eventName: 'compra', reason: 'ventas' }], []);
+    saveDescription(client, 'tienda', 'compra', 'valor', 'total');
+    await forgetProperty('tienda');
+    await register('tienda', '299');
+    expect(readWatchlist({ alias: 'tienda', client })).toEqual([]);
+    expect(readDescriptions(client, 'tienda').size).toBe(0);
+    expect(readFileSync(clientPath(client, 'monitoring.md'), 'utf8')).toContain('ventas');
+  });
+
   it('borra sus notas y todo su estado local, deja intacta la otra propiedad y no toca GTM', async () => {
     await fill('tienda');
     await forgetProperty('tienda');

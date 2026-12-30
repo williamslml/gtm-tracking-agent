@@ -1,6 +1,14 @@
 /** Contenedores de cada cliente, en `<Cliente>/containers.md`: una sección por propiedad. */
 import { AppError } from '../lib/errors.js';
-import { keepAdditions, listSections, readSectionTable, removeSection, writeSectionTable } from './markdown.js';
+import {
+  keepAdditions,
+  listSections,
+  readSection,
+  readSectionTable,
+  removeSection,
+  writeSection,
+  writeSectionTable,
+} from './markdown.js';
 import { clientNotePath, listClients, noteHeader, readNote, updateNote } from './notes.js';
 
 export interface PropertyNote {
@@ -193,6 +201,14 @@ export function savePropertyNote(note: PropertyNote): void {
       note.alias,
       keepAdditions(readSectionTable(text, note.alias, HEADERS), { headers: HEADERS, rows: toRows(note) }, isOwnRow)
     )
+  );
+}
+
+/** La sección entera con otro nombre, con lo que la persona escribió en ella. La anterior queda hasta que se quite. */
+export function copyPropertyNote({ alias, client }: Pick<PropertyNote, 'alias' | 'client'>, newAlias: string): void {
+  assertAlias(newAlias);
+  updateNote(fileFor(client), noteHeader('Contenedores', INTRO), (text) =>
+    writeSection(text, newAlias, () => readSection(text, alias) ?? '')
   );
 }
 

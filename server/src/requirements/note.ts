@@ -174,6 +174,8 @@ function ownText(previous: string, section: EventSection): string {
       return (
         image !== stem &&
         image !== `${slug(section.propertyAlias)}_${slug(section.event)}` &&
+        // La misma captura con el nombre que tenía antes la propiedad.
+        image?.replace(/^[^_]*_/, '') !== stem.replace(/^[^_]*_/, '') &&
         line.trim() !== WARNING &&
         line.trim() !== WITHHELD
       );

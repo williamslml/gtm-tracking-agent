@@ -4,8 +4,22 @@
  * de propiedad puede usar.
  */
 import { createHash } from 'node:crypto';
-import { listSections, parseTable, readSection, readSectionTable, writeSectionTable } from '../store/markdown.js';
-import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes.js';
+import {
+  inertText,
+  listSections,
+  parseTable,
+  readSection,
+  readSectionTable,
+  writeSectionTable,
+} from '../store/markdown.js';
+import {
+  clientNotePath,
+  listRequirementIds,
+  noteHeader,
+  readNote,
+  requirementNotePath,
+  updateNote,
+} from '../store/notes.js';
 import { isOrderInList, isOrderInRule } from './style.js';
 
 export const COMMON = 'Común · cliente';
@@ -177,12 +191,26 @@ export const fingerprint = (id: string) => createHash('sha256').update(id).diges
 /** El « · » no puede estar en el nombre de una propiedad, así que lo olvidado no lo hereda otra. */
 const forgotten = (alias: string) => `${alias} · olvidada`;
 
-const RETAGGED = ['limitations', 'decisions', 'scripts', 'map'] as const;
+const RETAGGED = ['limitations', 'decisions', 'scripts', 'map', 'catalog', 'parameters', 'monitoring'] as const;
 
 /** Lanza si alguna de las notas que se van a reescribir tiene una copia en conflicto. Se llama antes de cambiar nada. */
 export function assertRetaggable(client: string): void {
   conventionsFile(client);
   for (const note of RETAGGED) clientNotePath(client, note);
+  for (const id of listRequirementIds(client)) requirementNotePath(client, id);
+}
+
+function retagRequirements(client: string, from: string, to: string): void {
+  const [previous, next] = [from, to].map((alias) => `${inertText(alias)} · `) as [string, string];
+  for (const id of listRequirementIds(client)) {
+    const file = requirementNotePath(client, id);
+    if (readNote(file) === null) continue;
+    updateNote(file, '', (text) =>
+      text.replace(/^(##[ \t]+)(.*)$/gm, (line, mark: string, title: string) =>
+        title.startsWith(previous) ? `${mark}${next}${title.slice(previous.length)}` : line
+      )
+    );
+  }
 }
 
 /**
@@ -201,6 +229,8 @@ export function retagClientNotes(client: string, from: string, to: string | null
     text.replace(/^##[ \t]+(.*?)[ \t]*$/gm, (line, title: string) =>
       headings.has(title) ? `## ${headings.get(title)!}` : line
     );
+  // Sin esto, publicar no encontraría la sección del evento y el requerimiento nunca pasaría a Publicado.
+  if (to !== null) retagRequirements(client, from, to);
   for (const file of [conventionsFile(client), ...RETAGGED.map((note) => clientNotePath(client, note))]) {
     if (readNote(file) === null) continue;
     updateNote(file, '', (current) => {

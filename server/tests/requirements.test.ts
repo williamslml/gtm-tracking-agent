@@ -8,7 +8,8 @@ import { imageStem } from '../src/requirements/note.js';
 import { saveEvidencePath } from './helpers/evidence.js';
 import { clientPath, findConflictCopies } from '../src/store/notes.js';
 import { localDay } from '../src/store/today.js';
-import { updateState, type PendingItem } from '../src/store/state.js';
+import { readState, updateState, type PendingItem } from '../src/store/state.js';
+import { renameProperty } from '../src/gtm/client.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
 import { addEvent, ALIAS, fingerprintOf, ga4Event } from './helpers/release.js';
 
@@ -304,6 +305,23 @@ describe('al aprobar la prueba', () => {
 });
 
 describe('al publicar', () => {
+  it('una propiedad renombrada a mitad del pedido lo termina en la misma sección, con una sola captura', async () => {
+    const { requirementId } = await open();
+    const { itemId } = await approved(requirementId, 'contacto');
+    await onQaApproved([itemId]);
+    await renameProperty(ALIAS, 'nueva');
+    await onQaApproved([itemId]);
+    container.publishWorkspace();
+    await onPublished('nueva');
+    const view = await gtm_get_requirement('Cliente', requirementId);
+    expect(view).toMatchObject({
+      status: 'Publicado',
+      events: [{ propertyAlias: 'nueva', event: 'contacto', status: 'Publicado' }],
+    });
+    expect(note(requirementId).match(/!\[contacto\]/g)).toHaveLength(1);
+    expect(Object.keys(readState().notedParameters)).toEqual([`Cliente/${requirementId}/nueva · contacto`]);
+  });
+
   it('marca lo publicado y después la nota no cambia', async () => {
     const { requirementId } = await open();
     const { itemId } = await approved(requirementId, 'contacto');
