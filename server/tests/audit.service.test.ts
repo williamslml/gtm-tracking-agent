@@ -152,6 +152,33 @@ describe('lo que no se pudo revisar', () => {
     expect(report.published!.findings.some((item) => item.rule === 'sitio')).toBe(false);
   });
 
+  it('una caída con filas que GA4 no entregó queda por revisar', async () => {
+    await linkAnalytics();
+    container.addTag(ga4Event('compra'));
+    container.publishWorkspace();
+    setGa4ApiForTests({
+      listAccountSummaries: async () => [],
+      getProperty: async () => ({ timeZone: 'America/Lima' }),
+      runReport: async ({ dateRanges }: { dateRanges: Array<{ endDate: string }> }) => ({
+        rows: [21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10].flatMap((ago) => {
+          const day = new Date(Date.parse(dateRanges[0]!.endDate) - ago * 86_400_000).toISOString().slice(0, 10);
+          return ['compra', 'page_view'].map((name) => ({
+            dimensionValues: [{ value: day.replaceAll('-', '') }, { value: name }],
+            metricValues: [{ value: '90' }],
+          }));
+        }),
+        metadata: { subjectToThresholding: true },
+      }),
+    } as never);
+    const { monitorProperty: real } =
+      await vi.importActual<typeof import('../src/ga4/monitor.js')>('../src/ga4/monitor.js');
+    monitor.mockImplementation(real);
+    const report = await auditProperty(ALIAS, { checkSite: false });
+    const found = report.published!.findings.find((item) => item.rule === 'evento-no-llega-a-ga4');
+    expect(found).toMatchObject({ confidence: 'por revisar', evidence: expect.stringContaining('Cayó') });
+    expect(unreviewed(report)).toMatch(/ocultó datos de pocos usuarios/);
+  });
+
   it('si GTM no responde, no hay informe', async () => {
     fakeGtm.fail('gtm_version_read.live', '500', 5);
     await expect(auditProperty(ALIAS)).rejects.toMatchObject({ code: 'GTM_API_ERROR' });

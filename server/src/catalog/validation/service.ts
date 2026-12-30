@@ -1,6 +1,6 @@
 /** Vuelve a probar eventos publicados en el sitio real, a pedido y sin enviar datos a las plataformas. */
 import { withCancellableBrowser } from '../../browser/cancellable.js';
-import { monitorProperty, type MonitorReport } from '../../ga4/monitor.js';
+import { missingRowsNotes, monitorProperty, type MonitorReport } from '../../ga4/monitor.js';
 import { ga4LinkOf } from '../../ga4/report.js';
 import { getProperty } from '../../gtm/client.js';
 import { AppError } from '../../lib/errors.js';
@@ -67,7 +67,11 @@ function describeGa4(event: CatalogRow, isLinked: boolean, report: MonitorReport
   const found = report.events.find((item) => item.eventName === event.eventName);
   if (!found) return report.notInGa4.find((item) => item.eventName === event.eventName)?.reason ?? 'Sin datos.';
   const since = found.since ? ` Con problemas desde el ${found.since}.` : '';
-  return `${found.count} en los últimos ${report.period.days} días con datos completos, frente a ${found.previousCount} en los anteriores. Último dato: ${found.lastSeen ?? 'ninguno'}.${since}`;
+  return `${found.count} en los últimos ${report.period.days} días con datos completos, frente a ${found.previousCount} en los anteriores. Último dato: ${found.lastSeen ?? 'ninguno'}.${since}${missingRowsNotes(
+    report
+  )
+    .map((note) => ` ${note}`)
+    .join('')}`;
 }
 
 /** Abre la corrección y devuelve lo que se sabe de cada evento para corregirlo. */

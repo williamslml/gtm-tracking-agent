@@ -209,6 +209,14 @@ function healthOf(rows: CatalogRow[], evaluated: { health: EventHealth; count: n
   };
 }
 
+const GROUPED = 'GA4 agrupó eventos en «(other)»: alguno puede figurar como ausente y sí estar llegando.';
+const THRESHOLDED =
+  'GA4 ocultó datos de pocos usuarios para proteger su privacidad: un evento con pocas llegadas puede figurar en cero.';
+
+/** Por qué una ausencia o una caída pueden no ser reales: GA4 no entregó todas las filas. */
+export const missingRowsNotes = ({ warnings }: Pick<MonitorReport, 'warnings'>): string[] =>
+  warnings.filter((warning) => warning === GROUPED || warning === THRESHOLDED);
+
 export async function monitorProperty(
   link: Ga4Link,
   catalog: readonly CatalogRow[],
@@ -276,11 +284,8 @@ export async function monitorProperty(
 
   const warnings: string[] = [];
   if (sampled) warnings.push('GA4 estimó una parte de los datos con una muestra: los conteos son aproximados.');
-  if (grouped) warnings.push('GA4 agrupó eventos en «(other)»: alguno puede figurar como ausente y sí estar llegando.');
-  if (thresholded)
-    warnings.push(
-      'GA4 ocultó datos de pocos usuarios para proteger su privacidad: un evento con pocas llegadas puede figurar en cero.'
-    );
+  if (grouped) warnings.push(GROUPED);
+  if (thresholded) warnings.push(THRESHOLDED);
   if (counts.size === 0)
     warnings.push(
       'GA4 no tiene ningún evento en el período. Revisa que sea la propiedad correcta y que el tag base esté activo.'

@@ -9,7 +9,7 @@ import { readClientContext } from '../gtm/client-context.js';
 import { listVocabulary } from '../gtm/knowledge.js';
 import { extractSdkEventName, extractTagEventName, isSdkInstallTag } from '../gtm/tagging-style.js';
 import { duplicateDestinations, listPlatformConnections } from '../gtm/platform-consents.js';
-import { monitorProperty } from '../ga4/monitor.js';
+import { missingRowsNotes, monitorProperty } from '../ga4/monitor.js';
 import { readWatchlist } from '../ga4/watchlist.js';
 import { ga4LinkOf } from '../ga4/report.js';
 import { withCancellableBrowser } from '../browser/cancellable.js';
@@ -226,6 +226,7 @@ export async function auditProperty(
     const report = await attempt('Llegada de eventos a GA4', () =>
       monitorProperty(link, rows, scope === 'all' ? {} : { only: [...watched] })
     );
+    const isPartial = report !== null && missingRowsNotes(report).length > 0;
     for (const event of report?.events ?? []) {
       const neverArrived = event.count === 0 && event.lastSeen === null;
       const stoppedLongAgo = event.count === 0 && event.ga4Health === 'degraded';
@@ -233,7 +234,7 @@ export async function auditProperty(
       findings.push({
         rule: 'evento-no-llega-a-ga4',
         severity: 'alta',
-        confidence: neverArrived || stoppedLongAgo ? 'por revisar' : 'comprobado',
+        confidence: neverArrived || stoppedLongAgo || isPartial ? 'por revisar' : 'comprobado',
         entity: { kind: 'evento', id: event.tags[0]?.tagId ?? null, name: event.eventName },
         evidence: neverArrived
           ? `Está publicado y no llegó a GA4 en las últimas semanas (hasta el ${report!.dataUntil}).`
