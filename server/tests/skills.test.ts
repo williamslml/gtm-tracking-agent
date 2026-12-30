@@ -406,6 +406,7 @@ describe('contenido', () => {
     expect(text('publish')).toMatch(/`gtm_resolve_conflict`: `favor: 'workspace'` .+ `'latest'`/);
     expect(text('rollback')).toMatch(/es la anterior: la publicación previa a la actual/);
     expect(text('rollback')).toMatch(/Pregunta solo si el pedido es ambiguo o hay más de una razonable/);
+    expect(text('rollback')).toMatch(/Si no hay ninguna anterior, dilo/);
     expect(text('rollback')).toContain('`gtm_save_catalog`');
   });
 
