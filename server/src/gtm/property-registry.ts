@@ -17,7 +17,7 @@ import {
 import { assertClientName } from '../store/notes.js';
 import { saveReceivesFrom } from './container-roles.js';
 import type { GtmPropertyRecord } from './gtm-client.js';
-import { normalizeTaggingStyles, type TaggingStyle } from './tagging-style.js';
+import { normalizeTaggingStyles } from './tagging-style.js';
 
 function toRecord(note: PropertyNote, state = readState()): GtmPropertyRecord {
   const local = propertyState(note.alias, state);
@@ -144,17 +144,7 @@ export async function updateProperty(
   alias: string,
   patch: { baseUrl?: string; description?: string; taggingStyles?: readonly string[] }
 ): Promise<GtmPropertyRecord> {
-  let taggingStyles: TaggingStyle[] | undefined;
-  if (patch.taggingStyles) {
-    try {
-      taggingStyles = normalizeTaggingStyles(patch.taggingStyles);
-    } catch (error) {
-      throw new AppError(
-        'VALIDATION_ERROR',
-        error instanceof Error ? error.message : 'Los estilos de etiquetado no son válidos.'
-      );
-    }
-  }
+  const taggingStyles = patch.taggingStyles && normalizeTaggingStyles(patch.taggingStyles);
   patchNote(alias, {
     ...(patch.baseUrl !== undefined ? { baseUrl: patch.baseUrl } : {}),
     ...(patch.description !== undefined ? { description: patch.description } : {}),

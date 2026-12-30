@@ -57,7 +57,7 @@ export async function createWorkspace(
     if (!data.workspaceId) {
       throw new AppError(
         'GTM_API_ERROR',
-        `GTM no devolvió workspaceId al crear workspace "${name}" para ${property.alias}`
+        `Google Tag Manager no confirmó el workspace "${name}" en "${property.alias}". Repite el pedido.`
       );
     }
     return data.workspaceId;

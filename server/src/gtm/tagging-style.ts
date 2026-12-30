@@ -14,6 +14,7 @@
  */
 import { parse } from 'acorn';
 import type { tagmanager_v2 } from 'googleapis';
+import { AppError } from '../lib/errors.js';
 
 const TAGGING_STYLES = ['sdk', 'native'] as const;
 export type TaggingStyle = (typeof TAGGING_STYLES)[number];
@@ -29,11 +30,14 @@ const DEFAULT_TAGGING_STYLES: readonly TaggingStyle[] = ['sdk'];
 export function normalizeTaggingStyles(input: readonly string[]): TaggingStyle[] {
   const unknown = input.filter((style) => !(TAGGING_STYLES as readonly string[]).includes(style));
   if (unknown.length > 0) {
-    throw new Error(`Estilo de etiquetado desconocido: ${unknown.join(', ')}`);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `"${unknown.join(', ')}" no es un estilo de etiquetado. Usa sdk, native o los dos.`
+    );
   }
   const normalized = TAGGING_STYLES.filter((style) => input.includes(style));
   if (normalized.length === 0) {
-    throw new Error('La propiedad tiene que admitir al menos un estilo de etiquetado');
+    throw new AppError('VALIDATION_ERROR', 'Elige al menos un estilo de etiquetado: sdk, native o los dos.');
   }
   return normalized;
 }

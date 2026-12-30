@@ -35,7 +35,7 @@ export const GALLERY_TAG_TYPE_PREFIX = 'cvt_';
 
 /**
  * Para qué parte de la plataforma se está creando el tag. Importa cuando la
- * base y los eventos usan plantillas distintas (hoy solo TikTok: la base es la
+ * base y los eventos usan plantillas distintas (hoy X y TikTok; en este, la base es la
  * de `luratic`, los eventos la oficial de `tiktok`).
  */
 export type GalleryTagRole = 'base' | 'event';
@@ -58,7 +58,10 @@ export async function resolveGalleryTagType(
 ): Promise<string> {
   const spec = getPlatformSpec(platform);
   if (!spec) {
-    throw new AppError('VALIDATION_ERROR', `Plataforma desconocida: "${platform}". Ver PLATFORM_CATALOG.`);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `La plataforma "${platform}" no existe en el catálogo. Usa gtm_get_platform_status para ver las disponibles.`
+    );
   }
   if (!platformNeedsGalleryTemplate(spec)) {
     throw new AppError(
@@ -119,7 +122,7 @@ export async function resolveGalleryTagType(
   if (!galleryTemplateId) {
     throw new AppError(
       'GTM_API_ERROR',
-      `GTM no devolvió el galleryTemplateId de la plantilla de "${platform}". No se puede armar el type del tag sin adivinarlo.`
+      `Google Tag Manager no dijo cuál es la plantilla instalada de "${platform}", así que no se creó el tag. Repite el pedido.`
     );
   }
   // Se guarda en la conexión: la próxima detección no depende de owner/repository.

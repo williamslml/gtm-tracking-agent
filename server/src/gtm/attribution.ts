@@ -92,7 +92,7 @@ export function assertManaged(propertyAlias: string, entityType: EntityType, gtm
   if (isManagedEntity(propertyAlias, entityType, gtmEntityId)) return;
   throw new AppError(
     'VALIDATION_ERROR',
-    `El plugin no gestiona el elemento ${gtmEntityId} (${entityType}): ya existía o lo creó otra persona. Si la persona quiere que lo cambies, incorpóralo antes con gtm_adopt_entity.`
+    `Este elemento (${entityType} ${gtmEntityId}) ya existía o lo creó otra persona, así que no se cambió. Si la persona quiere que lo cambies, incorpóralo antes con gtm_adopt_entity.`
   );
 }
 
