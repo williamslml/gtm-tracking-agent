@@ -34,7 +34,7 @@ describe('SDK - interceptor unico para multi-trigger de red', () => {
     const context = await browser.newContext();
     const page = await context.newPage();
 
-    await page.route('**/api/ping', (route) =>
+    await page.route(/\/api\/p[io]ng$/, (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -92,6 +92,15 @@ describe('SDK - interceptor unico para multi-trigger de red', () => {
         triggers: [{ trigger: 'xhr', xhrConfig: { endpoint: '/api/ping' } }],
         parameters: [],
       });
+      // Otra dirección: un `or` ya cumplido no vuelve a salir, así que el XHR necesita el suyo.
+      tracker.registerEvent({
+        id: 'solo_xhr',
+        name: 'Solo Xhr',
+        eventType: 'custom',
+        multiTriggerMode: 'or',
+        triggers: [{ trigger: 'xhr', xhrConfig: { endpoint: '/api/pong' } }],
+        parameters: [],
+      });
       tracker.registerEvent({
         id: 'single_http',
         name: 'Single Http',
@@ -131,7 +140,7 @@ describe('SDK - interceptor unico para multi-trigger de red', () => {
     const afterXhr = await page.evaluate(async (url) => {
       await new Promise((resolve) => {
         const xhr = new XMLHttpRequest();
-        xhr.open('GET', url);
+        xhr.open('GET', url.replace('ping', 'pong'));
         xhr.addEventListener('load', () => resolve(null));
         xhr.addEventListener('error', () => resolve(null));
         xhr.send();
@@ -147,7 +156,7 @@ describe('SDK - interceptor unico para multi-trigger de red', () => {
     }, PING_URL);
 
     expect(afterXhr.history).toBe(2);
-    expect(afterXhr.eventNames).toContain('multi_xhr');
+    expect(afterXhr.eventNames).toContain('solo_xhr');
 
     await context.close();
   }, 120_000);
