@@ -293,7 +293,7 @@ export async function observePage(
     const cookiesBefore = new Map((await context.cookies()).map((cookie) => [cookie.name, cookie.value]));
     const marks = await page.evaluate(() => {
       const seen = (globalThis as unknown as { __pageObserver: { appeared: unknown[] } }).__pageObserver;
-      return { appeared: seen.appeared.length };
+      return { appeared: seen.appeared.length, page: performance.timeOrigin };
     });
 
     phase = 'tras las acciones';
@@ -324,7 +324,9 @@ export async function observePage(
       const record = (
         globalThis as unknown as { __pageObserver?: { messages: unknown[]; routes: string[]; appeared: unknown[] } }
       ).__pageObserver;
-      return record ? { messages: record.messages, routes: record.routes, appeared: record.appeared } : null;
+      return record
+        ? { messages: record.messages, routes: record.routes, appeared: record.appeared, page: performance.timeOrigin }
+        : null;
     });
     // Una navegación con recarga empieza otra página: lo anterior ya no está.
     if (!seen) notes.push('La página no dejó instalar los observadores: faltan los mensajes y los avisos.');
@@ -393,7 +395,7 @@ export async function observePage(
         .slice(0, MAX_LIST)
         .map((name) => cleanName(name)),
       appeared: ((seen?.appeared ?? []) as PageObservation['appeared'])
-        .slice(interactions.length > 0 ? marks.appeared : 0)
+        .slice(interactions.length > 0 && seen?.page === marks.page ? marks.appeared : 0)
         .map(({ kind, selector, text }) => ({
           kind,
           selector: cleanSelector(selector),

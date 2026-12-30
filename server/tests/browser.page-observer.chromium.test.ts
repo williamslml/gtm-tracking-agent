@@ -61,7 +61,11 @@ beforeAll(async () => {
       ? PERSONAL
       : request.url === '/carga'
         ? `<script>fetch('/api/visita', { method: 'POST', body: '{}' })</script>`
-        : PAGE;
+        : request.url === '/aviso-al-cargar'
+          ? `<body><script>addEventListener('DOMContentLoaded', () => document.body.insertAdjacentHTML('beforeend', '<div role="status">Usamos cookies</div>'))</script><button id="ir" onclick="location.href='/con-error'">Ir</button>`
+          : request.url === '/con-error'
+            ? `<body><script>setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<div role="alert">Pago rechazado</div>'), 100)</script>`
+            : PAGE;
     response.writeHead(200, { 'content-type': 'text/html' }).end(body);
   });
 });
@@ -189,3 +193,10 @@ it('si una acción no se puede repetir lo dice, y entrega lo observado hasta ah�
   expect(seen.stored.localStorage.map((item) => item.key)).toContain('user');
   expect(shared.openLaunches()).toBe(0);
 }, 120_000);
+
+it('los avisos de la página que carga una acción no se recortan con los de la anterior', async () => {
+  const seen = await observePage(`${url()}aviso-al-cargar`, [{ type: 'click', selector: '#ir' }], {
+    launchBrowser: shared.launcher,
+  });
+  expect(seen.appeared).toEqual([{ kind: 'aviso', selector: '[role="alert"]', text: 'Pago rechazado' }]);
+});
