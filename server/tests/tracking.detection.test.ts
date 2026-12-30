@@ -195,6 +195,19 @@ describe('providers (match + parse)', () => {
     expect(hits.map((hit) => hit.event)).toEqual(['Purchase']);
   });
 
+  it('Floodlight: lee todas las variables propias, con su valor decodificado', () => {
+    const { hits } = analyzeTrackingRequests([
+      req({
+        url: 'https://1234567.fls.doubleclick.net/activityi;src=1234567;type=conv;cat=lead;ord=9;u1=Plan%20Oro;u7=https%3A%2F%2Fa.com%2F%3Fx%3D1;u8=a=b',
+      }),
+    ]);
+    expect(hits[0]).toMatchObject({
+      accountId: '1234567',
+      event: 'lead',
+      params: { u1: 'Plan Oro', u7: 'https://a.com/?x=1', u8: 'a=b' },
+    });
+  });
+
   it('reconoce el resto de las plataformas por su hit real', () => {
     const casos: Array<[string, string, string]> = [
       ['https://px.ads.linkedin.com/collect?pid=1234567&conversionId=9876543', 'linkedin', '9876543'],

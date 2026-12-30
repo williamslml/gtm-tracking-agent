@@ -118,7 +118,10 @@ export const floodlightProvider: TrackingProvider = {
       accountId: firstParam(merged, ['src', 'advertiser_id']),
       // La conversión es group tag + activity tag, no un nombre de evento.
       event: firstParam(merged, ['cat', 'type']),
-      params: pick(merged, ['type', 'cat', 'ord', 'num', 'qty', 'cost', 'u1', 'u2', 'u3']),
+      params: pick(merged, [
+        ...['type', 'cat', 'ord', 'num', 'qty', 'cost'],
+        ...Object.keys(merged).filter((key) => /^u\d+$/.test(key)),
+      ]),
     };
   },
   validate(hit) {
@@ -136,10 +139,18 @@ function floodlightPathParams(url: string): Record<string, string> {
   if (index === -1) return {};
   const params: Record<string, string> = {};
   for (const pair of path.slice(index + 1).split(';')) {
-    const [key, value] = pair.split('=');
-    if (key) params[key] = value ?? '';
+    const [key, ...value] = pair.split('=');
+    if (key) params[key] = decoded(value.join('='));
   }
   return params;
+}
+
+function decoded(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 /** `/pagead/conversion/123456789/` → `123456789` (el ID real va en el path). */
