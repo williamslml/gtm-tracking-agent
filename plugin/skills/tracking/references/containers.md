@@ -24,7 +24,7 @@
 
 ## SDK
 
-Es opcional y solo va en propiedades constructoras. `gtm_get_sdk_status` dice qué hay. Las opciones son el que la persona ya tiene (en GTM o en el código de su sitio; recomiéndalo si existe), el del plugin, que se carga desde jsDelivr con un tag de GTM, o ninguno, con tags nativos. Solo se revisa la página de inicio: si tiene uno y no aparece, pregunta dónde se carga. Si no está anotado cuál usa, pregúntalo, y no instales, actualices ni migres sin su respuesta.
+Es opcional y solo va en propiedades constructoras. `gtm_get_sdk_status` dice qué hay. Las opciones son el que la persona ya tiene (en GTM o en el código de su sitio; recomiéndalo si existe), el del plugin, que se carga desde jsDelivr con un tag de GTM, o ninguno, con tags nativos. Solo se revisa la página de inicio: si tiene uno y no aparece, pregunta dónde se carga. Si no está anotado cuál usa, pregúntalo, y no instales, actualices ni migres sin su respuesta. Si falta, es la pregunta con la que termina el mensaje, aunque haya otras cosas por decidir, y nombra las tres opciones en una sola frase, también si la propiedad solo admite tags nativos o nada sugiere que use uno: no la reduzcas a confirmar que no tiene otro ni a permitir el del plugin.
 
 Si usa uno propio, no cambies ese SDK ni el código de su sitio:
 
