@@ -194,6 +194,7 @@ export async function deleteElements(
       for (const alias of aliases) {
         const own = unique.filter((item) => item.propertyAlias === alias);
         const mine: Named[] = [];
+        let zonesUnread = false;
         let property: Awaited<ReturnType<typeof getProperty>>;
         try {
           property = await getProperty(alias);
@@ -207,6 +208,7 @@ export async function deleteElements(
               resolved.filter((item) => item.workspaceId === workspaceId)
             );
             mine.push(...plan.order);
+            zonesUnread ||= content.zonesUnread && plan.order.some((item) => item.type === 'trigger');
             excluded.push(...plan.excluded);
           }
         } catch (error) {
@@ -228,6 +230,7 @@ export async function deleteElements(
               (item) => `• ${LABEL[item.type]} «${dialogText(item.name, 80)}»${isLive(item) ? ' (publicado)' : ''}`
             ),
             ...(live === undefined ? ['No se pudo comprobar qué está publicado.'] : []),
+            ...(zonesUnread ? ['No se pudo comprobar si alguna zona del contenedor usa estos triggers.'] : []),
           ].join('\n')
         );
       }

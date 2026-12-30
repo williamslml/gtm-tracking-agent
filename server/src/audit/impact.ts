@@ -181,17 +181,27 @@ export function affectedTags(version: Version, start: Ref): Tag[] {
   return (version.tag ?? []).filter((tag) => seen.has(`tag ${tag.tagId}`));
 }
 
-export async function readWorkspaceContent(property: GtmPropertyRecord, workspaceId: string): Promise<Version> {
+/** `zonesUnread`: no se pudo saber si una zona usa un trigger. Quien borre tiene que decirlo. */
+export type WorkspaceContent = Version & { zonesUnread: boolean };
+
+export async function readWorkspaceContent(
+  property: GtmPropertyRecord,
+  workspaceId: string
+): Promise<WorkspaceContent> {
   const client = getGtmClient();
+  let zonesUnread = false;
   const [tag, trigger, variable, customTemplate, live] = await Promise.all([
     client.listTags(property, workspaceId),
     client.listTriggers(property, workspaceId),
     client.listVariables(property, workspaceId),
     client.listTemplates(property, workspaceId),
-    // Las zonas solo se leen de lo publicado. Sin eso, el borrado sigue con lo demás que se comprobó.
-    client.getLiveVersion(property).catch(() => null),
+    // Las zonas solo se leen de lo publicado. Sin nada publicado no hay zonas; otro fallo se avisa.
+    client.getLiveVersion(property).catch((error: unknown) => {
+      zonesUnread = !(error instanceof AppError && error.code === 'GTM_NOT_FOUND');
+      return null;
+    }),
   ]);
-  return { tag, trigger, variable, customTemplate, zone: live?.zone };
+  return { tag, trigger, variable, customTemplate, zone: live?.zone, zonesUnread };
 }
 
 export async function checkImpact(
@@ -260,7 +270,7 @@ export async function checkImpact(
     notReviewed: [
       ...(neverPublished
         ? ['Lo publicado: este contenedor todavía no publicó ninguna versión.']
-        : published === null
+        : published === null || content.zonesUnread
           ? ['Lo publicado, con sus zonas: no se pudo leer.']
           : []),
       'Lo que el sitio, las audiencias o los informes de GA4 hagan con estos eventos.',

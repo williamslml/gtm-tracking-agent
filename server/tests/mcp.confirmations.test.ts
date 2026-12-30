@@ -16,11 +16,13 @@ const { connections } = await import('../src/stape/connection.js');
 const { addEvent, fingerprintOf } = await import('./helpers/release.js');
 const { getPlatformConsents } = await import('../src/gtm/platform-consents.js');
 const { getPendingItem, updatePendingItemQaResult } = await import('../src/gtm/pending-items.js');
+const { recordAgentEntity } = await import('../src/gtm/attribution.js');
+const { AppError } = await import('../src/lib/errors.js');
 const { getContainerRole } = await import('../src/gtm/container-roles.js');
 const { deleteElements } = await import('../src/mcp/tools/gtm-delete.tools.js');
 const published = await import('../src/catalog/published.js');
 const { gtm_pause_tag } = await import('../src/mcp/tools/gtm-write.tools.js');
-const { confirmWrites, getProperty, isWriteConfirmed } = await import('../src/gtm/client.js');
+const { confirmWrites, getProperty, GtmClient, isWriteConfirmed } = await import('../src/gtm/client.js');
 const { setSdkReleaseForTests, sdkUrl } = await import('../src/config/sdk-release.js');
 const { buildTrackingSdkTagHtml } = await import('../src/gtm/tracking-sdk-install.js');
 
@@ -440,6 +442,32 @@ describe('borrar con contratiempos', () => {
     expect((ask.mock.calls[0] as unknown as [{ message: string }])[0].message).toContain(
       'No se pudo comprobar qué está publicado.'
     );
+  });
+});
+
+describe('borrar un trigger sin poder leer las zonas', () => {
+  const NOTICE = 'No se pudo comprobar si alguna zona del contenedor usa estos triggers.';
+  const messageFor = async (type: 'tag' | 'trigger', error: Error | null) => {
+    const { container, tagId, element } = await setup();
+    const { triggerId } = container.addTrigger({ name: 'Suelto', type: 'pageview' });
+    await recordAgentEntity('sitio', 'trigger', triggerId!);
+    if (error) vi.spyOn(GtmClient.prototype, 'getLiveVersion').mockRejectedValue(error);
+    const ask = vi.fn(async (_question: { message: string }) => ({ note: '' }));
+    const target = type === 'tag' ? element('tag', tagId) : element('trigger', triggerId!);
+    await deleteElements([target] as Parameters<typeof deleteElements>[0], { ask, allowWrites: async () => undefined });
+    return ask.mock.calls[0]![0].message;
+  };
+
+  it('el diálogo lo dice', async () => {
+    expect(await messageFor('trigger', new Error('sin red'))).toContain(NOTICE);
+  });
+
+  it.each<[string, 'tag' | 'trigger', Error | null]>([
+    ['no se borra ningún trigger', 'tag', new Error('sin red')],
+    ['todavía no hay nada publicado', 'trigger', new AppError('GTM_NOT_FOUND', 'No existe.')],
+    ['las zonas se leyeron', 'trigger', null],
+  ])('no lo dice si %s', async (_case, type, error) => {
+    expect(await messageFor(type, error)).not.toContain(NOTICE);
   });
 });
 
