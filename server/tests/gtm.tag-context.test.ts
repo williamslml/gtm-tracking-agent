@@ -7,9 +7,6 @@ vi.mock('../src/gtm/client.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/gtm/client.js')>();
   return { ...actual, getGtmClient: vi.fn(), getProperty: vi.fn() };
 });
-vi.mock('../src/gtm/credentials.js', () => ({
-  resolveAgentCredential: vi.fn(async () => ({ source: 'service_account' })),
-}));
 
 const ALIAS = 'ctx-test';
 const WORKSPACE_ID = 'ws-ctx';
@@ -32,12 +29,17 @@ function fakeVariable(variableId: string, name: string): Record<string, unknown>
 
 let mockClient: {
   listTags: ReturnType<typeof vi.fn>;
+  listTriggers: ReturnType<typeof vi.fn>;
   listVariables: ReturnType<typeof vi.fn>;
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockClient = { listTags: vi.fn(async () => []), listVariables: vi.fn(async () => []) };
+  mockClient = {
+    listTags: vi.fn(async () => []),
+    listTriggers: vi.fn(async () => []),
+    listVariables: vi.fn(async () => []),
+  };
   vi.mocked(getGtmClient).mockReturnValue(mockClient as never);
   vi.mocked(getProperty).mockResolvedValue(property as never);
 });
@@ -68,6 +70,42 @@ describe('resolveContextHeadIds', () => {
     const heads = await resolveContextHeadIds(ALIAS, WORKSPACE_ID, 'trig-1', 'trigger');
     expect(heads).toHaveLength(1);
     expect(heads[0].entityId).toBe('tag-a');
+  });
+
+  it('trigger → también los que lo usan como excepción o dentro de un grupo', async () => {
+    mockClient.listTags.mockResolvedValue([
+      fakeTag('tag-excepcion', 'A', { firingTriggerId: ['trig-9'], blockingTriggerId: ['trig-1'] }),
+      fakeTag('tag-grupo', 'B', { firingTriggerId: ['trig-grupo'] }),
+      fakeTag('tag-otro', 'C', { firingTriggerId: ['trig-9'] }),
+    ]);
+    mockClient.listTriggers.mockResolvedValue([
+      { triggerId: 'trig-1', type: 'click' },
+      {
+        triggerId: 'trig-grupo',
+        type: 'triggerGroup',
+        parameter: [{ key: 'triggerIds', type: 'list', list: [{ type: 'triggerReference', value: 'trig-1' }] }],
+      },
+    ]);
+    const heads = await resolveContextHeadIds(ALIAS, WORKSPACE_ID, 'trig-1', 'trigger');
+    expect(heads.map((head) => head.entityId)).toEqual(['tag-excepcion', 'tag-grupo']);
+  });
+
+  it('variable → también a través de otra variable o de un trigger', async () => {
+    mockClient.listTags.mockResolvedValue([
+      fakeTag('tag-variable', 'A', { parameter: [{ key: 'value', value: '{{Limpia}}' }] }),
+      fakeTag('tag-trigger', 'B', { firingTriggerId: ['trig-1'] }),
+      fakeTag('tag-otro', 'C', { firingTriggerId: ['trig-2'] }),
+    ]);
+    mockClient.listTriggers.mockResolvedValue([
+      { triggerId: 'trig-1', filter: [{ parameter: [{ key: 'arg0', value: '{{dlv - valor}}' }] }] },
+      { triggerId: 'trig-2' },
+    ]);
+    mockClient.listVariables.mockResolvedValue([
+      fakeVariable('var-1', 'dlv - valor'),
+      { ...fakeVariable('var-2', 'Limpia'), parameter: [{ key: 'input', value: '{{dlv - valor}}' }] },
+    ]);
+    const heads = await resolveContextHeadIds(ALIAS, WORKSPACE_ID, 'var-1', 'variable');
+    expect(heads.map((head) => head.entityId)).toEqual(['tag-variable', 'tag-trigger']);
   });
 
   it('variable → también la encuentra dentro de una tabla de parámetros (lista de maps) y en medio de un texto', async () => {

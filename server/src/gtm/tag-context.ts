@@ -3,89 +3,43 @@
  * dan valor, triggers que lo disparan) va DENTRO. Aquí se resuelven los tags que hay que registrar otra
  * vez a partir de lo que devuelve GTM.
  *
- * Las relaciones salen del `raw` de GTM (la forma de `Schema$Tag`, `Schema$Trigger`, `Schema$Variable`):
- * `firingTriggerId` por ID y `{{...}}` en `parameter[].value`, sin el prefijo `[Agent] `.
+ * Los triggers se citan por ID y las variables como `{{...}}`, sin el prefijo `[Agent] `. La relación puede
+ * pasar por un grupo de triggers, por un trigger o por otra variable.
  */
 import { getGtmClient, getProperty } from './client.js';
 import { stripAgentPrefix } from './attribution.js';
-import type { EntityType, EntityRef, Tag, Variable } from './types.js';
+import type { EntityType, EntityRef } from './types.js';
+import type { tagmanager_v2 } from 'googleapis';
+import { groupedTriggerIds, references } from '../catalog/config-fingerprint.js';
 
-const VARIABLE_REFERENCE = /\{\{([^}]+)\}\}/g;
+type Schema$Tag = tagmanager_v2.Schema$Tag;
+type Schema$Trigger = tagmanager_v2.Schema$Trigger;
 
-function variableNameFromRaw(raw: unknown): string | null {
-  return typeof raw === 'object' && raw !== null && 'name' in raw
-    ? stripAgentPrefix(((raw as { name: unknown })?.name as string) ?? '')
-    : null;
+/** Los nombres de variables que cita una configuración, a cualquier profundidad. */
+const variablesIn = (value: unknown): string[] => references(value).map((name) => stripAgentPrefix(name.trim()));
+
+/** Sigue una relación hasta que no aparece nada nuevo: quién usa a quién usa esto. */
+function closure(start: string, usersOf: (id: string) => string[]): Set<string> {
+  const found = new Set([start]);
+  // Un Set se recorre también con lo que se le agrega durante el recorrido.
+  for (const id of found) for (const user of usersOf(id)) found.add(user);
+  return found;
 }
 
-/**
- * Extrae los IDs de tags cuyo `firingTriggerId` incluye al trigger dado.
- * Con `raw` del tag (Schema$Tag), no del tag stripeado — el `firingTriggerId`
- * es un ID, así que no hace falta normalizar nombres.
- */
-function resolveTriggerToHeadIds(tags: Tag[], triggerId: string): string[] {
-  return tags
-    .filter((tag) => {
-      const ids = (tag.raw as { firingTriggerId?: unknown } | undefined)?.firingTriggerId;
-      return Array.isArray(ids) && (ids as string[]).includes(triggerId);
-    })
-    .map((tag) => tag.entityId);
-}
+const withGroups = (triggers: Schema$Trigger[], triggerId: string) =>
+  closure(triggerId, (id) =>
+    triggers.filter((trigger) => groupedTriggerIds(trigger).includes(id)).map((trigger) => trigger.triggerId ?? '')
+  );
 
-/**
- * Extrae el nombre de la variable a partir de su entityId (buscándola en la
- * lista de variables del workspace) y resuelve los tags que la referencian
- * via `{{nombre}}` en `raw.parameter[].value`. Compara sin el prefijo `[Agent] `,
- * que algunos contenedores todavía traen.
- */
-function resolveVariableToHeadIds(tags: Tag[], variables: Variable[], variableId: string): string[] {
-  const variable = variables.find((v) => v.entityId === variableId);
-  if (!variable) return [];
-  const varName = variableNameFromRaw(variable.raw);
-  if (!varName) return [];
-
-  return tags
-    .filter((tag) => {
-      const raw = tag.raw as { parameter?: Array<{ value?: string; list?: Array<{ value?: string }> }> } | undefined;
-      return tagReferencesVariable(raw, varName);
-    })
-    .map((tag) => tag.entityId);
-}
-
-/**
- * Escaneo recursivo de templates `{{...}}` en `raw.parameter` — aplanando
- * listas y entradas anidadas.
- */
-function tagReferencesVariable(raw: unknown, varName: string): boolean {
-  const param = (raw as { parameter?: unknown } | undefined)?.parameter;
-  if (!Array.isArray(param)) return false;
-
-  // Una referencia puede ir sola o dentro de un texto (Custom HTML, concatenaciones).
-  const match = (value: string): boolean =>
-    [...value.matchAll(VARIABLE_REFERENCE)].some((m) => stripAgentPrefix(m[1]!.trim()) === varName);
-
-  const visit = (entries: unknown): boolean => {
-    if (!Array.isArray(entries)) return false;
-    for (const entry of entries) {
-      if (entry === null || typeof entry !== 'object') continue;
-      const record = entry as { value?: unknown; list?: unknown; map?: unknown };
-      if (Array.isArray(record.list) && visit(record.list)) return true;
-      // Las tablas de parámetros (ej. GA4) son listas de maps.
-      if (Array.isArray(record.map) && visit(record.map)) return true;
-      if (typeof record.value === 'string' && match(record.value)) return true;
-    }
-    return false;
-  };
-
-  return visit(param);
-}
+const usesTrigger = (tag: Schema$Tag, triggerIds: ReadonlySet<string>) =>
+  [...(tag.firingTriggerId ?? []), ...(tag.blockingTriggerId ?? [])].some((id) => triggerIds.has(id));
 
 /**
  * Dado el entityId de una entidad del workspace, resuelve los tags que forman parte de su contexto:
  *
  * - **tag** → ese tag.
- * - **trigger** → todos los tags cuyo `firingTriggerId` incluye ese trigger.
- * - **variable** → todos los tags cuyo `raw.parameter` referencia `{{nombre-de-la-variable}}`.
+ * - **trigger** → los tags que lo usan para activarse o como excepción, también dentro de un grupo.
+ * - **variable** → los tags que la citan, o que usan un trigger u otra variable que la cita.
  *
  * Devuelve `[]` para entidades huérfanas (ningún tag las usa).
  */
@@ -106,36 +60,28 @@ export async function resolveContextHeadIds(
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
 
-  const [gtmTags, gtmVariables] = await Promise.all([
+  const [tags, triggers, variables] = await Promise.all([
     client.listTags(property, workspaceId),
-    client.listVariables(property, workspaceId),
+    client.listTriggers(property, workspaceId),
+    entityType === 'variable' ? client.listVariables(property, workspaceId) : [],
   ]);
-
-  const tags: Tag[] = gtmTags.map((t) => ({
-    entityType: 'tag',
-    entityId: t.tagId ?? '',
-    name: stripAgentPrefix(t.name ?? ''),
-    raw: t,
-  }));
-  const variables: Variable[] = gtmVariables.map((v) => ({
-    entityType: 'variable',
-    entityId: v.variableId ?? '',
-    name: stripAgentPrefix(v.name ?? ''),
-    raw: v,
-  }));
-
-  let headIds: string[];
+  let isUser: (tag: Schema$Tag) => boolean = () => false;
   if (entityType === 'trigger') {
-    headIds = resolveTriggerToHeadIds(tags, entityId);
+    const ids = withGroups(triggers, entityId);
+    isUser = (tag) => usesTrigger(tag, ids);
   } else if (entityType === 'variable') {
-    headIds = resolveVariableToHeadIds(tags, variables, entityId);
-  } else {
-    headIds = [];
+    const variable = variables.find((item) => item.variableId === entityId);
+    if (!variable?.name) return [];
+    const names = closure(stripAgentPrefix(variable.name), (name) =>
+      variables.filter((item) => variablesIn(item).includes(name)).map((item) => stripAgentPrefix(item.name ?? ''))
+    );
+    const cites = (value: unknown) => variablesIn(value).some((name) => names.has(name));
+    const ids = new Set(
+      triggers.filter(cites).flatMap((trigger) => [...withGroups(triggers, trigger.triggerId ?? '')])
+    );
+    isUser = (tag) => cites(tag) || usesTrigger(tag, ids);
   }
-
-  const unique = [...new Set(headIds)];
-  return unique.map((id) => {
-    const tag = tags.find((t) => t.entityId === id);
-    return { entityType: 'tag' as const, entityId: id, entityName: tag?.name ?? id };
-  });
+  return tags
+    .filter(isUser)
+    .map((tag) => ({ entityType: 'tag', entityId: tag.tagId ?? '', entityName: stripAgentPrefix(tag.name ?? '') }));
 }
