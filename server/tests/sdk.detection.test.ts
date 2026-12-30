@@ -1010,4 +1010,12 @@ describe('SDK - detección', () => {
     expect(await site.events()).toEqual([{ name: 'leer', cupon: 'x' }, { name: 'leer' }]);
     await site.close();
   });
+
+  it('un valor fijo falso se envía', async () => {
+    const parameters = [param('es_nuevo', 'fixed', { value: false }), param('vacio', 'fixed', { value: '' })];
+    const site = await open({ events: [{ ...click, id: 'f', name: 'fijo', parameters }] });
+    await site.page.click('#go');
+    expect(await site.events()).toEqual([{ name: 'fijo', es_nuevo: false }]);
+    await site.close();
+  });
 });

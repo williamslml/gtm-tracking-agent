@@ -3233,7 +3233,9 @@
           value =
             triggerId && param.triggerValues && param.triggerValues[triggerId] !== undefined
               ? param.triggerValues[triggerId]
-              : param.value || '';
+              : isEmpty(param.value)
+                ? ''
+                : param.value;
         } else if (source === 'innerText') {
           value = (own && own.innerText && own.innerText.trim()) || '';
         } else if (source === 'value') {
