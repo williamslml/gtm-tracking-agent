@@ -373,11 +373,11 @@ async function approve(
   itemId: string,
   note: string,
   approvedBy: string,
-  read = workspaceReader(propertyAlias),
-  shown?: string
+  read: ReturnType<typeof workspaceReader>,
+  shown: string
 ): Promise<string> {
   const { item, fingerprint } = await describeBlockedItem(propertyAlias, itemId, read);
-  if (shown !== undefined && fingerprint !== shown) {
+  if (fingerprint !== shown) {
     throw new AppError(
       'VALIDATION_ERROR',
       `"${item.entityName}" cambió mientras respondías. Vuelve a pedir la aprobación.`
@@ -394,18 +394,10 @@ const requireNote = (note: string): string => {
   return note.trim();
 };
 
-/** Quien llama ya obtuvo la confirmación y la nota de la persona. Vuelve a comprobar que nada haya cambiado mientras respondía. */
-export async function approveBlockedItem(
-  propertyAlias: string,
-  itemId: string,
-  note: string,
-  approvedBy: string
-): Promise<void> {
-  const clean = requireNote(note);
-  await withPropertyLock(propertyAlias, () => approve(propertyAlias, itemId, clean, approvedBy));
-}
-
-/** Como `approveBlockedItem`, con la misma nota para todos: si uno ya no se puede, los demás siguen. */
+/**
+ * Quien llama ya obtuvo la confirmación y la nota de la persona, la misma para todos. Vuelve a comprobar que nada haya
+ * cambiado mientras respondía: si uno ya no se puede, los demás siguen.
+ */
 export async function approveBlockedItems(
   propertyAlias: string,
   items: ReadonlyArray<{ itemId: string; fingerprint: string }>,

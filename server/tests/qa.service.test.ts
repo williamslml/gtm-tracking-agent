@@ -23,7 +23,7 @@ import { recordEventContract } from '../src/gtm/contracts.js';
 import { getProperty } from '../src/gtm/client.js';
 import { getPendingItem, registerPendingItem, updatePendingItemQaResult } from '../src/gtm/pending-items.js';
 import { MAX_RETRIES_PER_ITEM } from '../src/qa/failure-classifier.js';
-import { approveBlockedItem, describeBlockedItem, runQa, setRetryDelayForTests } from '../src/qa/service.js';
+import { approveBlockedItems, describeBlockedItem, runQa, setRetryDelayForTests } from '../src/qa/service.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
 
 const suite = vi.mocked(runQaSuite);
@@ -437,6 +437,14 @@ describe('prueba cruzada entre contenedores', () => {
 });
 
 describe('aprobación a mano', () => {
+  /** Aprueba uno con la huella que vio la persona y falla con el motivo si queda fuera. */
+  async function approveOne(alias: string, itemId: string, note: string, by: string) {
+    const fingerprint = (await getPendingItem(itemId)).testedFingerprint ?? '';
+    const { approved, excluded } = await approveBlockedItems(alias, [{ itemId, fingerprint }], note, by);
+    if (excluded[0]) throw new Error(excluded[0].reason);
+    expect(approved.map((item) => item.itemId)).toEqual([itemId]);
+  }
+
   async function blocked() {
     const event = await addEvent('sitio', container, 'Uno');
     answer(BLOCKED);
@@ -446,7 +454,7 @@ describe('aprobación a mano', () => {
 
   it('aprueba lo que el sitio bloqueó, con la nota, quién y la huella de lo que hay en el workspace', async () => {
     const { itemId, tagId } = await blocked();
-    await approveBlockedItem('sitio', itemId, '  Lo vi en Tag Assistant  ', 'persona@ejemplo.com');
+    await approveOne('sitio', itemId, '  Lo vi en Tag Assistant  ', 'persona@ejemplo.com');
     expect(await getPendingItem(itemId)).toMatchObject({
       qaStatus: 'approved',
       manualApprovalNote: 'Lo vi en Tag Assistant',
@@ -461,15 +469,22 @@ describe('aprobación a mano', () => {
     const tag = container.workspace().tag.find((item) => item.tagId === tagId)!;
     expect((await describeBlockedItem('sitio', itemId)).summary).toMatch(/Evento: .*Tipo de tag: .*Página: /s);
     tag.parameter = [{ type: 'template', key: 'eventName', value: 'otro_evento' }];
-    await expect(approveBlockedItem('sitio', itemId, 'Comprobado', 'persona@ejemplo.com')).rejects.toThrow(
+    await expect(approveOne('sitio', itemId, 'Comprobado', 'persona@ejemplo.com')).rejects.toThrow(
       /cambió después de la prueba/
     );
     expect((await getPendingItem(itemId)).qaStatus).toBe('manual_required');
   });
 
+  it('no aprueba si la configuración ya no es la que se mostró en el diálogo', async () => {
+    const { itemId } = await blocked();
+    const { excluded } = await approveBlockedItems('sitio', [{ itemId, fingerprint: 'otra' }], 'nota', 'p@ejemplo.com');
+    expect(excluded).toMatchObject([{ itemId, reason: expect.stringMatching(/cambió mientras respondías/) }]);
+    expect((await getPendingItem(itemId)).qaStatus).toBe('manual_required');
+  });
+
   it('volver a probar borra la aprobación manual', async () => {
     const { itemId } = await blocked();
-    await approveBlockedItem('sitio', itemId, 'Comprobado', 'persona@ejemplo.com');
+    await approveOne('sitio', itemId, 'Comprobado', 'persona@ejemplo.com');
     await runQa('sitio', { itemIds: [itemId] });
     expect(await getPendingItem(itemId)).toMatchObject({
       qaStatus: 'manual_required',
@@ -480,16 +495,16 @@ describe('aprobación a mano', () => {
 
   it('no acepta un evento que falló, uno sin probar, uno ajeno ni una nota vacía', async () => {
     const { itemId } = await blocked();
-    await expect(approveBlockedItem('sitio', itemId, '   ', 'persona@ejemplo.com')).rejects.toThrow(/nota/);
+    await expect(approveOne('sitio', itemId, '   ', 'persona@ejemplo.com')).rejects.toThrow(/nota/);
     await registerTestProperty('otro');
-    await expect(approveBlockedItem('otro', itemId, 'nota', 'persona@ejemplo.com')).rejects.toThrow(/no pertenece/);
+    await expect(approveOne('otro', itemId, 'nota', 'persona@ejemplo.com')).rejects.toThrow(/no pertenece/);
 
     const untested = await addEvent('sitio', container, 'Sin probar');
-    await expect(approveBlockedItem('sitio', untested.itemId, 'nota', 'persona@ejemplo.com')).rejects.toThrow(
+    await expect(approveOne('sitio', untested.itemId, 'nota', 'persona@ejemplo.com')).rejects.toThrow(
       /Solo se aprueba a mano/
     );
     await updatePendingItemQaResult(untested.itemId, 'in_review', null);
-    await expect(approveBlockedItem('sitio', untested.itemId, 'nota', 'persona@ejemplo.com')).rejects.toThrow(
+    await expect(approveOne('sitio', untested.itemId, 'nota', 'persona@ejemplo.com')).rejects.toThrow(
       /Solo se aprueba a mano/
     );
     expect((await getPendingItem(itemId)).qaStatus).toBe('manual_required');
@@ -498,9 +513,9 @@ describe('aprobación a mano', () => {
   it('no aprueba un tag que ya no existe', async () => {
     const { itemId } = await blocked();
     container.workspace().tag = [];
-    await expect(approveBlockedItem('sitio', itemId, 'nota', 'persona@ejemplo.com')).rejects.toMatchObject({
-      code: 'GTM_NOT_FOUND',
-    });
+    await expect(approveOne('sitio', itemId, 'nota', 'persona@ejemplo.com')).rejects.toThrow(
+      /ya no está en el workspace/
+    );
     expect((await getPendingItem(itemId)).qaStatus).toBe('manual_required');
   });
 });
