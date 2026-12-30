@@ -78,6 +78,15 @@ describe('gtm_sync_workspace', () => {
   });
 });
 
+describe('gtm_sync_workspace con error', () => {
+  it('si GTM informa que la sincronización falló, no la da por hecha', async () => {
+    const client = fakeClient({ syncWorkspace: vi.fn().mockResolvedValue({ syncStatus: { syncError: true } }) });
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+
+    await expect(gtm_sync_workspace('demo', 'ws1')).rejects.toMatchObject({ code: 'GTM_API_ERROR' });
+  });
+});
+
 describe('gtm_resolve_conflict', () => {
   const conflict = {
     entityInWorkspace: { tag: { tagId: 't1', name: 'versión del agente' } },
