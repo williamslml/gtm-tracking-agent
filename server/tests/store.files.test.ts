@@ -150,6 +150,9 @@ describe('state.json', () => {
     ['null', 'null'],
     ['otra cosa', '[]'],
     ['sin versión', '{}'],
+    ['una lista en null', '{"version":1,"pendingItems":null}'],
+    ['una lista que es un objeto', '{"version":1,"consents":{}}'],
+    ['un objeto que es una lista', '{"version":1,"properties":[]}'],
   ])('si está dañado (%s), falla y no lo reemplaza', (_case, text) => {
     mkdirSync(dataDir(), { recursive: true });
     writeFileSync(dataPath('state.json'), text);
@@ -202,9 +205,14 @@ describe('evidencias', () => {
     const past = (days: number) => new Date(Date.now() - days * day);
     utimesSync(old, past(91), past(91));
     utimesSync(recent, past(89), past(89));
+    // Se lee antes que la vieja y no corta la limpieza.
+    const folder = join(evidenceFolder(), '0-carpeta');
+    mkdirSync(folder);
+    utimesSync(folder, past(91), past(91));
     pruneEvidence();
     expect(existsSync(old)).toBe(false);
     expect(existsSync(recent)).toBe(true);
+    expect(existsSync(folder)).toBe(true);
     expect(statSync(evidenceFolder()).isDirectory()).toBe(true);
   });
 });

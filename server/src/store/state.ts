@@ -188,6 +188,16 @@ const emptyProperty = (): PropertyState => ({
 
 const stateFile = () => dataPath('state.json');
 
+/** Un campo de otro tipo no es un campo que falta: completarlo borraría lo que había. */
+function assertShape(parsed: LocalState): void {
+  for (const [key, empty] of Object.entries(emptyState())) {
+    const value = (parsed as unknown as Record<string, unknown>)[key];
+    if (value === undefined || empty === null || typeof empty !== 'object') continue;
+    if (value === null || typeof value !== 'object' || Array.isArray(value) !== Array.isArray(empty))
+      throw new Error(`${key} no tiene la forma esperada`);
+  }
+}
+
 export function readState(): LocalState {
   const text = readTextIfExists(stateFile());
   if (text === null) return emptyState();
@@ -195,6 +205,7 @@ export function readState(): LocalState {
   try {
     parsed = JSON.parse(text) as LocalState | null;
     if (typeof parsed?.version !== 'number') throw new Error('Sin versión');
+    if (parsed.version === 1) assertShape(parsed);
   } catch (error) {
     // Nunca se reemplaza por uno vacío: se perderían las pruebas y los permisos.
     throw new AppError(
