@@ -130,7 +130,7 @@ describe('escritura atómica', () => {
     await withProcessLock('otro', async () => {
       // Fuera de esta operación, el mismo nombre está ocupado.
       const outside = await new Promise<unknown>((resolve) => {
-        queueOutside(() => withProcessLock('otro', async () => 'entró', { waitMs: 100 }).then(resolve, resolve));
+        queueOutside(() => void withProcessLock('otro', async () => 'entró', { waitMs: 100 }).then(resolve, resolve));
       });
       expect(outside).toMatchObject({ code: 'BUSY' });
     });

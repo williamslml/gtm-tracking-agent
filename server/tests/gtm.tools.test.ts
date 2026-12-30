@@ -60,6 +60,7 @@ function fakeClient(overrides: Record<string, unknown> = {}) {
     listVariables: vi.fn().mockResolvedValue([]),
     listBuiltInVariables: vi.fn().mockResolvedValue([]),
     listTemplates: vi.fn().mockResolvedValue([]),
+    getLiveVersion: vi.fn().mockResolvedValue(null),
     importTemplateFromGallery: vi.fn().mockResolvedValue({
       templateId: '99',
       name: 'Plantilla importada',

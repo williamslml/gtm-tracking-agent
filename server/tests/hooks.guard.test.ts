@@ -205,7 +205,7 @@ describe('filtros que deciden si el hook corre', () => {
   it('cada herramienta del matcher tiene su filtro: Edit(…) no cubre Write', () => {
     for (const { matcher, hooks: commands } of hooks.PreToolUse.filter((group) => !group.matcher.startsWith('^')))
       expect(
-        [...new Set(commands.flatMap((command) => (command.if ? [String(command.if).split('(')[0]] : [])))].sort()
+        [...new Set(commands.flatMap((command) => (command.if ? [(command.if as string).split('(')[0]] : [])))].sort()
       ).toEqual(matcher.split('|').sort());
   });
 
