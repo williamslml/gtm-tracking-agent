@@ -24,6 +24,7 @@ import { installSdkWatch } from './sdk-watch.js';
 import { attributionProblem } from './attribution.js';
 import { runNetworkSmoke } from './qa-network-smoke.js';
 import { finalizeQaItem } from './qa-finalize.js';
+import { watchQaEvidence, type QaEvidenceResult, type QaItemSetup } from './qa-evidence.js';
 import { collectPageProblems, installNavigationDelay, installQaJsHooksIfEnabled } from './qa-page-setup.js';
 import { evidenceFolder } from '../store/evidence.js';
 import { childLogger } from '../lib/logger.js';
@@ -50,7 +51,7 @@ export async function runQaSuite(
   const results: QASuiteResult[] = [];
 
   /** Una corrida completa del item: navegador, sesión y veredicto propios. */
-  const runItemOnce = async (item: QaSuiteItem): Promise<QASuiteResult> => {
+  const runItemOnce = async (item: QaSuiteItem & QaItemSetup): Promise<QaEvidenceResult> => {
     const sessionId = randomUUID();
     const browser = await launchBrowser();
     pendingBrowsers.set(browser, Date.now());
@@ -74,13 +75,14 @@ export async function runQaSuite(
     const preview = options.live
       ? null
       : await installGtmPreview(context, { authorizationCode: config.authorizationCode, environmentId: config.environmentId }, config.containerConfigs);
+    const evidence = await watchQaEvidence(page, item, config.baseUrl, !options.live);
     const finalize = async (result: QASuiteResult): Promise<QASuiteResult> => {
       const finalized = await finalizeQaItem(
         { page, item, sessionId, baseUrl: config.baseUrl, networkCalls, abortedUrls, settleNetwork },
         result
       );
       return {
-        ...(preview?.check(finalized) ?? finalized),
+        ...(await evidence.finish(preview?.check(finalized) ?? finalized)),
         pageErrors: withoutGuardFailures(finalized.pageErrors),
         failedRequests: withoutGuardFailures(finalized.failedRequests),
         liveTraffic: { blockedPlatformHits: [...liveTraffic.blockedPlatformHits], blockedSiteRequests: [...liveTraffic.blockedSiteRequests] },
@@ -120,7 +122,7 @@ export async function runQaSuite(
           );
         }
       }
-      await runInteractionsWithSdkReady(page, item, item.interactions, defaultTimeoutMs);
+      await runInteractionsWithSdkReady(page, item, item.interactions, defaultTimeoutMs, evidence.beforeInteraction);
       // Un item que solo declara `platformExpectations` no espera un evento en el dataLayer: sin esta guarda el
       // matcher queda `undefined` y la espera falla.
       const dataLayerMatcher = buildDataLayerMatcher(item.expectedEvent, item.eventConfig);
@@ -182,9 +184,9 @@ export async function runQaSuite(
     // Un evento nativo no pasa por el SDK: sin eventConfig no se espera su
     // motor, no se arma un matcher de dataLayer con él y no se re-dispara un
     // `custom.track` (ver finalizeQaItem); el veredicto sale del hit de red.
-    const item: QaSuiteItem = rawItem.taggingStyle === 'native' ? { ...rawItem, eventConfig: undefined } : rawItem;
+    const item: QaSuiteItem & QaItemSetup = rawItem.taggingStyle === 'native' ? { ...rawItem, eventConfig: undefined } : rawItem;
     const runs = Math.max(1, Math.floor(item.runs ?? 1));
-    const outcomes: QASuiteResult[] = [];
+    const outcomes: QaEvidenceResult[] = [];
     for (let run = 0; run < runs; run++) {
       outcomes.push(await runItemOnce(item));
     }
@@ -195,8 +197,10 @@ export async function runQaSuite(
       continue;
     }
     // Intermitente: no sirve como veredicto.
+    const last = outcomes[outcomes.length - 1]!;
+    delete last.context?.screenshot;
     results.push({
-      ...outcomes[outcomes.length - 1],
+      ...last,
       passed: false,
       error: `El item es INTERMITENTE: ${pasaron} de ${runs} corridas pasaron (${outcomes
         .map((outcome) => (outcome.passed ? 'ok' : 'falló'))

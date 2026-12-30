@@ -16,6 +16,7 @@ import { runInteractionsWithSdkReady } from './qa-interactions.js';
 import { installSdkWatch } from './sdk-watch.js';
 import { attributionProblem } from './attribution.js';
 import { finalizeQaItem } from './qa-finalize.js';
+import { watchQaEvidence, type QaItemSetup } from './qa-evidence.js';
 import { collectPageProblems, installNavigationDelay, installQaJsHooksIfEnabled } from './qa-page-setup.js';
 
 const log = childLogger('browser.runner');
@@ -66,6 +67,16 @@ async function runPairedSession(
 
   const preview = await installGtmPreview(context, null, config.containerConfigs);
 
+  // Los dos lados comparten la página: el tamaño y la acción son del emisor, y cada uno puede simular lo suyo.
+  const emitterSetup: QaSuiteItem & QaItemSetup = config.emitter;
+  const receiverSetup: QaSuiteItem & QaItemSetup = config.receiver;
+  const evidence = await watchQaEvidence(
+    page,
+    { ...emitterSetup, simulate: [...(emitterSetup.simulate ?? []), ...(receiverSetup.simulate ?? [])] },
+    config.baseUrl,
+    true
+  );
+
   sessions.set(sessionId, { browser, context, page, networkCalls, lastUsedAt: Date.now(), inUse: true });
   pendingBrowsers.delete(browser);
 
@@ -94,7 +105,7 @@ async function runPairedSession(
     await gotoPublicUrl(page, config.baseUrl);
     // Mismo motivo que en runQaSuite (ver `runInteractionsWithSdkReady`): el
     // QA no interactúa antes de que el registro del emisor exista.
-    await runInteractionsWithSdkReady(page, config.emitter, config.emitter.interactions, defaultTimeoutMs);
+    await runInteractionsWithSdkReady(page, config.emitter, config.emitter.interactions, defaultTimeoutMs, evidence.beforeInteraction);
     await waitForDataLayerEvent(
       page,
       buildDataLayerMatcher(config.emitter.expectedEvent, config.emitter.eventConfig),
@@ -176,7 +187,7 @@ async function runPairedSession(
   };
 
   return [
-    preview.check(await aplicarValidaciones(emitterResult, config.emitter)),
-    preview.check(await aplicarValidaciones(receiverResult, config.receiver)),
+    await evidence.finish(preview.check(await aplicarValidaciones(emitterResult, config.emitter))),
+    await evidence.finish(preview.check(await aplicarValidaciones(receiverResult, config.receiver))),
   ];
 }

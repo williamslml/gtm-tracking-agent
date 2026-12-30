@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../lib/errors.js';
 import { readState, updateState, type PendingItem, type QaStatus } from '../store/state.js';
+import type { TestEvidence } from '../qa/evidence-types.js';
 import type { DiscoveryScreenshot, EntityRef, QASpec } from './types.js';
 
 export type PendingItemQaStatus = QaStatus;
@@ -67,7 +68,8 @@ export async function updatePendingItemQaResult(
   id: string,
   qaStatus: PendingItemQaStatus,
   lastQaResult: unknown,
-  testedFingerprint: string | null = null
+  testedFingerprint: string | null = null,
+  evidence?: TestEvidence[]
 ): Promise<void> {
   updateState((state) => {
     const item = state.pendingItems.find((candidate) => candidate.id === id);
@@ -75,6 +77,7 @@ export async function updatePendingItemQaResult(
     item.qaStatus = qaStatus;
     item.lastQaResult = lastQaResult;
     item.testedFingerprint = testedFingerprint;
+    if (evidence) item.evidence = evidence;
     if (qaStatus === 'approved') {
       item.reviewedAt = new Date().toISOString();
       item.approvedFingerprint = testedFingerprint;
@@ -98,8 +101,13 @@ export async function reopenPendingItem(id: string): Promise<void> {
       manualApprovedBy: null,
       manualApprovedAt: null,
     } satisfies Partial<PendingItem>);
+    delete item.evidence;
   });
 }
+
+/** La evidencia vale solo para la configuración que se probó. */
+export const currentEvidence = (item: PendingItem, fingerprint: string | null): TestEvidence[] =>
+  (item.evidence ?? []).filter((evidence) => evidence.fingerprint === fingerprint);
 
 export async function approveManually(id: string, note: string, approvedBy: string, approvedFingerprint: string): Promise<boolean> {
   return updateState((state) => {
