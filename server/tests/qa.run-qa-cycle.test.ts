@@ -4,7 +4,7 @@
  * para los pendientes.
  */
 import { readFileSync } from 'node:fs';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../src/mcp/tools/gtm.tools.js', () => ({
   gtm_bind_qa_environment: vi.fn(async () => ({ environmentId: 'env-1', authorizationCode: 'auth-1' })),
@@ -19,7 +19,7 @@ vi.mock('../src/browser/runner.js', () => ({
 }));
 
 const getVersion = vi.fn();
-const listVersions = vi.fn(async (): Promise<Array<{ containerVersionId: string }>> => []);
+const listVersions = vi.fn(async (_property: { alias: string }): Promise<Array<{ containerVersionId: string }>> => []);
 
 vi.mock('../src/gtm/client.js', () => ({
   resolveContainerPublicId: vi.fn(async (propertyAlias: string) => `GTM-${propertyAlias.toUpperCase()}`),
@@ -31,9 +31,10 @@ import { gtm_bind_qa_environment } from '../src/mcp/tools/gtm.tools.js';
 import { browser_run_qa_suite } from '../src/mcp/tools/browser.tools.js';
 import { runPairedQaSuite } from '../src/browser/runner.js';
 import { resolveContainerPublicId } from '../src/gtm/client.js';
-import { registerPendingItem, getPendingItem } from '../src/gtm/pending-items.js';
+import { registerPendingItem, getPendingItem, updatePendingItemQaResult } from '../src/gtm/pending-items.js';
 import { recordEventContract } from '../src/gtm/contracts.js';
 import { runQaCycleForItem } from '../src/qa/run-qa-cycle.js';
+import { testedFingerprint } from '../src/catalog/config-fingerprint.js';
 
 const qaSpec = {
   baseUrl: 'https://ejemplo.com',
@@ -318,6 +319,91 @@ describe('runQaCycleForItem', () => {
       })
     ).rejects.toThrow(/no admite runs/);
     expect(runPairedQaSuite).not.toHaveBeenCalled();
+  });
+
+  describe('la otra propiedad cambia', () => {
+    const passed = { sessionId: 's', passed: true, expectedEvent: 'generate_lead', observedDataLayer: [] };
+    /** Una versión nueva de «demo-2» aparece mientras el navegador prueba. */
+    const newVersionInOther = () =>
+      listVersions.mockImplementation(async ({ alias }) => (alias === 'demo-2' ? [{ containerVersionId: '9' }] : []));
+
+    async function pair() {
+      const add = async (alias: string, entityId: string) =>
+        (await registerPendingItem(alias, 'ws-1', { entityType: 'tag', entityId, entityName: entityId }, qaSpec)).id;
+      return { own: await add('demo', 'tag-1'), other: await add('demo-2', 'tag-2') };
+    }
+
+    afterEach(() => {
+      listVersions.mockImplementation(async () => []);
+    });
+
+    it('durante la prueba cruzada: el resultado no cuenta para ninguna', async () => {
+      const { own, other } = await pair();
+      await recordEventContract({
+        eventName: 'generate_lead',
+        emitterProperty: 'demo',
+        emitterItemId: own,
+        receiverProperty: 'demo-2',
+        receiverItemId: other,
+        parametersSchema: {},
+        mechanism: 'dataLayer',
+      });
+      vi.mocked(runPairedQaSuite).mockImplementationOnce(async () => {
+        newVersionInOther();
+        return [
+          { ...passed, itemId: own },
+          { ...passed, itemId: other },
+        ];
+      });
+      await expect(
+        runQaCycleForItem({
+          propertyAlias: 'demo',
+          pendingItemId: own,
+          containerVersionId: '8',
+          attempt: 1,
+          pairedItem: { propertyAlias: 'demo-2', pendingItemId: other, containerVersionId: '8' },
+        })
+      ).rejects.toThrow(/otra versión/);
+      expect((await getPendingItem(own)).qaStatus).toBe('pending');
+      expect((await getPendingItem(other)).qaStatus).toBe('pending');
+    });
+
+    it('durante la prueba con el evento del constructor: el resultado no cuenta', async () => {
+      const { own, other } = await pair();
+      const builder = { tag: [{ tagId: 'tag-1' }, { tagId: 'tag-2' }] };
+      await updatePendingItemQaResult(other, 'approved', null, testedFingerprint(builder, 'tag-2'));
+      getVersion.mockResolvedValue(builder);
+      vi.mocked(browser_run_qa_suite).mockImplementationOnce(async () => {
+        newVersionInOther();
+        return [{ ...passed, itemId: own }];
+      });
+      await expect(
+        runQaCycleForItem({
+          propertyAlias: 'demo',
+          pendingItemId: own,
+          containerVersionId: '8',
+          attempt: 1,
+          source: { propertyAlias: 'demo-2', pendingItemId: other, containerVersionId: '8' },
+        })
+      ).rejects.toThrow(/otra versión/);
+      expect(browser_run_qa_suite).toHaveBeenCalledTimes(1);
+      expect((await getPendingItem(own)).qaStatus).toBe('pending');
+    });
+
+    it('antes de la prueba: no usa el evento del constructor si ya no es el que se aprobó', async () => {
+      const { own, other } = await pair();
+      await updatePendingItemQaResult(other, 'approved', null, 'huella anterior');
+      await expect(
+        runQaCycleForItem({
+          propertyAlias: 'demo',
+          pendingItemId: own,
+          containerVersionId: '8',
+          attempt: 1,
+          source: { propertyAlias: 'demo-2', pendingItemId: other, containerVersionId: '8' },
+        })
+      ).rejects.toThrow(/cambió después de su prueba/);
+      expect(browser_run_qa_suite).not.toHaveBeenCalled();
+    });
   });
 
   describe('QA cruzado (pairedItem presente)', () => {

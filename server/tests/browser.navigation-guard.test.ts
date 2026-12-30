@@ -18,6 +18,8 @@ import {
   runPairedQaSuite,
   runQaSuite,
 } from '../src/browser/runner.js';
+import type { Browser } from 'playwright';
+import { newGuardedContext } from '../src/browser/navigation-guard.js';
 import { assertPublicHttpUrl } from '../src/lib/ssrf-guard.js';
 import { redirectWatch } from './helpers/browser.js';
 
@@ -155,5 +157,15 @@ describe('assertPublicHttpUrl con IPv6 que esconde una dirección privada', () =
 
   it.each(['http://[2606:4700:4700::1111]/', 'http://[::ffff:8.8.8.8]/'])('admite %s', async (url) => {
     await expect(assertPublicHttpUrl(url)).resolves.toBeUndefined();
+  });
+});
+
+it('todo contexto sale por el proxy, también hacia el propio equipo, y sin service workers', async () => {
+  const newContext = vi.fn(async (_options: object) => ({ on: vi.fn() }));
+  await newGuardedContext({ newContext } as unknown as Browser, { locale: 'es' });
+  expect(newContext).toHaveBeenCalledWith({
+    locale: 'es',
+    proxy: { server: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/), bypass: '<-loopback>' },
+    serviceWorkers: 'block',
   });
 });

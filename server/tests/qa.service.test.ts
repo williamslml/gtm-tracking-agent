@@ -564,6 +564,23 @@ describe('distribuidor de un evento que el constructor todavía no publicó', ()
     expect(container.versions).toHaveLength(0);
   });
 
+  it('si el constructor cambió después de aprobarse, no carga su versión y dice qué probar primero', async () => {
+    const other = await roles();
+    const builder = await addEvent('sitio', container, 'Emite');
+    await runQa('sitio');
+    container
+      .workspace((await getPendingItem(builder.itemId)).workspaceId)
+      .tag.find((tag) => tag.tagId === builder.tagId)!.parameter = [{ type: 'template', key: 'html', value: 'otro' }];
+    await addEvent('otro', other, 'Recibe');
+    answer('page.waitForFunction: Timeout 5000ms exceeded.');
+    suite.mockClear();
+
+    const { items } = await runQa('otro');
+
+    expect(Object.keys(suite.mock.calls[0]![0].containerConfigs!)).toEqual([other.publicId]);
+    expect(items).toMatchObject([{ status: 'in_review', reason: expect.stringMatching(/prueba primero/i) }]);
+  });
+
   it('si el constructor ya lo publicó, se prueba como siempre', async () => {
     const other = await roles();
     await addEvent('sitio', container, 'Emite');
