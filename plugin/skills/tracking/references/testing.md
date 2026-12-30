@@ -58,9 +58,13 @@ Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada u
 - Cambiar algo aprobado obliga a probarlo de nuevo.
 - Nunca cambies la prueba para que pase. Se cambia solo si estaba mal planteada, y se dice.
 
-## El sitio bloquea la prueba
+## El QA no pudo comprobarlo
+
+Lo más común es que el sitio haya bloqueado la prueba.
 
 También queda en `manual_required` si el sitio carga GTM desde su propio dominio: la vista previa automática no se aplica y se habría probado lo publicado. Comprueba primero que la página tenga ese contenedor.
+
+Si el motivo empieza con «Sin comprobar», la página llamó al píxel, pero no se vio salir el envío. No es un bloqueo ni un fallo confirmado: que la persona lo mire en la vista previa. Si sale, se aprueba a mano; si no sale, revisa el tag y vuelve a probar.
 
 Un error «No se puede confirmar quién envió el evento» también deja `manual_required`, pero no es un bloqueo: revisa el `id` y el `eventConfig` contra el tag, y la versión del SDK del sitio. No lo apruebes a mano sin ver en la vista previa que disparó ese tag.
 
