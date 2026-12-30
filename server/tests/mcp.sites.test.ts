@@ -133,6 +133,8 @@ describe('direcciones que abre el navegador', () => {
       await updateProperty('sitio', { baseUrl: `https://${host}/` });
       await observe(`https://pruebas.${host}/`);
       expect(questions).toHaveLength(1);
+      await observe(`https://otro.${suffix}/`);
+      expect(questions).toHaveLength(2);
     }
   );
 
