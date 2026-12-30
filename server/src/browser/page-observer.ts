@@ -3,8 +3,8 @@
  * mensajes recibe de otras ventanas y qué cambia al repetir una acción. Sirve para elegir la señal
  * de un evento cuando el DOM no alcanza.
  *
- * Nunca devuelve valores: solo nombres, formas y qué cambió. En un almacenamiento suele haber
- * tokens y datos personales.
+ * De lo guardado nunca devuelve valores, solo nombres, formas y qué cambió: ahí suele haber tokens y
+ * datos personales. De un pedido, solo el valor de los campos que dicen el resultado (ver endpoint-shape.ts).
  */
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
 import { readDataLayer } from './datalayer.js';
