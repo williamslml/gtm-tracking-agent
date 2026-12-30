@@ -127,24 +127,38 @@ const wasRejected = (error: unknown): error is Error =>
     [ErrorCode.InvalidParams, ErrorCode.InvalidRequest, ErrorCode.MethodNotFound].includes(error.code)) ||
   (error instanceof StreamableHTTPError && (error.code ?? 0) >= 400 && (error.code ?? 0) < 500);
 
+/** Un cambio se envió y nada dice si se hizo. */
+export class UnansweredError extends AppError {}
+
+/** Google falló mientras trabajaba: el cambio pudo quedar hecho. */
+const failedMidway = (text: string) =>
+  hasStatus(text, '50[0234]') || /deadline exceeded|currently unavailable|backend ?error|internal error/i.test(text);
+
 /** La respuesta se perdió. Repetir una creación a ciegas la duplicaría. */
 function noResponse(server: StapeServer, args: Record<string, unknown>, error: unknown): AppError {
-  const isSafe = isRetrySafe(server, args);
-  return new AppError(
-    server === 'gtm' ? 'GTM_API_ERROR' : 'GA4_API_ERROR',
-    isSafe
-      ? 'Google no respondió a tiempo. Inténtalo nuevamente en un momento.'
-      : 'Google no respondió a tiempo y no se sabe si el cambio quedó hecho. Revisa cómo está en Tag Manager antes de repetirlo.',
-    { retryable: isSafe, cause: error }
-  );
+  const code = server === 'gtm' ? 'GTM_API_ERROR' : 'GA4_API_ERROR';
+  return isRetrySafe(server, args)
+    ? new AppError(code, 'Google no respondió a tiempo. Inténtalo nuevamente en un momento.', {
+        retryable: true,
+        cause: error,
+      })
+    : new UnansweredError(
+        code,
+        'Google no lo confirmó y no se sabe si el cambio quedó hecho. Revisa cómo está en Tag Manager antes de repetirlo.',
+        { cause: error }
+      );
 }
 
-function parse(server: StapeServer, result: ToolResult): unknown {
+function parse(server: StapeServer, args: Record<string, unknown>, result: ToolResult): unknown {
   const text = (result.content ?? [])
     .filter((part) => part.type === 'text')
     .map((part) => part.text ?? '')
     .join('');
-  if (result.isError) throw toolError(server, text);
+  if (result.isError) {
+    const error = toolError(server, text);
+    const isUnclear = error.code === 'GTM_API_ERROR' && !isRetrySafe(server, args) && failedMidway(text);
+    throw isUnclear ? noResponse(server, args, new Error(text.slice(0, 500))) : error;
+  }
   try {
     return JSON.parse(text);
   } catch {
@@ -199,7 +213,7 @@ export function createGateway(transport: Transport = sendToStape, options: Gatew
           });
           log.info({ path, server, tool, action: args.action, ok: !result.isError }, 'Llamada a Stape');
           try {
-            return parse(server, result);
+            return parse(server, args, result);
           } catch (error) {
             // Se avisa antes de soltar el lugar: así la siguiente llamada en cola ya ve el límite bajo.
             if (error instanceof QuotaError) scheduler.reportQuota();

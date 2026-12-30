@@ -16,7 +16,7 @@ import type { Operation } from '../lib/operation.js';
 import { withPropertyLocks } from '../lib/process-lock.js';
 import type { Question } from '../mcp/ask.js';
 import { assertConnected } from '../mcp/tool.js';
-import { callStape } from '../stape/gateway.js';
+import { callStape, UnansweredError } from '../stape/gateway.js';
 import { propertyState, updatePropertyState } from '../store/state.js';
 import { ALL_KINDS, listChanges } from './changes.js';
 import { LINKER_TYPE } from './publish-split.js';
@@ -255,10 +255,10 @@ async function publishOne(
   }
   if (live?.containerVersionId !== containerVersionId) {
     const cause = failure ? reasonOf(failure) : 'GTM no confirmó la publicación.';
-    return {
-      reason: `${cause} Sigue publicada la versión ${live?.containerVersionId ?? 'anterior'}.`,
-      unconfirmed: false,
-    };
+    const current = live ? `publicada la versión ${live.containerVersionId}` : 'sin nada publicado';
+    // Sin respuesta, GTM puede terminar de publicarla después de esta lectura.
+    const unconfirmed = failure instanceof UnansweredError;
+    return { reason: `${cause} ${unconfirmed ? 'Por ahora sigue' : 'Sigue'} ${current}.`, unconfirmed };
   }
   let warning: string | undefined;
   try {

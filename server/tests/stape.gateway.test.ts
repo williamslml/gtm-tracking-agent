@@ -211,6 +211,18 @@ describe('respuestas de Stape', () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 
+  it('si Google falla a mitad de un cambio, no dice que no se hizo', async () => {
+    for (const text of ['Error 503: The service is currently unavailable.', 'Backend Error', '504 Deadline exceeded']) {
+      const call = only(async () => fail(text));
+      await expect(call('agent', 'gtm', 'gtm_tag_write', { action: 'create' })).rejects.toMatchObject({
+        retryable: false,
+        message: expect.stringMatching(/no se sabe si el cambio quedó hecho/),
+      });
+      // Una lectura no cambia nada: se muestra lo que respondió.
+      await expect(call('agent', 'gtm', 'gtm_tag_read', { action: 'list' })).rejects.toMatchObject({ cause: text });
+    }
+  });
+
   it('un rechazo de Stape no deja la duda', async () => {
     const call = only(async () => Promise.reject(new McpError(ErrorCode.InvalidParams, 'name is required')));
     await expect(call('agent', 'gtm', 'gtm_tag_write', { action: 'create' })).rejects.toMatchObject({

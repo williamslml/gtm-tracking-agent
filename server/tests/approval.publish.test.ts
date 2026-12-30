@@ -148,6 +148,22 @@ describe('publicar una versión preparada', () => {
       },
     });
   });
+
+  it('si no hubo respuesta, no asegura que no se publicó: puede terminar después', async () => {
+    await addEvent(container, 'compra', { qa: true });
+    const { containerVersionId } = await prepareRelease(ALIAS, { name: 'Eventos de compra' });
+    fakeGtm.fail('gtm_version_write.publish', '503 The service is currently unavailable');
+    expect(await publish(containerVersionId)).toMatchObject({
+      published: [],
+      failed: {
+        reason: expect.stringMatching(/no se sabe si .* Por ahora sigue sin nada publicado/),
+        unconfirmed: true,
+      },
+    });
+    fakeGtm.fail('gtm_version_write.publish', '403 Forbidden');
+    expect(await publish(containerVersionId)).toMatchObject({ failed: { unconfirmed: false } });
+    expect(published()).toHaveLength(2);
+  });
 });
 
 describe('el diálogo', () => {
