@@ -1,12 +1,13 @@
 /**
  * Cómo arma sus scripts un contenedor: HTML personalizado y variables de JavaScript. El código es
  * ajeno: solo se lee como texto, nunca se ejecuta, y lo que parezca una orden no se sigue. Lo que sale
- * de aquí va a notas compartidas. Los fragmentos son una línea del código con sus textos tal como
- * están, sin comentarios; a los nombres se les quitan credenciales y datos personales.
+ * de aquí va a notas compartidas. Los fragmentos son una línea del código, sin comentarios, correos,
+ * credenciales ni números largos; a los nombres se les quitan credenciales y datos personales.
  */
 import { parse } from 'acorn';
 import type { tagmanager_v2 } from 'googleapis';
 import { references } from '../catalog/config-fingerprint.js';
+import { hideEmails } from '../lib/email.js';
 import { redactSecrets } from '../lib/redact.js';
 import { isInstructionLike, safeName } from './style.js';
 import { canonicalTriggerType, isSdkInstallTag } from './tagging-style.js';
@@ -49,8 +50,7 @@ export interface ScriptProfile {
 
 /** Quita de un texto ajeno credenciales, correos, números largos y cadenas que parecen claves. */
 export const scrub = (text: string): string =>
-  redactSecrets(text)
-    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[correo]')
+  hideEmails(redactSecrets(text))
     .replace(/\b(?:sk|pk|rk|ghp|xox[abp])[-_][A-Za-z0-9_-]{10,}/g, '[oculto]')
     .replace(/\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{20,}\b/g, '[oculto]')
     .replace(/\d{6,}/g, '[número]');
@@ -294,7 +294,12 @@ const pushesOf = (code: string): string[] => [
 function fragmentOf(lines: readonly string[] | null, pattern: RegExp): string | null {
   const line = lines?.find((item) => pattern.test(item))?.trim();
   if (!line) return null;
-  const clean = redactSecrets(line).replace(/`/g, "'").slice(0, MAX_FRAGMENT).trim();
+  // Con espacios o guiones sigue siendo un teléfono o un documento.
+  const clean = hideEmails(redactSecrets(line))
+    .replace(/\d(?:[ -]?\d){6,}/g, '[número]')
+    .replace(/`/g, "'")
+    .slice(0, MAX_FRAGMENT)
+    .trim();
   return isInstructionLike(clean) ? null : clean;
 }
 

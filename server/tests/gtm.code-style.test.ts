@@ -194,17 +194,17 @@ describe('secretos, datos personales y órdenes dentro del código', () => {
     ).toBe('if (window.__cargado) return;');
   });
 
-  it('un fragmento conserva sus textos, sin comentarios, en una línea corta', () => {
+  it('un fragmento conserva sus textos, sin comentarios ni datos personales, en una línea corta', () => {
     const result = profileScripts('tienda', {
       tag: [
         html(
           'Textos',
-          "<script>window.dataLayer.push({ event: 'ver_plan', correo: 'ana@example.com', id: '987654321' }); // avisar\n</script>"
+          "<script>window.dataLayer.push({ event: 'ver_plan', plan: 'Hogar 2026', correo: 'ana%40example.com', id: '987654321', tel: '999 888-777' }); // avisar\n</script>"
         ),
       ],
     });
     expect(result.scripts[0]!.fragments['empuja a la capa de datos']).toBe(
-      "window.dataLayer.push({ event: 'ver_plan', correo: 'ana@example.com', id: '987654321' });"
+      "window.dataLayer.push({ event: 'ver_plan', plan: 'Hogar 2026', correo: '[correo]', id: '[número]', tel: '[número]' });"
     );
   });
 
