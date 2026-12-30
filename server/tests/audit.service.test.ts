@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { exportAudit, renderAudit } from '../src/audit/export.js';
 import { auditProperty, type AuditReport } from '../src/audit/service.js';
 import { monitorProperty } from '../src/ga4/monitor.js';
+import { partOf } from '../src/audit/scope.js';
 import { changeWatchlist } from '../src/ga4/watchlist.js';
 import { linkGa4, setGa4ApiForTests } from '../src/ga4/report.js';
 import { detectContainerRoles } from '../src/gtm/container-detection.js';
@@ -280,6 +281,46 @@ describe('solo los eventos elegidos', () => {
     container.publishWorkspace();
     choose('compra');
     expect(found(await audit())).toContainEqual(['nombre-incoherente', 'Compra']);
+  });
+
+  it('sigue la cadena entera: tags en secuencia, triggers de un grupo y variables que usan otras', () => {
+    const uses = (name: string) => [{ type: 'template', key: 'value', value: `{{${name}}}` }];
+    const part = partOf(
+      {
+        tag: [
+          {
+            ...ga4Event('compra'),
+            tagId: '1',
+            firingTriggerId: ['10'],
+            blockingTriggerId: ['13'],
+            setupTag: [{ tagName: 'Antes' }],
+            teardownTag: [{ tagName: 'Después' }],
+          },
+          { tagId: '2', name: 'Antes', type: 'html', parameter: uses('Una') },
+          { tagId: '3', name: 'Después', type: 'html' },
+          { tagId: '4', name: 'Ajeno', type: 'html', firingTriggerId: ['12'], parameter: uses('Ajena') },
+        ],
+        trigger: [
+          {
+            triggerId: '10',
+            type: 'triggerGroup',
+            parameter: [{ type: 'list', key: 'triggerIds', list: [{ type: 'triggerReference', value: '11' }] }],
+          },
+          { triggerId: '11', type: 'click' },
+          { triggerId: '12', type: 'click' },
+          { triggerId: '13', type: 'click' },
+        ],
+        variable: [
+          { variableId: '20', name: 'Una', type: 'jsm', parameter: uses('Otra') },
+          { variableId: '21', name: 'Otra', type: 'c' },
+          { variableId: '22', name: 'Ajena', type: 'c' },
+        ],
+      },
+      new Set(['compra'])
+    );
+    expect(part.tag!.map((item) => item.tagId).sort()).toEqual(['1', '2', '3']);
+    expect(part.trigger!.map((item) => item.triggerId).sort()).toEqual(['10', '11', '13']);
+    expect(part.variable!.map((item) => item.variableId).sort()).toEqual(['20', '21']);
   });
 
   it('incluye el tag base de su destino', async () => {

@@ -268,6 +268,22 @@ describe('duplicados', () => {
     ]);
   });
 
+  it('uno en todas las páginas y otro en una sola: pide revisar', () => {
+    const tag = (name: string, trigger: string): Tag => ({
+      tagId: trigger,
+      name,
+      type: 'googtag',
+      firingTriggerId: [trigger],
+      parameter: [template('tagId', 'G-ABC1234')],
+    });
+    const page = (filter?: tagmanager_v2.Schema$Condition[]): Version => ({
+      tag: [tag('A', '2147479553'), tag('B', '10')],
+      trigger: [{ triggerId: '10', name: 'Página', type: 'pageview', filter }],
+    });
+    expect(of(audit(page()), 'destino-duplicado')).toMatchObject([{ confidence: 'comprobado' }]);
+    expect(of(audit(page([{ type: 'contains' }])), 'destino-duplicado')).toMatchObject([{ confidence: 'por revisar' }]);
+  });
+
   it('una excepción distinta impide afirmar que coinciden', () => {
     const base = (blocking?: string[]): Tag => ({
       type: 'googtag',

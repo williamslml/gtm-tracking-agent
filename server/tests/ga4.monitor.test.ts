@@ -167,6 +167,11 @@ describe('caídas', () => {
     expect(event!.earlySignal).toMatch(/Ayer no llegó/);
   });
 
+  it('si ya había caído, no repite que ayer tampoco llegó', async () => {
+    const rows = [...daily('compra', (day) => (day >= '2026-09-07' ? 0 : 100)), ...daily('page_view', 1000)];
+    expect((await monitor(rows)).events[0]).toMatchObject({ ga4Health: 'failed', earlySignal: null });
+  });
+
   it('si ayer no llegó nada de nada, GA4 aún no lo procesa: ni siquiera avisa', async () => {
     const report = await monitor([...daily('compra', 100, LAST), ...daily('page_view', 1000, LAST)]);
     expect(report.events[0]).toMatchObject({ ga4Health: 'ok', earlySignal: null });
