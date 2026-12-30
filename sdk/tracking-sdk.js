@@ -574,31 +574,12 @@
       }
       if (!hasKeys) return null;
     }
-    seen = seen || [];
-    if (type === 'object' || type === 'array') {
-      for (var s = 0; s < seen.length; s++) {
-        if (seen[s] === value) return null;
-      }
-      seen.push(value);
-    }
     var lowerKey = key ? key.toLowerCase() : '';
     // `toSnakeCase` no separa camelCase: `userId` llega como `userid`, así que
     // se compara sin guiones bajos para que ninguna variante viaje sin hashear.
-    if (lowerKey.split('_').join('') === 'userid') {
-      // Un id numérico se hashea igual que uno de texto; un objeto, lista o
-      // booleano no es un identificador válido y se descarta antes que enviarlo crudo.
-      if (type === 'number') value = String(value);
-      else if (type !== 'string') return null;
-      // Normalización OBLIGATORIA antes de hashear: Google Ads (Enhanced
-      // Conversions) y Meta CAPI calculan el hash del email en lowercase +
-      // trim. Si se hashea el valor crudo, el hash es válido pero NO matchea
-      // con el que calcula la plataforma del mismo email, y el match rate cae
-      // en silencio (sin error en ningún lado que lo delate).
-      var userIdNormalized = value.trim().toLowerCase();
-      return userIdNormalized === '' ? null : sha256Hex(userIdNormalized);
-    }
+    if (isUserIdKey(lowerKey)) return hashUserId(value);
     if (ID_FIELDS[lowerKey] || lowerKey.indexOf('id') !== -1) {
-      return type === 'string' ? normalizeVal(value, key) : value;
+      return type === 'string' ? normalizeVal(value, key) : keepAsIs(value, depth, seen);
     }
     // El código de moneda es el dato: `smartParse` lo quitaría como si acompañara a un precio.
     var parsed = CURRENCY_FIELDS[lowerKey] ? value : smartParse(value);
@@ -607,6 +588,10 @@
     // de mandar "usd" suelto al dataLayer.
     if (parsed === '') return null;
     if (getType(parsed) === 'number') return parsed;
+    if (type === 'object' || type === 'array') {
+      if (seen.indexOf(value) !== -1) return null;
+      seen.push(value);
+    }
     if (type === 'array') {
       var cleanedArr = [];
       for (var i = 0; i < value.length; i++) {
@@ -632,6 +617,37 @@
       return any ? cleanedObj : null;
     }
     return type === 'string' ? normalizeVal(value, key) : value;
+  }
+
+  function isUserIdKey(snakeKey) {
+    return snakeKey.split('_').join('') === 'userid';
+  }
+
+  /**
+   * Un id numérico se hashea igual que uno de texto; un objeto, lista o booleano no es un identificador
+   * válido y se descarta antes que enviarlo crudo. Se normaliza (minúsculas, sin espacios) porque Google
+   * Ads y Meta calculan así su hash: con otro texto, el hash sería válido pero no coincidiría.
+   */
+  function hashUserId(value) {
+    var type = getType(value);
+    if (type !== 'string' && type !== 'number') return null;
+    var normalized = String(value).trim().toLowerCase();
+    return normalized === '' ? null : sha256Hex(normalized);
+  }
+
+  /** Lo que va bajo una clave de id se envía como llega, salvo un `user_id` que tenga dentro. */
+  function keepAsIs(value, depth, seen) {
+    var type = getType(value);
+    if ((type !== 'object' && type !== 'array') || typeof value.toJSON === 'function') return value;
+    if (depth >= 10 || seen.indexOf(value) !== -1) return null;
+    seen.push(value);
+    var out = type === 'array' ? [] : {};
+    for (var key in value) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+      out[key] = isUserIdKey(toSnakeCase(key)) ? hashUserId(value[key]) : keepAsIs(value[key], depth + 1, seen);
+    }
+    seen.pop();
+    return out;
   }
 
   function buildDedupKey(eventKey, name, payload) {

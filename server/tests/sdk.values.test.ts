@@ -1,11 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Corre el SDK real (JS plano) y lee globals del navegador sin tipos propios.
 /** Datos: qué se lee, cómo se limpia y qué nunca sale en claro. */
+import { createHash } from 'node:crypto';
 import { type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeBrowser, defaultLauncher } from '../src/browser/sessions.js';
 import { openSite, type SiteOptions } from './helpers/sdk-site.js';
 
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const param = (key: string, source: string, rest: object = {}) => ({ key, source, ...rest });
 
 describe('SDK - datos', () => {
@@ -19,6 +21,14 @@ describe('SDK - datos', () => {
 
   const open = (options: Partial<SiteOptions>) =>
     openSite(browser, { pages: { '*': '<button id="go">Ir</button>' }, ...options });
+  /** Lo que llega a la capa de datos tras llamar a `track` con esos datos, evaluados en la página. */
+  const track = async (expression: string) => {
+    const site = await open({});
+    await site.page.evaluate(`window.tracker.track('prueba', ${expression})`);
+    const [event] = await site.events(0);
+    await site.close();
+    return event;
+  };
 
   it('un dato que no se encuentra en un formulario, una página o un mensaje sale vacío, nunca el cuerpo entero', async () => {
     const site = await open({
@@ -66,5 +76,24 @@ describe('SDK - datos', () => {
     ]);
     expect(JSON.stringify(events)).not.toContain('secreta');
     await site.close();
+  });
+
+  it('user_id sale cifrado en cualquier lugar, y lo demás bajo una clave con «id» llega igual que antes', async () => {
+    const hash = sha256('ana@correo.com');
+    const event = await track(`{
+      identity: { userId: ' Ana@Correo.com ', fullName: 'Ana María', creado: new Date(0) },
+      contents: [{ user_id: 'ana@correo.com', id: 'SKU-Ab', quantity: 2, item_price: '10' }],
+      content_ids: ['SKU-Ab', 'Ñ-1'],
+      video: { user_id: { crudo: 'ana@correo.com' } },
+      item_id: 'SKU-Ab',
+    }`);
+    expect(event).toMatchObject({
+      identity: { userId: hash, fullName: 'Ana María' },
+      contents: [{ user_id: hash, id: 'SKU-Ab', quantity: 2, item_price: '10' }],
+      content_ids: ['SKU-Ab', 'Ñ-1'],
+      item_id: 'SKU-Ab',
+    });
+    expect(event.identity.creado).toBeTruthy();
+    expect(JSON.stringify(event).toLowerCase()).not.toContain('correo.com');
   });
 });
