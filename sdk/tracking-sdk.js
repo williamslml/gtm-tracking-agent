@@ -879,6 +879,21 @@
     return false;
   }
 
+  var ELEMENT_SOURCES = ['innerText', 'value', 'data-attribute', 'href', 'src', 'parent', 'grandparent', 'ancestor'];
+  var CONTENT_SOURCES = ELEMENT_SOURCES.concat(['attribute', 'selectedText', 'checked', 'count', 'labelValue']);
+  var HEAD_SOURCES = ['pageTitle', 'meta'];
+
+  function isElementSource(param) {
+    return includes(ELEMENT_SOURCES, param.source);
+  }
+
+  /** ¿La vista de página necesita que el contenido ya esté dibujado para leer sus datos? */
+  function readsContent(config, sources) {
+    return someSource([config.parameters, config.when, config.waitFor, config.remember], function (param) {
+      return includes(sources || CONTENT_SOURCES, param.source);
+    });
+  }
+
   /** El sitio puede pedir `/api/x` y el filtro traer la dirección completa. */
   function urlContains(url, filter) {
     if (url.indexOf(filter) !== -1) return true;
@@ -1652,12 +1667,9 @@
           whenActivated(handlePageView);
         };
 
-        if (
-          document.readyState === 'complete' ||
-          (document.readyState !== 'loading' && !self._needsRenderedDom(config.parameters))
-        ) {
+        if (document.readyState === 'complete' || (document.readyState !== 'loading' && !readsContent(config))) {
           self._fireInitial(fireInitialOnce);
-        } else if (!self._needsRenderedDom(config.parameters)) {
+        } else if (!readsContent(config)) {
           document.addEventListener('DOMContentLoaded', fireInitialOnce);
         } else {
           global.addEventListener('load', fireInitialOnce, { once: true });
@@ -2110,7 +2122,7 @@
        * cubre eso.
        *
        * Momento de disparo de la vista inicial: si ningún parámetro del evento
-       * depende del DOM renderizado (`_needsRenderedDom`), dispara en
+       * depende del DOM renderizado (`readsContent`), dispara en
        * `DOMContentLoaded` — más rápido, sin esperar imágenes/subrecursos, y
        * sin perder al visitante que rebota en ese hueco. Si algún parámetro sí
        * depende del DOM, espera `load`, con el fallback de
@@ -2120,7 +2132,7 @@
       _setupPageView: function (config) {
         var self = this;
         var isSPA = config.filters && config.filters.pageFilter && config.filters.pageFilter.spa;
-        var needsDom = self._needsRenderedDom(config.parameters);
+        var needsDom = readsContent(config);
         var initialFired = false;
 
         var handlePageView = function () {
@@ -2146,7 +2158,7 @@
           // Un page-view con `spa: true` asume que corre con `<body>` ya
           // existente (el motor arranca después del parseo), así que dispara
           // ya: la navegación inicial es una vista más.
-          if (needsDom && document.readyState === 'loading')
+          if ((needsDom || readsContent(config, HEAD_SOURCES)) && document.readyState === 'loading')
             document.addEventListener('DOMContentLoaded', fireInitialOnce);
           else self._fireInitial(fireInitialOnce);
           self._patchHistoryPushState(handlePageView, config.id);
@@ -3222,7 +3234,7 @@
       _findItemElements: function (element, itemParams) {
         var selectors = ['.product', '.item', '.cart-item', '.product-card', '[data-product]', '.product-item'];
         var container = element.parentElement;
-        if (!container || !this._needsRenderedDom(itemParams) || element.closest(selectors.join(','))) return [];
+        if (!container || !itemParams.some(isElementSource) || element.closest(selectors.join(','))) return [];
         for (var i = 0; i < selectors.length; i++) {
           var found = container.querySelectorAll(selectors[i]);
           if (found.length > 1) return found;
@@ -3549,31 +3561,6 @@
           return parent ? (parent.textContent || '').replace(el.textContent || '', '').replace(/^\s+|\s+$/g, '') : '';
         }
         return '';
-      },
-
-      /**
-       * Determina si algún parámetro del evento necesita que el DOM ya esté
-       * renderizado (texto, atributos, elementos) para extraerse bien. La usa
-       * `_setupPageView` para decidir entre `DOMContentLoaded` (rápido, sin
-       * esperar imágenes/subrecursos) y `load` (necesario si se va a leer
-       * contenido del `<body>`).
-       */
-      _needsRenderedDom: function (parameters) {
-        if (!parameters || !parameters.length) return false;
-        var domSources = {
-          innerText: true,
-          value: true,
-          'data-attribute': true,
-          href: true,
-          src: true,
-          parent: true,
-          grandparent: true,
-          ancestor: true,
-        };
-        for (var i = 0; i < parameters.length; i++) {
-          if (domSources[parameters[i].source]) return true;
-        }
-        return false;
       },
 
       /** Extrae todos los parámetros a un objeto payload. Soporta mapeo a arrays: 'items[].price' → { items: [{ price }] }. */

@@ -408,4 +408,51 @@ describe('SDK - detección', () => {
     expect(errors).toEqual([]);
     await site.close();
   });
+
+  it.each([true, false])('page-view espera el contenido que lee, en cualquier fuente (spa: %s)', async (spa) => {
+    const filters = { pageFilter: { enabled: false, spa } };
+    const view = (id: string, rest: object) => ({
+      id,
+      name: id,
+      eventType: 'custom',
+      trigger: 'page-view',
+      filters,
+      ...rest,
+    });
+    const site = await open({
+      pages: {
+        '*': '<h1 data-k="x" title="titular">Hola</h1><select id="s"><option>Lima</option></select><input id="c" type="checkbox" checked><b>Total</b><i>50</i>',
+      },
+    });
+    const events = [
+      view('atributo', { parameters: [param('v', 'attribute', { targetSelector: 'h1', value: 'title' })] }),
+      view('opcion', { parameters: [param('v', 'selectedText', { targetSelector: '#s' })] }),
+      view('marcado', { parameters: [param('v', 'checked', { targetSelector: '#c' })] }),
+      view('cuantos', { parameters: [param('v', 'count', { value: 'h1' })] }),
+      view('rotulo', { parameters: [param('v', 'labelValue', { value: 'Total' })] }),
+      view('titulo', { parameters: [param('v', 'pageTitle')] }),
+      view('alternativa', {
+        parameters: [
+          param('v', 'urlParam', { value: 'no', fallbacks: [{ source: 'innerText', targetSelector: 'h1' }] }),
+        ],
+      }),
+      view('condicion', { when: [{ value: { source: 'innerText', targetSelector: 'h1' }, equals: 'Hola' }] }),
+    ];
+    await site.page.addInitScript((list) => {
+      list.forEach((item) => (window as any).tracker.registerEvent(item));
+    }, events as any[]);
+    await site.go('/otra');
+    const sent = Object.fromEntries((await site.events()).map(({ name, v }) => [name, v]));
+    expect(sent).toEqual({
+      atributo: 'titular',
+      opcion: 'lima',
+      marcado: 'true',
+      cuantos: 1,
+      rotulo: 50,
+      titulo: 'sitio',
+      alternativa: 'hola',
+      condicion: undefined,
+    });
+    await site.close();
+  });
 });
