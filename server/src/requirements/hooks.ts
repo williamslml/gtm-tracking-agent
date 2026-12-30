@@ -25,6 +25,7 @@ import { childLogger } from '../lib/logger.js';
 import { cleanForReport } from '../lib/redact.js';
 import { inertText } from '../store/markdown.js';
 import { updateNote } from '../store/notes.js';
+import { listPropertyNotes } from '../store/properties.js';
 import { localDay } from '../store/today.js';
 import { readState, updateState, type PendingItem } from '../store/state.js';
 import {
@@ -53,11 +54,15 @@ export interface RequirementUpdate {
 
 const unique = <T>(values: readonly T[]) => [...new Set(values)];
 
-/** El último pendiente de cada entidad que sigue en pie dentro de un requerimiento. */
-export function itemsOf(requirementId: string, propertyAlias?: string): PendingItem[] {
+/** Las propiedades de un cliente. El ID de un pedido se repite entre clientes: sin esto se mezclan. */
+export const aliasesOf = (client: string): ReadonlySet<string> =>
+  new Set(listPropertyNotes().flatMap((note) => (note.client === client ? [note.alias] : [])));
+
+/** El último pendiente de cada entidad que sigue en pie dentro de un requerimiento, en esas propiedades. */
+export function itemsOf(requirementId: string, aliases: ReadonlySet<string>): PendingItem[] {
   const latest = new Map<string, PendingItem>();
   for (const item of readState().pendingItems) {
-    if (item.requirementId !== requirementId || (propertyAlias && item.propertyAlias !== propertyAlias)) continue;
+    if (item.requirementId !== requirementId || !aliases.has(item.propertyAlias)) continue;
     latest.set(`${item.propertyAlias}:${item.entityType}:${item.entityId}`, item);
   }
   return [...latest.values()].filter((item) => !item.rejectedAt);
@@ -206,9 +211,11 @@ function copyImages(folder: string, draft: Draft): void {
 }
 
 /** El estado del pedido, por lo que dicen sus secciones y lo que este equipo aún tiene sin probar. */
-function statusOf(text: string, requirementId: string): RequirementStatus {
+function statusOf(text: string, client: string, requirementId: string): RequirementStatus {
   const sections = eventHeadings(text).map((heading) => readEvent(text, heading)!);
-  const waiting = itemsOf(requirementId).filter((item) => item.entityType === 'tag' && item.qaStatus !== 'approved');
+  const waiting = itemsOf(requirementId, aliasesOf(client)).filter(
+    (item) => item.entityType === 'tag' && item.qaStatus !== 'approved'
+  );
   const published = sections.filter((section) => section.status === PUBLISHED).length;
   if (published > 0) return published === sections.length && waiting.length === 0 ? 'Publicado' : 'Publicado en parte';
   if (waiting.length > 0) return 'En pruebas';
@@ -261,7 +268,7 @@ function writeRequirement({ client, requirementId, drafts, complete }: Write, re
     return writeRequest(next, {
       ...request,
       routes: unique([...request.routes, ...written.flatMap(({ draft }) => draft.routes)]),
-      status: statusOf(next, requirementId),
+      status: statusOf(next, client, requirementId),
     });
   });
   updateState((state) => {
@@ -318,7 +325,7 @@ export async function onQaApproved(itemIds: readonly string[]): Promise<Requirem
       await attempt(result, `No se pudo completar el requerimiento "${requirementId}"`, async () => {
         const property = await getProperty(alias);
         const live = await readLiveVersion(alias);
-        const items = itemsOf(requirementId, alias);
+        const items = itemsOf(requirementId, new Set([alias]));
         const workspaces = unique(items.map((item) => item.workspaceId));
         for (const workspaceId of workspaces) {
           let content: ContainerContent;
@@ -389,7 +396,7 @@ export async function onPublished(propertyAlias: string): Promise<RequirementUpd
         {
           client,
           requirementId,
-          drafts: draftsOf(propertyAlias, live, itemsOf(requirementId, propertyAlias)),
+          drafts: draftsOf(propertyAlias, live, itemsOf(requirementId, new Set([propertyAlias]))),
           complete: (next, previous) => ({
             ...(previous ?? next),
             status: PUBLISHED,

@@ -21,6 +21,8 @@ beforeEach(async () => {
   container = await registerTestProperty(ALIAS, { client: 'Cliente' });
 });
 
+import { registerProperty } from '../src/gtm/client.js';
+
 const today = localDay();
 const open = (description = 'medir botón de contacto', extra: Record<string, unknown> = {}) =>
   gtm_open_requirement({ client: 'Cliente', description, ...extra });
@@ -406,6 +408,17 @@ describe('al publicar', () => {
     await onPublished(ALIAS);
     expect(note(requirementId)).toContain('| Estado | Publicado en parte |');
   });
+});
+
+it('dos clientes con el mismo ID de pedido no mezclan sus eventos', async () => {
+  const { requirementId } = await open();
+  await registerProperty({ alias: 'ajena', client: 'Otro', accountId: '1', containerId: '99' });
+  const other = await gtm_open_requirement({ client: 'Otro', description: 'medir botón de contacto' });
+  expect(other.requirementId).toBe(requirementId);
+  const event = await addEvent(container, 'clic_contacto', { qa: true });
+  set(event.itemId, { requirementId, qaStatus: 'pending' });
+  const shown = await gtm_get_requirement('Otro', requirementId);
+  expect('events' in shown && shown.events).toEqual([]);
 });
 
 it('avisa las copias en conflicto de un requerimiento', async () => {

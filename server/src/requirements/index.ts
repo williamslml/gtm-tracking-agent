@@ -8,7 +8,7 @@ import { writeTextAtomic } from '../store/atomic-file.js';
 import { inertText } from '../store/markdown.js';
 import { localDay } from '../store/today.js';
 import { assertClientName, clientPath, listRequirementIds, requirementNotePath, updateNote } from '../store/notes.js';
-import { itemsOf } from './hooks.js';
+import { aliasesOf, itemsOf } from './hooks.js';
 import {
   headingOf,
   PUBLISHED,
@@ -226,7 +226,7 @@ export async function gtm_get_requirement(client: string, requirementId?: string
     publishedVersion: shown(section.publishedVersion),
   }));
   // Lo que todavía no está en la nota porque no pasó la prueba.
-  for (const item of itemsOf(requirementId)) {
+  for (const item of itemsOf(requirementId, aliasesOf(name))) {
     if (item.entityType !== 'tag') continue;
     // En nativo `expectedEvent` va vacío: el nombre está en lo que se espera en la plataforma.
     const sent = (item.qaSpec?.platformExpectations ?? []).flatMap((expected) => expected.event ?? []);
