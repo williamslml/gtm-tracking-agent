@@ -115,11 +115,11 @@ Con varias dudas, la recomendación va armada en cada una:
 
 Al proponer qué medir por rutas, la lista va completa aunque sea larga:
 
-> Revisé 2 páginas y te propongo medir esto. Lo marcado es lo que recomiendo.
+> Revisé 2 páginas y te propongo medir esto en GA4. Lo marcado es lo que recomiendo.
 >
 > **Hallazgos**
-> - Página de planes: elegir un plan (recomendado), con su nombre, en GA4.
-> - Página de contacto: enviar la consulta, solo si el sitio la acepta (recomendado), en GA4.
+> - Página de planes: elegir un plan (recomendado), con su nombre.
+> - Página de contacto: enviar la consulta, solo si el sitio la acepta (recomendado).
 > - Fuera: el carrusel de fotos, porque no dice si alguien avanza.
 > - Para probar la consulta la envío en la página de contacto con datos de prueba, así que llegará un mensaje.
 >

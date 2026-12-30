@@ -40,6 +40,6 @@ Si no hay nada que cambiar en GTM, dilo: la corrección de un evento publicado s
 
 ## Al terminar
 
-Di cuál era la causa, cómo la comprobaste, qué cambiaste y si pasó la prueba, con lo que se vio salir. Si la respuesta de la prueba fue simulada, dilo. El sitio sigue fallando hasta que se publique con `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
+Di cuál era la causa, cómo la comprobaste, qué cambiaste y si pasó la prueba, con lo que se vio salir. Si la respuesta de la prueba fue simulada, también la de `gtm_validate_catalog_events`, dilo. El sitio sigue fallando hasta que se publique con `/gtm-tracking:publish`: no publiques ni reviertas por otro medio.
 
 Si el sitio bloqueó la prueba, da los pasos de la vista previa.

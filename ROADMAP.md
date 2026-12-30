@@ -4,7 +4,4 @@ Solo trabajo sin terminar. Lo decidido está en `docs/`.
 
 | Tema | Qué falta |
 |---|---|
-| Propuesta sin más preguntas | El eval `manage-pedido-vago` no pasa (0.67) y el juez no dice por qué. No se ha medido en una sesión real cuántas preguntas hace. |
-| Evals | No se repitieron los de `audit`, ni el resto de `manage`, `fix` y `publish`, tras los últimos cambios de las skills. |
-| Filtro de valor | En un sitio de estudio propuso 11 de 12 eventos esperados y sumó uno de más. Falta medirlo en otros rubros. |
-| Inventario agrupado | Falta repetirlo en un sitio real con muchas fichas iguales. |
+| Evals | De `audit`, `manage`, `fix` y `publish` quedan `audit-del-sitio` sin pasar (0.75, el juez no dice por qué), `manage-de-punta-a-punta` sin pasar (0.8, los mocks de listado no muestran el tag creado) y `manage-renombrar-evento`, `manage-respeta-limitaciones` y `manage-senal-de-resultado` sin juzgar por el tope de gasto. |

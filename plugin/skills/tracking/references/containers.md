@@ -54,6 +54,8 @@ Cuando la constructora y la distribuidora son distintas:
 3. Guarda el acuerdo con `gtm_record_event_contract`, con los dos `itemId`. Así el QA prueba el recorrido completo.
 4. Di en el resumen qué evento pasa y con qué datos.
 
+Sin acuerdo, prueba primero la constructora: con su evento aprobado y sin publicar, la prueba de la distribuidora carga las dos versiones.
+
 Antes de cambiar un evento compartido, revisa `gtm_list_event_contracts`: el otro lado depende de ese nombre y de esos datos. Cada propiedad necesita su propia versión publicada, y la distribuidora va primero.
 
 ## Workspaces y conflictos

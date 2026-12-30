@@ -11,7 +11,7 @@ Registra cada tag que crees o cambies con `gtm_register_pending_item`, también 
 | `baseUrl` | Una página real dentro del alcance |
 | `taggingStyle` | `sdk` o `native` |
 | `interactions` | Lo que hace una persona: `goto`, `click`, `fill`, `wait`. `advance` adelanta el reloj del SDK, para probar un vencimiento sin esperarlo. `fill` también elige en una lista desplegable. Vacío si basta con abrir la página |
-| `viewport` | `desktop` (por defecto) o `mobile`. Solo cambia el tamaño de la pantalla |
+| `viewport` | `desktop` (por defecto) o `mobile`. `mobile` emula un teléfono: pantalla, táctil y agente de usuario |
 | `simulate` | Respuestas del servidor que la prueba simula, hasta 10: el pedido que coincide no llega a él y el que no coincide sí |
 | `expectedEvent` | Con el SDK, el nombre del evento. En nativo va vacío, salvo que el sitio envíe ese evento |
 | `eventConfig` | Solo con el SDK: la misma configuración que pasó la prueba previa |
