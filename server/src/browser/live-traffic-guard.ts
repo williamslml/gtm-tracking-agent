@@ -25,7 +25,7 @@
  * WebSockets no pasan por esta intercepción, y tampoco el segundo salto de una
  * redirección: un recurso del sitio que redirige a una plataforma sí llega.
  */
-import type { BrowserContext, Route } from 'playwright';
+import type { BrowserContext, Request, Route } from 'playwright';
 import { TRACKING_PROVIDERS } from '../tracking/providers/index.js';
 import { hostnameOf, pathnameOf } from '../tracking/providers/shared.js';
 import type { NetworkCall } from './types.js';
@@ -158,6 +158,30 @@ export async function installLiveTrafficGuard(
   });
 
   return log;
+}
+
+/**
+ * Mientras `isHolding`, ningún pedido que escriba ni mensaje por WebSocket llega al servidor. Sirve
+ * para actuar en una página que ya cargó sin que la acción tenga efecto. Se registra antes que las
+ * respuestas simuladas, para que estas sigan contestando.
+ */
+export async function installWriteHold(context: BrowserContext) {
+  const hold = { isHolding: false, held: new WeakSet<Request>(), heldMessages: 0 };
+  await context.route('**/*', async (route: Route) => {
+    const request = route.request();
+    if (!hold.isHolding || !isSideEffectRequest(request.method()) || isPlatformHitRequest(request.url(), request.resourceType())) return route.fallback();
+    hold.held.add(request);
+    // Abortar así una navegación deja la página como estaba.
+    await route.abort(request.isNavigationRequest() ? 'aborted' : 'blockedbyclient');
+  });
+  await context.routeWebSocket(/.*/, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (hold.isHolding) hold.heldMessages += 1;
+      else server.send(message);
+    });
+  });
+  return hold;
 }
 
 /**

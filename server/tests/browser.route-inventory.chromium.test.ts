@@ -15,7 +15,7 @@ import { localServer, REAL_BROWSER_TIMEOUT_MS, sharedBrowser, type LocalServer }
 vi.setConfig({ testTimeout: REAL_BROWSER_TIMEOUT_MS * 3, hookTimeout: REAL_BROWSER_TIMEOUT_MS });
 
 const page = (body: string) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>@media (max-width: 500px) { .wide { display: none } } @media (min-width: 501px) { .narrow { display: none } }</style></head><body>${body}</body></html>`;
-const banner = `<div id="cookie-banner" role="dialog">Usamos cookies <button onclick="localStorage.consent=1; this.parentNode.remove(); ">Aceptar todo</button><button onclick="localStorage.consent=0; this.parentNode.remove(); document.body.insertAdjacentHTML('beforeend','<a href=/tienda/sin-seguimiento>Aviso</a>')">Rechazar</button></div><script>if (localStorage.consent !== undefined) document.getElementById('cookie-banner').remove()</script>`;
+const banner = `<div id="cookie-banner" role="dialog">Usamos cookies <button onclick="localStorage.consent=1; fetch('/api/consentimiento', {method:'POST'}); this.parentNode.remove(); ">Aceptar todo</button><button onclick="localStorage.consent=0; this.parentNode.remove(); document.body.insertAdjacentHTML('beforeend','<a href=/tienda/sin-seguimiento>Aviso</a>')">Rechazar</button></div><script>if (localStorage.consent !== undefined) document.getElementById('cookie-banner').remove()</script>`;
 
 const SHOP: Record<string, string> = {
   '/tienda': page(`${banner}<h1>Tienda</h1><nav><a href="/tienda/producto/1?ref=x">Uno</a> <a href="/tienda/producto/2">Dos</a> <a href="/tienda/producto/3">Tres</a> <a href="/tienda/envios">Envíos</a> <a href="/otra-area">Fuera</a> <a href="https://ajeno.test/">Ajeno</a></nav>

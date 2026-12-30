@@ -24,13 +24,23 @@ function markConsentButton(choice: ConsentChoice): boolean {
     return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden';
   };
   const BANNERS = '[id*=cookie i], [class*=cookie i], [id*=consent i], [class*=consent i], [id*=gdpr i], [class*=gdpr i], [role=dialog], [aria-modal=true]';
+  // Fuera de los avisos conocidos, un botón que envía un formulario o un enlace a otra página hace
+  // algo más que responder: por sus palabras no se distingue de un registro.
+  const acts = (element: Element) => {
+    const link = element.closest('a[href]');
+    if (link && link.getAttribute('href') !== '#') return true;
+    const button = element.closest('button, input') as HTMLButtonElement | null;
+    const type = (button?.getAttribute('type') ?? '').toLowerCase();
+    const submits = type === 'submit' || type === 'image' || (button?.tagName === 'BUTTON' && type !== 'button' && type !== 'reset');
+    return Boolean(button && submits && (button.form ?? button.closest('form')));
+  };
   const known = [...document.querySelectorAll(KNOWN[choice])].find(visible);
   const banners = [...document.querySelectorAll(BANNERS)].filter((element) => element !== document.body && /cookie|consent/i.test(element.textContent ?? ''));
   const found =
     known ??
     banners
       .flatMap((banner) => [...banner.querySelectorAll('button, [role=button], a, input[type=button]')])
-      .find((element) => visible(element) && WORDS[choice].test((element.textContent || element.getAttribute('value') || '').trim()));
+      .find((element) => visible(element) && !acts(element) && WORDS[choice].test((element.textContent || element.getAttribute('value') || '').trim()));
   found?.setAttribute('data-gtm-agent-consent', '');
   return Boolean(found);
 }

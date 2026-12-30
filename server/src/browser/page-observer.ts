@@ -8,7 +8,7 @@
  */
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
 import { readDataLayer } from './datalayer.js';
-import { installLiveTrafficGuard } from './live-traffic-guard.js';
+import { installLiveTrafficGuard, installWriteHold } from './live-traffic-guard.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { performInteraction } from './qa-interactions.js';
 import { closeBrowser, defaultLauncher, pendingBrowsers, type BrowserLauncher } from './sessions.js';
@@ -192,19 +192,24 @@ export async function observePage(
     const context = await newGuardedContext(browser, contextOptionsFor(viewport));
     // Los envíos a plataformas se detienen; los pedidos del propio sitio siguen, para verlo funcionar.
     await installLiveTrafficGuard(context, [], { blockSiteWrites: false });
+    const writes = await installWriteHold(context);
     await context.addInitScript(installRecorders);
     const page = await context.newPage();
     let phase: 'al cargar' | 'tras las acciones' = 'al cargar';
     const simulation = await applyResponseSimulation(page, simulate);
     const endpoints = recordEndpoints(page, (request) => {
       const simulated = simulation.outcomeOf(request);
-      return { when: phase, ...(simulated ? { simulated } : {}) };
+      return { when: phase, ...(simulated ? { simulated } : {}), ...(writes.held.has(request) ? { blocked: true } : {}) };
     });
 
     await gotoPublicUrl(page, baseUrl);
     await page.waitForTimeout(SETTLE_MS);
     const notes: string[] = [];
-    if (consent && !(await answerConsent(page, consent))) notes.push('No se encontró un aviso de cookies que responder.');
+    if (consent) {
+      writes.isHolding = true;
+      if (!(await answerConsent(page, consent))) notes.push('No se encontró un aviso de cookies que responder.');
+      writes.isHolding = false;
+    }
     const startUrl = page.url();
     const before = await page.evaluate(takeSnapshot);
     const cookiesBefore = new Map((await context.cookies()).map((cookie) => [cookie.name, cookie.value]));
