@@ -87,7 +87,8 @@ function readSource(code: string, isExpression: boolean): Source {
       },
       onToken: (token) => {
         if (token.type.label !== 'string' && token.type.label !== 'template') return;
-        texts.push(String((token as { value?: unknown }).value ?? ''));
+        const { value } = token as { value?: unknown };
+        if (typeof value === 'string') texts.push(value);
       },
     });
   } catch {

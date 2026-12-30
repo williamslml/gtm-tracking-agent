@@ -1,6 +1,6 @@
 /** Instalar, actualizar y migrar el SDK en el workspace normal. Nunca publica. */
 import { createHash } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
 
@@ -48,7 +48,7 @@ const sdkTag = (url: string, extra: Partial<Tag> = {}): Tag => ({
 
 let container: FakeContainer;
 let ws: string;
-let download: ReturnType<typeof vi.fn>;
+let download: Mock<() => Promise<Response>>;
 
 beforeEach(async () => {
   fakeGtm.reset();

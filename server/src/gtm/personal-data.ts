@@ -124,7 +124,7 @@ function sdkPairs(node: unknown): Pair[] {
   const { key, source, value } = node as Record<string, unknown>;
   const own: Pair[] =
     source === 'fixed' && (typeof value === 'string' || typeof value === 'number')
-      ? [[String(key ?? ''), String(value)]]
+      ? [[typeof key === 'string' ? key : '', String(value)]]
       : [];
   return [...own, ...Object.values(node).flatMap(sdkPairs)];
 }
