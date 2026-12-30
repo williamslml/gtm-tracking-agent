@@ -1,4 +1,5 @@
 /** Rechazos de cambios pendientes, con una nota opcional. No autoriza ni ejecuta ninguna llamada a GTM. */
+import { testedFingerprint } from '../catalog/config-fingerprint.js';
 import { readLiveVersion } from '../catalog/published.js';
 import { getGtmClient, getProperty } from '../gtm/client.js';
 import { AppError } from '../lib/errors.js';
@@ -30,12 +31,17 @@ async function changedEntityKeys(propertyAlias: string, workspaceId: string): Pr
     }),
     readWorkspace(getGtmClient(), property, workspaceId),
   ]);
-  const changes = listChanges(live, {
+  const content = {
     tag: workspace.tags,
     trigger: workspace.triggers,
     variable: workspace.variables,
-  });
-  return new Set(changes.map((item) => `${item.type}:${item.id}`));
+    customTemplate: workspace.templates,
+  };
+  const keys = new Set(listChanges(live, content).map((item) => `${item.type}:${item.id}`));
+  // Un tag igual a lo publicado también cambia si cambió su trigger, una variable o su plantilla.
+  for (const { tagId } of workspace.tags)
+    if (!live || testedFingerprint(live, tagId!) !== testedFingerprint(content, tagId!)) keys.add(`tag:${tagId}`);
+  return keys;
 }
 
 /**

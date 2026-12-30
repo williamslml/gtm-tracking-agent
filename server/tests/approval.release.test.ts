@@ -361,6 +361,23 @@ describe('rechazos', () => {
     });
   });
 
+  it('rechazar todo alcanza un tag aprobado que solo cambió en su trigger o en una variable', async () => {
+    const limit = container.addVariable(constant('Límite', '1'));
+    const byTrigger = await addEvent(container, 'compra', { qa: true });
+    const byVariable = await addEvent(container, 'registro', { qa: true, parameters: { limite: '{{Límite}}' } });
+    const untouched = await addEvent(container, 'contacto', { qa: true });
+    container.publishWorkspace();
+    const workspace = container.workspace();
+    workspace.trigger.find(
+      (item) => item.triggerId === byTrigger.triggerId
+    )!.customEventFilter![0]!.parameter![1]!.value = 'otro';
+    workspace.variable.find((item) => item.variableId === limit.variableId)!.parameter![0]!.value = '2';
+    await markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: workspace.workspaceId });
+    expect((await getPendingItem(byTrigger.itemId)).rejectedAt).toEqual(expect.any(String));
+    expect((await getPendingItem(byVariable.itemId)).rejectedAt).toEqual(expect.any(String));
+    expect((await getPendingItem(untouched.itemId)).rejectedAt).toBeNull();
+  });
+
   it('no alcanza pendientes de otra propiedad ni de otro workspace', async () => {
     const { itemId } = await addEvent(container, 'compra', { qa: true });
     const workspaceId = container.workspace().workspaceId;
