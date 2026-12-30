@@ -85,9 +85,8 @@ export function installQaJsHooks(): void {
 
   const limpiar = (valor: unknown, profundidad = 0): unknown => {
     if (valor === null || valor === undefined) return valor;
-    const tipo = typeof valor;
-    if (tipo === 'function' || tipo === 'symbol' || tipo === 'bigint') return String(valor);
-    if (tipo !== 'object') return valor;
+    if (typeof valor === 'function' || typeof valor === 'symbol' || typeof valor === 'bigint') return String(valor);
+    if (typeof valor !== 'object') return valor;
     if (valor instanceof Date) return valor.toISOString();
     if (valor instanceof RegExp) return String(valor);
     if (profundidad >= MAX_PROFUNDIDAD) return '(profundo)';
