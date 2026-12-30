@@ -183,6 +183,15 @@ describe('al publicar', () => {
     expect(readFileSync(clientPath('Cliente', 'catalog.md'), 'utf8')).toMatch(/\| contacto \|.*\| Activo \|/);
   });
 
+  it('un envío genérico aparece con el evento que se probó, no con el nombre del tag', async () => {
+    const { requirementId } = await open();
+    const event = await addEvent(container, 'reenvio', { qa: true, tag: { name: 'Envío general', parameter: [{ type: 'template', key: 'eventName', value: '{{Evento}}' }] } });
+    set(event.itemId, { requirementId });
+    await onQaApproved([event.itemId]);
+    expect(note(requirementId)).toContain('reenvio');
+    expect(note(requirementId)).not.toContain('## Envío general');
+  });
+
   it('con un evento sin publicar queda publicado en parte', async () => {
     const { requirementId } = await open();
     const one = await approved(requirementId, 'contacto');

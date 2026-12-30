@@ -102,7 +102,11 @@ function draftsOf(propertyAlias: string, content: ContainerContent, items: reado
     // Lo que ya no es lo que se aprobó no se escribe como probado.
     if (testedFingerprint(content, item.entityId) !== item.approvedFingerprint) continue;
     const event = events.find((found) => found.tagId === item.entityId);
-    if (event) byName.set(event.eventName, [...(byName.get(event.eventName) ?? []), { event, item }]);
+    if (!event) continue;
+    // Un tag que envía cualquier evento no dice cuál: el que se probó sí.
+    const generic = event.eventName === event.tagName || event.eventName.includes('{{');
+    const name = (generic && item.qaSpec?.expectedEvent) || event.eventName;
+    byName.set(name, [...(byName.get(name) ?? []), { event, item }]);
   }
 
   return [...byName].map(([eventName, found]) => {
