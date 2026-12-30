@@ -135,14 +135,16 @@ export async function analyzeDetail(client: string, part: Part, page: Page = {},
 
 const describeNaming = ({ dominant, counts, total }: NamingSummary) =>
   dominant ? `${dominant} (${counts[dominant]} de ${total})` : 'sin datos';
-const describeStyle = ({ style }: PropertyStyle) =>
+const describeStyle = ({ style, events }: PropertyStyle) =>
   [
     style.sdkEvents > 0 || style.sdkInstalled ? `SDK (${style.sdkEvents} eventos)` : null,
     style.nativeEvents > 0 ? `nativo de GTM (${style.nativeEvents} eventos)` : null,
     style.siteEvents.length > 0 ? `eventos que el sitio envía a la capa de datos (${style.siteEvents.length})` : null,
   ]
     .filter(Boolean)
-    .join(' · ') || 'sin eventos publicados';
+    .join(' · ') ||
+  // Un evento sin trigger, o con uno que trae GTM, no dice con qué estilo se hizo.
+  (events.length > 0 ? 'sin determinar: sus eventos no usan triggers propios' : 'sin eventos publicados');
 const top = (items: Array<{ name: string; count: number }>, max = 5) =>
   items
     .slice(0, max)

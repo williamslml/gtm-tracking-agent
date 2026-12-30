@@ -202,6 +202,15 @@ describe('guardar las convenciones', () => {
     expect(conventions!.events).toContainEqual({ name: 'verPlan', parameters: ['planNombre', 'seccion'] });
   });
 
+  it('la fila «Estilo» no niega los eventos que la nota lista al lado', async () => {
+    const styleRow = async () =>
+      /^\| Estilo \| (.*) \|$/m.exec(readFileSync((await saveConventions('Cliente')).file, 'utf8'))![1];
+    container.publishWorkspace();
+    expect(await styleRow()).toBe('sin eventos publicados');
+    publishClientEvents();
+    expect(await styleRow()).toBe('sin determinar: sus eventos no usan triggers propios');
+  });
+
   it('repetirla actualiza las tablas y conserva lo que la persona escribió alrededor', async () => {
     publishClientEvents();
     const { file } = await saveConventions('Cliente', [{ text: 'Regla vieja' }]);
