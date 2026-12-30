@@ -67,6 +67,17 @@ beforeEach(async () => {
 });
 
 describe('lote', () => {
+  it('si la configuración de un aprobado cambió, su evidencia deja de valer y se prueba de nuevo', async () => {
+    const changed = await addEvent('sitio', container, 'Uno');
+    const same = await addEvent('sitio', container, 'Dos');
+    const first = await runQa('sitio');
+    expect(first.items[0]!.evidence).toEqual([expect.objectContaining({ status: 'passed', fingerprint: expect.any(String) })]);
+    container.workspace((await getPendingItem(changed.itemId)).workspaceId).tag.find((tag) => tag.tagId === changed.tagId)!.parameter = [{ type: 'template', key: 'html', value: 'otro' }];
+    const report = await runQa('sitio');
+    expect(report.items.map((item) => item.itemId)).toEqual([changed.itemId]);
+    expect(report.items.map((item) => item.itemId)).not.toContain(same.itemId);
+  });
+
   it('prueba lo que no está aprobado contra una sola versión y nunca publica', async () => {
     const first = await addEvent('sitio', container, 'Uno');
     const second = await addEvent('sitio', container, 'Dos');
