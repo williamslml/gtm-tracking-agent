@@ -45,7 +45,7 @@ export interface PlatformBaseSpec {
   kind: 'native' | 'gallery' | 'custom-html';
   /**
    * Plantilla de galería PROPIA de la base, cuando no es la misma que la de
-   * los eventos (hoy solo TikTok: la base es la plantilla de `luratic` y los
+   * los eventos (hoy X y TikTok; en este, la base es la plantilla de `luratic` y los
    * eventos la oficial de `tiktok`). Si falta, la base usa `PlatformSpec.gallery`.
    */
   gallery?: GalleryRef;
@@ -353,7 +353,7 @@ export function galleryRefFor(spec: PlatformSpec, role: 'base' | 'event'): Galle
   return role === 'base' ? (spec.base?.gallery ?? spec.gallery) : spec.gallery;
 }
 
-/** ¿La base usa una plantilla DISTINTA a la de los eventos? (hoy solo TikTok) */
+/** ¿La base usa una plantilla DISTINTA a la de los eventos? (hoy TikTok y X) */
 export function baseHasOwnGalleryTemplate(spec: PlatformSpec): boolean {
   const base = spec.base?.gallery;
   if (!base || !spec.gallery) return false;

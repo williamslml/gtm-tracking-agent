@@ -275,24 +275,6 @@ export async function createVariable(
   }
 }
 
-export async function updateVariable(
-  api: Api,
-  property: GtmPropertyRecord,
-  workspaceId: string,
-  variableId: string,
-  requestBody: tagmanager_v2.Schema$Variable
-): Promise<tagmanager_v2.Schema$Variable> {
-  try {
-    const { data } = await api.accounts.containers.workspaces.variables.update({
-      path: `${workspacePath(property, workspaceId)}/variables/${variableId}`,
-      requestBody,
-    });
-    return data;
-  } catch (error) {
-    throw wrapGtmError(error, `updateVariable(${property.alias})`);
-  }
-}
-
 export async function deleteVariable(
   api: Api,
   property: GtmPropertyRecord,
