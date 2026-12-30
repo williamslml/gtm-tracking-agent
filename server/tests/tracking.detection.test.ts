@@ -90,30 +90,30 @@ describe('providers (match + parse)', () => {
   });
 
   it('Meta: el hit `POST /tr/` en multipart/form-data también se detecta (real)', () => {
-    // Forma REAL capturada en producción: Meta ya no manda solo el
+    // Forma con la que Meta lo envía: ya no manda solo el
     // `GET /tr?id=…&ev=…`, también hace POST del mismo contenido como multipart.
     const body =
       '------WebKitFormBoundaryAbc123\r\n' +
       'Content-Disposition: form-data; name="id"\r\n\r\n' +
-      '891441843569202\r\n' +
+      '900000000000001\r\n' +
       '------WebKitFormBoundaryAbc123\r\n' +
       'Content-Disposition: form-data; name="ev"\r\n\r\n' +
       'PageView\r\n' +
       '------WebKitFormBoundaryAbc123\r\n' +
       'Content-Disposition: form-data; name="dl"\r\n\r\n' +
-      'https://www.sitio-de-referencia.com/apuestas-deportivas/\r\n' +
+      'https://www.sitio.test/seccion/\r\n' +
       '------WebKitFormBoundaryAbc123--\r\n';
     const request = req({ url: 'https://www.facebook.com/tr/', method: 'POST', resourceType: 'fetch', body });
     const payload = parsePayload(request);
     const parsed = metaPixelProvider.parse(request, payload);
     expect(metaPixelProvider.match(request, payload)?.confidence).toBeGreaterThanOrEqual(0.8);
-    expect(parsed.accountId).toBe('891441843569202');
+    expect(parsed.accountId).toBe('900000000000001');
     expect(parsed.event).toBe('PageView');
-    expect(parsed.params.dl).toBe('https://www.sitio-de-referencia.com/apuestas-deportivas/');
+    expect(parsed.params.dl).toBe('https://www.sitio.test/seccion/');
   });
 
   it('Meta: sin `ev` el hit se asume PageView (la base de Meta es un PageView)', () => {
-    const request = req({ url: 'https://www.facebook.com/tr?id=4419398688388885' });
+    const request = req({ url: 'https://www.facebook.com/tr?id=9000000000000002' });
     const parsed = metaPixelProvider.parse(request, parsePayload(request));
     expect(parsed.event).toBe('PageView');
   });
@@ -122,7 +122,7 @@ describe('providers (match + parse)', () => {
     // La lista del catálogo viene en snake_case (`page_view`) y el hit manda
     // `PageView`: sin normalizar, el PageView de la base se avisaba como "evento
     // no nativo" en TODAS las corridas.
-    const request = req({ url: 'https://www.facebook.com/tr?id=891441843569202&ev=PageView' });
+    const request = req({ url: 'https://www.facebook.com/tr?id=900000000000001&ev=PageView' });
     const payload = parsePayload(request);
     const parsed = metaPixelProvider.parse(request, payload);
     const hit = {

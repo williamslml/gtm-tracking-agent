@@ -1,8 +1,7 @@
 /**
  * Motor de hooks de JS (`tracking/js-hooks.ts`): la segunda fuente de evidencia
- * del QA. Los casos usan las convenciones de argumentos de cada SDK, con los
- * formatos reales que se ven en producción (referencia de Meta aportada por el
- * usuario y convenciones de `uetq`/`ttq`/`twq`/`lintrk`/`gtag`).
+ * del QA. Los casos usan las convenciones de argumentos de cada SDK
+ * (`fbq`/`uetq`/`ttq`/`twq`/`lintrk`/`gtag`), con identificadores ficticios.
  */
 import { createContext, runInContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
@@ -188,11 +187,11 @@ describe('hooks de JS', () => {
 
   it('no duplica un evento que la red ya reportó (la red gana)', () => {
     const analysis = analyzeTrackingRequests(
-      [{ url: 'https://www.facebook.com/tr?id=4419398688388885&ev=ViewContent&cd[value]=0.0000', method: 'GET' }],
+      [{ url: 'https://www.facebook.com/tr?id=9000000000000002&ev=ViewContent&cd[value]=0.0000', method: 'GET' }],
       {
         firstPartyHost: 'sitio.test',
         jsCalls: [
-          llamada('fbq', ['init', '4419398688388885']),
+          llamada('fbq', ['init', '9000000000000002']),
           llamada('fbq', ['track', 'ViewContent', { value: '0.0000' }]),
         ],
       }
