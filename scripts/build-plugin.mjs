@@ -13,6 +13,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const out = join(root, 'plugin', 'server');
 const text = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const { version } = JSON.parse(text(join(root, 'plugin', '.claude-plugin', 'plugin.json')));
+const sdk = JSON.parse(text(join(root, 'server', 'src', 'config', 'sdk-release.json')));
 const finder = createRequire(join(root, 'server', 'package.json')).resolve('@medv/finder');
 
 /** Playwright lee dos JSON desde su carpeta: aquí quedan dentro del paquete. */
@@ -84,7 +85,8 @@ export async function bundle() {
     metafile: true,
     plugins: [inlinePlaywrightJson],
     define: {
-      __SDK_SOURCE__: JSON.stringify(text(join(root, 'sdk', 'tracking-sdk.js'))),
+      // La versión publicada, no la fuente: es la que tienen los sitios.
+      __SDK_SOURCE__: JSON.stringify(text(join(root, 'sdk', 'releases', sdk.version, sdk.file))),
       __FINDER_SOURCE__: JSON.stringify(text(finder)),
       __PLUGIN_VERSION__: JSON.stringify(version),
     },

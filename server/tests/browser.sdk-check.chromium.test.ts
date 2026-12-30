@@ -18,7 +18,7 @@ vi.setConfig({ testTimeout: REAL_BROWSER_TIMEOUT_MS, hookTimeout: REAL_BROWSER_T
 
 const shared = sharedBrowser();
 const sdk = bundledSdkSource();
-const version = /__trackingSdkVersion = '([^']+)'/.exec(sdk)![1]!;
+const version = /__trackingSdkVersion\s*=\s*['"]([^'"]+)['"]/.exec(sdk)![1]!;
 const integrity = `sha384-${createHash('sha384').update(sdk).digest('base64')}`;
 let cdn: LocalServer;
 let site: LocalServer;

@@ -15,7 +15,7 @@ vi.setConfig({ testTimeout: REAL_BROWSER_TIMEOUT_MS, hookTimeout: REAL_BROWSER_T
 
 const shared = sharedBrowser();
 const sdk = bundledSdkSource();
-const version = /__trackingSdkVersion = '([^']+)'/.exec(sdk)![1]!;
+const version = /__trackingSdkVersion\s*=\s*['"]([^'"]+)['"]/.exec(sdk)![1]!;
 let site: LocalServer;
 let head = '';
 

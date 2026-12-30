@@ -1,7 +1,7 @@
 /** Construcción del SDK (sdk/build.cjs): bytes repetibles, tamaño, integridad y `--check`. */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,8 +35,18 @@ describe('construcción', () => {
     expect(buildSdk()).toEqual(buildSdk());
   });
 
-  it('el archivo de versión del plugin corresponde a la fuente actual', () => {
-    expect(buildSdk().manifest).toEqual(manifest);
+  it('el archivo de versión del plugin describe la última publicada, aunque la fuente vaya adelante', () => {
+    const { published, repository } = JSON.parse(readFileSync(join(root, 'sdk', 'release.json'), 'utf8')) as {
+      repository: string;
+      published: { version: string; commit: string; integrity: string };
+    };
+    const file = readFileSync(join(root, 'sdk', 'releases', published.version, FILE_NAME));
+    expect(manifest).toMatchObject({
+      repository,
+      ...published,
+      bytes: file.length,
+      integrity: `sha384-${createHash('sha384').update(file).digest('base64')}`,
+    });
   });
 
   it('la integridad y los tamaños describen el contenido exacto', () => {
@@ -118,93 +128,153 @@ describe('línea de comandos', () => {
     rmSync(copy, { recursive: true, force: true });
   });
 
-  const { version } = buildSdk().manifest;
-  const built = () => join(copy, 'sdk', 'releases', version, FILE_NAME);
-  const publish = (commit: string | null) =>
+  const PENDING = '9.0.0';
+  const at = (...parts: string[]) => join(copy, 'sdk', ...parts);
+  const built = (version: string) => at('releases', version, FILE_NAME);
+  const json = <T>(path: string) => JSON.parse(readFileSync(path, 'utf8')) as T;
+  const news = (version: string) => ({ version, level: 'optional', note: 'x' });
+  const published = { version: manifest.version, commit: manifest.commit, integrity: manifest.integrity };
+  const setSource = (version: string, extra = '') =>
+    writeFileSync(at('tracking-sdk.js'), `window.__trackingSdkVersion = '${version}'; window.tracker = {};${extra}\n`);
+  const integrityOf = (version: string) =>
+    `sha384-${createHash('sha384')
+      .update(readFileSync(built(version)))
+      .digest('base64')}`;
+  const setRelease = (value: { version: string; commit: string; integrity: string } | null) =>
     writeFileSync(
-      join(copy, 'sdk', 'release.json'),
-      JSON.stringify({
-        repository: 'prueba/sdk',
-        published: commit && { version, commit },
-        sizeLimits: { bytes: 60000, gzipBytes: 19500 },
-      })
+      at('release.json'),
+      JSON.stringify({ ...json<object>(join(root, 'sdk', 'release.json')), published: value })
     );
-  const changeSource = () =>
+  const setNews = (versions: string[], pending?: string) =>
     writeFileSync(
-      join(copy, 'sdk', 'tracking-sdk.js'),
-      `${readFileSync(join(copy, 'sdk', 'tracking-sdk.js'), 'utf8')}\nwindow.__otro = 1;\n`
+      at('changelog.json'),
+      JSON.stringify({ ...(pending && { pending: news(pending) }), versions: versions.map(news) })
     );
+  /** Una versión pendiente, con su novedad y sin su archivo. */
+  const prepare = (extra = '') => {
+    setSource(PENDING, extra);
+    setNews([published.version], PENDING);
+  };
+  /** Los pasos de quien publica, con el commit que se indique. */
+  const publish = (commit: string) => {
+    prepare();
+    expect(run('--release-file')).toMatchObject({ stderr: '', status: 0 });
+    setRelease({ version: PENDING, commit, integrity: integrityOf(PENDING) });
+    setNews([PENDING, published.version]);
+  };
+  const snapshot = () =>
+    ['sdk', 'server']
+      .flatMap((folder) => readdirSync(join(copy, folder), { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name))
+      .sort()
+      .map((path): [string, string] => [path, readFileSync(path, 'utf8')]);
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', '-c', 'core.autocrlf=false', ...args], {
       cwd: copy,
       encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
 
-  it('--check acepta el archivo actual', () => {
+  it('--check acepta el repositorio como está', () => {
     expect(run('--check')).toMatchObject({ stderr: '', status: 0 });
   });
 
-  it('--check falla si la fuente cambió sin reconstruir, y reconstruir lo arregla', () => {
-    publish(null);
-    expect(run().status).toBe(0);
-    changeSource();
-    const before = readFileSync(target(), 'utf8');
-    const failed = run('--check');
-    expect(failed.status).toBe(1);
-    expect(failed.stderr).toContain('no coincide con la fuente');
-    expect(readFileSync(target(), 'utf8')).toBe(before);
-
-    expect(run().status).toBe(0);
-    expect(readFileSync(target(), 'utf8')).not.toBe(before);
-    expect(run('--check').status).toBe(0);
-    const written = JSON.parse(readFileSync(target(), 'utf8')) as SdkManifest;
-    expect(written.integrity).toBe(`sha384-${createHash('sha384').update(readFileSync(built())).digest('base64')}`);
+  it('con una versión pendiente, construir y comprobar no cambia ningún archivo ni lo que instala el plugin', () => {
+    prepare();
+    const before = snapshot();
+    for (const args of [[], ['--check']]) {
+      const result = run(...args);
+      expect(result).toMatchObject({ stderr: '', status: 0 });
+      expect(result.stdout).toContain(`SDK ${PENDING} (pendiente de publicar)`);
+      expect(result.stdout).toContain(`SDK ${published.version} (publicado)`);
+    }
+    expect(snapshot()).toEqual(before);
+    expect(json(target())).toEqual(manifest);
   });
 
-  it('al publicar, la guía muestra el código de instalación de esa versión; sin publicar, no cambia', () => {
-    const guide = () => readFileSync(join(copy, 'sdk', 'README.md'), 'utf8').replace(/\r\n/g, '\n');
-    const before = guide();
-    publish(null);
-    expect(run().status).toBe(0);
-    expect(guide()).toBe(before);
-    publish(COMMIT);
-    expect(run().status).toBe(0);
-    expect(guide()).toContain(`prueba/sdk@${COMMIT}/sdk/releases/${version}/${FILE_NAME}`);
-    expect(guide()).toContain(manifest.integrity);
-    expect(run('--check').status).toBe(0);
-    writeFileSync(join(copy, 'sdk', 'README.md'), guide().replace(COMMIT, 'b'.repeat(40)));
-    expect(run('--check').status).toBe(1);
-  });
-
-  it('no construye una versión sin su novedad', () => {
-    writeFileSync(
-      join(copy, 'sdk', 'changelog.json'),
-      JSON.stringify({ versions: [{ version: '1.0.0', level: 'optional', note: 'x' }] })
-    );
+  it('la pendiente se valida: tamaño, novedad y que sea posterior a la publicada', () => {
+    prepare(`window.x = '${'a'.repeat(70_000)}';`);
+    expect(run('--check')).toMatchObject({ status: 1, stderr: expect.stringContaining('creció más de 10 %') });
+    prepare();
+    setNews([published.version]);
+    expect(run('--check')).toMatchObject({ status: 1, stderr: expect.stringContaining('en pending') });
+    setNews(['1.0.0'], PENDING);
     expect(run()).toMatchObject({ status: 1, stderr: expect.stringContaining('Falta la novedad') });
+    setSource('1.0.0');
+    expect(run()).toMatchObject({ status: 1, stderr: expect.stringContaining('es anterior a la publicada') });
+  });
+
+  it('--release-file escribe solo el archivo pendiente, y --check avisa si después cambia la fuente', () => {
+    prepare();
+    const before = snapshot();
+    expect(run('--release-file').status).toBe(0);
+    const after = new Map(snapshot());
+    for (const [path, content] of before) expect(after.get(path)).toBe(content);
+    expect(after.size).toBe(before.length + 1);
+    expect(readFileSync(built(PENDING), 'utf8')).toContain(`tracking-sdk ${PENDING}`);
+    expect(run('--check').status).toBe(0);
+
+    prepare('window.otro = 1;');
+    expect(run('--check')).toMatchObject({ status: 1, stderr: expect.stringContaining('no coincide con la fuente') });
+    expect(run('--release-file').status).toBe(0);
+    expect(run('--check').status).toBe(0);
+  });
+
+  it('al publicar, el plugin y la guía pasan a esa versión', () => {
+    const guide = () => readFileSync(at('README.md'), 'utf8').replace(/\r\n/g, '\n');
+    publish(COMMIT);
+    expect(run('--check')).toMatchObject({ status: 1, stderr: expect.stringContaining('npm run sdk:build') });
+    expect(run().status).toBe(0);
+    const written = json<SdkManifest>(target());
+    expect(written).toMatchObject({ version: PENDING, commit: COMMIT });
+    expect(written.integrity).toBe(
+      `sha384-${createHash('sha384')
+        .update(readFileSync(built(PENDING)))
+        .digest('base64')}`
+    );
+    expect(guide()).toContain(`@${COMMIT}/sdk/releases/${PENDING}/${FILE_NAME}`);
+    expect(guide()).toContain(written.integrity);
+    expect(run('--check').status).toBe(0);
+    writeFileSync(at('README.md'), guide().replace(COMMIT, 'b'.repeat(40)));
+    expect(run('--check').status).toBe(1);
   });
 
   it('una versión publicada no se reescribe', () => {
     publish(COMMIT);
-    changeSource();
-    const before = readFileSync(built(), 'utf8');
-    const failed = run();
-    expect(failed.status).toBe(1);
-    expect(failed.stderr).toContain('ya está publicada');
-    expect(readFileSync(built(), 'utf8')).toBe(before);
+    expect(run().status).toBe(0);
+    setSource(PENDING, 'window.otro = 1;');
+    const before = readFileSync(built(PENDING), 'utf8');
+    for (const args of [[], ['--check'], ['--release-file']])
+      expect(run(...args)).toMatchObject({ status: 1, stderr: expect.stringContaining('ya está publicada') });
+    expect(readFileSync(built(PENDING), 'utf8')).toBe(before);
   });
 
-  it('--release exige un commit que contenga ese archivo', () => {
-    publish(null);
-    expect(run('--check', '--release').stderr).toContain('Falta el commit');
+  it('un archivo publicado que cambió se detecta, también con otra versión pendiente', () => {
+    prepare();
+    writeFileSync(built(published.version), `${readFileSync(built(published.version), 'utf8')}window.otro = 1;\n`);
+    const before = readFileSync(target(), 'utf8');
+    for (const args of [[], ['--check'], ['--release-file']])
+      expect(run(...args)).toMatchObject({ status: 1, stderr: expect.stringContaining('no coincide con la huella') });
+    expect(readFileSync(target(), 'utf8')).toBe(before);
+  });
+
+  it('no sigue sin una versión publicada', () => {
+    setRelease(null);
+    expect(run()).toMatchObject({ status: 1, stderr: expect.stringContaining('Falta la versión publicada') });
+  });
+
+  it('--release exige que el commit publicado contenga ese archivo, también con otra versión pendiente', () => {
     git('init', '-q');
     git('commit', '-q', '--allow-empty', '-m', 'vacío');
-    publish(git('rev-parse', 'HEAD'));
-    expect(run('--release').status).toBe(1);
+    prepare();
+    setRelease({ ...published, commit: git('rev-parse', 'HEAD') });
+    expect(run('--release')).toMatchObject({ status: 1, stderr: expect.stringContaining('no contiene') });
     git('add', 'sdk/releases');
     git('commit', '-q', '-m', 'sdk');
-    publish(git('rev-parse', 'HEAD'));
+    setRelease({ ...published, commit: git('rev-parse', 'HEAD') });
     expect(run('--release')).toMatchObject({ stderr: '', status: 0 });
-    expect(JSON.parse(readFileSync(target(), 'utf8')).commit).toBe(git('rev-parse', 'HEAD'));
+    expect(run('--check', '--release').status).toBe(0);
+    expect(json<SdkManifest>(target()).commit).toBe(git('rev-parse', 'HEAD'));
   });
 });
