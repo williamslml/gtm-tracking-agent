@@ -47,7 +47,13 @@ function blindSpots(
   const customHtml = active(part).filter(
     (tag) => tag.type === 'html' && !isSdkInstallTag(tag) && !extractSdkEventName(tag)
   );
+  const javascript = (part.variable ?? []).filter((variable) => variable.type === 'jsm');
   return [
+    ...(javascript.length > 0
+      ? [
+          `Datos personales en ${javascript.length} variable(s) de JavaScript: se revisa su código, no el valor que devuelve.`,
+        ]
+      : []),
     ...(dynamic.length > 0
       ? [`Nombre y llegada de ${dynamic.length} evento(s) de GA4: su nombre sale de una variable.`]
       : []),

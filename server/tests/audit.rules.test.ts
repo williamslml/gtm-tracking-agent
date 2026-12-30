@@ -503,6 +503,94 @@ describe('SDK', () => {
   });
 });
 
+describe('lo que no es un problema', () => {
+  const ev = (name: string, overrides: Tag = {}): Tag => ({
+    tagId: '1',
+    ...ga4Event(name),
+    firingTriggerId: [ALL_PAGES],
+    ...overrides,
+  });
+
+  it('una variable nombrada en la nota de un tag ni falta ni está en uso', () => {
+    const tag = [ev('compra', { notes: 'antes usaba {{X}}' })];
+    expect(of(audit({ tag }), 'referencia-rota')).toEqual([]);
+    const variable = [{ variableId: '1', name: 'X', type: 'c' }];
+    expect(of(audit({ tag, variable }), 'variable-sin-uso')).toHaveLength(1);
+  });
+
+  it('lo que le falta a un tag en pausa no urge, y se dice todo lo que falta', () => {
+    const broken = { firingTriggerId: ['99'], setupTag: [{ tagName: 'Z' }] };
+    const evidence = expect.stringMatching(/triggers que no existen: 99.*tags que no existen: «Z»/);
+    expect(of(audit({ tag: [ev('compra', broken)] }), 'referencia-rota')).toMatchObject([
+      { severity: 'alta', evidence },
+    ]);
+    expect(of(audit({ tag: [ev('compra', { ...broken, paused: true })] }), 'referencia-rota')).toMatchObject([
+      { severity: 'baja', evidence },
+    ]);
+  });
+
+  it.each([
+    ['lead', 'load'],
+    ['chat', 'cart'],
+    ['step_1', 'step_2'],
+  ])('%s y %s son eventos distintos', (a, b) => {
+    expect(of(audit({ tag: [ev(b)] }, known(a)), 'nombre-incoherente')).toEqual([]);
+  });
+
+  it('un error al escribir un nombre largo sí se marca', () => {
+    expect(of(audit({ tag: [ev('purchse')] }, known('purchase')), 'nombre-incoherente')).toHaveLength(1);
+  });
+
+  it('actualizar el consentimiento no es definir su valor inicial', () => {
+    const cookies = (command: string) => ({
+      tag: [
+        ev('compra'),
+        {
+          tagId: '2',
+          name: 'Cookies',
+          type: 'html',
+          firingTriggerId: [ALL_PAGES],
+          parameter: html(`<script>gtag('consent', '${command}', { ad_storage: 'denied' });</script>`),
+        },
+      ],
+    });
+    expect(of(audit(cookies('update')), 'consentimiento-sin-valor-inicial')).toHaveLength(1);
+    expect(of(audit(cookies('default')), 'consentimiento-sin-valor-inicial')).toEqual([]);
+  });
+
+  it('el aviso de cookies no espera el consentimiento que él mismo define', () => {
+    const tag = [{ tagId: '1', name: 'Cookiebot', type: 'cvt_1_2', firingTriggerId: [CONSENT_INIT] }];
+    expect(of(audit({ tag }), 'consentimiento-sin-configurar')).toEqual([]);
+  });
+
+  it('un SDK más nuevo que el del plugin no se pide actualizar', () => {
+    setSdkReleaseForTests({
+      repository: 'prueba/sdk',
+      commit: 'b'.repeat(40),
+      version: '2.0.0',
+      file: 'tracking-sdk.js',
+      integrity: 'x',
+    });
+    expect(of(audit({ tag: [sdkTag(sdkUrl('3.0.0'))] }), 'sdk')).toEqual([]);
+    expect(of(audit({ tag: [sdkTag(sdkUrl('1.0.0'))] }), 'sdk')).toHaveLength(1);
+    setSdkReleaseForTests(null);
+  });
+});
+
+describe('código de las variables', () => {
+  const js = (javascript: string): Version => ({
+    variable: [{ variableId: '1', name: 'dato', type: 'jsm', parameter: [template('javascript', javascript)] }],
+  });
+  it('marca lo riesgoso y lo que no se entiende, y calla con lo normal', () => {
+    expect(of(audit(js('function() { return eval(location.hash); }')), 'javascript-riesgoso')).toMatchObject([
+      { severity: 'alta', confidence: 'comprobado', entity: { kind: 'variable', name: 'dato' } },
+    ]);
+    expect(of(audit(js('function() { return ; ')), 'javascript-riesgoso')).toMatchObject([{ confidence: 'por revisar' }]);
+    for (const fine of ['function() { return {{Page Path}}.length; }', '() => 1', 'function() { return 1; };\n'])
+      expect(of(audit(js(fine)), 'javascript-riesgoso')).toEqual([]);
+  });
+});
+
 describe('Knowledge', () => {
   const version: Version = { tag: [{ tagId: '1', ...ga4Event('registro_web'), firingTriggerId: [ALL_PAGES] }] };
   it('un evento que no está se marca por revisar; sin Knowledge no se afirma nada', () => {

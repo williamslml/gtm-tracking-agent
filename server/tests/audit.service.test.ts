@@ -83,6 +83,11 @@ describe('lo que no se pudo revisar', () => {
       type: 'html',
       parameter: [{ type: 'template', key: 'html', value: '<script>x()</script>' }],
     });
+    container.addVariable({
+      name: 'Dato',
+      type: 'jsm',
+      parameter: [{ type: 'template', key: 'javascript', value: 'function() { return 1; }' }],
+    });
     container.publishWorkspace();
     const report = await auditProperty(ALIAS, { checkSite: false });
     expect(detect).not.toHaveBeenCalled();
@@ -93,6 +98,7 @@ describe('lo que no se pudo revisar', () => {
       /no tiene GA4 vinculado/,
       /su nombre sale de una variable/,
       /Datos personales en 1 tag/,
+      /Datos personales en 1 variable\(s\) de JavaScript/,
     ])
       expect(unreviewed(report)).toMatch(text);
   });

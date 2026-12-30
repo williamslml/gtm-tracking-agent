@@ -3,8 +3,8 @@
  * hallazgos. Nunca leen ni escriben en GTM, y lo que no pueden comprobar lo marcan «por revisar».
  */
 import type { tagmanager_v2 } from 'googleapis';
-import { groupedTriggerIds, references } from '../catalog/config-fingerprint.js';
-import { readSdkSource } from '../config/sdk-release.js';
+import { groupedTriggerIds, references, referencesOf } from '../catalog/config-fingerprint.js';
+import { compareVersions, readSdkSource, sdkRelease } from '../config/sdk-release.js';
 import type { Knowledge } from '../gtm/knowledge.js';
 import { suggestPlatforms } from '../gtm/platform-suggestions.js';
 import { fixedPersonalData, isPersonalName } from '../gtm/personal-data.js';
@@ -273,7 +273,7 @@ function unusedAndInactive({ version, now = new Date() }: AuditContent): Finding
   ]);
   const unusedTriggers = (version.trigger ?? []).filter((trigger) => !usedTriggers.has(trigger.triggerId ?? ''));
   const usedVariables = new Set(
-    referencesIn([
+    [
       version.tag,
       version.trigger,
       version.variable,
@@ -281,7 +281,7 @@ function unusedAndInactive({ version, now = new Date() }: AuditContent): Finding
       version.transformation,
       version.gtagConfig,
       version.zone,
-    ])
+    ].flatMap((list) => (list ?? []).flatMap((item: object) => referencesOf(item)))
   );
   const unusedVariables = (version.variable ?? []).filter((variable) => !usedVariables.has(variable.name ?? ''));
   for (const [kind, unused] of [
@@ -315,8 +315,8 @@ function brokenReferences({ version }: AuditContent): Finding[] {
   const triggerIds = new Set((version.trigger ?? []).map((trigger) => trigger.triggerId));
   const tagNames = new Set((version.tag ?? []).map((tag) => tag.name));
   const isKnown = (name: string) => variables.has(name) || name.startsWith('_');
-  const check = (entity: Finding['entity'], raw: unknown, isActive: boolean) => {
-    const missing = referencesIn(raw).filter((name) => !isKnown(name));
+  const check = (entity: Finding['entity'], raw: Tag | Trigger | tagmanager_v2.Schema$Variable, isActive: boolean) => {
+    const missing = [...new Set(referencesOf(raw))].filter((name) => !isKnown(name));
     const [uncertain, broken] = [
       missing.filter((name) => COMMON_BUILT_INS.test(name)),
       missing.filter((name) => !COMMON_BUILT_INS.test(name)),
@@ -351,13 +351,13 @@ function brokenReferences({ version }: AuditContent): Finding[] {
     if (lost.length > 0 || lostTags.length > 0) {
       findings.push({
         rule: 'referencia-rota',
-        severity: 'alta',
+        severity: tag.paused === true ? 'baja' : 'alta',
         confidence: 'comprobado',
         entity: tagEntity(tag),
-        evidence:
-          lost.length > 0
-            ? `Usa triggers que no existen: ${lost.join(', ')}.`
-            : `Depende de tags que no existen: ${listNames(lostTags)}.`,
+        evidence: [
+          ...(lost.length > 0 ? [`Usa triggers que no existen: ${lost.join(', ')}.`] : []),
+          ...(lostTags.length > 0 ? [`Depende de tags que no existen: ${listNames(lostTags)}.`] : []),
+        ].join(' '),
         impact: 'Puede no activarse cuando se espera.',
         fix: 'Asígnale un trigger o un tag que exista.',
       });
@@ -368,6 +368,14 @@ function brokenReferences({ version }: AuditContent): Finding[] {
   for (const variable of version.variable ?? [])
     check({ kind: 'variable', id: variable.variableId ?? null, name: nameOf(variable) }, variable, true);
   return findings;
+}
+
+/** Un error al escribir, no otro nombre: `lead` y `load`, o `step_1` y `step_2`, son eventos distintos. */
+function looksMistyped(name: string, known: string): boolean {
+  const withoutNumbers = (text: string) => text.replace(/\d+/g, '#');
+  if (withoutNumbers(name) === withoutNumbers(known)) return false;
+  const length = Math.max(name.length, known.length);
+  return length >= 6 && levenshteinDistance(known, name) <= (length < 10 ? 1 : 2);
 }
 
 const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -398,7 +406,7 @@ function names({ version, knowledge }: AuditContent): Finding[] {
     if (known.includes(name)) continue;
     const intended =
       known.find((other) => plain(other) === plain(name)) ??
-      known.find((other) => levenshteinDistance(other, name) <= 2);
+      known.find((other) => looksMistyped(name, other));
     findings.push({
       rule: intended ? 'nombre-incoherente' : 'evento-fuera-de-knowledge',
       severity: intended ? 'media' : 'baja',
@@ -415,6 +423,46 @@ function names({ version, knowledge }: AuditContent): Finding[] {
     });
   }
   return findings;
+}
+
+/** El código de una variable de JavaScript, con los mismos patrones que el de un tag. */
+function customJavaScript({ version }: AuditContent): Finding[] {
+  return (version.variable ?? []).flatMap((variable) => {
+    const code = variable.type === 'jsm' ? variable.parameter?.find((item) => item.key === 'javascript')?.value : null;
+    if (!code) return [];
+    const { errors, warnings } = validateCustomHTML(`<script>(${code.trim().replace(/;$/, '')}\n)</script>`, {
+      es5: false,
+    });
+    const entity: Finding['entity'] = { kind: 'variable', id: variable.variableId ?? null, name: nameOf(variable) };
+    return [
+      ...(warnings.length > 0
+        ? [
+            {
+              rule: 'javascript-riesgoso',
+              severity: 'alta',
+              confidence: 'comprobado',
+              entity,
+              evidence: `Usa código riesgoso: ${warnings.map((warning) => warning.split(': ').slice(1).join(': ')).join(', ')}.`,
+              impact: 'Puede ejecutar contenido no confiable o romper la página.',
+              fix: 'Reescríbela sin ese patrón o usa un tipo de variable de GTM.',
+            } satisfies Finding,
+          ]
+        : []),
+      ...(errors.length > 0
+        ? [
+            {
+              rule: 'javascript-riesgoso',
+              severity: 'media',
+              confidence: 'por revisar',
+              entity,
+              evidence: 'El código no se pudo interpretar como JavaScript.',
+              impact: 'Si tiene un error, la variable llega vacía.',
+              fix: 'Revísalo en la vista previa de GTM.',
+            } satisfies Finding,
+          ]
+        : []),
+    ];
+  });
 }
 
 function customHtml({ version }: AuditContent): Finding[] {
@@ -508,8 +556,16 @@ function consent({ version }: AuditContent): Finding[] {
     name: version.container?.publicId ?? 'Contenedor',
   };
   const findings: Finding[] = [];
+  const definesConsent = (tag: Tag) =>
+    (tag.firingTriggerId ?? []).some(
+      (id) =>
+        id === '2147479572' ||
+        canonicalTriggerType(version.trigger?.find((item: Trigger) => item.triggerId === id)?.type) === 'consentinit'
+    );
+  // Lo que se activa al definir el consentimiento es el propio aviso de cookies: no lo espera.
   const unset = sends.filter(
     (tag) =>
+      !definesConsent(tag) &&
       !GOOGLE_TYPES.has(tag.type ?? '') &&
       (!tag.consentSettings?.consentStatus || /^not_?set$/i.test(tag.consentSettings.consentStatus))
   );
@@ -527,17 +583,11 @@ function consent({ version }: AuditContent): Finding[] {
   }
   const setsDefault = tags.some(
     (tag) =>
-      /gtag\(\s*['"]consent['"]/.test(htmlOf(tag)) ||
-      flatten(tag.parameter).some((item) => /(ad|analytics)_storage/.test(`${item.key} ${item.value}`))
+      // `update` cambia lo que eligió la persona; no es el valor inicial.
+      /['"]consent['"]\s*,\s*['"]default['"]/.test(htmlOf(tag)) ||
+      flatten(tag.parameter).some((item) => item.key !== 'html' && /(ad|analytics)_storage/.test(`${item.key} ${item.value}`))
   );
-  const onConsentInit = tags.some((tag) =>
-    (tag.firingTriggerId ?? []).some(
-      (id) =>
-        id === '2147479572' ||
-        canonicalTriggerType(version.trigger?.find((item: Trigger) => item.triggerId === id)?.type) === 'consentinit'
-    )
-  );
-  if (!setsDefault && !onConsentInit) {
+  if (!setsDefault && !tags.some(definesConsent)) {
     findings.push({
       rule: 'consentimiento-sin-valor-inicial',
       severity: 'media',
@@ -602,6 +652,8 @@ function trackingSdk({ version }: AuditContent): Finding[] {
       'Revisa su código o vuelve a instalar el SDK.'
     );
   }
+  // Uno más nuevo que el del plugin no se corrige bajándolo.
+  if (source.version && compareVersions(source.version, sdkRelease().version) >= 0) return [];
   return source.kind === 'other-version'
     ? add(
         'baja',
@@ -645,6 +697,7 @@ const RULES = [
   trackingSdk,
   eventsBeforeSdk,
   customHtml,
+  customJavaScript,
   personalData,
   consent,
   names,

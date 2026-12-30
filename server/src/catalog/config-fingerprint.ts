@@ -89,6 +89,15 @@ export const references = (value: unknown): string[] =>
     (match) => JSON.parse(`"${match[1]!}"`) as string
   );
 
+interface Named {
+  name?: unknown;
+  notes?: unknown;
+}
+
+/** Variables que usa un tag, un trigger o una variable al funcionar: lo que diga su nombre o su nota no cuenta. */
+export const referencesOf = ({ name: _name, notes: _notes, ...config }: Named): string[] =>
+  references(config);
+
 /** Triggers que agrupa otro trigger. */
 export const groupedTriggerIds = (trigger: tagmanager_v2.Schema$Trigger | undefined): string[] => {
   const walk = (parameters: tagmanager_v2.Schema$Parameter[] | undefined): string[] =>

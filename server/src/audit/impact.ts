@@ -1,6 +1,6 @@
 /** Qué se afecta al borrar, pausar o editar algo: quién lo usa, directa o indirectamente, y qué eventos dependen de ello. */
 import type { tagmanager_v2 } from 'googleapis';
-import { groupedTriggerIds, references } from '../catalog/config-fingerprint.js';
+import { groupedTriggerIds, referencesOf } from '../catalog/config-fingerprint.js';
 import { readWatchlist } from '../ga4/watchlist.js';
 import { isManagedEntity, stripAgentPrefix } from '../gtm/attribution.js';
 import { getGtmClient, getProperty, type GtmPropertyRecord } from '../gtm/client.js';
@@ -126,8 +126,8 @@ export function dependentsOf(version: Version, { type, id }: Ref): Dependent[] {
   }
   const name = version.variable?.find((item) => item.variableId === id)?.name;
   if (!name) return [];
-  const reads = (value: unknown) =>
-    references(value).some((used) => stripAgentPrefix(used.trim()) === stripAgentPrefix(name));
+  const reads = (value: Parameters<typeof referencesOf>[0]) =>
+    referencesOf(value).some((used) => stripAgentPrefix(used.trim()) === stripAgentPrefix(name));
   const add = (kind: EntityType, entity: { name?: string | null }, entityId: string) =>
     found.push({ type: kind, id: entityId, name: nameOf(entity, entityId), use: 'lee su valor' });
   for (const tag of version.tag ?? []) if (reads(tag)) add('tag', tag, tag.tagId ?? '');
