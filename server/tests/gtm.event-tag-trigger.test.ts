@@ -1,4 +1,4 @@
-/** Trigger de un tag de evento: Page View en vez de Initialization, que puede adelantarse al SDK. */
+/** Trigger de un tag de evento: nunca Initialization, que puede adelantarse al SDK. Sin trigger, Page View. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../src/gtm/attribution.js', () => ({
@@ -105,31 +105,27 @@ describe('resolveEventTagFiringTrigger', () => {
     expect(result).toEqual({ firingTriggerIds: ['trg-page'] });
   });
 
-  it('reemplaza el trigger de inicialización por un Page View existente sin filtros', async () => {
-    const client = fakeClient({
-      listTriggers: vi.fn().mockResolvedValue([INIT_TRIGGER, PAGE_VIEW_TRIGGER]),
-    });
-    const result = await resolveEventTagFiringTrigger(client, property, 'demo', 'ws1', EVENT_HTML, ['trg-init']);
-    expect(result).toEqual({ firingTriggerIds: ['trg-page'], replacedTriggerIds: ['trg-init'] });
+  it.each([
+    ['el trigger de inicialización del contenedor', ['trg-init']],
+    ['uno de inicialización junto a un Page View', ['trg-init', 'trg-page']],
+    ['la inicialización integrada, que GTM no lista', ['2147479573']],
+    ['la inicialización del consentimiento', ['2147479572']],
+  ])('rechaza un tag de evento con %s', async (_case, ids) => {
+    const client = fakeClient({ listTriggers: vi.fn().mockResolvedValue([INIT_TRIGGER, PAGE_VIEW_TRIGGER]) });
+    await expect(resolveEventTagFiringTrigger(client, property, 'demo', 'ws1', EVENT_HTML, ids)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(client.createTrigger).not.toHaveBeenCalled();
   });
 
-  it('de un mix init + Page View se queda solo con el Page View', async () => {
-    const client = fakeClient({
-      listTriggers: vi.fn().mockResolvedValue([INIT_TRIGGER, PAGE_VIEW_TRIGGER]),
-    });
-    const result = await resolveEventTagFiringTrigger(client, property, 'demo', 'ws1', EVENT_HTML, [
-      'trg-init',
-      'trg-page',
-    ]);
-    expect(result).toEqual({ firingTriggerIds: ['trg-page'], replacedTriggerIds: ['trg-init'] });
+  it('rechaza también el que llama a tracker.registerEvent sin window', async () => {
+    const client = fakeClient({ listTriggers: vi.fn().mockResolvedValue([INIT_TRIGGER]) });
+    await expect(resolveEventTagFiringTrigger(client, property, 'demo', 'ws1', '<script>tracker.registerEvent({ name: "x" })</script>', ['trg-init'])).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
   });
 
   it('ignora un Page View con filtros (no es "All Pages") y crea el propio', async () => {
     const client = fakeClient({
       listTriggers: vi.fn().mockResolvedValue([INIT_TRIGGER, PAGE_VIEW_FILTERED]),
     });
-    const result = await resolveEventTagFiringTrigger(client, property, 'demo', 'ws1', EVENT_HTML, ['trg-init']);
+    const result = await resolveEventTagFiringTrigger(client, property, 'demo', 'ws1', EVENT_HTML, undefined);
     expect(result.firingTriggerIds).toEqual(['trg-page-new']);
     expect(result.createdTriggerId).toBe('trg-page-new');
     expect(client.createTrigger).toHaveBeenCalledWith(property, 'ws1', {

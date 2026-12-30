@@ -102,7 +102,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 - Un dato del evento se lee con una variable de capa de datos: `type: 'v'`, `name: 'event_data.<parámetro>'`, `dataLayerVersion: '2'`, y se usa como `{{DataLayer - <parámetro>}}`.
 - `parameter` acepta listas y mapas anidados.
 - El JavaScript que GTM compila (los `<script>` de un `html` sin `type` o con `type` de JavaScript, y la variable `jsm`) es ES5 con las reglas del modo estricto, sin agregar `"use strict"` a lo guardado. No se exige a lo que se carga con `src` ni a `<script>` de otro tipo. El código de un `<script type="module">` se rechaza. Si no lo es, no se escribe y el error dice qué sobra, en qué línea y cómo escribirlo. `gtm_update_tag` lo revisa solo cuando cambia el código.
-- En un tag de evento, el servidor envuelve el código en `<script>` si falta y cambia Initialization por Page View, porque en Init el SDK todavía no existe.
+- En un tag de evento (el que llama a `registerEvent` o usa `window.tracker`), el servidor envuelve el código en `<script>` si falta. `gtm_create_tag` y `gtm_update_tag` lo rechazan con un trigger de inicialización o de consentimiento, porque en ese momento el SDK todavía no existe; sin trigger, pone Page View. El tag del SDK no entra en esta regla. La auditoría marca los que ya están así.
 - `type: 'gallery'` con `platform` y `tagRole` (`base` o `event`) usa la plantilla instalada de esa plataforma. El modelo nunca escribe el tipo `cvt_`.
 
 ## Plataformas de destino

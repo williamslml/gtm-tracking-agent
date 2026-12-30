@@ -11,6 +11,8 @@ import { isBaseTag } from '../gtm/tagging-style-qa.js';
 import { mapGtmParameters } from '../gtm/parameter-mapper.js';
 import { canonicalTriggerType, extractSdkEventName, extractTagEventName, isSdkInstallTag } from '../gtm/tagging-style.js';
 import { stripAgentPrefix } from '../gtm/attribution.js';
+import { firesBeforeSdk } from '../gtm/event-tag-trigger.js';
+import { isEventTagHtml } from '../gtm/mappers.js';
 import { levenshteinDistance } from '../lib/similarity.js';
 import { validateCustomHTML } from '../security/validator.js';
 
@@ -414,7 +416,23 @@ function trackingSdk({ version }: AuditContent): Finding[] {
     : add('baja', 'comprobado', installed[0]!, 'Carga el SDK desde otra dirección.', 'Depende de que ese servidor siga activo: no lo apagues.', 'Migra este sitio a jsDelivr cuando te convenga.');
 }
 
-const RULES = [duplicateDestinations, brokenReferences, trackingSdk, customHtml, personalData, consent, names, unusedAndInactive];
+function eventsBeforeSdk({ version }: AuditContent): Finding[] {
+  const typeOf = (id: string) => version.trigger?.find((trigger) => trigger.triggerId === id)?.type;
+  return activeTags(version)
+    .filter((tag) => isEventTagHtml(htmlOf(tag)) && (tag.firingTriggerId ?? []).some((id) => firesBeforeSdk(id, typeOf(id))))
+    .map((tag) => ({
+      rule: 'sdk',
+      severity: 'alta',
+      confidence: 'comprobado',
+      entity: tagEntity(tag),
+      tagIds: idsOf([tag]),
+      evidence: 'Registra eventos en el SDK y se activa al iniciar la página.',
+      impact: 'Puede ejecutarse antes que el SDK: falla y el evento no se mide.',
+      fix: 'Cambia su trigger por Page View, Dom Ready o uno de interacción.',
+    }));
+}
+
+const RULES = [duplicateDestinations, brokenReferences, trackingSdk, eventsBeforeSdk, customHtml, personalData, consent, names, unusedAndInactive];
 const RANK: Record<Severity, number> = { alta: 0, media: 1, baja: 2 };
 
 export const sortFindings = (findings: Finding[]) =>

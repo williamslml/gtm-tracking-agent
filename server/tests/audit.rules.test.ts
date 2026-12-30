@@ -216,6 +216,11 @@ describe('datos personales', () => {
 });
 
 describe('SDK', () => {
+  it.each(['2147479573', '2147479572', '10'])('marca un tag que registra eventos al iniciar (trigger %s)', (triggerId) => {
+    const findings = audit({ tag: [{ tagId: '1', name: 'Registro', type: 'html', firingTriggerId: [triggerId], parameter: sdkEvent('registro') }, sdkTag(sdkUrl('2.0.0'))], trigger: [{ triggerId: '10', name: 'Inicio', type: 'init' }] });
+    expect(of(findings, 'sdk')).toMatchObject([{ severity: 'alta', confidence: 'comprobado', entity: { id: '1' } }]);
+  });
+
   const event: Tag = { tagId: '1', name: 'Registro', type: 'html', firingTriggerId: ['10'], parameter: sdkEvent('registro') };
   const sdk = (...tag: Tag[]) => of(audit({ tag, trigger: [click('10')] }), 'sdk');
 

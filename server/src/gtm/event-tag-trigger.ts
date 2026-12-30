@@ -2,7 +2,7 @@
  * Trigger de los tags de EVENTO (los que llaman a `window.tracker.registerEvent(...)`, ver
  * sdk/README.md). Van en **Page View** (`type: 'PAGEVIEW'`).
  *
- * Solo se reemplaza **Init**: corre en el mismo instante que el tag del SDK y puede adelantarse a él. Dom
+ * Se rechazan **Init** y el de consentimiento: corren antes que el tag del SDK o a la vez. Dom
  * Ready, Window Loaded y los triggers de interacción se respetan, porque la secuencia `gtm.js` →
  * `gtm.dom` → `gtm.load` es fija e Init siempre va antes.
  *
@@ -12,7 +12,7 @@
  * La garantía es estructural, no una espera. Si el SDK nunca carga (CDN bloqueado, adblock), el propio
  * tag del SDK avisa por consola a los 5 s.
  *
- * Lo resuelve el servidor y no el modelo: el reemplazo de Init queda en el registro.
+ * Lo comprueba el servidor y no el modelo.
  */
 import type { tagmanager_v2 } from 'googleapis';
 import { ensureAgentFolder, recordAgentEntity } from './attribution.js';
@@ -30,18 +30,15 @@ export const EVENT_TAG_TRIGGER_NAME = 'Page View - All Pages';
 const isTriggerType = (type: string | null | undefined, expected: string): boolean =>
   (type ?? '').toUpperCase() === expected.toUpperCase();
 
-/**
- * Único trigger que se reemplaza: **Init**, que corre en el mismo instante del
- * `gtm.js` y puede disparar antes que el propio tag del SDK (el que define el
- * buzón de arranque) — ahí el tag de evento tiraría
- * `TypeError: ... reading 'registerEvent'`. Page View, Dom Ready, Window Loaded
- * y los triggers de interacción se respetan: en todos ellos el buzón ya existe
- * (Init es anterior en la secuencia fija de GTM).
- */
-const BEFORE_SDK_TRIGGER_TYPES = ['INIT'];
+/** «Consent Initialization» e «Initialization» integrados: GTM no los incluye al listar los triggers. */
+const BUILT_IN_BEFORE_SDK = ['2147479572', '2147479573'];
 
-const isBeforeSdkTrigger = (type: string | null | undefined): boolean =>
-  BEFORE_SDK_TRIGGER_TYPES.some((candidate) => isTriggerType(type, candidate));
+/**
+ * Si el trigger dispara antes de que exista `window.tracker`: un tag de evento ahí tiraría
+ * `TypeError: ... reading 'registerEvent'`.
+ */
+export const firesBeforeSdk = (triggerId: string, type: string | null | undefined): boolean =>
+  BUILT_IN_BEFORE_SDK.includes(triggerId) || isTriggerType(type, 'INIT') || isTriggerType(type, 'CONSENTINIT');
 
 /**
  * ¿El tag es un tag de evento (registra eventos en el SDK)? Siempre por el
@@ -62,9 +59,9 @@ export interface ResolveEventTagFiringTriggerResult {
 
 /**
  * Devuelve los `firingTriggerId` que el tag debe usar de verdad: los mismos
- * que pidió el modelo si ya son triggers posteriores resolubles en el workspace,
- * o el trigger "Page View - All Pages" (existente sin filtros, o creado aquí) si el tag es de evento y venía apuntado a la inicialización (o a un id
- * que no existe en el workspace).
+ * que pidió el modelo si son triggers resolubles en el workspace, o el trigger
+ * "Page View - All Pages" (existente sin filtros, o creado aquí) si el tag es de evento y no trae uno que exista.
+ * Lanza si alguno dispara antes que el SDK.
  */
 export async function resolveEventTagFiringTrigger(
   client: GtmClient,
@@ -79,13 +76,14 @@ export async function resolveEventTagFiringTrigger(
 
   const triggers = await client.listTriggers(property, workspaceId);
   const byId = new Map(triggers.map((trigger) => [trigger.triggerId ?? '', trigger]));
+  if (requested.some((id) => firesBeforeSdk(id, byId.get(id)?.type))) {
+    throw new AppError('VALIDATION_ERROR', 'Un tag que registra eventos en el SDK no puede activarse al iniciar la página: el SDK todavía no existe. Manda en firingTriggerId un trigger de Page View, Dom Ready o de interacción.');
+  }
   // Un id que no resuelve contra el workspace (stale, de otro workspace o
   // inventado) no se conserva: un firingTriggerId inexistente es un tag que
   // nunca dispara, y el error de GTM al crear el tag sería mucho menos claro
-  // que reemplazarlo acá. Init tampoco (ver `BEFORE_SDK_TRIGGER_TYPES`). Page
-  // View, Dom Ready, Window Loaded y los triggers de interacción (Click, Custom
-  // Event, Form Submit, etc.) se respetan tal cual.
-  const validIds = requested.filter((id) => byId.has(id) && !isBeforeSdkTrigger(byId.get(id)?.type));
+  // que reemplazarlo acá.
+  const validIds = requested.filter((id) => byId.has(id));
 
   if (validIds.length > 0) {
     const replacedTriggerIds = requested.filter((id) => !validIds.includes(id));
@@ -94,7 +92,7 @@ export async function resolveEventTagFiringTrigger(
       : { firingTriggerIds: validIds };
   }
 
-  // Sin trigger propio resoluble (o solo Init): hace falta el de Page View.
+  // Sin trigger propio resoluble: hace falta el de Page View.
   const reusable = triggers.find(
     (trigger) => isTriggerType(trigger.type, 'PAGEVIEW') && (trigger.filter?.length ?? 0) === 0
   );
@@ -117,7 +115,7 @@ export async function resolveEventTagFiringTrigger(
 
   log.warn(
     { propertyAlias, workspaceId, requested, pageViewTriggerId, created: Boolean(createdTriggerId) },
-    'tag de evento apuntado a Init: se reemplazó por "Page View - All Pages"'
+    'tag de evento sin un trigger que exista: se usó "Page View - All Pages"'
   );
 
   return {
