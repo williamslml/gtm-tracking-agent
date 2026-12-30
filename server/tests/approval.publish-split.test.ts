@@ -10,7 +10,8 @@ import {
 } from '../src/approval/publish-split.js';
 import { sdkRelease } from '../src/config/sdk-release.js';
 import { getPauseReasons, recordAgentEntity } from '../src/gtm/attribution.js';
-import { setSdkCheck } from '../src/gtm/client.js';
+import { readWorkspace } from '../src/approval/workspace-snapshot.js';
+import { getGtmClient, getProperty, setSdkCheck } from '../src/gtm/client.js';
 import { gtm_pause_tag } from '../src/mcp/tools/gtm-write.tools.js';
 import { markPendingItemsRejected } from '../src/approval/rejections.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
@@ -94,6 +95,72 @@ describe('separación', () => {
     await recordAgentEntity(ALIAS, 'trigger', foreign.tagId!);
     expect(await split()).toMatchObject({ toPublish: [], toPause: [] });
   });
+});
+
+describe('tags en secuencia', () => {
+  /** «compra» aprobado, que activa antes a «previo». */
+  async function sequence(previous: { qa?: boolean } = {}) {
+    const before = await addEvent(container, 'previo', { qa: true, ...previous });
+    const main = await addEvent(container, 'compra', {
+      tag: { setupTag: [{ tagName: 'GA4 previo', stopOnSetupFailure: true }] },
+      qa: true,
+    });
+    return { before, main };
+  }
+
+  it('con toda la secuencia aprobada pasa', async () => {
+    await sequence();
+    expect(await held()).toEqual({});
+  });
+
+  it('si un tag de la secuencia queda en pausa, el evento espera; también a través de otro', async () => {
+    const { before, main } = await sequence({ qa: false });
+    const last = await addEvent(container, 'final', {
+      tag: { teardownTag: [{ tagName: 'GA4 compra' }] },
+      qa: true,
+    });
+    const other = await addEvent(container, 'otro', { qa: true });
+    expect(await held()).toEqual({
+      [before.tagId]: 'qa-pending',
+      [main.tagId]: 'sequence-paused',
+      [last.tagId]: 'sequence-paused',
+    });
+    expect(ids((await split()).toPublish)).toEqual([other.tagId]);
+  });
+
+  it('un tag ajeno en pausa también cuenta, y al reactivarlo el evento pasa sin repetir la prueba', async () => {
+    const foreign = container.addTag({ name: 'Ajeno', type: 'html', paused: true });
+    const main = await addEvent(container, 'compra', { tag: { setupTag: [{ tagName: 'Ajeno' }] }, qa: true });
+    expect(await held()).toEqual({ [main.tagId]: 'sequence-paused' });
+    tag(foreign.tagId!).paused = false;
+    expect(await held()).toEqual({});
+  });
+
+  it('dos tags que se nombran entre sí no se quedan dando vueltas', async () => {
+    const { before, main } = await sequence();
+    tag(before.tagId).setupTag = [{ tagName: 'GA4 compra' }];
+    await passQa(container, before.tagId);
+    await passQa(container, main.tagId);
+    expect(await held()).toEqual({});
+    tag(main.tagId).paused = true;
+    expect(await held()).toEqual({ [main.tagId]: 'paused-by-person', [before.tagId]: 'sequence-paused' });
+  });
+
+  it('lo que ya está publicado así no se apaga', async () => {
+    container.addTag({ name: 'Ajeno', type: 'html', paused: true });
+    await addEvent(container, 'compra', { tag: { setupTag: [{ tagName: 'Ajeno' }] } });
+    container.publishWorkspace();
+    expect(await held()).toEqual({});
+  });
+});
+
+it('una plantilla que solo usa una variable también se lee: la prueba vale igual en el workspace', async () => {
+  container.addGalleryTemplate({ owner: 'x', repository: 'y', galleryTemplateId: 'AB12', templateData: 'código' });
+  const workspace = await readWorkspace(getGtmClient(), await getProperty(ALIAS), workspaceId());
+  expect(workspace.templates).toEqual([]);
+  container.addVariable({ name: 'Con plantilla', type: 'cvt_AB12' });
+  const again = await readWorkspace(getGtmClient(), await getProperty(ALIAS), workspaceId());
+  expect(again.templates).toMatchObject([{ templateData: 'código' }]);
 });
 
 describe('lo que cambió después de aprobarse vuelve a esperar', () => {

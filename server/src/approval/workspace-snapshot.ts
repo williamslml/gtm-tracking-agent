@@ -6,7 +6,7 @@ export interface WorkspaceEntities {
   tags: tagmanager_v2.Schema$Tag[];
   triggers: tagmanager_v2.Schema$Trigger[];
   variables: tagmanager_v2.Schema$Variable[];
-  /** Solo si algún tag usa una plantilla. */
+  /** Solo si algún tag o alguna variable usa una plantilla. */
   templates: tagmanager_v2.Schema$CustomTemplate[];
 }
 
@@ -22,9 +22,10 @@ export async function readWorkspace(
     client.listTriggers(property, workspaceId),
     client.listVariables(property, workspaceId),
   ]);
-  if (!tags.some((tag) => tag.type?.startsWith('cvt_'))) return { tags, triggers, variables, templates: [] };
+  if (![...tags, ...variables].some((item) => item.type?.startsWith('cvt_')))
+    return { tags, triggers, variables, templates: [] };
   const templates = await Promise.all(
-    (await client.listTemplates(property, workspaceId)).map((template) =>
+    (await client.listTemplates(property, workspaceId)).map(async (template) =>
       template.templateData || !template.templateId
         ? template
         : client.getTemplate(property, workspaceId, template.templateId)
