@@ -3,14 +3,15 @@
  * (browser/live-traffic-guard.ts): el hit de la plataforma se captura y se
  * verifica, pero NUNCA llega a la plataforma; y el envío del formulario nunca
  * llega al sitio. Sin salida a internet: `public.test` es el sitio y
- * `www.google-analytics.com` se resuelve a un servidor local que cuenta lo que
- * le llega (tiene que quedar en cero).
+ * las plataformas se resuelven a un servidor local que cuenta lo que le llega (tiene
+ * que quedar en cero). LinkedIn está porque los de Google y Meta van en la lista HSTS del
+ * navegador y no llegarían ni sin la guarda.
  */
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const LOCAL_HOSTS = new Set(['public.test', 'www.google-analytics.com', 'www.facebook.com']);
+const LOCAL_HOSTS = new Set(['public.test', 'www.google-analytics.com', 'px.ads.linkedin.com']);
 
 vi.mock('../src/lib/ssrf-guard.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../src/lib/ssrf-guard.js')>();
@@ -32,6 +33,7 @@ vi.mock('../src/lib/ssrf-guard.js', async (importOriginal) => {
   };
 });
 
+import { gotoPublicUrl, newGuardedContext } from '../src/browser/navigation-guard.js';
 import { closeAllQaSessions, runLiveCheck } from '../src/browser/runner.js';
 import { REAL_BROWSER_TIMEOUT_MS, sharedBrowser } from './helpers/browser.js';
 
@@ -65,7 +67,7 @@ beforeAll(async () => {
       return;
     }
     const ga = `http://www.google-analytics.com:${platformPort}`;
-    const meta = `http://www.facebook.com:${platformPort}`;
+    const linkedin = `http://px.ads.linkedin.com:${platformPort}`;
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(`
       <form id="pedido" method="post" action="/api/pedido"><input name="email"><button id="enviar">Enviar</button></form>
@@ -79,9 +81,9 @@ beforeAll(async () => {
             .then((body) => { if (body.success) navigator.sendBeacon('${ga}/g/collect?v=2&tid=G-TEST123&en=lead', ''); })
             .catch(() => {});
         });
-        // Hit de GA4 al cargar (page_view) y uno de Meta por imagen.
+        // Hit de GA4 al cargar (page_view) y uno de LinkedIn por imagen.
         navigator.sendBeacon('${ga}/g/collect?v=2&tid=G-TEST123&en=page_view', '');
-        new Image().src = '${meta}/tr?id=123&ev=PageView';
+        new Image().src = '${linkedin}/collect?pid=123';
         document.getElementById('comprar').addEventListener('click', () => {
           navigator.sendBeacon('${ga}/g/collect?v=2&tid=G-TEST123', 'en=purchase&ep.metodo=tarjeta');
           fetch('/api/carrito', { method: 'POST', body: '{"sku":1}' }).catch(() => {});
@@ -113,6 +115,16 @@ afterAll(async () => {
 });
 
 describe('validación en vivo con un navegador real', () => {
+  it('control: sin la guarda, los envíos sí llegan a la plataforma y al sitio', async () => {
+    const context = await newGuardedContext(await launcher());
+    const page = await context.newPage();
+    await gotoPublicUrl(page, `${siteOrigin}/`);
+    await page.click('#comprar');
+    await expect.poll(() => platformHits, { timeout: 15_000 }).toEqual(['GET /collect?pid=123']);
+    await expect.poll(() => sitePosts, { timeout: 15_000 }).toEqual(['POST /api/carrito']);
+    await context.close();
+  });
+
   it('verifica el hit de GA4 con su evento sin que llegue a la plataforma, ni el POST al sitio', async () => {
     const result = await runLiveCheck(
       {
