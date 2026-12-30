@@ -209,6 +209,25 @@ describe('al aprobar la prueba', () => {
     expect(note(requirementId).split('| plan | sin confirmar | Ana |')).toHaveLength(2);
   });
 
+  it('publicar no borra los parámetros de una tabla que un editor alineó con espacios', async () => {
+    const { requirementId } = await open();
+    const { itemId } = await approved(requirementId, 'contacto');
+    await onQaApproved([itemId]);
+    const file = clientPath('Cliente', 'work', requirementId, `${requirementId}.md`);
+    writeFileSync(
+      file,
+      note(requirementId).replace(
+        '| Parámetro | Valores posibles |\n|---|---|\n| canal |',
+        '| Parámetro   | Valores posibles |\n| ----------- | ---------------- |\n| canal       |'
+      )
+    );
+    expect(note(requirementId)).toContain('| canal       |');
+    container.publishWorkspace();
+    await onPublished(ALIAS);
+    expect(note(requirementId)).toContain('| Estado | Publicado |');
+    expect(note(requirementId)).toContain('| canal | ejemplos: chat |');
+  });
+
   it('sin registro de lo que escribió el plugin, no quita ninguna fila', async () => {
     const { requirementId } = await open();
     const { itemId } = await approved(requirementId, 'contacto');

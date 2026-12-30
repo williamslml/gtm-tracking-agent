@@ -12,7 +12,6 @@ import {
   inertText,
   keepAdditions,
   listSections,
-  parseTable,
   readOwnTable,
   readSection,
   readSectionTable,
@@ -132,9 +131,9 @@ export function readEvent(text: string, heading: string): EventSection | null {
   if (body === null) return null;
   const separator = heading.indexOf(' · ');
   const fields = fieldsOf(readOwnTable(body, ['Dato', 'Valor']));
-  const start = body.indexOf('| Parámetro |');
-  const parameters = start < 0 ? null : parseTable(body.slice(start));
-  if (start >= 0 && !parameters)
+  const parameters = findTable(body, 'Parámetro');
+  // Un editor de notas alinea las tablas con espacios: el encabezado no siempre está escrito igual.
+  if (!parameters && /^\s*\|\s*Parámetro\s*\|/m.test(body))
     throw new AppError(
       'VALIDATION_ERROR',
       `La tabla de parámetros de «${heading}» está incompleta: le falta la línea |---|---| debajo del encabezado. Agrégala en la nota del requerimiento e inténtalo nuevamente.`
