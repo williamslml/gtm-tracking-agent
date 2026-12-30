@@ -66,7 +66,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
 |---|---|---|---|---|---|---|
-| Qué medir, cambiar o quitar, y dónde | Todo el trabajo | El pedido y la conversación | Si no hay pedido o es «mide todo» | Lo que más importa en ese sitio, como opciones | El registro de cada cambio | No se escribe nada |
+| Qué medir, cambiar o quitar, y dónde | Todo el trabajo | El pedido, la conversación y, para medir un sitio o unas rutas, su inventario | Si no hay pedido. Con un sitio, una sección o unas rutas no se pregunta antes: se revisa y se propone | «¿Qué quieres medir y en qué sitio?»; con un alcance, la propuesta por ruta con lo recomendado marcado | El registro de cada cambio | No se escribe nada |
 | Propiedad | No tocar otro contenedor | El pedido, la dirección, las propiedades | Si el sitio o el nombre no la definen | Por nombre y dominio | No hace falta guardarlo | No se escribe |
 | Ruta de una página que nombró | Abrir la página correcta | El pedido, los enlaces del sitio, el catálogo | Si no aparece en el sitio o hay dos posibles | Las que encontraste, o la dirección o la ruta con un ejemplo | El registro del cambio | No se crea esa parte |
 | Alcance de un componente repetido | No medir de más ni de menos | El pedido, el sitio | Si no hay pistas de si es una instancia, una página o todas | Las tres opciones con lo que medirían | El registro del cambio | Solo la instancia que describió, y se dice |
