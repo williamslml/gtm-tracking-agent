@@ -116,7 +116,7 @@ async function sitemapUrls(browser: Browser, origin: string): Promise<string[]> 
       }
     };
     const found = await read(`${origin}/sitemap.xml`);
-    const nested = found.filter((url) => /\.xml$/i.test(url) && url.startsWith(origin)).slice(0, 3);
+    const nested = found.filter((url) => /\.xml$/i.test(url) && URL.parse(url)?.origin === origin).slice(0, 3);
     for (const url of nested) found.push(...(await read(url)));
     return found.filter((url) => !/\.xml$/i.test(url)).slice(0, 500);
   } finally {

@@ -1,7 +1,7 @@
 /** Inventario de rutas de una propiedad registrada: una tienda y un consultorio, con navegador real. */
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
-const HOSTS = vi.hoisted(() => new Set(['public.test']));
+const HOSTS = vi.hoisted(() => new Set(['public.test', 'otro.test']));
 vi.mock('../src/lib/ssrf-guard.js', async (importOriginal) => {
   const { guardWithLocalHosts } = await import('./helpers/browser.js');
   return guardWithLocalHosts(await importOriginal<typeof import('../src/lib/ssrf-guard.js')>(), HOSTS);
@@ -45,6 +45,8 @@ const shared = sharedBrowser();
 let shop: LocalServer;
 let clinic: LocalServer;
 let requests: string[] = [];
+let outside: LocalServer;
+let outsideRequests = 0;
 const serve = (pages: Record<string, string>, extra: Record<string, () => [number, string, string]> = {}) =>
   localServer((request, response) => {
     const path = request.url!.split('?')[0]!;
@@ -57,9 +59,13 @@ const serve = (pages: Record<string, string>, extra: Record<string, () => [numbe
   });
 
 beforeAll(async () => {
+  outside = await localServer((_request, response) => {
+    outsideRequests += 1;
+    response.writeHead(200, { 'content-type': 'application/xml' }).end('<urlset></urlset>');
+  });
   shop = await serve(SHOP, {
     '/tienda/pedidos': () => [302, '/tienda/cuenta', ''],
-    '/sitemap.xml': () => [200, '', `<urlset><url><loc>http://public.test/tienda/desde-el-mapa</loc></url></urlset>`],
+    '/sitemap.xml': () => [200, '', `<urlset><url><loc>http://public.test/tienda/desde-el-mapa</loc></url><sitemap><loc>http://public.test:${shop.port}@otro.test:${outside.port}/mapa.xml</loc></sitemap></urlset>`],
   });
   clinic = await serve(CLINIC);
 });
@@ -69,6 +75,7 @@ beforeEach(() => {
 afterAll(async () => {
   await shared.close();
   shop.close();
+  outside.close();
   clinic.close();
 });
 
@@ -93,6 +100,8 @@ it('recorre la tienda, abre lo que solo muestra contenido y no pulsa ni deja esc
   expect(requests.filter((line) => !line.startsWith('GET'))).toEqual([]);
   expect(requests).not.toContain('GET /otra-area');
   expect(progress).toHaveBeenCalled();
+  // Una dirección que solo empieza como la del sitio es de otro.
+  expect(outsideRequests).toBe(0);
 
   const home = byPath.get('/tienda')!;
   expect(home.viewports).toEqual(['desktop', 'mobile']);
