@@ -307,10 +307,7 @@ export async function describeBlockedItem(
 ): Promise<{ item: PendingItemRecord; fingerprint: string; summary: string }> {
   const item = requireOwn(await getPendingItem(itemId), propertyAlias);
   if (item.qaStatus !== 'manual_required') {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      'Solo se aprueba a mano un evento que el QA no pudo probar porque el sitio lo bloqueó.'
-    );
+    throw new AppError('VALIDATION_ERROR', 'Solo se aprueba a mano un evento que el QA no pudo comprobar.');
   }
   const { tags, triggers, variables, templates } = await read(item.workspaceId);
   const content = { tag: tags, trigger: triggers, variable: variables, customTemplate: templates };

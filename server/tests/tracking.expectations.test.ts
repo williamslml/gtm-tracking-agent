@@ -1,6 +1,6 @@
 /** Lo esperado de una plataforma se compara con lo que ella envía de verdad. */
 import { expect, it } from 'vitest';
-import { checkPlatformExpectations } from '../src/tracking/expectations.js';
+import { checkPlatformExpectations, countMatchingHits } from '../src/tracking/expectations.js';
 import { analyzeTrackingRequests } from '../src/tracking/registry.js';
 import type { TrackingHit } from '../src/tracking/types.js';
 
@@ -59,4 +59,20 @@ it('verifica el envío de GA4 que lleva el evento en la URL y el cuerpo vacío, 
   expect(check('&en=button_click&ep.section=otra')[0]).toContain('no trae los parámetros esperados');
   expect(check('&en=page_view')[0]).toContain('llegó con otro evento');
   expect(check('&en=page_view', '')[0]).toContain('ILEGIBLE');
+});
+
+it('una llamada al píxel sin su envío no aprueba: queda sin comprobar', () => {
+  const expected = [{ platform: 'meta' as const, event: 'Lead' }];
+  const called = { ...hit, platform: 'meta', event: 'Lead', mechanism: 'js' } as TrackingHit;
+  const sent = { ...called, mechanism: 'img' } as TrackingHit;
+
+  expect(checkPlatformExpectations([called], expected)).toEqual([expect.stringMatching(/^Sin comprobar: .*meta/)]);
+  expect(countMatchingHits([called], expected)).toBe(0);
+  // Un envío de otro evento tampoco lo demuestra.
+  expect(checkPlatformExpectations([called, { ...sent, event: 'PageView' }], expected)[0]).toMatch(/^Sin comprobar/);
+  // Si tampoco se llamó con lo esperado, el problema es del tag.
+  expect(checkPlatformExpectations([{ ...called, event: 'Otro' }], expected)[0]).toMatch(/No se vio ningún hit/);
+
+  expect(checkPlatformExpectations([called, sent], expected)).toEqual([]);
+  expect(countMatchingHits([called, sent], expected)).toBe(1);
 });

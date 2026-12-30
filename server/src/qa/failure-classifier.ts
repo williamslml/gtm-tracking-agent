@@ -10,6 +10,7 @@ import type { QASuiteResult } from '../browser/types.js';
 import { looksLikeExternalBlock } from '../browser/external-block.js';
 import { PREVIEW_NOT_SERVED } from '../browser/route-interceptor.js';
 import { PAGE_PROBLEMS_SEPARATOR } from '../browser/qa-checks.js';
+import { SEND_NOT_SEEN } from '../tracking/expectations.js';
 import { NOT_EMITTED_BY_CONFIG, UNATTRIBUTABLE } from '../browser/attribution.js';
 
 export const MAX_RETRIES_PER_ITEM = 3;
@@ -18,6 +19,7 @@ export type FailureCategory =
   | 'external_block'
   | 'preview_not_served'
   | 'unattributable'
+  | 'send_not_seen'
   | 'selector_not_found'
   | 'misconfigured_trigger_or_dynamic_render'
   | 'empty_parameter'
@@ -137,6 +139,17 @@ function classify(result: QASuiteResult, attempt: number): FailureClassification
   if (own) return needsReview(own[1], cause);
   if (OWN_NOT_FIRED.test(cause)) {
     return retryOrGiveUp(attempt, 'misconfigured_trigger_or_dynamic_render', `${cause} Se vuelve a intentar.`, cause);
+  }
+
+  // El píxel recibió la llamada y su envío no se vio: puede faltar tiempo o que no se deje ver.
+  const contract = /^Contrato por plataforma: (.*)$/s.exec(cause)?.[1];
+  if (contract?.split('; ').every((problem) => problem.startsWith(SEND_NOT_SEEN))) {
+    return retryOrGiveUp(
+      attempt,
+      'send_not_seen',
+      'El envío a la plataforma todavía no se vio salir. Se vuelve a intentar.',
+      'Sin comprobar: la página llamó al píxel con el evento, pero no se vio salir el envío. Compruébalo con la vista previa de GTM: si sale, apruébalo a mano; si no, revisa el tag.'
+    );
   }
 
   // Falla del contrato por plataforma (`tracking/expectations.ts`): el hit no apareció, o apareció sin el

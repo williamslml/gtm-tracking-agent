@@ -299,6 +299,7 @@ function suiteItem(item: PendingItem, eventConfig = item.qaSpec!.eventConfig): Q
 const NOT_PASSED: Partial<Record<FailureCategory, TestEvidence['status']>> = {
   external_block: 'blocked',
   unattributable: 'blocked',
+  send_not_seen: 'blocked',
   preview_not_served: 'not_run',
   invalid_test: 'not_run',
   emitter_failed: 'not_run',
@@ -350,7 +351,9 @@ async function persistAndClassify(
   const qaStatus =
     classification.action === 'retry'
       ? 'pending'
-      : ['external_block', 'preview_not_served', 'unattributable'].includes(classification.category ?? '')
+      : ['external_block', 'preview_not_served', 'unattributable', 'send_not_seen'].includes(
+            classification.category ?? ''
+          )
         ? 'manual_required'
         : classification.action;
   // `result.error` es el mensaje crudo de Playwright y no se muestra tal cual. `classification.reason` es la

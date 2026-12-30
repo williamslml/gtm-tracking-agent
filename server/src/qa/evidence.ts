@@ -3,7 +3,7 @@ import type { QaEvidenceResult } from '../browser/qa-evidence.js';
 import { matchesDataLayerEntry } from '../browser/datalayer.js';
 import type { QASpec } from '../gtm/types.js';
 import { cleanForReport } from '../lib/redact.js';
-import { checkPlatformExpectations, sameEvent } from '../tracking/expectations.js';
+import { checkPlatformExpectations, isSent, sameEvent } from '../tracking/expectations.js';
 import type { TrackingHit } from '../tracking/types.js';
 import { cleanValue } from './clean-value.js';
 import type { TestEvidence } from './evidence-types.js';
@@ -50,7 +50,7 @@ function dataLayerValues(result: QaEvidenceResult, spec: QASpec): Record<string,
 
 /** Un envío por plataforma: el que cumple lo esperado y, si ninguno cumple, lo que sí salió. */
 function sentHits(result: QaEvidenceResult, spec: QASpec): TrackingHit[] {
-  const hits = result.tracking?.hits ?? [];
+  const hits = (result.tracking?.hits ?? []).filter(isSent);
   const expected = (spec.platformExpectations ?? []).map((expectation) => {
     const own = hits.filter((hit) => hit.platform === expectation.platform);
     return own.find((hit) => checkPlatformExpectations([hit], [expectation]).length === 0) ?? own[0];

@@ -5,6 +5,8 @@
 import { describe, it, expect } from 'vitest';
 import { classifyFailure, MAX_RETRIES_PER_ITEM } from '../src/qa/failure-classifier.js';
 import type { QASuiteResult } from '../src/browser/types.js';
+import { checkPlatformExpectations } from '../src/tracking/expectations.js';
+import type { TrackingHit } from '../src/tracking/types.js';
 
 function result(overrides: Partial<QASuiteResult>): QASuiteResult {
   return {
@@ -110,6 +112,23 @@ describe('classifyFailure', () => {
       action: 'approved',
       reason: expect.stringMatching(/No se repitió porque la prueba hizo un envío real/),
     });
+  });
+
+  it('un píxel llamado sin envío visto se reintenta y después queda para comprobar a mano', () => {
+    const unseen = checkPlatformExpectations(
+      [{ platform: 'meta', event: 'Lead', mechanism: 'js', params: {} } as TrackingHit],
+      [{ platform: 'meta', event: 'Lead' }]
+    );
+    const r = result({ error: `Contrato por plataforma: ${unseen.join('; ')}` });
+    expect(classifyFailure(r, 1)).toMatchObject({ action: 'retry', category: 'send_not_seen' });
+    expect(classifyFailure(r, MAX_RETRIES_PER_ITEM)).toMatchObject({
+      action: 'in_review',
+      category: 'send_not_seen',
+      reason: expect.stringMatching(/^Sin comprobar: .*vista previa de GTM/),
+    });
+    // Con otro problema a la vez, el tag está mal: no se aprueba a mano.
+    const mixed = result({ error: `${r.error}; No se vio ningún hit de ga4 en la red` });
+    expect(classifyFailure(mixed, MAX_RETRIES_PER_ITEM).category).toBe('misconfigured_trigger_or_dynamic_render');
   });
 
   it('nunca reintenta un parámetro vacío/undefined — va directo a needs_review', () => {
