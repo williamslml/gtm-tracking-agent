@@ -26,6 +26,9 @@ function markConsentButton(choice: ConsentChoice): boolean {
     reject:
       /^(rechaz|reject|decline|deny|denegar|refus|recus|rejeitar|no acept|(solo|sólo|only|apenas) .*(necesari|esencial|necessary|essential)|necessary only)/i,
   };
+  // Una ventana que nombra las cookies puede ser la de un pago: aceptar ahí compromete a algo más.
+  const COMMITS =
+    /\b(pag(ar|o)|compr|pedido|orden|solicitud|oferta|suscri|registr|elimin|borr|envi|cerrar (la )?sesi|pay|buy|order|purchase|checkout|request|offer|subscri|sign ?(up|out)|log ?out|register|delete|remove|send|submit)/i;
   const visible = (element: Element) => {
     const box = element.getBoundingClientRect();
     return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden';
@@ -43,9 +46,16 @@ function markConsentButton(choice: ConsentChoice): boolean {
       type === 'submit' || type === 'image' || (button?.tagName === 'BUTTON' && type !== 'button' && type !== 'reset');
     return Boolean(button && submits && (button.form ?? button.closest('form')));
   };
+  // `<html class="cookies">` o el contenedor de toda la página no son el aviso.
+  const isWholePage = (element: Element) =>
+    element === document.body ||
+    element === document.documentElement ||
+    (!element.matches('[role=dialog], [aria-modal=true]') && element.querySelector('main, nav, footer') !== null);
+  const namesOf = (element: Element) =>
+    [element.textContent, ...['value', 'aria-label', 'title'].map((name) => element.getAttribute(name))].join(' ');
   const known = [...document.querySelectorAll(KNOWN[choice])].find(visible);
   const banners = [...document.querySelectorAll(BANNERS)].filter(
-    (element) => element !== document.body && /cookie|consent/i.test(element.textContent ?? '')
+    (element) => !isWholePage(element) && /cookie|consent/i.test(element.textContent ?? '')
   );
   const found =
     known ??
@@ -55,6 +65,7 @@ function markConsentButton(choice: ConsentChoice): boolean {
         (element) =>
           visible(element) &&
           !acts(element) &&
+          !COMMITS.test(namesOf(element)) &&
           WORDS[choice].test((element.textContent || element.getAttribute('value') || '').trim())
       );
   found?.setAttribute('data-gtm-agent-consent', '');

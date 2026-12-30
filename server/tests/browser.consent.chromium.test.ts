@@ -31,11 +31,12 @@ afterAll(async () => {
   site.close();
 });
 
-const clickedOn = async (banner: string) => {
+const clickedOn = (banner: string) => clickedIn(`<div class="cookie-consent">Usamos cookies ${banner}</div>`);
+const clickedIn = async (body: string) => {
   const browser = await shared.launcher();
   const page = await (await browser.newContext()).newPage();
-  await page.setContent(`<script>window.clicked = []</script><div class="cookie-consent">Usamos cookies ${banner}</div>
-    <script>document.addEventListener('click', (e) => { e.preventDefault(); window.clicked.push(e.target.id) })</script>`);
+  await page.setContent(`${body}
+    <script>window.clicked = []; document.addEventListener('click', (e) => { e.preventDefault(); window.clicked.push(e.target.id) })</script>`);
   await answerConsent(page, 'accept');
   const clicked = await page.evaluate('window.clicked');
   await browser.close();
@@ -56,6 +57,30 @@ it.each([
 });
 
 it.each([
+  ['Aceptar y pagar'],
+  ['Aceptar pedido'],
+  ['Accept and subscribe'],
+  ['Accept offer'],
+  ['Aceptar y enviar'],
+  ['Aceptar" aria-label="Aceptar y eliminar mi cuenta'],
+])('no pulsa «%s», aunque la ventana nombre las cookies', async (text) => {
+  const [name, aria] = text.split('" aria-label="');
+  const button = `<button type="button" id="x" aria-label="${aria ?? name}">${name}</button>`;
+  expect(await clickedIn(`<div role="dialog">Confirma. Ver política de cookies ${button}</div>`)).toEqual([]);
+});
+
+it.each([
+  ['<html class="js cookies"><body>', '</body></html>'],
+  ['<div class="cookies-enabled">', '<footer>Política de cookies</footer></div>'],
+])('no toma por aviso a toda la página: %s', async (open, close) => {
+  const banner = '<div id="cookie-banner">Usamos cookies <button id="aviso">Aceptar</button></div>';
+  const page = `${open}<button id="otro">Aceptar</button><p>Cookies</p>`;
+  expect(await clickedIn(`${page}${close}`)).toEqual([]);
+  expect(await clickedIn(`${page}${banner}${close}`)).toEqual(['aviso']);
+});
+
+it.each([
+  ['«Aceptar y continuar»', '<button id="x">Aceptar y continuar</button>'],
   ['un botón suelto', '<button id="x">Aceptar</button>'],
   ['un botón de tipo button en un formulario', '<form><button type="button" id="x">Aceptar</button></form>'],
   ['un enlace con #', '<a id="x" href="#">Aceptar</a>'],
