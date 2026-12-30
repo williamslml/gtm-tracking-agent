@@ -26,6 +26,7 @@ import {
   type ContainerRoleRecord,
 } from '../src/gtm/container-roles.js';
 import {
+  duplicateDestinations,
   findDuplicateDestinations,
   grantPlatformConsent,
   listPlatformConnections,
@@ -436,6 +437,9 @@ describe('alcance de las conexiones de plataformas', () => {
     const duplicates = findDuplicateDestinations(again);
     expect(duplicates).toHaveLength(1);
     expect(duplicates[0]).toContain('se cuenta dos veces');
+    // La auditoría reconoce la propiedad por esta frase.
+    expect(duplicates[0]).toMatch(new RegExp(` desde ${tracking1} y desde ${tracking2} en `));
+    expect(duplicateDestinations(again)).toEqual([{ propertyAliases: [tracking1, tracking2], message: duplicates[0] }]);
   });
 
   it('valida el alcance propio y avisa del destino repetido sin bloquear', async () => {

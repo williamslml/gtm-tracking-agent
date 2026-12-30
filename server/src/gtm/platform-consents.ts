@@ -203,17 +203,24 @@ export async function listPlatformConnections(client?: string): Promise<ScopedPl
  * proyecto de Clarity) conectado desde más de un contenedor con alcances que
  * comparten alguna ruta: ahí el mismo evento le llega dos veces.
  */
-export function findDuplicateDestinations(connections: ScopedPlatformConnection[]): string[] {
-  const warnings: string[] = [];
+export const findDuplicateDestinations = (connections: ScopedPlatformConnection[]): string[] =>
+  duplicateDestinations(connections).map((item) => item.message);
+
+/** Lo mismo con las propiedades que comparten el destino, para no buscarlas dentro del texto. */
+export function duplicateDestinations(
+  connections: ScopedPlatformConnection[]
+): Array<{ propertyAliases: [string, string]; message: string }> {
+  const found: ReturnType<typeof duplicateDestinations> = [];
   for (let i = 0; i < connections.length; i++) {
     for (let j = i + 1; j < connections.length; j++) {
       const [a, b] = [connections[i]!, connections[j]!];
       if (a.platform !== b.platform || !a.platformId || a.platformId !== b.platformId) continue;
       if (a.propertyAlias === b.propertyAlias || !scopesIntersect(a.scope, b.scope)) continue;
-      warnings.push(
-        `${a.platformId} recibe eventos desde ${a.propertyAlias} y desde ${b.propertyAlias} en ${describeScopeText(a.scope)}. Si los dos envían el mismo evento, se cuenta dos veces.`
-      );
+      found.push({
+        propertyAliases: [a.propertyAlias, b.propertyAlias],
+        message: `${a.platformId} recibe eventos desde ${a.propertyAlias} y desde ${b.propertyAlias} en ${describeScopeText(a.scope)}. Si los dos envían el mismo evento, se cuenta dos veces.`,
+      });
     }
   }
-  return warnings;
+  return found;
 }
