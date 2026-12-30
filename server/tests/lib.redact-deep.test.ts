@@ -122,6 +122,7 @@ describe('textos', () => {
       '1%2F',
     ])
       redactSecrets(piece.repeat(200_000 / piece.length));
+    redactSecrets(`token${' '.repeat(200_000)}x`);
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 });

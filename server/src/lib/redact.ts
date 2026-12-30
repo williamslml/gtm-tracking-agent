@@ -52,7 +52,7 @@ const PATTERNS: ReadonlyArray<[RegExp, string]> = [
   [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, HIDDEN],
   // «El token es …», «Invalid token …»: solo con un tramo largo de letras y números, que un nombre no lleva.
   [
-    /(?<!\p{L})((?:token|clave|contrase[ñn]a|password|secreto?|api[ _-]?key)(?:\s+(?:es|is|era|was))?\s*:?\s+["'«`]?)(?=[\w.~+/=-]*[A-Za-z0-9]{16})(?=[\w.~+/=-]*\d)(?=[\w.~+/=-]*[A-Za-z])[\w.~+/=-]+/giu,
+    /(?<!\p{L})((?:token|clave|contrase[ñn]a|password|secreto?|api[ _-]?key)(?:\s{1,50}(?:es|is|era|was))?\s{0,50}:?\s{1,50}["'«`]?)(?=[\w.~+/=-]*[A-Za-z0-9]{16})(?=[\w.~+/=-]*\d)(?=[\w.~+/=-]*[A-Za-z])[\w.~+/=-]+/giu,
     `$1${HIDDEN}`,
   ],
   // Claves de acceso que se reconocen por su prefijo. Se exige un número para no tomar un nombre común.
