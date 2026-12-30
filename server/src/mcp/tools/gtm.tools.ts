@@ -12,6 +12,7 @@ import { validateCustomHTML } from '../../security/validator.js';
 import { stripAgentPrefix } from '../../gtm/attribution.js';
 import { gtmTagToEntity, gtmTriggerToEntity, gtmVariableToEntity } from '../../gtm/mappers.js';
 import type { Entity, EntityType, Tag, Trigger, Variable } from '../../gtm/types.js';
+import { reassignPendingItemsWorkspace } from '../../gtm/pending-items.js';
 import { childLogger } from '../../lib/logger.js';
 import { groupedTriggerIds, references } from '../../catalog/config-fingerprint.js';
 import { detectTaggingStyle, type TaggingStyleDetection } from '../../gtm/tagging-style-detection.js';
@@ -163,10 +164,14 @@ export async function gtm_find_entity_by_name(
 export async function gtm_get_or_create_active_workspace(propertyAlias: string): Promise<{ workspaceId: string }> {
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
-  if (property.activeWorkspaceId) return { workspaceId: property.activeWorkspaceId };
+  const active = property.activeWorkspaceId;
+  // Publicar o crear una versión desde la web de GTM borra el workspace.
+  if (active && (await client.listWorkspaces(property)).some((workspace) => workspace.workspaceId === active))
+    return { workspaceId: active };
 
   const workspaceId = await client.getOrCreateDefaultWorkspace(property);
   await setActiveWorkspace(propertyAlias, workspaceId);
+  if (active) await reassignPendingItemsWorkspace(propertyAlias, active, workspaceId);
   return { workspaceId };
 }
 

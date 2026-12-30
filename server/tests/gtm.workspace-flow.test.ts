@@ -9,7 +9,11 @@ import type { QASpec } from '../src/gtm/types.js';
 import { AGENT_FOLDER_NAME, listAgentManagedEntities } from '../src/gtm/attribution.js';
 import { clearActiveWorkspaceIfMatches, getProperty } from '../src/gtm/client.js';
 import { resolveDiscoveryScreenshot } from '../src/gtm/discovery-screenshot.js';
-import { getMostRecentPendingItemForEntity, listPendingItemsForWorkspace } from '../src/gtm/pending-items.js';
+import {
+  getMostRecentPendingItemForEntity,
+  getPendingItem,
+  listPendingItemsForWorkspace,
+} from '../src/gtm/pending-items.js';
 import {
   gtm_adopt_entity,
   gtm_create_isolated_workspace,
@@ -28,6 +32,8 @@ import {
   gtm_update_trigger,
 } from '../src/mcp/tools/gtm.tools.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
+
+import { addEvent } from './helpers/release.js';
 
 const ALIAS = 'sitio';
 let container: FakeContainer;
@@ -135,6 +141,17 @@ describe('workspace acumulado y aislado', () => {
     expect(await gtm_get_or_create_active_workspace(ALIAS)).toEqual({ workspaceId: ws });
     expect((await getProperty(ALIAS)).activeWorkspaceId).toBe(ws);
     expect(fakeGtm.writes()).toEqual([]);
+  });
+
+  it('si GTM borró el activo, toma el que dejó y le pasa los pendientes', async () => {
+    const { itemId } = await addEvent(container, 'compra');
+    // Una versión creada desde la web de GTM.
+    container.createVersion(ws, 'desde la web');
+    const { workspaceId } = await gtm_get_or_create_active_workspace(ALIAS);
+    expect(workspaceId).toBe(container.workspace().workspaceId);
+    expect(workspaceId).not.toBe(ws);
+    expect((await getProperty(ALIAS)).activeWorkspaceId).toBe(workspaceId);
+    expect((await getPendingItem(itemId)).workspaceId).toBe(workspaceId);
   });
 
   it('el aislado es nuevo, no cambia el activo y sus cambios no aparecen en el acumulado', async () => {
