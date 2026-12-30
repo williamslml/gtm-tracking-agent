@@ -3,7 +3,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^mcp__(?!plugin_gtm-tracking_gtm__).*([Gg][Tt][Mm]|[Tt][Aa][Gg][ _-]?[Mm][Aa][Nn][Aa][Gg][Ee][Rr]|[Ss][Tt][Aa][Pp][Ee]|navigate|goto|open_url|__open|preview_start|browser_batch|new_page|tabs|evaluate|javascript|run_code|terminal|shell|run_command|execute_command|http_request|fetch|(write|edit|create|move|delete)_file).*$",
+        "matcher": "^mcp__(?!plugin_gtm-tracking_gtm__).*([Gg][Tt][Mm]|[Tt][Aa][Gg][ _-]?[Mm][Aa][Nn][Aa][Gg][Ee][Rr]|[Ss][Tt][Aa][Pp][Ee]|navigate|go_?to|open_url|__open|preview_start|browser_batch|new_page|tabs|evaluate|javascript|run_code|terminal|shell|run_command|execute_command|start_process|__exec$|__execute$|__request$|http_request|fetch|(write|edit|create|move|delete)_file|create_text_file|replace_in_file).*$",
         "hooks": [
           {
             "type": "command",

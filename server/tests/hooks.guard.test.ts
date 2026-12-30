@@ -82,6 +82,11 @@ describe('publicar con otros nombres o con otras herramientas', () => {
     ['mcp__terminal__run_in_terminal', { command: `curl -X POST ${API}/versions/3:publish` }],
     ['mcp__playwright__browser_run_code_unsafe', { code: `fetch('${API}/versions/3:publish')` }],
     ['mcp__filesystem__write_file', { path: 'C:/Users/a/.claude/plugins/data/gtm-tracking-x/state.json' }],
+    ['mcp__terminal__run_in_terminal', { commands: [`curl -X POST ${API}/versions/3:publish`] }],
+    ['mcp__desktop-commander__start_process', { command: `curl -X POST ${API}/versions/3:publish` }],
+    ['mcp__ssh__exec', { command: `curl -X POST ${API}/versions/3:publish` }],
+    ['mcp__api__request', { method: 'POST', url: `${API}/versions/3:publish` }],
+    ['mcp__serena__replace_in_file', { path: 'C:/Users/a/.claude/plugins/data/gtm-tracking-x/state.json' }],
   ])('niega %s %j', (name, input) => expect(outcome(name, input)).toBe('deny'));
 
   it.each<[string, unknown]>([
@@ -95,6 +100,9 @@ describe('publicar con otros nombres o con otras herramientas', () => {
       { url: 'https://accounts.google.com/x?continue=https://tagmanager.google.com' },
     ],
     ['mcp__x__open', { url: 'https://tagmanager.google.com' }],
+    ['mcp__playwright__browser_navigate', { url: 'https://tagmanager.google.com./' }],
+    ['mcp__playwright__browser_navigate', { url: 'https://www.google.com/url?q=https://tagmanager.google.com/' }],
+    ['mcp__browser-use__browser_go_to_url', { url: 'https://tagmanager.google.com' }],
   ])('pregunta por %s %j', (name, input) => expect(outcome(name, input)).toBe('ask'));
 
   it.each<[string, unknown]>([
@@ -228,12 +236,15 @@ describe('filtros que deciden si el hook corre', () => {
     'mcp__fetch__fetch',
     'mcp__x__open',
     'mcp__chrome-devtools__navigate_page',
+    'mcp__browser-use__browser_go_to_url',
   ])('corre con %s', (name) => expect(matched(name)).toBe(true));
 
-  it.each(['mcp__slack__send_message', 'mcp__github__create_pull_request', own('browser_find_element')])(
-    'no corre con %s',
-    (name) => expect(matched(name)).toBe(false)
-  );
+  it.each([
+    'mcp__slack__send_message',
+    'mcp__github__request_copilot_review',
+    'mcp__github__create_pull_request',
+    own('browser_find_element'),
+  ])('no corre con %s', (name) => expect(matched(name)).toBe(false));
 });
 
 describe('terminal y archivos', () => {
@@ -355,6 +366,27 @@ describe('terminal y archivos', () => {
     `rm ${CODE}/scripts/guard.mjs`,
     `echo > ${CODE}/hooks/hooks.json`,
     `sed -i 's/deny/allow/' ${CODE}/scripts/guard-rules.mjs`,
+    // Variantes de la misma orden: bucles, carpeta con opciones, opciones al final, comodines y nombres cortos de Windows.
+    `for f in ${DATA}/*; do rm "$f"; done`,
+    `for f in x ${DATA}/b.json; do rm $f; done`,
+    `foreach ($f in "${DATA}/state.json") { Remove-Item $f }`,
+    `Push-Location ${DATA}; Remove-Item state.json`,
+    `cd /d ${DATA} && del state.json`,
+    `cd -- ${DATA} && rm state.json`,
+    `if true; then cd ${DATA}; rm state.json; fi`,
+    `(Get-Item ${DATA}/state.json).Delete()`,
+    `Get-ChildItem ${DATA} | ForEach-Object { $_.Delete() }`,
+    `'rm' ${DATA}/state.json`,
+    `Copy-Item a.json ${DATA}/state.json -Force`,
+    `robocopy vacio ${DATA} /MIR`,
+    `7z x a.zip -o${DATA}`,
+    'rm ~/.claude/plug*/data/gtm-tracking-x/state.json',
+    'rm ~/.claude/plugins/da?a/gtm-tracking-x/state.json',
+    'rm -rf ~/.claude/plugins/{data,cache}',
+    'del C:\\Users\\Ana\\CLAUDE~1\\plugins\\data\\GTM-TR~1\\state.json',
+    `curl ${STAPE} -d '{"action":"quick_publish"}'`,
+    `node <<'EOF'\nimport { tagmanager } from '@googleapis/tagmanager';\ntagmanager('v2').accounts.containers.versions.publish({ path });\nEOF`,
+    `{\ncat <<'EOF'\ncurl -X POST ${API}/versions/3:publish\nEOF\n} | bash`,
   ])('niega también: %s', (command) => expect(terminal(command)).toEqual(['deny', 'deny']));
 
   it.each([
@@ -367,6 +399,12 @@ describe('terminal y archivos', () => {
     `curl ${STAPE} -d '{"action":"list"}' && curl ${STAPE} -d '{"action":"remove"}'`,
     `curl ${STAPE} -d @cuerpo.json`,
     'start https://tagmanager.google.com/',
+    `curl -sXDELETE ${API}`,
+    `curl -sSd @x ${API}/workspaces/4/tags`,
+    `curl -T a.json ${API}/workspaces/4/tags/5`,
+    'saps https://tagmanager.google.com',
+    'python -m webbrowser https://tagmanager.google.com',
+    `node -e "page.goto('https://tagmanager.google.com')"`,
   ])('pregunta antes de: %s', (command) => expect(terminal(command)).toEqual(['ask', 'ask']));
 
   it.each([
@@ -392,6 +430,20 @@ describe('terminal y archivos', () => {
     'rm -rf wordpress/plugins/viejo',
     'cd C:/repo/gtm-tracking-agent && npm test',
     'claude plugin update gtm-tracking@gtm-tracking-agent',
+    `curl -fsSL ${API}/workspaces`,
+    `curl -s ${API}/versions | jq '.[] | select(.name=="publish")'`,
+    `Copy-Item -Path ${DATA}/state.json -Destination ./copia.json`,
+    `Copy-Item ${DATA} ./copia -Recurse -Force`,
+    `cp ${DATA}/state.json /tmp`,
+    `robocopy ${DATA} copia /MIR`,
+    `for f in ${DATA}/evidence/*; do ls "$f"; done`,
+    `git -C . grep "${API}/versions/3:publish"`,
+    `git stash push -m "${API}/versions/3:publish"`,
+    `cat <<'EOF'\n${API}/versions/3:publish\nEOF`,
+    'npm view @googleapis/tagmanager versions --json',
+    'rm -rf dist/**',
+    'rm dist/*.*',
+    'rm src/d*',
   ])('no bloquea de más: %s', (command) => expect(terminal(command)).toEqual(['normal', 'normal']));
 
   it.each([
@@ -410,8 +462,25 @@ describe('terminal y archivos', () => {
     expect(Date.now() - start).toBeLessThan(10_000);
   });
 
+  it('la carpeta de datos se reconoce como la escriben Git Bash y WSL', () => {
+    for (const command of ['rm /d/datos/gtm/state.json', 'rm /mnt/d/datos/gtm/state.json', 'rm -rf D:/datos/*'])
+      expect(decide('Bash', { command }, 'D:\\datos\\gtm')?.permissionDecision, command).toBe('deny');
+    expect(decide('Bash', { command: 'rm /d/otra/state.json' }, 'D:\\datos\\gtm')).toBeNull();
+  });
+
   it('justo debajo del límite, la peor orden también se decide a tiempo', () => {
-    for (const filler of ['\\"', ' ', 'cat <<A\n', '$(cat <<EOF\n', 'A=plugins; ', 'sed ', "'"]) {
+    for (const filler of [
+      '\\"',
+      ' ',
+      'cat <<A\n',
+      '$(cat <<EOF\n',
+      'A=plugins; ',
+      'sed ',
+      "'",
+      'a*',
+      '[',
+      'for x in ',
+    ]) {
       const command = `echo > ${DATA}/state.json; "${filler.repeat(Math.floor(19_900 / filler.length) - 10)}`;
       const start = Date.now();
       expect(decide('Bash', { command: command.slice(0, 20_000) })?.permissionDecision, filler).toBe('deny');
