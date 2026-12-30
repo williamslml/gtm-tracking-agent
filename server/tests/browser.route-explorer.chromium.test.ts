@@ -34,15 +34,18 @@ const SHOWS: Array<[string, string]> = [
   ['aria-expanded="false"', 'Envíos y devoluciones'],
   ['aria-haspopup="menu"', 'Comprar por categoría'],
   ['role="tab"', 'Comprar'],
+  ['aria-expanded="false"', 'Payments'],
 ];
+const LINK_MENU = `<a href="javascript:void(0)" aria-expanded="false" onclick="document.getElementById('sub').hidden = false">Servicios</a><div id="sub" hidden><a href="/hogar">Hogar</a></div>`;
 /** Un correo escrito para que no lo lea un robot. */
 const EMAIL = 'Hola, ana&#x200B;@ejemplo.com';
 
 beforeAll(async () => {
   site = await localServer((request, response) => {
     requests.push(`${request.method} ${decodeURIComponent(request.url!)}`);
-    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(
-      `<div id="panel">Panel</div><button type="button">${EMAIL}</button>${[...ACTS, ...SHOWS].map(([attributes, text]) => button(attributes, text)).join('')}
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    response.end(
+      `${LINK_MENU}<div id="panel">Panel</div><button type="button">${EMAIL}</button>${[...ACTS, ...SHOWS].map(([attributes, text]) => button(attributes, text)).join('')}
         <script>addEventListener('pagehide', () => fetch('/al-cerrar', { method: 'POST', keepalive: true, body: 'x' }))</script>`
     );
   });
@@ -67,6 +70,8 @@ it('abre los menús, no pulsa lo que actúa y no deja salir lo pendiente al cerr
   expect(visit.notPressed.map((item) => item.label)).toEqual(
     expect.arrayContaining(ACTS.map(([, text]) => (text === '×' ? 'Delete item' : text)))
   );
+  expect(visit.links.map((link) => new URL(link).pathname)).toContain('/hogar');
+  expect(visit.elements).toContainEqual(expect.objectContaining({ label: 'Hogar', revealedBy: 'Servicios' }));
   expect(requests).not.toContain('POST /al-cerrar');
   expect(visit.elements.map((element) => element.label)).toContain('Hola, [correo]');
 });

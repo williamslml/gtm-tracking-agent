@@ -88,7 +88,7 @@ function markTriggers(): Trigger[] {
   const CHANGES =
     /^(borrar|eliminar|quitar|vaciar|enviar|cerrar (la )?sesion|salir|desconectar(se|me)?|delete|remove|clear|empty|send|submit|(log|sign) ?(out|off))\b/;
   const BUYS =
-    /^(comprar(?! por\b)|pagar|finalizar|confirmar|(agregar|anadir|sumar) al? (carr|bols|cest)|buy|pay|check ?out|place order|order now|confirm|add to (cart|bag|basket))/;
+    /^(comprar(?! por\b)|pagar|finalizar|confirmar|(agregar|anadir|sumar) al? (carr|bols|cest)|(buy|pay|check ?out|place order|order now|confirm|add to (cart|bag|basket))\b)/;
   const plain = (text: string | null | undefined) =>
     (text ?? '')
       .normalize('NFD')
@@ -128,7 +128,7 @@ function markTriggers(): Trigger[] {
     else if (['switch', 'checkbox', 'radio'].includes(role) || ['checkbox', 'radio'].includes(type))
       reason = 'cambia un dato';
     // Un enlace a otra página se recorre como ruta, no se pulsa.
-    else if (href && !href.startsWith('#')) continue;
+    else if (href && !/^(#|javascript:)/i.test(href)) continue;
     else if (!opens) reason = 'no consta que solo muestre contenido';
     else if (
       tag !== 'summary' &&
