@@ -73,6 +73,41 @@ describe('publicar una versión preparada', () => {
     expect(published()).toEqual([]);
   });
 
+  it('si la aprobación se pierde con el diálogo abierto, no publica', async () => {
+    const { itemId } = await addEvent(container, 'compra', { qa: true });
+    const { containerVersionId } = await prepareRelease(ALIAS, { name: 'Eventos de compra' });
+    ask.mockImplementation(() =>
+      markPendingItemsRejected({
+        propertyAlias: ALIAS,
+        workspaceId: container.workspace().workspaceId,
+        itemIds: [itemId],
+      })
+    );
+    const result = await publish(containerVersionId);
+    expect(result.failed).toMatchObject({ reason: expect.stringContaining('sin validar'), unconfirmed: false });
+    expect(published()).toEqual([]);
+  });
+
+  it('si se cancela con el diálogo abierto, aunque llegue una respuesta, no publica', async () => {
+    container.addVersion({ name: 'v1' });
+    const controller = new AbortController();
+    ask.mockImplementation(async () => controller.abort());
+    await expect(
+      publishVersions([{ propertyAlias: ALIAS, containerVersionId: '1' }], {
+        ask,
+        operation: { signal: controller.signal },
+      })
+    ).rejects.toThrow();
+    expect(published()).toEqual([]);
+  });
+
+  it('sin la huella de la versión no se puede saber si cambió: no pregunta ni publica', async () => {
+    container.addVersion({ name: 'v1' }).fingerprint = undefined;
+    await expect(publish('1')).rejects.toThrow(/comprobar que la versión no cambió/);
+    expect(ask).not.toHaveBeenCalled();
+    expect(published()).toEqual([]);
+  });
+
   it('si la persona rechazó el cambio después de prepararla, no pregunta ni publica', async () => {
     const { itemId } = await addEvent(container, 'compra', { qa: true });
     const { containerVersionId } = await prepareRelease(ALIAS, { name: 'Eventos de compra' });

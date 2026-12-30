@@ -591,4 +591,21 @@ describe('publicar', () => {
     expect(data.failed).toMatchObject({ containerVersionId: '1', unconfirmed: false });
     expect(container.liveVersionId).toBeNull();
   });
+
+  it('un cliente que no puede preguntar no publica, y el error lo dice', async () => {
+    const container = await registerTestProperty('sitio');
+    container.addVersion({ name: 'v1' });
+    confirmWrites(await getProperty('sitio'), 'persona@empresa.test');
+    const { call } = await connect(null);
+    expect((await call('gtm_publish_version', versions('1'))).text).toMatch(/no puede preguntarle/);
+    expect(container.liveVersionId).toBeNull();
+  });
+
+  it('un error no repite una credencial que venía en la llamada', async () => {
+    const { call } = await connect();
+    const { error, text } = await call('gtm_review_changes', { propertyAlias: 'access_token=clave-1' });
+    expect(error).toBe(true);
+    expect(text).toContain('[oculto]');
+    expect(text).not.toContain('clave-1');
+  });
 });

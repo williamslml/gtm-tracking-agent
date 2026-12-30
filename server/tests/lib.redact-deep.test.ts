@@ -1,5 +1,8 @@
 /** Lo que un sitio deja ver en el QA, y lo que se registra o se comparte, sale sin credenciales. */
 import { describe, expect, it } from 'vitest';
+import pino from 'pino';
+import { AppError } from '../src/lib/errors.js';
+import { logger } from '../src/lib/logger.js';
 import { cleanForReport, isSecretName, redactDeep, redactSecrets } from '../src/lib/redact.js';
 
 it('oculta credenciales en cualquier nivel, también en un JSON guardado como texto', () => {
@@ -119,4 +122,14 @@ it('un valor del propio plugin se puede dejar pasar', () => {
 
 it('un informe tampoco lleva correos, aunque vayan codificados', () => {
   expect(cleanForReport('ana@x.com y ana%40x.com, token=abc')).toBe('[correo] y [correo], token=[oculto]');
+});
+
+it('el registro de un error no lleva credenciales, tampoco en la pila ni en la causa', () => {
+  const { err } = (logger as unknown as Record<symbol, { err: (error: unknown) => unknown }>)[
+    pino.symbols.serializersSym
+  ]!;
+  const error = new AppError('GTM_API_ERROR', 'token=clave-1', { cause: 'refresh_token: clave-2' });
+  expect(error.stack).toContain('clave-1');
+  for (const item of [error, new Error('token=clave-1'), 'token=clave-1'])
+    expect(JSON.stringify(err(item))).not.toMatch(/clave-/);
 });
