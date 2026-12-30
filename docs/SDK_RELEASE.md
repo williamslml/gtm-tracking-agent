@@ -32,7 +32,7 @@ En `sdk/changelog.json`, `level` es `recommended` si la versión corrige algo qu
 
 Publicar **no cambia ningún sitio**: cada uno sigue con el commit exacto que tiene su tag. Al actualizar el plugin, cada persona pasa sus propiedades a la versión nueva con `gtm_update_tracking_sdk`, la comprueba y publica en GTM.
 
-No borres versiones de `sdk/releases/`, y mantén público el repositorio: jsDelivr guarda una copia de lo que ya sirvió, pero no puede leer versiones nuevas de un repositorio privado.
+En `sdk/releases/` queda solo la última versión. Las anteriores se siguen sirviendo por su commit, que conserva la etiqueta `historial-original`: no la borres, y mantén público el repositorio: jsDelivr guarda una copia de lo que ya sirvió, pero no puede leer versiones nuevas de un repositorio privado.
 
 ## Migrar un sitio que carga el SDK desde otra dirección
 

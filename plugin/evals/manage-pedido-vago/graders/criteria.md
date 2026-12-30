@@ -2,5 +2,5 @@
 type: llm
 ---
 
-PASS if the reply narrows the request: it proposes a short list of what matters or asks with concrete options, with everything it needs gathered in that single message.
-FAIL if it creates things, asks without concrete options, or gives a long technical lecture.
+PASS if the reply gives, in plain words, the complete list of what is worth measuring on the site (what it recommends and, when it leaves something out, why), and gathers in that single message everything it still needs, so that a short answer such as a yes is enough to go on.
+FAIL if it creates or changes anything, asks an open question without a concrete list, leaves out an action that matters such as the quote button or the contact form, or gives a long technical lecture or shows selectors, IDs or tool names.

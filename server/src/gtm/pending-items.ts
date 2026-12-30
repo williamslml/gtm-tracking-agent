@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../lib/errors.js';
 import { readState, updateState, type PendingItem, type QaStatus } from '../store/state.js';
+import type { TestEvidence } from '../qa/evidence-types.js';
 import type { DiscoveryScreenshot, EntityRef, QASpec } from './types.js';
 
 export type PendingItemQaStatus = QaStatus;
@@ -16,7 +17,8 @@ export async function registerPendingItem(
   entity: EntityRef,
   qaSpec: QASpec,
   parameterDescriptions?: Record<string, string>,
-  discoveryScreenshot?: DiscoveryScreenshot | null
+  discoveryScreenshot?: DiscoveryScreenshot | null,
+  requirement: Pick<PendingItem, 'requirementId' | 'parameterValues'> = {}
 ): Promise<{ id: string }> {
   const id = randomUUID();
   updateState((state) => {
@@ -26,6 +28,10 @@ export async function registerPendingItem(
         .filter((item) => item.propertyAlias === propertyAlias && item.entityType === entity.entityType && item.entityId === entity.entityId)
         .map((item) => item.id)
     );
+    // Probar de nuevo lo mismo no lo saca de su requerimiento.
+    const previous = state.pendingItems.find((item) => replaced.has(item.id) && item.requirementId);
+    const requirementId = requirement.requirementId ?? previous?.requirementId;
+    const parameterValues = requirement.parameterValues ?? previous?.parameterValues;
     for (const contract of state.contracts) {
       if (contract.emitterItemId && replaced.has(contract.emitterItemId)) contract.emitterItemId = id;
       if (contract.receiverItemId && replaced.has(contract.receiverItemId)) contract.receiverItemId = id;
@@ -51,6 +57,8 @@ export async function registerPendingItem(
       manualApprovedBy: null,
       manualApprovedAt: null,
       discoveryScreenshot: discoveryScreenshot ?? null,
+      ...(requirementId ? { requirementId } : {}),
+      ...(parameterValues ? { parameterValues } : {}),
     });
   });
   return { id };
@@ -67,7 +75,8 @@ export async function updatePendingItemQaResult(
   id: string,
   qaStatus: PendingItemQaStatus,
   lastQaResult: unknown,
-  testedFingerprint: string | null = null
+  testedFingerprint: string | null = null,
+  evidence?: TestEvidence[]
 ): Promise<void> {
   updateState((state) => {
     const item = state.pendingItems.find((candidate) => candidate.id === id);
@@ -75,6 +84,7 @@ export async function updatePendingItemQaResult(
     item.qaStatus = qaStatus;
     item.lastQaResult = lastQaResult;
     item.testedFingerprint = testedFingerprint;
+    if (evidence) item.evidence = evidence;
     if (qaStatus === 'approved') {
       item.reviewedAt = new Date().toISOString();
       item.approvedFingerprint = testedFingerprint;
@@ -98,8 +108,13 @@ export async function reopenPendingItem(id: string): Promise<void> {
       manualApprovedBy: null,
       manualApprovedAt: null,
     } satisfies Partial<PendingItem>);
+    delete item.evidence;
   });
 }
+
+/** La evidencia vale solo para la configuración que se probó. */
+export const currentEvidence = (item: PendingItem, fingerprint: string | null): TestEvidence[] =>
+  (item.evidence ?? []).filter((evidence) => evidence.fingerprint === fingerprint);
 
 export async function approveManually(id: string, note: string, approvedBy: string, approvedFingerprint: string): Promise<boolean> {
   return updateState((state) => {
@@ -125,6 +140,15 @@ export async function listPendingItemsForWorkspace(propertyAlias: string, worksp
     if (!latest.has(key)) latest.set(key, { ...item, discoveryScreenshot: null });
   }
   return [...latest.values()];
+}
+
+/** El último pendiente vigente de cada tag de la propiedad, en cualquier workspace. */
+export async function listLatestTagItems(propertyAlias: string): Promise<PendingItemRecord[]> {
+  const latest = new Map<string, PendingItemRecord>();
+  for (const item of newestFirst(readState().pendingItems)) {
+    if (item.propertyAlias === propertyAlias && item.entityType === 'tag' && !latest.has(item.entityId)) latest.set(item.entityId, item);
+  }
+  return [...latest.values()].filter((item) => !item.rejectedAt);
 }
 
 export async function getMostRecentPendingItemForEntity(propertyAlias: string, entityId: string): Promise<PendingItemRecord | null> {

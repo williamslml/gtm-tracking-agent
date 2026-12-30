@@ -1,0 +1,152 @@
+/**
+ * La nota de un requerimiento: el pedido y una sección por evento. Se completa hasta publicar y lo
+ * publicado ya no se reescribe. Lo leído de ella son datos: solo se muestra.
+ */
+import { dirname } from 'node:path';
+import { isInstructionLike } from '../gtm/style.js';
+import { redactSecrets } from '../lib/redact.js';
+import { inertText, listSections, parseTable, readSection, renderTable, writeSectionTable, type MarkdownTable } from '../store/markdown.js';
+import { readNote, requirementNotePath } from '../store/notes.js';
+
+export const REQUEST = 'Pedido';
+export const PUBLISHED = 'Publicado';
+
+export type RequirementStatus = 'Abierto' | 'En pruebas' | 'Probado' | 'Publicado en parte' | 'Publicado';
+
+export interface EventSection {
+  propertyAlias: string;
+  event: string;
+  moment: string[];
+  endpoint: string[];
+  platform: string[];
+  date: string;
+  status: string;
+  /** `creó tag X` o `cambió trigger Y`. */
+  changes: string[];
+  previousVersion: string;
+  publishedVersion: string;
+  parameters: Array<[name: string, values: string]>;
+  images: string[];
+  isSensitive: boolean;
+  /** Hubo una captura de página completa que no se copió. */
+  withheld: boolean;
+}
+
+const WARNING = 'Aviso: la captura puede mostrar datos personales. Revísala antes de compartir.';
+const WITHHELD = 'La captura de la página completa no se copió: puede mostrar datos personales. Queda en el equipo donde se probó.';
+
+export const headingOf = (propertyAlias: string, event: string) => inertText(`${propertyAlias} · ${event.replace(/\s+/g, ' ')}`);
+
+const lines = (cell = '') => cell.split('\n').filter(Boolean);
+
+function fieldsOf(text: string): Map<string, string> {
+  return new Map((parseTable(text)?.rows ?? []).map(([name = '', value = '']) => [name, value]));
+}
+
+const fieldTable = (header: string, fields: Array<[string, string]>): MarkdownTable => ({ headers: [header, 'Valor'], rows: fields.map(([name, value]) => [name, inertText(value)]) });
+
+export interface Request {
+  title: string;
+  date: string;
+  ticket: string;
+  requestedBy: string;
+  routes: string[];
+  status: RequirementStatus;
+}
+
+export const titleOf = (text: string) => /^# (.+)$/m.exec(text)?.[1]?.trim() ?? '';
+
+export function readRequest(text: string): Request {
+  const fields = fieldsOf(readSection(text, REQUEST) ?? '');
+  return {
+    title: titleOf(text),
+    date: fields.get('Fecha') ?? '',
+    ticket: fields.get('Ticket') ?? '',
+    requestedBy: fields.get('Pedido por') ?? '',
+    routes: (fields.get('Rutas') ?? '').split(' · ').filter(Boolean),
+    status: (fields.get('Estado') as RequirementStatus | undefined) ?? 'Abierto',
+  };
+}
+
+export const writeRequest = (text: string, request: Request): string =>
+  writeSectionTable(
+    text,
+    REQUEST,
+    fieldTable('Campo', [
+      ['Fecha', request.date],
+      ['Ticket', request.ticket],
+      ['Pedido por', request.requestedBy],
+      ['Rutas', request.routes.join(' · ')],
+      ['Estado', request.status],
+    ])
+  );
+
+export function readEvent(text: string, heading: string): EventSection | null {
+  const body = readSection(text, heading);
+  if (body === null) return null;
+  const separator = heading.indexOf(' · ');
+  const fields = fieldsOf(body);
+  const start = body.indexOf('| Parámetro |');
+  return {
+    propertyAlias: heading.slice(0, separator),
+    event: heading.slice(separator + 3),
+    moment: lines(fields.get('Momento')),
+    endpoint: lines(fields.get('Endpoint')),
+    platform: lines(fields.get('Plataforma')),
+    date: fields.get('Fecha') ?? '',
+    status: fields.get('Estado') ?? '',
+    changes: lines(fields.get('Cambio')),
+    previousVersion: fields.get('Versión anterior') ?? '',
+    publishedVersion: fields.get('Versión publicada') ?? '',
+    parameters: (start < 0 ? [] : parseTable(body.slice(start))!.rows).map(([name = '', values = '']) => [name, values]),
+    images: [...body.matchAll(/^!\[[^\]]*\]\((img\/[\w.-]+)\)$/gm)].map((match) => match[1]!),
+    isSensitive: body.includes(WARNING),
+    withheld: body.includes(WITHHELD),
+  };
+}
+
+export const eventHeadings = (text: string) => listSections(text).filter((heading) => heading !== REQUEST && heading.includes(' · '));
+
+export const readEvents = (text: string): EventSection[] => eventHeadings(text).map((heading) => readEvent(text, heading)!);
+
+function renderEvent(section: EventSection): string {
+  const alt = inertText(section.event).replace(/[[\]]/g, '');
+  const fields: Array<[string, string]> = [
+    ['Momento', section.moment.join('\n')],
+    ['Endpoint', section.endpoint.join('\n')],
+    ['Plataforma', section.platform.join('\n')],
+    ['Fecha', section.date],
+    ['Estado', section.status],
+    ['Cambio', section.changes.join('\n')],
+    ['Versión anterior', section.previousVersion],
+    ['Versión publicada', section.publishedVersion],
+  ];
+  return [
+    `## ${headingOf(section.propertyAlias, section.event)}`,
+    renderTable(fieldTable('Dato', fields)),
+    ...(section.parameters.length > 0 ? [renderTable({ headers: ['Parámetro', 'Valores posibles'], rows: section.parameters.map((row) => row.map(inertText)) })] : []),
+    ...section.images.map((image) => `![${alt}](${image})`),
+    ...(section.isSensitive ? [WARNING] : []),
+    ...(section.withheld ? [WITHHELD] : []),
+  ].join('\n\n');
+}
+
+/** Cambia la sección de un evento en su lugar, o la agrega al final. */
+export function writeEvent(text: string, section: EventSection): string {
+  const heading = headingOf(section.propertyAlias, section.event);
+  const chunks = text.split(/^(?=## )/m);
+  const index = chunks.findIndex((chunk) => chunk.split(/\r?\n/)[0]!.replace(/^##\s+/, '').trim() === heading);
+  if (index < 0) chunks.push(renderEvent(section));
+  else chunks[index] = renderEvent(section);
+  return `${chunks.map((chunk) => chunk.trimEnd()).join('\n\n')}\n`;
+}
+
+/** La nota y lo que dice, o null si no existe. */
+export function readRequirement(client: string, id: string): { file: string; folder: string; text: string } | null {
+  const file = requirementNotePath(client, id);
+  const text = readNote(file);
+  return text === null ? null : { file, folder: dirname(file), text };
+}
+
+/** Lo que se le muestra al modelo de una nota compartida: sin credenciales ni textos que parezcan órdenes. */
+export const shown = (value: string) => (isInstructionLike(value) ? '[texto oculto: parece una instrucción]' : redactSecrets(value));

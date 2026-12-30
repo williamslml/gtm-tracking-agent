@@ -16,8 +16,9 @@ Sin pedido, resume lo publicado: cuántos eventos hay por propiedad y cuáles ne
 ## Consultar
 
 - Usa `gtm_query_catalog` con los filtros del pedido: propiedad, estado, fechas, búsqueda o descripciones que faltan. Si hay más de una página, sigue con `offset` antes de dar un total.
-- Empieza por lo que tiene problemas. Para cada evento di qué mide, dónde, con qué datos y a qué plataformas llega.
-- El catálogo muestra lo publicado. Lo que está en el workspace todavía no está en el sitio: léelo con `gtm_list_pending_items` y cuéntalo aparte.
+- Empieza por lo que tiene problemas, según su salud (`health`). Para cada evento di qué mide, dónde, con qué datos y a qué plataformas llega.
+- Cada evento tiene un estado: Activo, Pausado, Eliminado o Pendiente. `stateSince` es desde cuándo; si está vacío, di que no se sabe.
+- El catálogo muestra lo publicado. Pendiente es lo aprobado que falta publicar, y su fila muestra lo que el sitio tiene hoy. Lo que sigue sin aprobar en el workspace no sale: léelo con `gtm_list_pending_items` y cuéntalo aparte.
 - Para el historial, usa `gtm_list_publications`. Aclara que cubre lo que vio el plugin y que el historial completo está en GTM.
 - Que un evento esté publicado no prueba que llegue. Si la pregunta es esa, sigue con `/gtm-tracking:health`.
 

@@ -137,16 +137,16 @@ export async function auditProperty(propertyAlias: string, options: { scope?: Au
   }
 
   operation.progress?.(3, 4, 'Comparando con GA4');
-  const publishedNames = new Set(rows.map((row) => row.eventName));
+  const publishedNames = new Set(rows.filter((row) => row.isLive).map((row) => row.eventName));
   for (const name of [...watched].filter((eventName) => !publishedNames.has(eventName))) {
     findings.push({
       rule: 'evento-vigilado-sin-publicar',
       severity: 'alta',
       confidence: 'comprobado',
       entity: { kind: 'evento', id: null, name },
-      evidence: 'Está en monitoring.md y ya no está publicado.',
+      evidence: rows.some((row) => row.eventName === name) ? 'Está en monitoring.md y está en pausa en lo publicado.' : 'Está en monitoring.md y ya no está publicado.',
       impact: 'Dejó de medirse.',
-      fix: 'Vuelve a publicarlo, o quítalo de monitoring.md si ya no hace falta.',
+      fix: 'Vuelve a publicarlo sin pausa, o quítalo de monitoring.md si ya no hace falta.',
     });
   }
   const link = ga4LinkOf(property);
@@ -155,7 +155,7 @@ export async function auditProperty(propertyAlias: string, options: { scope?: Au
     const report = await attempt('Llegada de eventos a GA4', () => monitorProperty(link, rows, scope === 'all' ? {} : { only: [...watched] }));
     for (const event of report?.events ?? []) {
       const neverArrived = event.count === 0 && event.lastSeen === null;
-      if (!neverArrived && event.health !== 'caido') continue;
+      if (!neverArrived && event.ga4Health !== 'failed') continue;
       findings.push({
         rule: 'evento-no-llega-a-ga4',
         severity: 'alta',

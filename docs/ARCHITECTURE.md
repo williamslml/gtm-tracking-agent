@@ -126,7 +126,7 @@ Por qué así:
 - **La vista previa va en la petición de `gtm.js`**, no en la dirección de la página, porque una SPA puede perder esos parámetros. Solo la recibe el contenedor que se prueba. Si la página no lo carga desde `www.googletagmanager.com`, corrió lo publicado: la prueba no pasa y queda para revisión manual.
 - **`quick_preview` solo comprueba que compile.** No reemplaza la prueba en el navegador.
 
-Un evento nativo se prueba por el envío a la plataforma, con su nombre y sus parámetros. No basta con ver tráfico de la plataforma, porque la base sola ya lo genera. Con un constructor y un distribuidor, la prueba cruzada comprueba que el evento pase de uno a otro.
+Un evento nativo se prueba por el envío a la plataforma, con su nombre y sus parámetros. No basta con ver tráfico de la plataforma, porque la base sola ya lo genera. Con un constructor y un distribuidor, la prueba cruzada comprueba que el evento pase de uno a otro. Sin un acuerdo registrado entre los dos pendientes, un evento nuevo que el constructor no publicó no está en el sitio: la prueba del distribuidor carga también la versión de prueba del constructor si su evento está aprobado, y si no, dice que se pruebe primero.
 
 Hay hasta 3 intentos por tag. Si el sitio bloquea la prueba, no se insiste: queda para que una persona la compruebe y la apruebe con una nota.
 
@@ -150,18 +150,27 @@ Se publica **la versión indicada**, no el workspace ni una `agent-qa-…`. La p
 
 Se arma en el momento con la versión publicada, las validaciones locales y, si está vinculado, GA4.
 
+Cada evento tiene un estado y, si está publicado sin pausar, una salud. Separarlos evita que «Pendiente» signifique a la vez que falta publicar y que falta corregir.
+
 | Estado | Significado |
 |---|---|
-| Activo | La última validación pasó o los datos llegan con normalidad. |
+| Pendiente | Aprobado por QA, en borrador y sin publicar. Si cambia uno publicado, la fila muestra lo publicado. |
+| Activo | Publicado, sin pausar y sin cambios aprobados por publicar. |
+| Pausado | Publicado con el tag en pausa. |
+| Eliminado | Estuvo publicado y ya no está, también tras volver a una versión anterior. |
+
+Con varios tags, el evento está activo si alguno lo está. La fecha de cambio es desde cuándo tiene su estado, o vacía si el plugin no lo vio.
+
+| Salud | Significado |
+|---|---|
+| Correcto | La última validación pasó o los datos llegan con normalidad. |
 | Degradado | Llega a GA4 menos de lo habitual. |
 | Fallido | La última validación no pasó o dejó de llegar a GA4. |
-| Pendiente | Tiene una corrección abierta. |
-| Inactivo | Sin validación ni datos. |
-| Ya no está publicado | Estuvo en una versión anterior y hoy no: se revirtió, se pausó o se borró. |
+| Sin datos | Sin validación ni datos. |
 
-El catálogo usa la última validación en el sitio. Lo que llega a GA4 se suma al monitorear: si la validación pasó después de una baja, el evento queda Activo y se avisa que puede ser una falsa alarma. Una validación solo cuenta para la configuración que probó.
+El catálogo usa la última validación en el sitio. Lo que llega a GA4 se suma al monitorear: si la validación pasó después de una baja, el evento queda Correcto y se avisa que puede ser una falsa alarma. Una validación solo cuenta para la configuración que probó.
 
-Una corrección se cierra cuando lo publicado de *ese* evento cambió y volvió a validarse. Vence a los 14 días.
+Una corrección abierta se indica aparte (`correcting`), sin cambiar el estado. Se cierra cuando lo publicado de *ese* evento cambió y volvió a validarse. Vence a los 14 días.
 
 ## 11. Auditoría
 
@@ -173,7 +182,7 @@ Reglas puras sobre lo publicado (`audit/rules.ts`), más comprobaciones opcional
 
 Revisa solo los eventos que la persona eligió en `monitoring.md`. Un catálogo completo mezcla eventos sin importancia con los que sostienen el negocio, y una caída real se pierde entre avisos. Para un evento suelto está la tendencia.
 
-Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4 terminó de procesar. Usa la mediana y su desviación, que resisten mejor los picos que un promedio. Ayer y hoy no cuentan como caída, porque GA4 puede tardar 48 horas; una baja reciente se muestra como señal temprana.
+Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4 terminó de procesar. Usa la mediana y su desviación, que resisten mejor los picos que un promedio. Ayer y hoy no cuentan como caída, porque GA4 puede tardar 48 horas; una baja reciente se muestra como señal temprana. Lo pausado se informa aparte y lo que nunca se publicó no se revisa.
 
 ## 13. Lo que se aprende de cada cliente
 
@@ -242,6 +251,19 @@ La vista previa se reconoce con las mismas señales que usa `gtm.js`. Fuera de e
 El tag de instalación no pide prioridad alta de descarga. Competiría con el contenido del sitio, y los clics anteriores a la carga ya se guardan.
 
 El SDK anota cada decisión (`getTrace`) para explicar por qué un evento no salió, y deja adelantar su reloj en una prueba (`advanceTime`) para verificar un vencimiento sin esperarlo.
+
+### Autonomía y requerimientos: decisiones
+
+| Decisión | Porqué |
+|---|---|
+| Al medir por rutas, la propuesta es la única pregunta y el permiso de las pruebas con efectos es su último punto. | Con un solo «sí» se crea y prueba todo. |
+| Sin permiso, explorar no cambia datos: durante las acciones de `browser_observe_page` las escrituras no llegan al sitio. | Una instrucción sola no evitó que un modelo agregara un producto al carrito. |
+| `gtm_run_qa` se corre con los `itemIds` del pedido. | Sin ellos prueba todo lo pendiente, también lo de otro pedido y sus formularios. |
+| Cada pedido queda en una carpeta de la carpeta de notas, con sus capturas. Las de página completa no se copian. | Se comparte con el equipo y una página entera puede mostrar datos personales. |
+| El momento de un evento del SDK sale de su configuración, no del trigger de GTM. | El trigger solo registra el evento. |
+| El diálogo de publicar dice lo que se renombra, y dice cuando no cambia ningún tag. | La persona confirma sabiendo qué sale. |
+| El inventario agrupa las rutas de una misma plantilla. | Un sitio con muchas fichas iguales no cabía en una respuesta. |
+| GTM versiona el workspace entero: variables, triggers, borrados y cambios ajenos viajan juntos. El plugin los separa en el aviso, no en la versión. | La API no permite publicar una parte. |
 
 ## 15. Fuera de alcance
 

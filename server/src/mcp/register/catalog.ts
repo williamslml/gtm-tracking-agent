@@ -4,18 +4,19 @@ import { defaultVocabulary, deleteKnowledgeEvent, deleteKnowledgeParameter, list
 import { saveDescription } from '../../catalog/descriptions.js';
 import { gtm_export_catalog, saveCatalog } from '../../catalog/export.js';
 import { IMPLEMENTATION_STATUSES, saveImplementationReport, type ImplementationRow } from '../../catalog/implementation.js';
-import { queryFilteredCatalog, readPropertyCatalog, type CatalogRow } from '../../catalog/query.js';
+import { queryFilteredCatalog, readPropertyCatalog } from '../../catalog/query.js';
 import { startCorrection, validateCatalogEvents } from '../../catalog/validation/service.js';
 import { MAX_EVENTS_PER_CORRECTION } from '../../catalog/validation/correction.js';
-import { resolveEventStatus } from '../../catalog/validation/status.js';
 import { AppError } from '../../lib/errors.js';
-import { propertyState } from '../../store/state.js';
 import { aliasParam, idParam, pageParams, paginate, type Registrar } from '../tool.js';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD.');
 const filtersParam = z.object({
   propertyAlias: aliasParam.optional(),
-  status: z.enum(['active', 'removed']).optional().describe("'active' es lo publicado; 'removed' es lo que estuvo y ya no."),
+  status: z
+    .enum(['active', 'paused', 'deleted', 'pending', 'removed'])
+    .optional()
+    .describe("active: publicado; paused: publicado y en pausa; deleted: estuvo publicado y ya no; pending: aprobado y sin publicar. removed es el nombre anterior de deleted."),
   sinceDate: day.optional(),
   untilDate: day.optional(),
   search: z.string().max(100).optional(),
@@ -32,30 +33,14 @@ const implementationRow = z.object({
   note: z.string().trim().max(300).optional().describe('El motivo, el dato que falta o lo que se cambió respecto del archivo.'),
 });
 
-function withStatus(row: CatalogRow) {
-  const state = propertyState(row.propertyAlias);
-  const validation = state.validations[row.tagId];
-  const correction = state.corrections[row.tagId];
-  if (row.status === 'removed') return { ...row, statusText: 'ya no está publicado', validation: null };
-  // Sin ninguna comprobación no se afirma que funcione.
-  const checked = validation?.configFingerprint === row.configFingerprint || correction !== undefined;
-  const { status, possibleFalseAlarm } = resolveEventStatus({ configFingerprint: row.configFingerprint, validation, correction });
-  return {
-    ...row,
-    statusText: checked ? status : 'sin comprobar',
-    possibleFalseAlarm,
-    validation: validation ? { outcome: validation.outcome, reason: validation.reason, validatedAt: validation.validatedAt } : null,
-  };
-}
-
 export function registerCatalogTools(tool: Registrar): void {
   tool('gtm_query_catalog', {
     title: 'Consultar el catálogo',
     description:
-      'Lista los eventos publicados, leídos ahora de GTM: tag, trigger, condición, parámetros y estado de la última comprobación en el sitio. Para saber si los datos llegan a GA4 usa gtm_monitor_events.',
+      'Lista los eventos, leídos ahora de GTM: tag, trigger, condición, parámetros, estado (status), desde cuándo (stateSince) y salud (health) según la última comprobación en el sitio. Incluye lo pausado, lo eliminado y lo aprobado sin publicar. Para saber si los datos llegan a GA4 usa gtm_monitor_events.',
     input: { filters: filtersParam, ...pageParams },
     access: 'read',
-    run: async ({ filters, ...page }) => paginate((await queryFilteredCatalog(filters)).map(withStatus), page),
+    run: async ({ filters, ...page }) => paginate(await queryFilteredCatalog(filters), page),
   });
 
   tool('gtm_export_catalog', {
@@ -69,7 +54,7 @@ export function registerCatalogTools(tool: Registrar): void {
   tool('gtm_save_catalog', {
     title: 'Actualizar el catálogo',
     description:
-      'Deja al día catalog.md, con todos los eventos publicados de un cliente: qué miden, plataforma, tag, cuándo se activan, datos y estado. Con propertyAlias actualiza el cliente de esa propiedad; sin él, todos. notUpdated son las propiedades que no se pudieron leer: su tabla sigue con los datos anteriores.',
+      'Deja al día catalog.md, con los eventos de un cliente: qué miden, plataforma, tag, cuándo se activan, datos, estado, fecha de cambio y salud. Con propertyAlias actualiza el cliente de esa propiedad; sin él, todos. notUpdated son las propiedades que no se pudieron leer: su tabla sigue con los datos anteriores.',
     input: { propertyAlias: aliasParam.optional() },
     access: 'local',
     idempotent: true,

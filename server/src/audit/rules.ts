@@ -7,7 +7,7 @@ import { groupedTriggerIds, references } from '../catalog/config-fingerprint.js'
 import { readSdkSource } from '../config/sdk-release.js';
 import type { Knowledge } from '../gtm/knowledge.js';
 import { suggestPlatforms } from '../gtm/platform-suggestions.js';
-import { PERSONAL, fixedPersonalData } from '../gtm/personal-data.js';
+import { fixedPersonalData, isPersonalName } from '../gtm/personal-data.js';
 import { isBaseTag } from '../gtm/tagging-style-qa.js';
 import { mapGtmParameters } from '../gtm/parameter-mapper.js';
 import { canonicalTriggerType, extractSdkEventName, extractTagEventName, isSdkInstallTag } from '../gtm/tagging-style.js';
@@ -333,12 +333,12 @@ const lastPart = (name: string) => name.split(/[\s.:-]+/).at(-1) ?? '';
 function personalData({ version }: AuditContent): Finding[] {
   return activeTags(version).flatMap((tag) => {
     const suspicious = new Set<string>();
-    for (const parameter of mapGtmParameters(tag.parameter)) if (parameter.source && PERSONAL.test(parameter.name)) suspicious.add(parameter.name);
+    for (const parameter of mapGtmParameters(tag.parameter)) if (parameter.source && isPersonalName(parameter.name)) suspicious.add(parameter.name);
     for (const map of flatten(tag.parameter).filter((item) => item.map)) {
       const name = map.map!.find((item) => ['parameter', 'name', 'key'].includes(item.key ?? ''))?.value ?? '';
-      if (PERSONAL.test(name)) suspicious.add(name);
+      if (isPersonalName(name)) suspicious.add(name);
     }
-    for (const name of referencesIn(tag.parameter)) if (PERSONAL.test(lastPart(name))) suspicious.add(name);
+    for (const name of referencesIn(tag.parameter)) if (isPersonalName(lastPart(name))) suspicious.add(name);
     const literal = fixedPersonalData(tag).map(plainText);
     if (suspicious.size === 0 && literal.length === 0) return [];
     return [

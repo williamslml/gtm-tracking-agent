@@ -60,6 +60,7 @@ workspace-gtm-tracking/
     parameters.md
     monitoring.md
     reports/audit_<propiedad>_<fecha>.md     también catalog_… e implementation_…
+    work/AAAA-MM-DD_descripcion/             el .md del requerimiento e img/
 ```
 
 `glossary.md` es Knowledge: el vocabulario propio de eventos y parámetros.
@@ -70,7 +71,7 @@ Dentro, una carpeta creada antes usaba otros nombres (`knowledge.md`, `knowledge
 
 Los informes van siempre en la carpeta del cliente; uno de todos los clientes se parte en uno por cliente. Una carpeta antigua puede tener además `_reports/`: el plugin ya no la usa, y no la borra ni la mueve.
 
-Todo lo que el plugin guarda en esta carpeta es `.md`. Las capturas y los resultados del QA quedan en el equipo.
+Todo lo que el plugin guarda en esta carpeta es `.md`, salvo las capturas de `img/` en cada requerimiento, que se copian de las pruebas que pasaron; las de página completa no. Los resultados del QA quedan en el equipo.
 
 El plugin lee cada archivo antes de escribirlo y solo cambia la tabla que corresponde. Puedes agregar texto alrededor.
 
@@ -108,7 +109,7 @@ Una sección por propiedad con la tabla `Evento | Parámetro | Descripción`. De
 
 ### catalog.md
 
-Todos los eventos publicados del cliente, una sección por propiedad: `Evento | Qué mide | Plataforma | Tag | Se activa con | Datos | Estado | Versión`. Incluye los que dejaron de publicarse en las últimas versiones vistas. Se actualiza con `gtm_save_catalog`, al pedirlo o después de publicar, y las tablas se reescriben. Lo que mide cada evento sale de `glossary.md` y el significado de cada dato, de `parameters.md`.
+Todos los eventos del cliente publicados o aprobados en borrador, una sección por propiedad: `Evento | Qué mide | Plataforma | Tag | Se activa con | Datos | Valores posibles | Estado | Fecha de cambio | Salud | Versión | Requerimiento`. Con constructor y distribuidor hay una sola fila, en la tabla del constructor; la relación sale de «Recibe eventos de». Se actualiza al aprobar una prueba, después de publicar y con `gtm_save_catalog`. Al regenerar desde otro equipo se conservan las filas eliminadas y pendientes y los valores que ese equipo no sabe; la nota nunca decide una aprobación ni una publicación. Lo que mide cada evento sale de `glossary.md` y el significado de cada dato, de `parameters.md`. Un valor que no se sabe figura `sin confirmar` y una lista incompleta, con `ejemplos`.
 
 ### monitoring.md
 
@@ -162,3 +163,9 @@ Los eventos de ecommerce de GA4 y sus parámetros obligatorios no se pueden camb
 Al quitar la única instalación del plugin, Claude Code **borra la carpeta de datos**, salvo que uses `--keep-data`. Se pierden el acceso, los pendientes, las aprobaciones, los consentimientos, las evidencias y `notas/`. No cambian la carpeta de notas que elegiste ni GTM.
 
 Al reinstalar sin esos datos, elige la misma carpeta de notas para recuperar las propiedades. Hay que volver a conectar, confirmar los roles, aceptar las plantillas y repetir el QA de lo que no se publicó.
+
+## Requerimientos
+
+`<Cliente>/work/AAAA-MM-DD_descripcion/` (o `AAAA-MM-DD_TICKET_descripcion/`): un `.md` con el nombre de la carpeta e `img/`. Descripción de tres a cinco palabras, sin tildes y con guiones; si existe, `-2`. No se renombra.
+
+El `.md` lleva título, fecha, quién lo pidió, rutas y estado del pedido y, por evento, nombre, momento, endpoint (sin datos), plataforma, fecha, parámetros con valores posibles y la captura. Se completa hasta publicar y después no cambia. Solo pasa a `Publicado` desde el equipo que tiene sus pendientes. Avisa si una captura puede mostrar datos personales, y la de página completa no se copia: la nota lo dice. Las capturas se copian antes de que la evidencia local se borre a los 90 días.

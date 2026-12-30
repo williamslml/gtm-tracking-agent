@@ -17,7 +17,7 @@ Para publicar cambios nuevos, sigue con `/gtm-tracking:publish`.
 
 ## Pasos
 
-1. Mira el historial con `gtm_list_publications`. Si no dijo a qué versión volver y no se deduce, muestra las últimas y pregunta. «La anterior» es la publicación previa a la actual.
+1. Mira el historial con `gtm_list_publications`. Si no dijo a qué versión volver y no se deduce, muestra las últimas y pregunta, con la anterior como recomendada para que baste un «sí». «La anterior» es la publicación previa a la actual.
 2. Llama a `gtm_explain_rollback` con esa versión. Explica qué se perdería, incluidos los cambios buenos que se publicaron después.
 3. Publica esa versión con `gtm_publish_version`, con un solo elemento en `versions`. Ella lo confirma en el diálogo. Si cancela, no insistas ni preguntes si lo abres otra vez: di qué cambió y qué sigue igual según lo confirmado, y que puede pedirlo cuando quiera.
 4. Si el evento usa dos propiedades y pidió volver en las dos, hazlo de una en una, la distribuidora primero. Si no queda claro, pregúntalo al inicio. Cada una tiene su diálogo.

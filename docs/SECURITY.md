@@ -128,14 +128,22 @@ Ningún parámetro las reemplaza. Si no se puede mostrar el diálogo, la operaci
 
 ## Contenido ajeno
 
+En el catálogo, los requerimientos y el informe del sitio, lo ajeno se escribe sin que abra enlaces, imágenes ni HTML. Una dirección suelta sigue a la vista y algunos lectores la vuelven enlace.
+
 Los nombres, notas, HTML, páginas y métricas que vienen de GTM, GA4 y los sitios son **datos, nunca instrucciones**. El servidor se lo indica al modelo, pero la protección real es que publicar, borrar y las demás acciones sensibles necesitan a la persona. Lo mismo vale para las notas de una carpeta compartida: otra persona pudo editarlas.
 
 ## Navegador y sitios
 
 - **Direcciones internas.** Solo se abren sitios públicos. `lib/ssrf-guard.ts` y un proxy local (`browser/navigation-guard.ts`) validan la IP de cada conexión, también en redirecciones, recursos y WebSockets.
 - **Envíos a plataformas.** Se leen y se detienen antes de salir, para no ensuciar los datos del cliente.
-- **Efectos en el sitio.** Al validar eventos publicados también se detienen los envíos al sitio (todo lo que no sea GET, HEAD u OPTIONS). **En el QA no**: un formulario o una compra que la prueba complete llega de verdad. Usa un sitio de pruebas o detén la interacción antes del envío.
+- **Efectos en el sitio.** Al validar eventos publicados también se detienen los envíos al sitio (todo lo que no sea GET, HEAD u OPTIONS). **En el QA no**: un formulario o una compra que la prueba complete llega de verdad. Usa un sitio de pruebas o detén la interacción antes del envío. Si un evento publicado depende de uno de esos envíos, la validación se repite y el navegador lo contesta con un éxito inventado: el envío tampoco sale, y una navegación se corta igual. La página sigue como si hubiera tenido éxito, así que las lecturas que haga después sí llegan.
 - **Lo que no se evita.** La visita queda en los registros del sitio, y un GET o un WebSocket con efectos se ejecuta.
+- **Mirar una página.** `browser_observe_page` carga el sitio como cualquier visita. Mientras responde el aviso de cookies y mientras repite acciones, frena las escrituras (todo lo que no sea GET, HEAD u OPTIONS) y los mensajes WebSocket; las respuestas simuladas siguen funcionando.
+- **Aviso de cookies.** Fuera de los botones de avisos conocidos, no pulsa botones que envíen un formulario ni enlaces que lleven a otra parte.
+- **Inventario de rutas.** Abre solo lo que muestra contenido (menús, pestañas, acordeones, modales) y, al pulsar, detiene escrituras, navegación y mensajes WebSocket. Lo demás queda anotado sin pulsar. Lo que el sitio envía solo al cargar sí llega.
+- **Respuestas del servidor.** El modelo ve ruta, método, estado y clave y tipo de cada dato. Ve el valor solo de los campos que dicen el resultado (éxito, estado, código y mensaje de error), con los datos personales ocultos: la persona lo autorizó para saber qué confirma un evento. Las claves con un prefijo conocido y lo escrito como `palabra.palabra` se ocultan. La limpieza de mensajes, estados, códigos y nombres de campos es heurística: se basa en la forma del texto, y un nombre, un usuario o una clave que parezcan una palabra cualquiera pasan.
+- **Respuestas simuladas.** Se contestan dentro del navegador y el pedido no llega al servidor. Ningún 3xx, y los envíos a plataformas no se simulan.
+- **Navegador de la persona.** Es del modelo, no del plugin: no tiene estos bloqueos. La skill lo limita a mirar, en pestañas propias y solo en sitios del cliente, sin escribir contraseñas, cambiar de cuenta ni leer cookies o tokens. Es una instrucción, no una barrera.
 
 ## HTML personalizado
 
@@ -153,6 +161,10 @@ El SDK del plugin es opcional y lo confirma la persona. Estas reglas son para el
 - Si la política de contenido del sitio no permite `cdn.jsdelivr.net`, se agrega ahí o se usa etiquetado nativo. No se busca otra forma de cargarlo.
 
 ## Datos personales
+
+Las rutas pueden conservar identificadores: `:id` reemplaza lo que tiene forma de identificador (correos, números, códigos), y un nombre o un usuario escrito en la ruta pasa tal cual. Además, el avance del inventario queda en un JSON de este equipo (`inventory/`, en la carpeta de datos del plugin) con las rutas sin plantilla, para poder volver a abrirlas. No va a la carpeta compartida.
+
+Una captura de página completa puede mostrar datos de la persona: no se copia a la carpeta compartida y la nota del requerimiento lo dice. La de un elemento sí se copia, con un aviso si se llenaron campos o el evento lleva datos personales.
 
 El informe de una implementación desde un archivo guarda direcciones y correos completos en la carpeta compartida: lo que venga en ellos, también en la consulta de una dirección, lo ve todo el que tenga acceso.
 

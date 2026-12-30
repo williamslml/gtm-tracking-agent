@@ -47,6 +47,11 @@ Lo que no se pueda ver, pregúntalo.
 - Da un evento propio a cada caso que la persona quiera pautar u optimizar por separado.
 - Con capa de datos, cada hecho tiene su evento y su trigger.
 - Un tag propio protege su código con `try`, para no romper el sitio, y no deja variables globales de más.
+- **Antes de escribir un script,** averigua qué hace lo que ya hay: el SDK del plugin o uno externo, una utilidad del código fuente, un tag o una plantilla de GTM o un script propio. Usa sus funciones y escribe solo lo que falta; si lo cubre todo, no hay script. Di qué reutilizaste y qué agregaste.
+- Escribe poco: sin bloquear la página, sin consultas periódicas, sin recorrer todo el DOM y sin repetir escuchas. No cambies lo que el sitio llama, ni sus datos ni sus respuestas.
+- Lo que usan varios tags va una sola vez, bajo un mismo espacio de nombres y sin depender del orden en que carguen. Lo de un solo uso se queda en su tag.
+- No reescribas un script del cliente solo para ordenarlo.
+- Antes de cambiar una pieza compartida, prueba todos los eventos que la usan, para saber cómo estaban, y otra vez después.
 
 ## Limpieza
 

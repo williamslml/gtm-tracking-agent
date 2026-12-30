@@ -20,7 +20,7 @@ export interface ValidatedEvent extends CatalogValidation {
 }
 
 function select(rows: CatalogRow[], tagIds: readonly string[] | undefined): CatalogRow[] {
-  const active = rows.filter((row) => row.status === 'active');
+  const active = rows.filter((row) => row.isLive);
   if (!tagIds) return active;
   const missing = tagIds.filter((id) => !active.some((row) => row.tagId === id));
   if (missing.length > 0) throw new AppError('VALIDATION_ERROR', `No hay eventos publicados con estos tags: ${missing.join(', ')}.`);

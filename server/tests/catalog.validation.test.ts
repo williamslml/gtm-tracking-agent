@@ -4,7 +4,7 @@ import type { QASuiteResult } from '../src/browser/types.js';
 import { readPropertyCatalog } from '../src/catalog/query.js';
 import { ELEMENT_MISSING_REASON, explainLiveFailure, OUT_OF_SCOPE_REASON, runLiveValidation, SIDE_EFFECT_BLOCKED_REASON, type LiveCheckRunner } from '../src/catalog/validation/live-check.js';
 import { startCorrection, validateCatalogEvents } from '../src/catalog/validation/service.js';
-import { CORRECTION_TTL_MS, isCorrectionOpen, resolveEventStatus } from '../src/catalog/validation/status.js';
+import { CORRECTION_TTL_MS, isCorrectionOpen, resolveEventHealth } from '../src/catalog/validation/status.js';
 import { getProperty } from '../src/gtm/client.js';
 import { propertyState, updateState, type CatalogValidation } from '../src/store/state.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
@@ -54,6 +54,15 @@ describe('validación a pedido', () => {
     expect((await validateCatalogEvents(ALIAS, undefined, {}, runner)).withoutTest).toEqual([{ tagId: without.tagId, eventName: 'registro' }]);
     const [asked] = await validate([without.tagId]);
     expect(asked).toMatchObject({ outcome: 'unavailable', reason: expect.stringMatching(/no tiene una prueba guardada/) });
+  });
+
+  it('no prueba lo pausado ni lo que todavía no se publicó', async () => {
+    const paused = await addEvent(container, 'compra', { qa: true, tag: { paused: true } });
+    await published('registro');
+    const draft = await addEvent(container, 'contacto', { qa: true });
+    expect(await validate()).toHaveLength(1);
+    await expect(validate([paused.tagId])).rejects.toThrow(paused.tagId);
+    await expect(validate([draft.tagId])).rejects.toThrow(draft.tagId);
   });
 
   it('rechaza un tag que no está publicado', async () => {
@@ -120,6 +129,13 @@ describe('qué se puede afirmar', () => {
     expect((await validate([tagId]))[0]).toMatchObject({ outcome: 'unavailable', evidence: { technicalDetail: 'sin Chromium' } });
   });
 
+  it('repite en teléfono lo que se probó en teléfono', async () => {
+    const { tagId, itemId } = await published();
+    setSpec(itemId, { expectedEvent: 'compra', viewport: 'mobile' });
+    await validate([tagId]);
+    expect(runner.mock.calls[0]![0].item).toMatchObject({ viewport: 'mobile' });
+  });
+
   it('un envío bloqueado deja el fallo sin concluir, salvo que falte el elemento', async () => {
     const { tagId } = await published();
     const liveTraffic = { blockedPlatformHits: [], blockedSiteRequests: [{ method: 'POST', url: 'https://sitio.test/form' }] } as never;
@@ -127,6 +143,15 @@ describe('qué se puede afirmar', () => {
     expect((await validate([tagId]))[0]).toMatchObject({ outcome: 'unavailable', reason: SIDE_EFFECT_BLOCKED_REASON });
     runner.mockResolvedValue(result({ passed: false, error: "waiting for locator('#boton')", liveTraffic }));
     expect((await validate([tagId]))[0]).toMatchObject({ outcome: 'failed', reason: ELEMENT_MISSING_REASON });
+  });
+
+  it('si el envío bloqueado deja la prueba sin concluir, la repite contestándolo sin que salga', async () => {
+    const { tagId } = await published();
+    const liveTraffic = { blockedPlatformHits: [], blockedSiteRequests: [{ method: 'POST', url: 'https://sitio.test/api' }] } as never;
+    runner.mockImplementation(async ({ answerSiteWrites }) => result(answerSiteWrites ? { liveTraffic } : { passed: false, error: 'page.waitForFunction: Timeout 5000ms exceeded.', liveTraffic }));
+    const [validated] = await validate([tagId]);
+    expect(validated).toMatchObject({ outcome: 'passed', reason: expect.stringMatching(/simulad/) });
+    expect(runner.mock.calls.map(([config]) => config.answerSiteWrites ?? false)).toEqual([false, true]);
   });
 
   it.each([
@@ -144,29 +169,40 @@ describe('qué se puede afirmar', () => {
   });
 });
 
-describe('estado', () => {
+describe('salud en el catálogo', () => {
+  it('sale de la última prueba de lo publicado', async () => {
+    const { tagId } = await published();
+    expect(await rowOf(tagId)).toMatchObject({ health: 'no_data', healthText: 'Sin datos', correcting: false, validation: null });
+    await validate([tagId]);
+    expect(await rowOf(tagId)).toMatchObject({ health: 'ok', healthText: 'Correcto', validation: { outcome: 'passed' } });
+    await startCorrection(ALIAS, [tagId]);
+    expect(await rowOf(tagId)).toMatchObject({ correcting: true });
+  });
+});
+
+describe('salud', () => {
   const base = { configFingerprint: 'a' };
   const validation = (outcome: CatalogValidation['outcome'], overrides = {}): CatalogValidation =>
     ({ outcome, reason: '', checkedVia: null, evidence: null, validatedAt: '2026-09-15T00:00:00Z', configFingerprint: 'a', ...overrides }) as CatalogValidation;
   const now = new Date('2026-09-16T00:00:00Z');
-  const status = (input: object) => resolveEventStatus({ ...base, now, ...input }).status;
+  const health = (input: object) => resolveEventHealth({ ...base, ...input }).health;
 
-  it('sin datos está inactivo, nunca activo', () => {
-    expect(status({})).toBe('inactivo');
-    expect(status({ validation: validation('unavailable') })).toBe('inactivo');
-    expect(status({ ga4: { health: 'sin_datos', dataUntil: '2026-09-13' } })).toBe('inactivo');
+  it('sin datos no es correcto', () => {
+    expect(health({})).toBe('no_data');
+    expect(health({ validation: validation('unavailable') })).toBe('no_data');
+    expect(health({ ga4: { health: 'no_data', dataUntil: '2026-09-13' } })).toBe('no_data');
   });
 
   it('una prueba de otra configuración no cuenta', () => {
-    expect(status({ validation: validation('passed', { configFingerprint: 'b' }) })).toBe('inactivo');
-    expect(status({ validation: validation('failed', { configFingerprint: 'b' }), ga4: { health: 'normal', dataUntil: '2026-09-13' } })).toBe('activo');
+    expect(health({ validation: validation('passed', { configFingerprint: 'b' }) })).toBe('no_data');
+    expect(health({ validation: validation('failed', { configFingerprint: 'b' }), ga4: { health: 'ok', dataUntil: '2026-09-13' } })).toBe('ok');
   });
 
   it('un fallo en el sitio manda sobre GA4; una caída manda sobre una prueba anterior', () => {
-    expect(status({ validation: validation('failed'), ga4: { health: 'normal', dataUntil: '2026-09-13' } })).toBe('fallido');
-    expect(status({ validation: validation('passed'), ga4: { health: 'caido', dataUntil: '2026-09-15' } })).toBe('fallido');
-    expect(resolveEventStatus({ ...base, validation: validation('passed'), ga4: { health: 'caido', dataUntil: '2026-09-13' } })).toEqual({ status: 'activo', possibleFalseAlarm: true });
-    expect(status({ ga4: { health: 'degradado', dataUntil: '2026-09-13' } })).toBe('degradado');
+    expect(health({ validation: validation('failed'), ga4: { health: 'ok', dataUntil: '2026-09-13' } })).toBe('failed');
+    expect(health({ validation: validation('passed'), ga4: { health: 'failed', dataUntil: '2026-09-15' } })).toBe('failed');
+    expect(resolveEventHealth({ ...base, validation: validation('passed'), ga4: { health: 'failed', dataUntil: '2026-09-13' } })).toEqual({ health: 'ok', possibleFalseAlarm: true });
+    expect(health({ ga4: { health: 'degraded', dataUntil: '2026-09-13' } })).toBe('degraded');
   });
 
   it('la corrección se cierra solo si cambió este evento y se volvió a probar', () => {
@@ -179,7 +215,7 @@ describe('estado', () => {
     expect(open({ validation: validation('failed', { configFingerprint: 'b' }) })).toBe(false);
     expect(open({ now: new Date(Date.parse(correction.startedAt) + CORRECTION_TTL_MS) })).toBe(false);
     expect(open({ correction: undefined })).toBe(false);
-    expect(status({ correction, validation: validation('failed') })).toBe('pendiente');
+
   });
 });
 

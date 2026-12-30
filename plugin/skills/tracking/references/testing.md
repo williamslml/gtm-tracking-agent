@@ -11,6 +11,8 @@ Registra cada tag que crees o cambies con `gtm_register_pending_item`, también 
 | `baseUrl` | Una página real dentro del alcance |
 | `taggingStyle` | `sdk` o `native` |
 | `interactions` | Lo que hace una persona: `goto`, `click`, `fill`, `wait`. `advance` adelanta el reloj del SDK, para probar un vencimiento sin esperarlo. `fill` también elige en una lista desplegable. Vacío si basta con abrir la página |
+| `viewport` | `desktop` (por defecto) o `mobile`. `mobile` emula un teléfono: pantalla, táctil y agente de usuario |
+| `simulate` | Respuestas del servidor que la prueba simula, hasta 10: el pedido que coincide no llega a él y el que no coincide sí |
 | `expectedEvent` | Con el SDK, el nombre del evento. En nativo va vacío, salvo que el sitio envíe ese evento |
 | `eventConfig` | Solo con el SDK: la misma configuración que pasó la prueba previa |
 | `platformExpectations` | Qué tiene que recibir la plataforma: `platform`, `event`, `accountId`, `params` |
@@ -35,7 +37,7 @@ Registra cada tag que crees o cambies con `gtm_register_pending_item`, también 
 - Con el SDK, el tag que registra el evento necesita `eventConfig`.
 - El `eventConfig` de la prueba es el mismo que lleva el tag: la prueba aprueba solo si esa configuración envió el evento. Cada evento usa un `id` propio.
 - Si el alcance tiene excepciones, prueba también una página donde no debe medir, con `browser_preview_event_config`. Lo esperado ahí es que no aparezca.
-- Rellena formularios con datos ficticios. Antes de un envío, un registro o una compra, acuerda la página de pruebas con la persona. Nunca uses una tarjeta real.
+- Rellena formularios con datos ficticios. Antes de una prueba con efectos, acuerda la página de pruebas con la persona: lo es la que pueda cambiar datos del sitio o de la cuenta, como un envío, un registro o una compra, salvo que `simulate` cubra todos sus pedidos. Nunca uses una tarjeta real.
 
 Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada uno.
 
