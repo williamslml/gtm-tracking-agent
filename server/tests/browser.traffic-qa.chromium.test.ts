@@ -57,7 +57,7 @@ describe('ningún envío llega a las plataformas', () => {
       launcher
     );
     expect(result!.passed).toBe(false);
-    expect(result!.error).not.toMatch(/BLOCKED_BY_CLIENT|request a la plataforma falló|se cortaron/);
+    expect(result!.error).not.toMatch(/BLOCKED_BY_CLIENT|envío a la plataforma falló|se cortaron/);
     expect([...result!.pageErrors!, ...result!.failedRequests!].join()).not.toContain('BLOCKED_BY_CLIENT');
   });
 

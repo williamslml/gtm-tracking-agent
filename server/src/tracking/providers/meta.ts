@@ -54,7 +54,7 @@ export const metaPixelProvider: TrackingProvider = {
   },
   validate(hit) {
     const problems: string[] = [];
-    if (!hit.accountId) problems.push('El hit de Meta no trae `id` (Pixel ID)');
+    if (!hit.accountId) problems.push('El envío de Meta no trae `id` (Pixel ID)');
     else if (!/^\d{6,}$/.test(hit.accountId)) problems.push(`Pixel ID con forma inesperada: ${hit.accountId}`);
     // No es un error: los eventos custom existen y se mandan igual (Meta los
     // recibe con `trackSingleCustom`). Se compara normalizado porque la lista del

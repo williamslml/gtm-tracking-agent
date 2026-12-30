@@ -51,7 +51,7 @@ export async function runNetworkSmoke(
     : countHits(networkCalls, fragments, 'some');
   if (item.expectHits !== undefined && hitCount !== item.expectHits) {
     throw new Error(
-      `Se esperaban ${item.expectHits} hit(s) y llegaron ${hitCount}: revisa si el tag dispara de más (duplicados) o de menos.`
+      `Se esperaban ${item.expectHits} envío(s) y salieron ${hitCount}: revisa si el tag dispara de más (duplicados) o de menos.`
     );
   }
   return { matchedNetworkFragments: verified, hitCount };

@@ -127,7 +127,7 @@ describe('classifyFailure', () => {
       reason: expect.stringMatching(/^Sin comprobar: .*vista previa de GTM/),
     });
     // Con otro problema a la vez, el tag está mal: no se aprueba a mano.
-    const mixed = result({ error: `${r.error}; No se vio ningún hit de ga4 en la red` });
+    const mixed = result({ error: `${r.error}; No se vio ningún envío de ga4` });
     expect(classifyFailure(mixed, MAX_RETRIES_PER_ITEM).category).toBe('misconfigured_trigger_or_dynamic_render');
   });
 
@@ -143,7 +143,7 @@ describe('classifyFailure', () => {
     ],
     [
       'unexpected_count',
-      'Se esperaban 1 hit(s) y llegaron 2: revisa si el tag dispara de más (duplicados) o de menos.',
+      'Se esperaban 1 envío(s) y salieron 2: revisa si el tag dispara de más (duplicados) o de menos.',
     ],
     [
       'unexpected_count',
@@ -152,25 +152,25 @@ describe('classifyFailure', () => {
     ['unexpected_count', 'Contrato por plataforma: se esperaban 1 evento(s) "button_click" y llegaron 2'],
     [
       'intermittent',
-      'El item es INTERMITENTE: 1 de 2 corridas pasaron (ok, falló). Un resultado que no se repite no sirve como QA: revisa los timeouts, el selector o si algo de la página carga a veces.',
+      'La prueba no dio siempre lo mismo: pasó 1 de 2 veces. Revisa si algo de la página carga a veces o tarda más, y si el elemento es siempre el mismo.',
     ],
-    ['wrong_event_name', 'El evento llegó con event_name "a" y el EventConfig espera "b" (snake_case del nombre).'],
-    ['invalid_test', 'El item no tiene nada que validar: define `expectedEvent` (dataLayer).'],
+    ['wrong_event_name', 'El evento llegó con el nombre "a" y su configuración espera "b".'],
+    ['invalid_test', 'La prueba no tiene nada que validar: indica `expectedEvent`.'],
     [
       'emitter_failed',
-      'El emisor nunca disparó el evento esperado. Revisa el resultado del tag emisor para ver el detalle.',
+      'El constructor nunca envió el evento esperado. Revisa el resultado de su tag para ver el detalle.',
     ],
   ])('un fallo propio (%s) dice su causa y no se reintenta: %s', (category, error) => {
     expect(classifyFailure(result({ error }), 1)).toEqual({ action: 'in_review', category, reason: error });
   });
 
   it('la causa no arrastra el detalle de la página', () => {
-    const error = 'Se esperaban 1 hit(s) y llegaron 2: revisa si el tag dispara de más (duplicados) o de menos.';
+    const error = 'Se esperaban 1 envío(s) y salieron 2: revisa si el tag dispara de más (duplicados) o de menos.';
     expect(classifyFailure(result({ error: `${error} Además: errores de JS en la página: x.` }), 1).reason).toBe(error);
   });
 
   it.each([
-    'No se vio ningún request a facebook.com/tr en 10000 ms: el tag base no disparó.',
+    'No se vio ningún envío a facebook.com/tr en 10 segundos: el tag no disparó.',
     'Timeout: el SDK de la página no registró el evento "evt-1" en 5 segundos. Revisa que el tag del evento dispare en esa página.',
   ])('si el tag todavía no disparó, se reintenta y después queda la causa: %s', (error) => {
     expect(classifyFailure(result({ error }), 1)).toEqual({

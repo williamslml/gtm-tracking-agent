@@ -49,9 +49,9 @@ export const ga4Provider: TrackingProvider = {
   },
   validate(hit) {
     const problems: string[] = [];
-    if (!hit.accountId) problems.push('El hit de GA4 no trae `tid` (Measurement ID)');
+    if (!hit.accountId) problems.push('El envío de GA4 no trae `tid` (Measurement ID)');
     else if (!/^G-[A-Z0-9]{6,}$/i.test(hit.accountId)) problems.push(`\`tid\` con forma inesperada: ${hit.accountId}`);
-    if (hit.bodyReadable && !hit.event) problems.push('El hit de GA4 no trae `en` (nombre del evento)');
+    if (hit.bodyReadable && !hit.event) problems.push('El envío de GA4 no trae `en` (nombre del evento)');
     return problems;
   },
 };
@@ -87,7 +87,7 @@ export const googleAdsProvider: TrackingProvider = {
   },
   validate(hit) {
     const problems: string[] = [];
-    if (!hit.accountId) problems.push('El hit de Ads no trae identificador (`tid`/`conversion_id`)');
+    if (!hit.accountId) problems.push('El envío de Ads no trae identificador (`tid`/`conversion_id`)');
     else if (!/^(G|AW|DC|GTM)-[A-Z0-9]+$/i.test(hit.accountId) && !/^\d+$/.test(hit.accountId)) {
       problems.push(`Identificador de Ads con forma inesperada: ${hit.accountId}`);
     }
@@ -123,8 +123,8 @@ export const floodlightProvider: TrackingProvider = {
   },
   validate(hit) {
     const problems: string[] = [];
-    if (!hit.accountId) problems.push('El hit de Floodlight no trae `src` (advertiser ID)');
-    if (!hit.event) problems.push('El hit de Floodlight no trae activity/group tag');
+    if (!hit.accountId) problems.push('El envío de Floodlight no trae `src` (advertiser ID)');
+    if (!hit.event) problems.push('El envío de Floodlight no trae activity/group tag');
     return problems;
   },
 };

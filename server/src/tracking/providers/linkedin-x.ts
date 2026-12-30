@@ -44,7 +44,7 @@ export const linkedinProvider: TrackingProvider = {
   },
   validate(hit) {
     const problems: string[] = [];
-    if (!hit.accountId) problems.push('El hit de LinkedIn no trae `pid` (Partner ID)');
+    if (!hit.accountId) problems.push('El envío de LinkedIn no trae `pid` (Partner ID)');
     else if (!/^\d{4,}$/.test(hit.accountId)) problems.push(`Partner ID con forma inesperada: ${hit.accountId}`);
     return problems;
   },
@@ -79,8 +79,8 @@ export const xAdsProvider: TrackingProvider = {
     const problems: string[] = [];
     // La carga de la librería no lleva ninguno de los dos.
     if (hit.event && !hit.accountId)
-      problems.push('El hit de X Ads trae `p_id` (evento de página) pero no el Pixel ID (`txn_id`)');
-    if (hit.bodyReadable && !hit.event) problems.push('El hit de X Ads no trae `p_id` (página/evento)');
+      problems.push('El envío de X Ads trae `p_id` (evento de página) pero no el Pixel ID (`txn_id`)');
+    if (hit.bodyReadable && !hit.event) problems.push('El envío de X Ads no trae `p_id` (página/evento)');
     return problems;
   },
 };

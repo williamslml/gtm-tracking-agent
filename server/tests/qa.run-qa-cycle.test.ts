@@ -149,7 +149,7 @@ describe('runQaCycleForItem', () => {
         passed: false,
         expectedEvent: 'generate_lead',
         observedDataLayer: [{ event: 'generate_lead', email: 'ana@mail.com' }],
-        error: 'Se esperaban 1 hit(s) y llegaron 2 para ana@mail.com.',
+        error: 'Se esperaban 1 envío(s) y salieron 2 para ana@mail.com.',
       },
     ]);
     const outcome = await runQaCycleForItem({
@@ -258,7 +258,7 @@ describe('runQaCycleForItem', () => {
 
     await expect(
       runQaCycleForItem({ propertyAlias: 'demo', pendingItemId: id, containerVersionId: 'v1', attempt: 1 })
-    ).rejects.toThrow(/no tiene qaSpec/);
+    ).rejects.toThrow(/no tiene una prueba registrada/);
   });
 
   it('si aparece otra versión durante la prueba, el resultado no cuenta', async () => {
@@ -521,7 +521,7 @@ describe('runQaCycleForItem', () => {
           attempt: 1,
           pairedItem: { propertyAlias: 'demo-2', pendingItemId: receiver.id, containerVersionId: 'v-receiver' },
         })
-      ).rejects.toThrow(/No se encontró un contrato confirmado/);
+      ).rejects.toThrow(/No está confirmado qué propiedad crea/);
     });
   });
 });

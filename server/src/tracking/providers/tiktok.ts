@@ -58,12 +58,10 @@ export const tiktokProvider: TrackingProvider = {
   validate(hit) {
     const problems: string[] = [];
     if (!hit.bodyReadable) {
-      problems.push(
-        'El cuerpo del POST de TikTok quedó ilegible (request abortada): no se pudieron verificar evento ni parámetros'
-      );
+      problems.push('No se pudo leer el envío de TikTok: no se comprobaron el evento ni sus parámetros');
     }
-    if (!hit.accountId) problems.push('El hit de TikTok no trae Pixel ID (`context.pixel.code`/`sdkid`)');
-    if (hit.bodyReadable && !hit.event) problems.push('El hit de TikTok no trae `event`');
+    if (!hit.accountId) problems.push('El envío de TikTok no trae Pixel ID (`context.pixel.code`/`sdkid`)');
+    if (hit.bodyReadable && !hit.event) problems.push('El envío de TikTok no trae `event`');
     return problems;
   },
 };

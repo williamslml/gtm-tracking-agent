@@ -40,7 +40,7 @@ export const bingUetProvider: TrackingProvider = {
   },
   validate(hit) {
     const problems: string[] = [];
-    if (!hit.accountId) problems.push('El hit de Bing/UET no trae `ti` (UET Tag ID)');
+    if (!hit.accountId) problems.push('El envío de Bing/UET no trae `ti` (UET Tag ID)');
     else if (!/^\d{6,}$/.test(hit.accountId)) problems.push(`UET Tag ID con forma inesperada: ${hit.accountId}`);
     return problems;
   },
@@ -75,10 +75,10 @@ export const clarityProvider: TrackingProvider = {
   },
   validate(hit) {
     const problems: string[] = [];
-    if (!hit.accountId) problems.push('El hit de Clarity no trae Project ID (ni en el path ni en parámetros)');
+    if (!hit.accountId) problems.push('El envío de Clarity no trae Project ID (ni en el path ni en parámetros)');
     if (!hit.request.url.includes('/tag/')) {
       problems.push(
-        'Hit de Clarity fuera de `/tag/`: el endpoint de subida no está verificado con evidencia real todavía'
+        'Envío de Clarity fuera de `/tag/`: el endpoint de subida no está verificado con evidencia real todavía'
       );
     }
     return problems;

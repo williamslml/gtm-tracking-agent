@@ -117,7 +117,10 @@ async function assertStillServed(propertyAlias: string, versionId: string): Prom
 export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOutcome> {
   const item = await getPendingItem(input.pendingItemId);
   if (!item.qaSpec) {
-    throw new AppError('VALIDATION_ERROR', `pending_item "${input.pendingItemId}" no tiene qaSpec registrado`);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `"${item.entityName}" no tiene una prueba registrada. Regístrala con gtm_register_pending_item y vuelve a probar.`
+    );
   }
 
   if (!input.pairedItem) {
@@ -157,14 +160,14 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
   if (!pairedItem.qaSpec) {
     throw new AppError(
       'VALIDATION_ERROR',
-      `pending_item pareja "${input.pairedItem.pendingItemId}" no tiene qaSpec registrado`
+      `"${pairedItem.entityName}" no tiene una prueba registrada. Regístrala con gtm_register_pending_item y vuelve a probar.`
     );
   }
   const contract = await findConfirmedContractForItem(input.pendingItemId);
   if (!contract) {
     throw new AppError(
       'VALIDATION_ERROR',
-      `No se encontró un contrato confirmado para el pending_item "${input.pendingItemId}"`
+      `No está confirmado qué propiedad crea el evento de "${item.entityName}" y cuál lo recibe. Regístralo con gtm_record_event_contract y vuelve a probar.`
     );
   }
   if ([item, pairedItem].some((side) => (side.qaSpec?.runs ?? 1) > 1)) {

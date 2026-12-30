@@ -50,7 +50,7 @@ export async function waitForNetworkMatch(
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error(
-    `No se vio ningún request a ${[...fragments, ...required].join(' ni a ')} en ${timeoutMs} ms: el tag base no disparó.`
+    `No se vio ningún envío a ${[...fragments, ...required].join(' ni a ')} en ${timeoutMs / 1000} segundos: el tag no disparó.`
   );
 }
 
@@ -71,7 +71,7 @@ export function describePageProblems(pageErrors: string[], failedRequests: strin
   const dominios = redDominios(item);
   const requestClave = failedRequests.find((line) => dominios.some((dominio) => line.includes(dominio)));
   if (requestClave) {
-    partes.push(`un request a la plataforma falló: ${requestClave}`);
+    partes.push(`un envío a la plataforma falló: ${requestClave}`);
   } else if (failedRequests.length > 0) {
     // Sin dominio en la spec (el item se valida por `en=`/`ep.*`, que viajan en
     // el CUERPO del POST): si el hit salió y la request quedó abortada, su
@@ -84,7 +84,7 @@ export function describePageProblems(pageErrors: string[], failedRequests: strin
       ),
     ].slice(0, 3);
     partes.push(
-      `${failedRequests.length} solicitud(es) se cortaron antes de terminar${hosts.length > 0 ? ` (${hosts.join(', ')})` : ''}. Si el envío salió por ahí, su contenido no se puede leer y el evento no se ve, pero eso no significa que el tag no se haya disparado`
+      `${failedRequests.length} pedido(s) se cortaron antes de terminar${hosts.length > 0 ? ` (${hosts.join(', ')})` : ''}. Si el envío salió por ahí, su contenido no se puede leer y el evento no se ve, pero eso no significa que el tag no se haya disparado`
     );
   }
   if (pageErrors.length > 0) partes.push(`errores de JS en la página: ${pageErrors.slice(0, 3).join(' | ')}`);
@@ -124,7 +124,7 @@ export function describePayloadProblem(
   const otherName = entries.find((entry) => entry.event_name !== esperado);
   if (otherName) {
     return {
-      problem: `El evento llegó con event_name "${String(otherName.event_name)}" y el EventConfig espera "${esperado}" (snake_case del nombre).`,
+      problem: `El evento llegó con el nombre "${String(otherName.event_name)}" y su configuración espera "${esperado}".`,
       warnings: [],
     };
   }
@@ -142,7 +142,7 @@ export function describePayloadProblem(
   const vacios = declarados.filter((name) => sent.some((data) => (data[name] ?? '') === ''));
   if (vacios.length > 0) {
     return {
-      problem: `El evento llegó sin valor en estos parámetros declarados en el EventConfig: ${vacios.join(', ')}.`,
+      problem: `El evento llegó sin valor en estos parámetros: ${vacios.join(', ')}.`,
       warnings: [],
     };
   }

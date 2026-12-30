@@ -36,14 +36,14 @@ export type QaAction = 'approved' | 'retry' | 'in_review';
 /** Fallos que redacta el propio plugin: su texto ya es la causa y repetir la prueba no la cambia. */
 const OWN_FAILURES: ReadonlyArray<[RegExp, FailureCategory]> = [
   [/^(Contrato por plataforma: )?se esperaban \d+ /i, 'unexpected_count'],
-  [/^El item es INTERMITENTE/, 'intermittent'],
-  [/^El evento llegó con event_name /, 'wrong_event_name'],
-  [/^El item no tiene nada que validar/, 'invalid_test'],
-  [/^El emisor nunca disparó/, 'emitter_failed'],
+  [/^La prueba no dio siempre lo mismo/, 'intermittent'],
+  [/^El evento llegó con el nombre /, 'wrong_event_name'],
+  [/^La prueba no tiene nada que validar/, 'invalid_test'],
+  [/^El constructor nunca envió/, 'emitter_failed'],
 ];
 
 /** Igual, pero el tag todavía puede llegar a disparar. */
-const OWN_NOT_FIRED = /^(No se vio ningún request|Timeout: el SDK de la página no registró)/;
+const OWN_NOT_FIRED = /^(No se vio ningún envío a|Timeout: el SDK de la página no registró)/;
 
 export interface FailureClassification {
   action: QaAction;

@@ -118,7 +118,7 @@ async function runPairedSession(
         error:
           looksLikeExternalBlock(reason) || describeUnreachable(reason)
             ? reason
-            : 'El emisor nunca disparó el evento esperado. Revisa el resultado del tag emisor para ver el detalle.',
+            : 'El constructor nunca envió el evento esperado. Revisa el resultado de su tag para ver el detalle.',
       },
     ];
   }

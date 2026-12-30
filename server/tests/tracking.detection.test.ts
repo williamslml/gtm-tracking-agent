@@ -182,7 +182,7 @@ describe('providers (match + parse)', () => {
     } as TrackingHit;
 
     expect(parsed).toMatchObject({ accountId: 'CFICTICIO000000000000', event: 'CompletePayment' });
-    expect(tiktokProvider.validate(hit).join(' ')).toMatch(/cuerpo del POST de TikTok quedó ilegible/);
+    expect(tiktokProvider.validate(hit).join(' ')).toMatch(/No se pudo leer el envío de TikTok/);
   });
 
   it('reconoce el resto de las plataformas por su hit real', () => {
@@ -293,7 +293,7 @@ describe('checkPlatformExpectations', () => {
   });
 
   it('avisa claro cuando no hay hit de esa plataforma', () => {
-    expect(checkPlatformExpectations([], [{ platform: 'meta' }])[0]).toMatch(/No se vio ningún hit de meta/);
+    expect(checkPlatformExpectations([], [{ platform: 'meta' }])[0]).toMatch(/No se vio ningún envío de meta/);
   });
 
   it('avisa cuando el ID no coincide', () => {
@@ -310,12 +310,12 @@ describe('checkPlatformExpectations', () => {
       [hit({ bodyReadable: false, event: null, params: {} })],
       [{ platform: 'ga4', accountId: 'G-PRUEBA0001', event: 'button_click' }]
     );
-    expect(abortado[0]).toMatch(/cuerpo quedó ILEGIBLE/);
+    expect(abortado[0]).toMatch(/cambió antes de poder leerlo/);
 
     const otroEvento = checkPlatformExpectations(
       [hit({ event: 'otro_evento' })],
       [{ platform: 'ga4', event: 'button_click' }]
     );
-    expect(otroEvento[0]).toMatch(/llegó con otro evento/);
+    expect(otroEvento[0]).toMatch(/llevó otro evento/);
   });
 });

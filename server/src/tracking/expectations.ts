@@ -69,7 +69,7 @@ export function checkPlatformExpectations(
 function checkExpectation(hits: readonly TrackingHit[], expectation: PlatformExpectation): string[] {
   const ofPlatform = hits.filter((hit) => hit.platform === expectation.platform);
   if (ofPlatform.length === 0) {
-    return [`No se vio ningún hit de ${expectation.platform} en la red`];
+    return [`No se vio ningún envío de ${expectation.platform}`];
   }
 
   if (expectation.accountId) {
@@ -84,7 +84,7 @@ function checkExpectation(hits: readonly TrackingHit[], expectation: PlatformExp
     const unreadable = withAccount.some((hit) => !hit.bodyReadable && !hit.event);
     return details.length > 0 && unreadable
       ? [
-          `El hit de ${expectation.platform} con el ID "${expectation.accountId}" salió, pero su cuerpo quedó ILEGIBLE (request abortada por la navegación): no se pudo verificar evento ni parámetros`,
+          `El envío de ${expectation.platform} con el ID "${expectation.accountId}" salió, pero la página cambió antes de poder leerlo: no se comprobaron el evento ni sus parámetros`,
         ]
       : details;
   }
@@ -100,7 +100,7 @@ function checkDetails(expectation: PlatformExpectation, candidates: readonly Tra
     if (conEvento.length === 0) {
       const vistos = [...new Set(candidates.map((hit) => hit.event ?? '(sin evento)'))].join(', ');
       problems.push(
-        `El hit de ${expectation.platform} llegó con otro evento: esperaba "${expectation.event}" y llegaron ${vistos}`
+        `El envío de ${expectation.platform} llevó otro evento: esperaba "${expectation.event}" y llegaron ${vistos}`
       );
       return;
     }
@@ -120,7 +120,7 @@ function checkDetails(expectation: PlatformExpectation, candidates: readonly Tra
       )
       .join(' | ');
     problems.push(
-      `El hit de ${expectation.platform} no trae los parámetros esperados (${expectedParams
+      `El envío de ${expectation.platform} no trae los parámetros esperados (${expectedParams
         .map(([key, value]) => `${key}=${value}`)
         .join(', ')}). Valores observados: ${detalle}`
     );

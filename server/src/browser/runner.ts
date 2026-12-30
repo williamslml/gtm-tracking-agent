@@ -147,7 +147,7 @@ export async function runQaSuite(
         const sinContrato = (item.platformExpectations ?? []).length === 0;
         if (sinContrato) {
           throw new Error(
-            'El item no tiene nada que validar: define `expectedEvent` (dataLayer), `networkMatch`/`networkMatchAll` (red) o `platformExpectations` (contrato por plataforma).'
+            'La prueba no tiene nada que validar: indica `expectedEvent`, `platformExpectations`, `networkMatch` o `networkMatchAll`.'
           );
         }
       }
@@ -244,11 +244,7 @@ export async function runQaSuite(
     results.push({
       ...last,
       passed: false,
-      error: `El item es INTERMITENTE: ${pasaron} de ${outcomes.length} corridas pasaron (${outcomes
-        .map((outcome) => (outcome.passed ? 'ok' : 'falló'))
-        .join(
-          ', '
-        )}). Un resultado que no se repite no sirve como QA: revisa los timeouts, el selector o si algo de la página carga a veces.`,
+      error: `La prueba no dio siempre lo mismo: pasó ${pasaron} de ${outcomes.length} veces. Revisa si algo de la página carga a veces o tarda más, y si el elemento es siempre el mismo.`,
     });
   }
 

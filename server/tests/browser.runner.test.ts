@@ -293,7 +293,7 @@ describe('runQaSuite', () => {
       launcher2
     );
     expect(unoEsperado[0].passed).toBe(false);
-    expect(unoEsperado[0].error).toMatch(/Se esperaban 1 hit/);
+    expect(unoEsperado[0].error).toMatch(/Se esperaban 1 envío/);
   });
 
   it('falla cerrado si el item no tiene nada que validar (sin expectedEvent ni fragmentos de red)', async () => {
@@ -407,7 +407,7 @@ describe('runQaSuite', () => {
       );
 
       expect(r[0].passed).toBe(false);
-      expect(r[0].error).toMatch(/request a la plataforma falló/);
+      expect(r[0].error).toMatch(/envío a la plataforma falló/);
       expect(r[0].error).toMatch(/TypeError: tracker is undefined/);
       expect(r[0].failedRequests).toHaveLength(1);
       expect(r[0].pageErrors).toHaveLength(1);
@@ -497,7 +497,7 @@ describe('runQaSuite', () => {
 
     expect(r).toHaveLength(1);
     expect(r[0].passed).toBe(false);
-    expect(r[0].error).toMatch(/INTERMITENTE: 1 de 2/);
+    expect(r[0].error).toMatch(/no dio siempre lo mismo: pasó 1 de 2/);
   });
 
   it('deja abierta solo la última corrida de cada item, y ninguna al validar lo publicado', async () => {
@@ -560,7 +560,7 @@ describe('runQaSuite', () => {
     );
 
     expect(r[0].passed).toBe(false);
-    expect(r[0].error).toMatch(/sin valor en estos parámetros declarados en el EventConfig: sub_section/);
+    expect(r[0].error).toMatch(/sin valor en estos parámetros: sub_section/);
 
     vi.mocked(readDataLayer).mockResolvedValue([
       {
