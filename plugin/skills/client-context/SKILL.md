@@ -2,7 +2,7 @@
 name: client-context
 description: Da de alta un cliente nuevo y reúne lo que hay que saber antes de trabajar en su medición. Registra sus contenedores, halla en qué webs están, vincula GA4, confirma roles, anota qué SDK usa y aprende cómo etiqueta, sin cambiar nada en GTM. Úsala para dar de alta o empezar con un cliente, agregarle una propiedad, cambiar o quitar las suyas, ver lo que se sabe de él, volver a aprender cómo etiqueta o anotar lo que su sitio no permite o lo que se decidió.
 argument-hint: "[cliente nuevo o conocido, o lo que quieres anotar]"
-allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_analyze_conventions, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_detect_tagging_style, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_record_client_note, mcp__plugin_gtm-tracking_gtm__gtm_save_conventions, mcp__plugin_gtm-tracking_gtm__gtm_get_connection_status, mcp__plugin_gtm-tracking_gtm__gtm_list_accounts, mcp__plugin_gtm-tracking_gtm__gtm_detect_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_confirm_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_get_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_get_sdk_status, mcp__plugin_gtm-tracking_gtm__gtm_unlink_ga4, mcp__plugin_gtm-tracking_gtm__gtm_rename_property, mcp__plugin_gtm-tracking_gtm__gtm_remove_property
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_analyze_conventions, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_detect_tagging_style, mcp__plugin_gtm-tracking_gtm__gtm_record_client_note, mcp__plugin_gtm-tracking_gtm__gtm_save_conventions, mcp__plugin_gtm-tracking_gtm__gtm_get_connection_status, mcp__plugin_gtm-tracking_gtm__gtm_list_accounts, mcp__plugin_gtm-tracking_gtm__gtm_detect_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_confirm_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_get_sdk_status, mcp__plugin_gtm-tracking_gtm__gtm_unlink_ga4, mcp__plugin_gtm-tracking_gtm__gtm_rename_property
 ---
 
 # Lo que se sabe del cliente
@@ -53,7 +53,7 @@ Cierra con una línea sobre lo opcional, sin preguntar: vigilar eventos (`/gtm-t
 
 - Otro contenedor del cliente: los pasos del alta, solo para él.
 - Roles y alcance, con su diálogo. Dirección, descripción o estilos, con `gtm_update_property`; el nombre, con `gtm_rename_property`; su GA4, con `gtm_link_ga4` y `gtm_unlink_ga4`.
-- Quitar una propiedad: `gtm_remove_property`. El contenedor no cambia. Usa `forget` solo si pide borrar también su ficha y sus pruebas.
+- Quitar una propiedad: `gtm_remove_property`. El contenedor no cambia y Claude Code pide permiso. Usa `forget` solo si pide borrar también su ficha y sus pruebas.
 
 ## Mostrar
 

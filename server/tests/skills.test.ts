@@ -191,6 +191,8 @@ describe('herramientas nombradas', () => {
     'gtm_resolve_conflict',
     // Deciden qué sitios abre el navegador sin preguntar y dónde se guardan las notas.
     'gtm_register_property',
+    // Solo abre un diálogo con `forget`.
+    'gtm_remove_property',
     'gtm_update_property',
     'gtm_set_notes_folder',
   ];
@@ -217,6 +219,37 @@ describe('herramientas nombradas', () => {
     }
     // La cargan todos los pedidos: con permisos propios, Claude Code preguntaría antes de abrirla.
     expect(allowedOf(skills.find((item) => item.dir === MAIN)!)).toEqual([]);
+  });
+
+  it('manage y fix preaprueban lo que piden las referencias que leen', () => {
+    // Los roles son de client-context y las preguntas de cada comando están en su propia tabla.
+    const elsewhere = ['gtm_confirm_container_roles', 'gtm_detect_container_roles'];
+    const without: Record<string, string[]> = { manage: ['interview.md', 'health.md'], fix: ['interview.md'] };
+    for (const [dir, skipped] of Object.entries(without)) {
+      const allowed = allowedOf(skills.find((skill) => skill.dir === dir)!);
+      const missing = handwritten
+        .filter((file) => file.name.includes('/references/') && !skipped.some((name) => file.name.endsWith(name)))
+        .flatMap((file) => namedIn(file.text).map((name) => ({ file: file.name, name })))
+        .filter(({ name }) => ![...ASKS, ...elsewhere].includes(name) && !allowed.includes(TOOL_PREFIX + name));
+      expect(missing, dir).toEqual([]);
+    }
+  });
+
+  it('ningún comando preaprueba una herramienta que sus instrucciones no nombran', () => {
+    const body = (text: string) => text.replace(/^---\n[\s\S]*?\n---\n/, '');
+    const common = namedIn(skills.find((skill) => skill.dir === MAIN)!.text);
+    // manage y fix cubren pedidos abiertos: también comprueban y leen lo que nadie prevé.
+    for (const skill of skills.filter((item) => ![MAIN, 'manage', 'fix'].includes(item.dir))) {
+      const references = [...body(skill.text).matchAll(/`([\w-]+\.md)`/g)]
+        .map((match) => files.find((file) => file.name === `${MAIN}/references/${match[1]}`)?.text ?? '')
+        .join('\n');
+      const named = [...common, ...namedIn(body(skill.text)), ...namedIn(references)];
+      const extra = allowedOf(skill)
+        .filter((item) => item !== READ_PLUGIN)
+        .map((tool) => tool.slice(TOOL_PREFIX.length))
+        .filter((name) => !named.includes(name));
+      expect(extra, skill.dir).toEqual([]);
+    }
   });
 
   it('cada comando preaprueba las lecturas para retomar de «Cómo seguir»', () => {
