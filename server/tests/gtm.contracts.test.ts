@@ -23,6 +23,18 @@ describe('recordEventContract', () => {
     expect(row).toEqual({ ...contract, id, emitterItemId: null, receiverItemId: null });
   });
 
+  it('repetirlo actualiza el que ya existe, sin perder sus pruebas', async () => {
+    const emitter = await pending('propiedadA');
+    const { id } = await recordEventContract({ ...contract, emitterItemId: emitter.id });
+    const again = await recordEventContract({ ...contract, parametersSchema: { monto: 'number' } });
+    expect(again.id).toBe(id);
+    expect(readState().contracts).toEqual([
+      { ...contract, id, parametersSchema: { monto: 'number' }, emitterItemId: emitter.id, receiverItemId: null },
+    ]);
+    await recordEventContract({ ...contract, eventName: 'otro' });
+    expect(readState().contracts).toHaveLength(2);
+  });
+
   it('rechaza un pendiente que pertenece a otra propiedad, como emisor o como receptor, y no guarda nada', async () => {
     const emitter = await pending('propiedadA');
     const receiver = await pending('propiedadB');
