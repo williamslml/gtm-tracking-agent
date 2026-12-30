@@ -38,6 +38,8 @@ export const tiktokProvider: TrackingProvider = {
   match(request, payload) {
     const host = matchHost(TIKTOK_HOSTS, hostnameOf(request.url));
     if (!host) return null;
+    // `events.js` es la librería del píxel: comparte la ruta de los envíos y no manda ningún evento.
+    if (pathnameOf(request.url).endsWith('.js')) return null;
     const path = matchPath(TIKTOK_PATHS, pathnameOf(request.url));
     if (!path) return null;
     const params = matchParams(payload.params, {

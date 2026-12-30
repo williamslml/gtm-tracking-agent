@@ -185,6 +185,13 @@ describe('providers (match + parse)', () => {
     expect(tiktokProvider.validate(hit).join(' ')).toMatch(/No se pudo leer el envío de TikTok/);
   });
 
+  it('TikTok: cargar la librería del píxel no es un envío', () => {
+    const { hits } = analyzeTrackingRequests([
+      req({ url: 'https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=CFICTICIO000000000000&lib=ttq' }),
+    ]);
+    expect(hits).toEqual([]);
+  });
+
   it('Meta: el registro de atribución que acompaña al envío no cuenta como otro evento', () => {
     const query = 'id=111222333444555&ev=Purchase&cd[value]=10';
     const { hits } = analyzeTrackingRequests([
