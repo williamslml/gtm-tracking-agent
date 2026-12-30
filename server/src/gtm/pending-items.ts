@@ -8,6 +8,9 @@ import type { DiscoveryScreenshot, EntityRef, QASpec } from './types.js';
 export type PendingItemQaStatus = QaStatus;
 export type PendingItemRecord = PendingItem;
 
+/** Intentos ya reemplazados de una misma prueba que se guardan. */
+const MAX_REPLACED = 5;
+
 /** El más reciente primero; con la misma hora, el último registrado. */
 const newestFirst = (items: PendingItem[]) =>
   [...items].reverse().sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
@@ -42,6 +45,20 @@ export async function registerPendingItem(
       if (contract.emitterItemId && replaced.has(contract.emitterItemId)) contract.emitterItemId = id;
       if (contract.receiverItemId && replaced.has(contract.receiverItemId)) contract.receiverItemId = id;
     }
+    // Los intentos sin aprobar de la misma prueba no crecen sin fin: quedan los últimos, para poder decir que
+    // uno ya fue reemplazado. Lo aprobado, lo rechazado y lo ligado a un requerimiento se conserva siempre.
+    const old = state.pendingItems
+      .filter(
+        (item) =>
+          replaced.has(item.id) &&
+          item.workspaceId === workspaceId &&
+          item.requirementId === undefined &&
+          item.qaStatus !== 'approved' &&
+          item.rejectedAt === null &&
+          item.qaSpec?.expectedEvent === qaSpec.expectedEvent
+      )
+      .slice(0, -MAX_REPLACED);
+    state.pendingItems = state.pendingItems.filter((item) => !old.includes(item));
     state.pendingItems.push({
       id,
       propertyAlias,

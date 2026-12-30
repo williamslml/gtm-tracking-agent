@@ -7,6 +7,7 @@ import {
   reopenPendingItem,
   updatePendingItemQaResult,
 } from '../src/gtm/pending-items.js';
+import { readState } from '../src/store/state.js';
 
 const qaSpec = {
   baseUrl: 'https://ejemplo.com',
@@ -28,6 +29,28 @@ describe('pending items', () => {
     expect(item.workspaceId).toBe('ws-1');
     expect(item.qaSpec).toEqual(qaSpec);
     expect(item.lastQaResult).toBeNull();
+  });
+
+  it('de una prueba repetida sin aprobar quedan los últimos intentos; lo aprobado y lo ligado a un requerimiento, siempre', async () => {
+    const entity = { entityType: 'tag' as const, entityId: 'repetido', entityName: 'GA4' };
+    const register = async (extra: object = {}, workspace = 'ws-1') =>
+      (await registerPendingItem('demo', workspace, entity, { ...qaSpec, ...extra })).id;
+    const ids = () =>
+      readState()
+        .pendingItems.filter((item) => item.entityId === 'repetido')
+        .map((item) => item.id);
+    await register();
+    const otherWorkspace = await register({}, 'ws-aislado');
+    const approved = await register();
+    await updatePendingItemQaResult(approved, 'approved', { passed: true }, 'huella');
+    const otherEvent = await register({ expectedEvent: 'purchase' });
+    const later: string[] = [];
+    for (let i = 0; i < 9; i++) later.push(await register());
+    const linked = (
+      await registerPendingItem('demo', 'ws-1', entity, qaSpec, undefined, null, { requirementId: 'req-1' })
+    ).id;
+    const last = await register();
+    expect(ids()).toEqual([otherWorkspace, approved, otherEvent, ...later.slice(-5), linked, last]);
   });
 
   it('actualiza el estado y el último resultado de QA', async () => {
