@@ -883,4 +883,18 @@ describe('SDK - detección', () => {
     expect(await site.names()).toEqual(['visto']);
     await site.close();
   });
+
+  it('una lista de identificadores sigue siendo una lista si el sitio usa Prototype.js', async () => {
+    const site = await open({});
+    await site.page.evaluate(() => {
+      const list = Array.prototype as any;
+      list.toJSON = function () {
+        return `[${this.join()}]`;
+      };
+      (window as any).tracker.track('lista', { content_ids: ['A1', 'B2'] });
+      delete list.toJSON;
+    });
+    expect(await site.events()).toEqual([{ name: 'lista', content_ids: ['A1', 'B2'] }]);
+    await site.close();
+  });
 });

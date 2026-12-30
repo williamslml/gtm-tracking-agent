@@ -632,8 +632,9 @@
     if (type === 'bigint') return String(value);
     if (type !== 'object' && type !== 'array') return value;
     if (depth >= 10 || seen.indexOf(value) !== -1) return null;
-    // Un modelo del sitio puede traer un `user_id`: se revisa lo que entrega al convertirse. Una fecha no.
-    if (typeof value.toJSON === 'function')
+    // Un modelo del sitio puede traer un `user_id`: se revisa lo que entrega al convertirse. Una
+    // fecha no, ni una lista: Prototype.js les agrega un `toJSON` que devuelve un texto.
+    if (type === 'object' && typeof value.toJSON === 'function')
       return Object.prototype.toString.call(value) === '[object Date]'
         ? value
         : keepAsIs(value.toJSON(), depth + 1, seen);
