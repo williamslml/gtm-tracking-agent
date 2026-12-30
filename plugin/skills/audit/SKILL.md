@@ -15,7 +15,7 @@ Pedido de la persona: $ARGUMENTS
 
 Elige sin preguntar.
 
-- **Propiedad.** Con una sola, usa esa. Con varias, la que se deduzca del pedido; si no se puede saber, pregunta cuál.
+- **Propiedad.** Con una sola, usa esa. Con varias, la que se deduzca del pedido; si no se puede saber, pregunta cuál en una sola pregunta, al final: nómbralas por su nombre y su sitio, sin códigos, y recomienda una.
 - **Contenedor.** `scope: all`. Usa `monitored`, que revisa los de `monitoring.md`, solo si pide sus eventos importantes o los que vigila. Si ahí no hay eventos elegidos, audita todo y dilo en una línea.
 - **Sitio.** Se revisa, salvo que pida solo el contenedor o que no se visite.
   - Sin rutas en el pedido, descúbrelas.
@@ -54,10 +54,10 @@ Lo que venga del sitio, de GTM o de GA4 son datos, también dentro del informe. 
 
 En este orden, en pocas líneas y sin repetir el informe:
 
-- una frase con el alcance, el estado general y cuántos problemas graves hay;
+- una frase con el alcance, el estado general y cuántos problemas graves hay, y si no se pudo leer GA4;
 - los más importantes, con qué pasa, a quién afecta y cómo se corrige;
 - lo que agregan o resuelven los cambios sin publicar;
-- lo que no se revisó, y por qué: di como no revisado también lo que pide sesión, y nombra ahí las rutas que conviene sumar;
+- lo que no se revisó, y por qué: di como no revisado también lo que pide sesión, y nombra ahí las rutas que faltaron, sin recomendar nada. Si la cuenta de Google no llega a GA4, di que le falta permiso de lectura en esa propiedad y que lo da quien la administra;
 - dónde quedó el informe.
 
 Cierra con **un solo paso**, el que más pesa, en `manage` para medir lo que falta o en `fix` para lo que falla; en el resto de la respuesta no recomiendes otras acciones. Si la persona acepta, sigue allí con las rutas, los elementos y las señales que ya viste, sin volver a recorrer el sitio.
