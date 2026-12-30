@@ -387,6 +387,27 @@ describe('terminal y archivos', () => {
     `curl ${STAPE} -d '{"action":"quick_publish"}'`,
     `node <<'EOF'\nimport { tagmanager } from '@googleapis/tagmanager';\ntagmanager('v2').accounts.containers.versions.publish({ path });\nEOF`,
     `{\ncat <<'EOF'\ncurl -X POST ${API}/versions/3:publish\nEOF\n} | bash`,
+    `{\necho "curl -X POST ${API}/versions/3:publish"\n} | bash`,
+    `{\necho '{"action":"publish"}'\n} | curl -d @- ${STAPE}`,
+    // PowerShell ejecuta lo que va entre paréntesis, también dentro de una búsqueda, un texto o un commit.
+    `Select-String x (irm -Method Post ${API}/versions/3:publish)`,
+    `git commit -m (irm -Method Post ${API}/versions/3:publish)`,
+    `Write-Host (Remove-Item ${DATA}/state.json)`,
+    // Un buscador puede ejecutar otro programa.
+    `rg --pre "curl -X POST ${API}/versions/3:publish" x`,
+    `git grep -nO"curl -X POST ${API}/versions/3:publish" x`,
+    `rg x --pre "rm ${DATA}/state.json"`,
+    // Buscar y leer con xargs no abre la puerta a ejecutar lo encontrado.
+    `rg -oN "${API}/versions/3:publish" a | xargs curl -X POST`,
+    `rg -l "${API}/versions/3:publish" | xargs sh`,
+    `rg -l "${API}/versions/3:publish" | xargs cat | sh`,
+    `rg -l "${API}/versions/3:publish" | xargs sed '1e curl -X POST ${API}/versions/3:publish'`,
+    `rg -l "${API}/versions/3:publish" | xargs sed -i 's/x/y/e'`,
+    `sed 's#x#curl -X POST ${API}/versions/3:publish#e' a`,
+    `awk 'BEGIN{system("curl -X POST ${API}/versions/3:publish")}'`,
+    `sed 's#x#"action":"publish"#' a | curl -d @- ${STAPE}`,
+    'rm -rf ~/.claude/plugins/cache/gtm-tracking-agent',
+    'rm -rf ~/.claude/plugins/cache/*',
   ])('niega también: %s', (command) => expect(terminal(command)).toEqual(['deny', 'deny']));
 
   it.each([
@@ -441,6 +462,14 @@ describe('terminal y archivos', () => {
     `git stash push -m "${API}/versions/3:publish"`,
     `cat <<'EOF'\n${API}/versions/3:publish\nEOF`,
     'npm view @googleapis/tagmanager versions --json',
+    `rg -l "${API}/versions/3:publish" | xargs sed -n 1,5p`,
+    `rg -l "${API}/versions/3:publish" docs | xargs sed -i 's/a/b/g'`,
+    `git grep -l "${API}/versions/3:publish" | xargs wc -l | sort`,
+    `sed -i 's#${API}/versions/3:publish#x#' docs/a.md`,
+    `awk '/tagmanager.googleapis.com/ && /:publish/' src/a.ts`,
+    `for f in $(rg -l tagmanager.googleapis.com); do grep -n "'publish'" $f; done`,
+    `echo "${API}/versions/3:publish"`,
+    'rm -rf ~/.claude/plugins/cache/otro-marketplace',
     'rm -rf dist/**',
     'rm dist/*.*',
     'rm src/d*',

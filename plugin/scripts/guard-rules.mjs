@@ -72,7 +72,9 @@ function locate(path, dataDir) {
   if (root !== null && root.startsWith(`${folder}/`) && folder.length > 2) return 'parent';
   const found = /(?:^|\/)plugins\/(data|cache\/[^/]+)\/([^/]+)(?:\/(.*))?$/.exec(file);
   if (found && canBePlugin(found[2])) return found[1] === 'data' ? inData(found[3] ?? '') : 'code';
-  return /(^|\/)\.claude(\/\*|\/plugins(\/(\*|data|cache(\/[^/]+)?))?)?$/.test(file) ? 'parent' : null;
+  const holds = /(?:^|\/)\.claude(?:\/\*|\/plugins(?:\/(?:\*|data|cache(?:\/([^/]+))?))?)?$/.exec(file);
+  // El marketplace se llama gtm-tracking-agent; la copia de otro no contiene este plugin.
+  return holds && (holds[1] === undefined || canBePlugin(holds[1])) ? 'parent' : null;
 }
 
 const protectedAnswer = (kind) => (kind === 'code' ? PROTECTED_CODE : PROTECTED_DATA);
@@ -135,6 +137,8 @@ function opensGtmWeb(address) {
 
 const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
 const SUBSTITUTION = /\$\(|`|<\(/;
+/** Fuera de comillas, PowerShell ejecuta lo que va entre paréntesis: `Write-Host (Remove-Item x)`. */
+const callsInside = (part) => SUBSTITUTION.test(part) || /(^|[\s=,@&])\(/.test(part.replace(QUOTED, '""').trimStart());
 /** Ejecuta lo que le llega como texto. */
 const SHELL =
   /(^|[\s;&|({/\\])((ba|z|da)?sh|eval|cmd(\.exe)?\s+\/c|powershell|pwsh|iex|invoke-expression|source)(\.exe)?(\s|$)/i;
@@ -151,7 +155,7 @@ const withoutMessages = (command) =>
     .replace(/\$\(cat <<-?\s*(['"])(\w+)\1\r?\n[\s\S]*?\n\s*\2\s*\)/g, 'texto')
     .replace(/^([^\n]*\b(?:git|gh)\s[^\n]*)<<-?\s*(['"])(\w+)\2([^\n]*)\r?\n[\s\S]*?\n\s*\3\s*$/gm, '$1$4')
     .replace(
-      /\b(git\s+(?:-[cC]\s+\S+\s+)*(commit|tag|stash|merge)|gh\s+(pr|issue|release))\b(?:[^"'&|;\n$`<]|"(?:[^"`$\\]|\\.|\$(?!\())*"|'[^']*')*/gi,
+      /\b(git\s+(?:-[cC]\s+\S+\s+)*(commit|tag|stash|merge)|gh\s+(pr|issue|release))\b(?:[^"'&|;\n$`<(]|"(?:[^"`$\\]|\\.|\$(?!\())*"|'[^']*')*/gi,
       ' '
     );
 
@@ -192,13 +196,22 @@ function takeHeredocs(command) {
   return { text, bodies };
 }
 
-/** Pasos de la orden, cada uno con los tramos de su tubería. Un `|` o un `;` entre comillas no separa. */
-function stepsOf(command) {
+/** Aparta lo que va entre comillas, para partir una orden sin que un `|` o un `;` de un texto cuente. */
+function quotesAside(command) {
   const quoted = [];
   const bare = command.replace(QUOTED, (text) => `\u0001${quoted.push(text) - 1}\u0002`);
-  const restore = (part) => part.replace(/\u0001(\d+)\u0002/g, (_all, index) => quoted[Number(index)]);
+  const restore = (part, change = (text) => text) =>
+    part.replace(/\u0001(\d+)\u0002/g, (_all, index) => change(quoted[Number(index)]));
+  return { bare, restore };
+}
+
+const PIPE = /(?<!>)\|/;
+
+/** Pasos de la orden, cada uno con los tramos de su tubería. */
+function stepsOf(command) {
+  const { bare, restore } = quotesAside(command);
   return bare.split(/&&|\|\||(?<![>&])&(?![>&\d])|[;\n]/).map((step) => {
-    const segments = step.split(/(?<!>)\|/).map(restore);
+    const segments = step.split(PIPE).map((part) => restore(part));
     const joined = segments
       .slice(1)
       .some(
@@ -228,10 +241,36 @@ function expandVariables(command) {
 
 /** Buscar, registrar o mostrar un texto no llama a ninguna API ni cambia nada. Con una sustitución adentro, sí podría. */
 const ONLY_TEXT =
-  /^\s*(git\s+(?:-[cC]\s+\S+\s+)*(commit|log|diff|show|grep|tag)|e?grep|rg|jq|findstr|select-string|sls)\b/i;
+  /^\s*(?:(?:do|then|else)\s+)?(git\s+(?:-[cC]\s+\S+\s+)*(commit|log|diff|show|grep|tag)|e?grep|rg|jq|findstr|select-string|sls)\b/i;
+/** Opciones de un buscador que ejecutan otro programa. */
+const RUNS_PROGRAM =
+  /\s--(pre(?!-)|hostname-bin|open-files-in-pager|ext-diff|compress-program)\b|\bgit\s.*\bgrep\s(.*\s)?-[a-zA-Z]*O/;
 const PRINTS = /^\s*(echo|printf|write-output|write-host)\b/i;
 const isOnlyText = (part) =>
-  ONLY_TEXT.test(part) && !SUBSTITUTION.test(part) && !part.replace(QUOTED, '').includes(' | ');
+  ONLY_TEXT.test(part) && !callsInside(part) && !RUNS_PROGRAM.test(part) && !part.replace(QUOTED, '').includes(' | ');
+const isPrinted = (part) => PRINTS.test(part) && !callsInside(part) && !part.replace(QUOTED, '').includes(' | ');
+
+const READS_FILES = /^\s*(cat|head|tail|wc|ls|stat|file|sort|uniq|cut|e?grep|rg|basename|dirname)\b/;
+/** `sed` y `awk` pueden ejecutar órdenes: solo se reconocen sus formas de mostrar o reemplazar texto. */
+const SHOWS_TEXT = [
+  /^\s*sed(?:\s+-(?:[nErsz]+|i[\w.]*))*(?:\s+-e)?\s+(['"]?)(?:(?:\d+|\$)(?:,(?:\d+|\$))?[pdq]|\/(?:[^/\\\n]|\\.)*\/[pd]|s([#|/,@])(?:(?!\2)[^\\\n]|\\.)*\2(?:(?!\2)[^\\\n]|\\.)*\2[gpI\d]*)\1(?=\s|$)[^'"]*$/,
+  /^\s*awk(?:\s+-F\s*\S+)?\s+'(?:(?!system|getline)[^'|>@])*'[^'"]*$/,
+];
+function readsText(part) {
+  const plain = part.replace(/\s2>\s*(\/dev\/null|&1)/g, '');
+  if (callsInside(plain) || RUNS_PROGRAM.test(plain) || /[<>|]/.test(plain.replace(QUOTED, ''))) return false;
+  return READS_FILES.test(plain) || SHOWS_TEXT.some((shape) => shape.test(plain));
+}
+/** `rg -l "…" | xargs sed -n 1,5p`: buscar archivos y leerlos. A `xargs` le llegan nombres, no el texto buscado. */
+function listsAndReads(part) {
+  const { bare, restore } = quotesAside(part);
+  const [search, ...rest] = bare.split(PIPE);
+  return (
+    /^\s*(git\s+grep|e?grep|rg)\s(.*\s)?(-[a-zA-Z]*l[a-zA-Z]*|--files-with-matches|--name-only)(\s|$)/.test(search) &&
+    isOnlyText(restore(search)) &&
+    rest.every((item) => readsText(restore(item).replace(/^\s*xargs(\s+-(0|r|t|[nP]\s*\d+))*\s+/, '')))
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Terminal: escribir en lo protegido
@@ -252,11 +291,8 @@ const SECRETS = /google\.enc|credentials/i;
 const pathsIn = (text) => text.replace(/""|''/g, '').match(/[^\s"'=;|&<>(),]+/g) ?? [];
 
 function redirectTargets(part) {
-  const quoted = [];
-  const bare = part.replace(QUOTED, (text) => `\u0001${quoted.push(text) - 1}\u0002`);
-  return [...bare.matchAll(/\d?>{1,2}\|?\s*([^\s;|&<>]+)/g)].map(([, target]) =>
-    target.replace(/\u0001(\d+)\u0002/g, (_all, index) => stripQuotes(quoted[Number(index)]))
-  );
+  const { bare, restore } = quotesAside(part);
+  return [...bare.matchAll(/\d?>{1,2}\|?\s*([^\s;|&<>]+)/g)].map(([, target]) => restore(target, stripQuotes));
 }
 
 function decideStep(part, find) {
@@ -264,7 +300,7 @@ function decideStep(part, find) {
     .map(find)
     .find((kind) => kind === 'data' || kind === 'code');
   if (redirected) return protectedAnswer(redirected);
-  if (isOnlyText(part) || (PRINTS.test(part) && !SUBSTITUTION.test(part) && !part.includes(' | '))) return null;
+  if (isOnlyText(part) || isPrinted(part)) return null;
 
   const paths = pathsIn(part);
   const kinds = paths.map(find);
@@ -360,13 +396,20 @@ function decideTerminal(command, dataDir) {
   const { text, bodies } = takeHeredocs(withoutMessages(command));
   const steps = stepsOf(text);
   const all = steps.flat();
+  /** Lo que muestra un paso puede llegar a otro que lo ejecuta: `{ echo …; } | bash`. */
+  const isOnlyShown = (part) =>
+    !all.some((item) => item !== part && (SHELL.test(item) || ACTS_ON_INPUT.test(item))) &&
+    !steps.some(([first, second]) => second !== undefined && /^\s*([})]|(done|fi|esac)\b)/.test(first));
   const calls = steps
     .flatMap((step) =>
       step.filter((part, index) => {
-        if (isOnlyText(part)) return false;
-        if (!PRINTS.test(part) || SUBSTITUTION.test(part) || index < step.length - 1) return true;
+        if (isOnlyText(part) || listsAndReads(part)) return false;
+        if (readsText(part) && step.slice(index + 1).every(readsText) && isOnlyShown(part)) return false;
+        if (!isPrinted(part) || index < step.length - 1) return true;
         const target = redirectTargets(part)[0];
-        return target === undefined || !isUnused(target, all.filter((item) => item !== part).join('\n'));
+        return target === undefined
+          ? !isOnlyShown(part)
+          : !isUnused(target, all.filter((item) => item !== part).join('\n'));
       })
     )
     .join('\n')
