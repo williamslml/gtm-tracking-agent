@@ -1,5 +1,6 @@
 /** Volver a probar lo publicado, su estado y las correcciones. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PAGE_STOPPED } from '../src/browser/responsiveness.js';
 import type { QASuiteResult } from '../src/browser/types.js';
 import { readPropertyCatalog } from '../src/catalog/query.js';
 import {
@@ -14,6 +15,7 @@ import { startCorrection, validateCatalogEvents } from '../src/catalog/validatio
 import { CORRECTION_TTL_MS, isCorrectionOpen, resolveEventHealth } from '../src/catalog/validation/status.js';
 import { getProperty } from '../src/gtm/client.js';
 import { propertyState, updateState, type CatalogValidation } from '../src/store/state.js';
+import { SEND_NOT_SEEN } from '../src/tracking/expectations.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
 import { addEvent, ALIAS, passQa } from './helpers/release.js';
 
@@ -227,6 +229,8 @@ describe('qué se puede afirmar', () => {
     ["page.click: Timeout 5000ms exceeded. waiting for locator('#x')", 'failed', /ya no existe/],
     ['page.waitForFunction: Timeout 5000ms exceeded.', 'failed', /no llegó/],
     ['se esperaban 1 evento(s) y llegaron 2', 'failed', /duplicado/],
+    [`Contrato por plataforma: ${SEND_NOT_SEEN} meta`, 'unavailable', /no se vio salir el envío/],
+    [PAGE_STOPPED, 'unavailable', /dejó de responder/],
     ['no cumple el contrato por plataforma', 'failed', /plataforma no recibió/],
     ['No se puede confirmar quién envió el evento: al SDK le falta getTrace.', 'unavailable', /quién envió/],
     [

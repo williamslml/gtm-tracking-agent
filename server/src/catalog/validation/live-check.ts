@@ -28,6 +28,7 @@ import type { QaItemSetup } from '../../browser/qa-evidence.js';
 import { runLiveCheck } from '../../browser/runner.js';
 import { NOT_EMITTED_BY_CONFIG, UNATTRIBUTABLE } from '../../browser/attribution.js';
 import { looksLikeExternalBlock } from '../../browser/external-block.js';
+import { PAGE_STOPPED } from '../../browser/responsiveness.js';
 import { PAGE_PROBLEMS_SEPARATOR } from '../../browser/qa-checks.js';
 import { getContainerRole, isUrlInScope, type ContainerRoleRecord } from '../../gtm/container-roles.js';
 import { findConfirmedContractForItem } from '../../gtm/contracts.js';
@@ -35,6 +36,7 @@ import { getPendingItem, type PendingItemRecord } from '../../gtm/pending-items.
 import type { QASpec } from '../../gtm/types.js';
 import type { CatalogValidation } from '../../store/state.js';
 import type { CatalogRow } from '../query.js';
+import { SEND_NOT_SEEN } from '../../tracking/expectations.js';
 
 export type ValidationOutcome = CatalogValidation['outcome'];
 export type CheckedVia = NonNullable<CatalogValidation['checkedVia']>;
@@ -180,6 +182,15 @@ export function explainLiveFailure(result: QASuiteResult): { outcome: Validation
     return {
       outcome: 'unavailable',
       reason: 'No se pudo abrir la página. Revisa que el sitio esté en línea y vuelve a validar.',
+    };
+  }
+  // Ni la página que se cuelga ni el envío que no se alcanzó a ver dicen que el evento esté mal.
+  if (browserError.includes(PAGE_STOPPED)) return { outcome: 'unavailable', reason: PAGE_STOPPED };
+  if (browserError.includes(SEND_NOT_SEEN)) {
+    return {
+      outcome: 'unavailable',
+      reason:
+        'La página llamó al píxel, pero no se vio salir el envío. Compruébalo con la vista previa de Google Tag Manager.',
     };
   }
   if (browserError.startsWith(UNATTRIBUTABLE)) {
