@@ -123,23 +123,25 @@ export function installQaJsHooks(): void {
 
   const MARCAS = '__qaHooksWired';
 
+  const envueltas = new WeakMap<object, unknown>();
+
+  /**
+   * El fragmento de Meta y el de X siguen usando su propia función después de asignarla al global: ahí ponen la
+   * cola, y su biblioteca pone después el despachador en el global. Con una copia serían dos objetos distintos y
+   * el píxel no enviaría nada, así que lo que se lee y se escribe en el global va a la función original.
+   */
   const engancharFuncion = (nombre: string, original: (...args: unknown[]) => unknown): unknown => {
-    if ((original as unknown as Record<string, unknown>)[MARCAS]) return original;
-    const envuelto = function (this: unknown, ...args: unknown[]) {
-      registrar(nombre, 'call', args);
-      return original.apply(this, args);
-    } as unknown as Record<string, unknown>;
-    // El SDK lee/escribe propiedades de su propio global (`callMethod`, `queue`,
-    // `loaded`): se copian para no romperlo.
-    for (const clave of Object.keys(original)) {
-      try {
-        envuelto[clave] = (original as unknown as Record<string, unknown>)[clave];
-      } catch {
-        // Propiedad no copiable: se ignora.
-      }
-    }
-    envuelto[MARCAS] = nombre;
-    return envuelto;
+    const conocida = envueltas.get(original);
+    if (conocida) return conocida;
+    const envuelta = new Proxy(original, {
+      apply(funcion, propio, args: unknown[]) {
+        registrar(nombre, 'call', args);
+        return Reflect.apply(funcion, propio, args) as unknown;
+      },
+    });
+    envueltas.set(original, envuelta);
+    envueltas.set(envuelta, envuelta);
+    return envuelta;
   };
 
   const engancharCola = (nombre: string, cola: unknown[], sufijo: string): void => {

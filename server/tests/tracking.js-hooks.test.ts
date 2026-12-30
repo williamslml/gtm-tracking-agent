@@ -4,6 +4,7 @@
  * formatos reales que se ven en producción (referencia de Meta aportada por el
  * usuario y convenciones de `uetq`/`ttq`/`twq`/`lintrk`/`gtag`).
  */
+import { createContext, runInContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { analyzeJsCalls, installQaJsHooks, type QaJsCall } from '../src/tracking/js-hooks.js';
 import { analyzeTrackingRequests } from '../src/tracking/registry.js';
@@ -32,6 +33,34 @@ describe('hooks de JS', () => {
     delete global['__qaHooksInstalled'];
     delete global['__qaHooks'];
   });
+
+  it.each([
+    [
+      'Meta',
+      "n = window.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments) }; window._fbq = n; n.push = n; n.queue = []; fbq('init', '1');",
+      "window.fbq.callMethod = function () { sent.push(arguments[1]) }; while (window.fbq.queue.length) window.fbq.callMethod.apply(null, window.fbq.queue.shift()); fbq('track', 'Lead');",
+      ['1', 'Lead'],
+    ],
+    [
+      'X',
+      "s = window.twq = function () { s.exe ? s.exe.apply(s, arguments) : s.queue.push(arguments) }, s.version = '1.1', s.queue = []; twq('config', 'abc');",
+      "window.twq.exe = function () { sent.push(arguments[1]) }; while (window.twq.queue.length) window.twq.exe.apply(null, window.twq.queue.shift()); twq('event', 'tw-lead');",
+      ['abc', 'tw-lead'],
+    ],
+  ])(
+    'el píxel de %s sigue enviando: su fragmento y su biblioteca comparten el global',
+    (_name, stub, library, sent) => {
+      const page = createContext({ sent: [] as string[] });
+      runInContext('window = globalThis; var n, s;', page);
+      runInContext(`(${installQaJsHooks.toString()})()`, page);
+      runInContext(stub, page);
+      // La biblioteca vuelve a asignar el global: no se anota dos veces.
+      runInContext('window.fbq && (window.fbq = window.fbq); window.fbq && (window.fbq = n);', page);
+      runInContext(library, page);
+      expect(runInContext('JSON.stringify(sent)', page)).toBe(JSON.stringify(sent));
+      expect(JSON.parse(runInContext('JSON.stringify(__qaHooks)', page) as string)).toHaveLength(2);
+    }
+  );
 
   it('Meta: `init` deja el pixel y los `track` sacan el evento con sus parámetros', () => {
     const hits = analyzeJsCalls([
