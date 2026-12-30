@@ -288,9 +288,19 @@ const pushesOf = (code: string): string[] => [
       ...code.matchAll(
         /dataLayer\s*(?:\|\|\s*\[\s*\])?\s*\)?\s*\.push\(\s*\{[\s\S]{0,400}?\bevent\b["']?\s*:\s*["']([^"']{1,60})["']/g
       ),
-    ].flatMap((match) => cleanName(match[1]!, 60) || [])
+    ].map((match) => match[1]!)
   ),
 ];
+
+const inlineScripts = (html: string): string[] =>
+  [...html.matchAll(/<script\b(?![^>]*\ssrc\s*=)[^>]*>([\s\S]*?)<\/script\s*>/gi)].map((match) => match[1]!);
+
+/** Eventos que un HTML personalizado empuja a la capa de datos, tal como están escritos. */
+export function pushedEventsOf(tag: tagmanager_v2.Schema$Tag): string[] {
+  const html = tag.type === 'html' ? (tag.parameter?.find((item) => item.key === 'html')?.value ?? '') : '';
+  if (!html.includes('dataLayer')) return [];
+  return inlineScripts(html).flatMap((code) => pushesOf(readSource(code, false).code));
+}
 
 function fragmentOf(lines: readonly string[] | null, pattern: RegExp): string | null {
   const line = lines?.find((item) => pattern.test(item))?.trim();
@@ -361,9 +371,7 @@ export function profileScripts(propertyAlias: string, version: tagmanager_v2.Sch
   const scripts = found.slice(0, MAX_SCRIPTS).map(({ tag, variable, id, name, raw }) => {
     if (raw.length > MAX_CHARS) omitted += 1;
     const text = raw.slice(0, MAX_CHARS);
-    const inline = tag
-      ? [...text.matchAll(/<script\b(?![^>]*\ssrc\s*=)[^>]*>([\s\S]*?)<\/script\s*>/gi)].map((match) => match[1]!)
-      : [text];
+    const inline = tag ? inlineScripts(text) : [text];
     const sources = inline.filter((code) => code.trim()).map((code) => readSource(code, !tag));
     if (sources.some((source) => source.texts.some((item) => isInstructionLike(item.replace(/\s+/g, ' ')))))
       suspicious += 1;
@@ -386,7 +394,7 @@ export function profileScripts(propertyAlias: string, version: tagmanager_v2.Sch
       avoid: [],
       organizes: [],
       calls: callsOf(code),
-      pushes: pushesOf(code),
+      pushes: [...new Set(pushesOf(code).flatMap((event) => cleanName(event, 60) || []))],
       usedBy: variable ? (uses.get(variable.name ?? '') ?? 0) : 0,
       copies: 1,
       fragments: {},

@@ -169,6 +169,60 @@ it.each([
   expect(uses(version, 'tag', '1')).toEqual(listens ? ['tag 2: escucha su evento'] : []);
 });
 
+describe('un HTML que crea eventos', () => {
+  const html = (tagId: string, code: string): Tag => ({
+    tagId,
+    name: `HTML ${tagId}`,
+    type: 'html',
+    firingTriggerId: ['2147479553'],
+    parameter: [t('html', `<script>${code}</script>`)],
+  });
+  const listener = (triggerId: string, variable: string, name: string): Trigger => ({
+    triggerId,
+    type: 'customEvent',
+    customEventFilter: [equals(variable, name)],
+  });
+  const push = "window.dataLayer = window.dataLayer || []; dataLayer.push({ event: 'lead_ok', plan: 'pro' });";
+
+  it('sostiene a los tags que se activan con lo que empuja a la capa de datos, también por un grupo', () => {
+    const version: Version = {
+      tag: [
+        html('1', push),
+        ga4('2', 'lead', { firingTriggerId: ['7'] }),
+        ga4('3', 'otro', { firingTriggerId: ['8'] }),
+      ],
+      trigger: [
+        listener('7', '_event', 'lead_ok'),
+        {
+          triggerId: '8',
+          type: 'triggerGroup',
+          parameter: [{ type: 'list', key: 'triggerIds', list: [{ type: 'triggerReference', value: '7' }] }],
+        },
+        listener('9', '_event', 'lead'),
+      ],
+    };
+    expect(uses(version, 'tag', '1')).toEqual(['tag 2: escucha su evento', 'tag 3: escucha su evento']);
+    // Otro tag crea el mismo evento, o está en un comentario.
+    expect(uses({ ...version, tag: [...version.tag!, html('4', push)] }, 'tag', '1')).toEqual([]);
+    expect(uses({ ...version, tag: [html('1', `/* ${push} */`), version.tag![1]!] }, 'tag', '1')).toEqual([]);
+  });
+
+  it('cuenta todos los eventos del SDK que registra, también el que envía si vence', () => {
+    const version: Version = {
+      tag: [
+        html(
+          '1',
+          "window.tracker.registerEvent({ name: 'abrir' }); window.tracker.registerEvent({ name: 'enviar', otherwise: { name: 'abandonar' } });"
+        ),
+        ga4('2', 'enviar', { firingTriggerId: ['7'] }),
+        ga4('3', 'abandonar', { firingTriggerId: ['8'] }),
+      ],
+      trigger: [listener('7', 'DLV - event_name', 'enviar'), listener('8', 'DLV - event_name', 'abandonar')],
+    };
+    expect(uses(version, 'tag', '1')).toEqual(['tag 2: escucha su evento', 'tag 3: escucha su evento']);
+  });
+});
+
 describe('en el contenedor', () => {
   const ALIAS = 'sitio';
   let container: FakeContainer;

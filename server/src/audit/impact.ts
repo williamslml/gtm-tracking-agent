@@ -5,14 +5,14 @@ import { readWatchlist } from '../ga4/watchlist.js';
 import { isManagedEntity, stripAgentPrefix } from '../gtm/attribution.js';
 import { getGtmClient, getProperty, type GtmPropertyRecord } from '../gtm/client.js';
 import { listEventContracts } from '../gtm/contracts.js';
-import { extractSdkEventName, isSdkInstallTag } from '../gtm/tagging-style.js';
+import { pushedEventsOf } from '../gtm/code-style.js';
+import { extractSdkEventName, isSdkInstallTag, readSdkEvents } from '../gtm/tagging-style.js';
 import type { EntityType } from '../gtm/types.js';
 import { AppError } from '../lib/errors.js';
 import { basesOf, eventOf } from './rules.js';
 
 type Version = tagmanager_v2.Schema$ContainerVersion;
 type Tag = tagmanager_v2.Schema$Tag;
-type Trigger = tagmanager_v2.Schema$Trigger;
 
 export type Use =
   | 'lo activa'
@@ -76,19 +76,36 @@ const MATCHES: Record<string, (name: string, expected: string) => boolean> = {
   },
 };
 
-/** Triggers que esperan ese evento por su nombre. */
-function triggersListeningTo(version: Version, eventName: string): Trigger[] {
-  return (version.trigger ?? []).filter((trigger) =>
+/** El nombre del evento de la capa de datos, en una condición. */
+const DATALAYER_EVENT = /^\{\{\s*_?event\s*\}\}$/i;
+
+/** Triggers que esperan ese evento por su nombre, y los grupos que los reúnen. `variable`: dónde se busca el nombre. */
+function triggersListeningTo(version: Version, eventName: string, variable: RegExp): Set<string> {
+  const listening = (version.trigger ?? []).filter((trigger) =>
     [...(trigger.customEventFilter ?? []), ...(trigger.filter ?? [])].some((condition) => {
       const value = (key: string) => condition.parameter?.find((item) => item.key === key)?.value ?? '';
       return (
         value('negate') !== 'true' &&
-        /event/i.test(value('arg0')) &&
+        variable.test(value('arg0')) &&
         MATCHES[condition.type ?? '']?.(eventName, value('arg1')) === true
       );
     })
   );
+  const ids = new Set(listening.map((trigger) => trigger.triggerId ?? ''));
+  for (const id of ids)
+    for (const trigger of version.trigger ?? [])
+      if (groupedTriggerIds(trigger).includes(id)) ids.add(trigger.triggerId ?? '');
+  return ids;
 }
+
+/** Los eventos que crea un tag: los que registra en el SDK, con el que envía si vence, y los que empuja él mismo. */
+const createdBy = (tag: Tag) => ({
+  sdk: readSdkEvents(tag).flatMap(({ name, config }) => {
+    const otherwise = (config?.otherwise as { name?: unknown } | undefined)?.name;
+    return typeof otherwise === 'string' ? [name, otherwise] : [name];
+  }),
+  dataLayer: pushedEventsOf(tag),
+});
 
 function dependentsOfTag(version: Version, tag: Tag, bases: Bases): Dependent[] {
   const found: Dependent[] = [];
@@ -113,12 +130,19 @@ function dependentsOfTag(version: Version, tag: Tag, bases: Bases): Dependent[] 
     // Con otro tag base para el mismo destino, el evento sigue saliendo.
     if (needed.length === 1 && needed[0]!.tagId === tag.tagId) add(other, 'necesita su tag base');
   }
-  const eventName = extractSdkEventName(tag);
-  if (eventName && !active.some((other) => extractSdkEventName(other) === eventName)) {
-    const listening = new Set(triggersListeningTo(version, eventName).map((trigger) => trigger.triggerId));
-    for (const other of active)
-      if (other.firingTriggerId?.some((id) => listening.has(id))) add(other, 'escucha su evento');
-  }
+  const created = createdBy(tag);
+  if (created.sdk.length + created.dataLayer.length === 0) return found;
+  const elsewhere = active.map(createdBy);
+  const listening = new Set(
+    (['sdk', 'dataLayer'] as const).flatMap((kind) =>
+      created[kind]
+        // Si otro tag activo crea el mismo, quien lo escucha sigue activándose.
+        .filter((name) => !elsewhere.some((other) => other[kind].includes(name)))
+        .flatMap((name) => [...triggersListeningTo(version, name, kind === 'sdk' ? /event/i : DATALAYER_EVENT)])
+    )
+  );
+  for (const other of active)
+    if (other.firingTriggerId?.some((id) => listening.has(id))) add(other, 'escucha su evento');
   return found;
 }
 
