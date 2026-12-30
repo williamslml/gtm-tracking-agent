@@ -1270,9 +1270,9 @@
           } else {
             if (config.steps && config.steps.length > 0) this._registerFlow(config);
             else this._registerSingleTrigger(config);
-            // Un evento que se registra después del arranque también recibe los clics tempranos.
-            if (this._early.length > 0) this._replayEarly(config);
           }
+          // Un evento que se registra después del arranque también recibe los clics tempranos.
+          if (this._early.length > 0) this._replayEarly(config);
         } catch (err) {
           // Un evento mal configurado no corta el script que lo registra.
           this._note(config.id, 'invalid', String((err && err.message) || err));
@@ -1874,7 +1874,12 @@
         for (var id in this._events) {
           if (!Object.prototype.hasOwnProperty.call(this._events, id)) continue;
           var config = this._events[id];
-          if (config._isMultiTrigger || (only && config !== only && config._flowOf !== only.id) || (done && done[id]))
+          // En vivo, los de varios activadores tienen su propio listener: aquí entran solo al repetir (`done`).
+          if (
+            (config._isMultiTrigger && !done) ||
+            (only && config.id !== only.id && config._flowOf !== only.id) ||
+            (done && done[id])
+          )
             continue;
           if (type === 'keydown' && config.keyConfig && config.keyConfig.key && e.key !== config.keyConfig.key)
             continue;
@@ -1883,7 +1888,7 @@
           if (done) done[id] = true;
           try {
             var matchedEl = this._matchInteraction(target, config, e);
-            if (matchedEl) this._handleEvent(config, e, matchedEl);
+            if (matchedEl) this._fire(config, e, matchedEl);
           } catch (err) {
             // Un evento mal configurado no frena a los demás.
           }

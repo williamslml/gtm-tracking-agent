@@ -109,6 +109,18 @@ describe('SDK - clics anteriores a la carga', () => {
     await page.context().close();
   }, 120_000);
 
+  it('un evento con varios activadores recibe el clic temprano, registrado antes o después del arranque', async () => {
+    const multi = (id: string) =>
+      `{ id: '${id}', name: '${id}', eventType: 'custom', multiTriggerMode: 'or', triggers: [{ trigger: 'click', selector: '#go' }], parameters: [] }`;
+    const { page, arrive, events } = await open(`<script>window.tracker.registerEvent(${multi('antes')});</script>`);
+    await page.click('#go');
+    await arrive();
+    expect((await events()).map((event: any) => event.event_name)).toEqual(['antes']);
+    await page.evaluate(`window.tracker.registerEvent(${multi('despues')})`);
+    expect((await events()).map((event: any) => event.event_name)).toEqual(['antes', 'despues']);
+    await page.context().close();
+  }, 120_000);
+
   it('una referencia a `window.tracker` guardada antes de la carga sigue enviando', async () => {
     // El código de la guía encola en su propia referencia al buzón.
     const guardado = `<script>var q = window.trackerQueue = window.trackerQueue || []; window.guardado = { track: function (n, d) { q.push(['track', n, d]); }, registerEvent: function (c) { q.push(['register', c]); } };</script>`;
