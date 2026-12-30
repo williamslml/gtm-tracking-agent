@@ -8,6 +8,7 @@ import { AppError } from '../lib/errors.js';
 import { isInstructionLike } from '../gtm/style.js';
 import { redactSecrets } from '../lib/redact.js';
 import {
+  findTable,
   inertText,
   keepAdditions,
   listSections,
@@ -182,7 +183,18 @@ function ownText(previous: string, section: EventSection): string {
     .trim();
 }
 
-function renderEvent(section: EventSection, previous: string | null): string {
+/** Los parámetros del evento, con las filas y columnas que la persona agregó. `noted`: los que escribió el plugin. */
+function parameterTable(section: EventSection, previous: string | null, noted: readonly string[]): MarkdownTable {
+  const rows = section.parameters.map((row) => row.map(inertText));
+  const own = new Set([...noted, ...rows.map(([name]) => name)]);
+  return keepAdditions(
+    findTable(previous ?? '', 'Parámetro'),
+    { headers: ['Parámetro', 'Valores posibles'], rows },
+    (name) => own.has(name)
+  );
+}
+
+function renderEvent(section: EventSection, previous: string | null, noted: readonly string[]): string {
   const alt = inertText(section.event).replace(/[[\]]/g, '');
   const fields: Array<[string, string]> = [
     ['Momento', section.moment.join('\n')],
@@ -194,16 +206,10 @@ function renderEvent(section: EventSection, previous: string | null): string {
     ['Versión anterior', section.previousVersion],
     ['Versión publicada', section.publishedVersion],
   ];
+  const parameters = parameterTable(section, previous, noted);
   return [
     renderTable(withAdditions(previous, 'Dato', fields)),
-    ...(section.parameters.length > 0
-      ? [
-          renderTable({
-            headers: ['Parámetro', 'Valores posibles'],
-            rows: section.parameters.map((row) => row.map(inertText)),
-          }),
-        ]
-      : []),
+    ...(parameters.rows.length > 0 ? [renderTable(parameters)] : []),
     ...section.images.map((image) => `![${alt}](${image})`),
     ...(section.isSensitive ? [WARNING] : []),
     ...(section.withheld ? [WITHHELD] : []),
@@ -211,9 +217,14 @@ function renderEvent(section: EventSection, previous: string | null): string {
   ].join('\n\n');
 }
 
-/** Cambia la sección de un evento en su lugar, con lo que la persona agregó al final, o la agrega a la nota. */
-export const writeEvent = (text: string, section: EventSection): string =>
-  writeSection(text, headingOf(section.propertyAlias, section.event), (previous) => renderEvent(section, previous));
+/**
+ * Cambia la sección de un evento en su lugar, con lo que la persona agregó al final, o la agrega a la nota.
+ * `noted` son los parámetros que el plugin escribió antes: solo esos desaparecen si el evento ya no los envía.
+ */
+export const writeEvent = (text: string, section: EventSection, noted: readonly string[] = []): string =>
+  writeSection(text, headingOf(section.propertyAlias, section.event), (previous) =>
+    renderEvent(section, previous, noted)
+  );
 
 /** La nota y lo que dice, o null si no existe. */
 export function readRequirement(client: string, id: string): { file: string; folder: string; text: string } | null {

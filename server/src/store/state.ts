@@ -157,6 +157,8 @@ export interface LocalState {
     note: string | null;
   }>;
   tagPlacement: TagPlacement;
+  /** Parámetros que el plugin escribió en cada evento de un requerimiento: los demás son de la persona. */
+  notedParameters: Record<string, string[]>;
 }
 
 const emptyState = (): LocalState => ({
@@ -170,6 +172,7 @@ const emptyState = (): LocalState => ({
   contracts: [],
   rejections: [],
   tagPlacement: { mode: 'independent', pairs: [] },
+  notedParameters: {},
 });
 
 const emptyProperty = (): PropertyState => ({

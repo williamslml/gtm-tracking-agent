@@ -10,7 +10,7 @@ import { clientPath, findConflictCopies } from '../src/store/notes.js';
 import { localDay } from '../src/store/today.js';
 import { updateState, type PendingItem } from '../src/store/state.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
-import { addEvent, ALIAS, fingerprintOf } from './helpers/release.js';
+import { addEvent, ALIAS, fingerprintOf, ga4Event } from './helpers/release.js';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
 
@@ -169,6 +169,54 @@ describe('al aprobar la prueba', () => {
     expect(kept.match(/!\[contacto\]/g)).toHaveLength(1);
     await onQaApproved([itemId]);
     expect(note(requirementId)).toBe(kept);
+  });
+
+  it('conserva las filas y columnas de la persona en los parámetros y quita las que el plugin ya no envía', async () => {
+    const { requirementId } = await open();
+    const { itemId, tagId } = await approved(requirementId, 'contacto');
+    // Cambia los datos del tag y lo deja aprobado así.
+    const send = (parameters: Record<string, string>) => {
+      const tag = container.workspace().tag.find((item) => item.tagId === tagId)!;
+      tag.parameter = ga4Event('contacto', parameters).parameter;
+      set(itemId, { approvedFingerprint: fingerprintOf(container, tagId) });
+    };
+    send({ canal: '{{Canal}}', viejo: '{{Viejo}}' });
+    await onQaApproved([itemId]);
+    expect(note(requirementId)).toContain('| viejo |');
+    const file = clientPath('Cliente', 'work', requirementId, `${requirementId}.md`);
+    writeFileSync(
+      file,
+      note(requirementId)
+        .replace(
+          '| Parámetro | Valores posibles |\n|---|---|',
+          '| Parámetro | Valores posibles | Quién |\n|---|---|---|'
+        )
+        .replace(/\| canal \| ([^|\n]*) \|/, '| plan | sin confirmar | Ana |\n| canal | $1 | TI |')
+    );
+    send({ canal: '{{Canal}}' });
+    set(itemId, { parameterValues: { canal: { values: ['chat', 'web'], coverage: 'examples' } } });
+    await onQaApproved([itemId]);
+    const kept = note(requirementId);
+    expect(kept).toContain('| plan | sin confirmar | Ana |');
+    expect(kept).toMatch(/\| canal \| ejemplos: chat[^|]*web \| TI \|/);
+    expect(kept).not.toContain('viejo');
+    await onQaApproved([itemId]);
+    expect(note(requirementId)).toBe(kept);
+    container.publishWorkspace();
+    await onPublished(ALIAS);
+    expect(note(requirementId)).toContain('| Estado | Publicado |');
+    expect(note(requirementId).split('| plan | sin confirmar | Ana |')).toHaveLength(2);
+  });
+
+  it('sin registro de lo que escribió el plugin, no quita ninguna fila', async () => {
+    const { requirementId } = await open();
+    const { itemId } = await approved(requirementId, 'contacto');
+    await onQaApproved([itemId]);
+    const file = clientPath('Cliente', 'work', requirementId, `${requirementId}.md`);
+    writeFileSync(file, note(requirementId).replace('| canal |', '| plan | oro, plata |\n| canal |'));
+    updateState((state) => void delete (state as Partial<typeof state>).notedParameters);
+    await onQaApproved([itemId]);
+    expect(note(requirementId)).toContain('| plan | oro, plata |');
   });
 
   it('una prueba que no pasó no deja captura', async () => {

@@ -164,16 +164,29 @@ export function writeSection(text: string, heading: string, render: (previous: s
   return `${parts.filter(Boolean).join('\n\n')}\n`;
 }
 
+/** Dónde está la primera tabla cuyo encabezado empieza con `header`. */
+function namedTableRange(lines: string[], header: string): [number, number] | null {
+  for (let from = 0; ;) {
+    const range = tableRange(lines.slice(from));
+    if (!range) return null;
+    const [start, end] = [from + range[0], from + range[1]];
+    if (splitRow(lines[start]!)[0] === header) return [start, end];
+    from = end;
+  }
+}
+
+/** La primera tabla cuyo encabezado empieza con `header`, o null. */
+export function findTable(text: string, header: string): MarkdownTable | null {
+  const lines = text.split(/\r?\n/);
+  const range = namedTableRange(lines, header);
+  return range && parseTable(lines.slice(...range).join('\n'));
+}
+
 /** El texto sin su primera tabla cuyo encabezado empieza con `header`. */
 export function withoutTable(text: string, header: string): string {
   const lines = text.split(/\r?\n/);
-  for (let from = 0; ;) {
-    const range = tableRange(lines.slice(from));
-    if (!range) return text;
-    const [start, end] = [from + range[0], from + range[1]];
-    if (splitRow(lines[start]!)[0] === header) return [...lines.slice(0, start), ...lines.slice(end)].join('\n');
-    from = end;
-  }
+  const range = namedTableRange(lines, header);
+  return range ? [...lines.slice(0, range[0]), ...lines.slice(range[1])].join('\n') : text;
 }
 
 export function removeSection(text: string, heading: string): string {

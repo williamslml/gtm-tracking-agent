@@ -26,7 +26,7 @@ import { cleanForReport } from '../lib/redact.js';
 import { inertText } from '../store/markdown.js';
 import { updateNote } from '../store/notes.js';
 import { localDay } from '../store/today.js';
-import { readState, type PendingItem } from '../store/state.js';
+import { readState, updateState, type PendingItem } from '../store/state.js';
 import {
   eventHeadings,
   headingOf,
@@ -249,14 +249,24 @@ function writeRequirement({ client, requirementId, drafts, complete }: Write, re
       );
   }
   if (written.length === 0) return;
+  const keyOf = ({ propertyAlias, event }: EventSection) =>
+    [client, requirementId, headingOf(propertyAlias, event)].join('/');
+  const { notedParameters } = readState();
   updateNote(found.file, found.text, (text) => {
-    const next = written.reduce((current, { section }) => writeEvent(current, section), text);
+    const next = written.reduce(
+      (current, { section }) => writeEvent(current, section, notedParameters[keyOf(section)]),
+      text
+    );
     const request = readRequest(next);
     return writeRequest(next, {
       ...request,
       routes: unique([...request.routes, ...written.flatMap(({ draft }) => draft.routes)]),
       status: statusOf(next, requirementId),
     });
+  });
+  updateState((state) => {
+    for (const { draft } of written)
+      state.notedParameters[keyOf(draft.section)] = draft.section.parameters.map(([name]) => inertText(name));
   });
   result.requirements.push(requirementId);
 }
