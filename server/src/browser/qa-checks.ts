@@ -59,9 +59,7 @@ export function expectedFromAction(item: QaSuiteItem): {
   expectations: NonNullable<QaSuiteItem['platformExpectations']>;
   fragments: string[];
 } {
-  const isFromAction = item.expectedEvent
-    ? startsWithAction(item.eventConfig)
-    : item.interactions.some(isUserAction);
+  const isFromAction = item.expectedEvent ? startsWithAction(item.eventConfig) : item.interactions.some(isUserAction);
   if (!isFromAction) return { expectations: [], fragments: [] };
   const fragments = item.networkMatchAll ?? [];
   const event = fragments.map((fragment) => NAMED_EVENT.exec(fragment)?.[1]).find(Boolean);
