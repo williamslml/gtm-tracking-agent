@@ -84,6 +84,15 @@ describe('platform-consents', () => {
     });
   });
 
+  it('volver a conectar conserva el nombre corto, y lo desconectado no recupera su alcance', async () => {
+    const connect = (extra: object = {}) =>
+      grantPlatformConsent({ propertyAlias: ALIAS, platform: 'meta', platformId: '1', consentedBy: 'u', ...extra });
+    const first = await connect({ alias: 'Principal', scope: { type: 'routes', routes: ['/pago'] } });
+    expect(await connect()).toMatchObject({ alias: 'Principal', scope: { routes: ['/pago'] } });
+    await revokePlatformConsent(first.id);
+    expect(await connect()).toMatchObject({ alias: 'Principal', scope: null, revokedAt: null });
+  });
+
   it('permite VARIAS conexiones de la misma plataforma (ej. 3 GA4), cada una con su alias', async () => {
     await grantPlatformConsent({
       propertyAlias: ALIAS,

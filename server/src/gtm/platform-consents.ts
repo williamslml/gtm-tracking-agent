@@ -43,19 +43,23 @@ export async function grantPlatformConsent(input: {
         item.propertyAlias === input.propertyAlias && item.platform === input.platform && item.platformId === platformId
     );
     const renewed = {
-      alias: input.alias ?? null,
       galleryOwner: input.galleryOwner ?? null,
       galleryRepository: input.galleryRepository ?? null,
       consentedBy: input.consentedBy,
       consentedAt: new Date().toISOString(),
       revokedAt: null,
     };
-    if (existing) return Object.assign(existing, renewed, scope === undefined ? {} : { scope });
+    if (existing) {
+      // Lo que no llega se conserva, salvo el alcance de una desconectada: su diálogo no lo muestra.
+      const ownScope = scope !== undefined ? scope : existing.revokedAt ? null : existing.scope;
+      return Object.assign(existing, renewed, { alias: input.alias ?? existing.alias, scope: ownScope });
+    }
     const created: StoredConsent = {
       id: randomUUID(),
       propertyAlias: input.propertyAlias,
       platform: input.platform,
       platformId,
+      alias: input.alias ?? null,
       galleryTemplateId: null,
       scope: scope ?? null,
       ...renewed,
