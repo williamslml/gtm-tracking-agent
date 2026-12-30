@@ -2,19 +2,20 @@ import { z } from 'zod';
 import { withCancellableBrowser } from '../../browser/cancellable.js';
 import { markPendingItemsRejected, recordRejection } from '../../approval/rejections.js';
 import { getProperty } from '../../gtm/client.js';
-import { findConfirmedContractForItem } from '../../gtm/contracts.js';
 import { getPendingItem, listPendingItemsForWorkspace } from '../../gtm/pending-items.js';
 import { resolveWorkspaceId } from '../../gtm/workspace-resolution.js';
 import { dialogText } from '../../lib/dialog.js';
 import { AppError } from '../../lib/errors.js';
 import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
-import { approveBlockedItems, describeBlockedItems, runQa } from '../../qa/service.js';
+import { approveBlockedItems, describeBlockedItems, qaPartners, runQa } from '../../qa/service.js';
+import { gtm_get_requirement, gtm_open_requirement, onQaApproved } from '../../requirements/index.js';
 import type { PendingItem } from '../../store/state.js';
 import { hideCode, revealCode } from '../preview-access.js';
 import { confirmSites, visitedUrls } from '../sites.js';
-import { containerQaConfigSchema, entityRefSchema, eventConfigSchema, interactionSchema, qaSpecSchema, qaSuiteItemSchema } from '../schemas.js';
+import { containerQaConfigSchema, entityRefSchema, eventConfigSchema, interactionSchema, qaSpecSchema, qaSuiteItemSchema, simulateSchema } from '../schemas.js';
 import { aliasParam, idParam, pageParams, paginate, workspaceParam, type Registrar } from '../tool.js';
 import { observePage } from '../../browser/page-observer.js';
+import { inventoryRoutes } from '../../browser/route-inventory.js';
 import * as browser from '../tools/browser.tools.js';
 import * as gtm from '../tools/gtm.tools.js';
 
@@ -24,7 +25,7 @@ const STATUS: Record<PendingItem['qaStatus'], string> = {
   pending: 'Sin probar',
   approved: 'Aprobado',
   in_review: 'Con un problema por revisar',
-  paused: 'En pausa',
+  paused: 'Pausado',
   manual_required: 'El sitio bloqueó la prueba',
 };
 
@@ -34,6 +35,7 @@ const summary = (item: PendingItem) => ({
   entityId: item.entityId,
   entityName: item.entityName,
   workspaceId: item.workspaceId,
+  requirementId: item.requirementId,
   requestedAt: item.requestedAt,
   qaStatus: item.qaStatus,
   statusText: item.rejectedAt ? 'Rechazado' : STATUS[item.qaStatus],
@@ -53,15 +55,48 @@ export function registerQaTools(tool: Registrar): void {
       qaSpec: qaSpecSchema,
       parameterDescriptions: z.record(z.string(), z.string().max(200)).optional(),
       discoverySessionId: idParam.optional(),
+      requirementId: z.string().max(120).optional().describe('El que devolvió gtm_open_requirement.'),
+      parameterValues: z
+        .record(z.string(), z.object({ values: z.array(z.string().max(200)).max(50), coverage: z.enum(['all', 'examples', 'unconfirmed']) }))
+        .optional()
+        .describe('Valores posibles de cada parámetro, sin datos personales.'),
     },
     access: 'local',
-    run: async ({ propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions, discoverySessionId }, context) => {
+    run: async ({ propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions, discoverySessionId, requirementId, parameterValues }, context) => {
       await confirmSites(context, visitedUrls(qaSpec.baseUrl, qaSpec.interactions));
       await assertPublicHttpUrl(qaSpec.baseUrl);
       await resolveWorkspaceId(propertyAlias, workspaceId);
-      const { registered } = await gtm.gtm_register_pending_item(propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions, discoverySessionId);
+      // Con un id que no existe, el cambio quedaría fuera de su requerimiento sin avisar.
+      if (requirementId) await gtm_get_requirement((await getProperty(propertyAlias)).client, requirementId);
+      const requirement: [{ requirementId?: string; parameterValues?: typeof parameterValues }] | [] =
+        requirementId || parameterValues ? [{ requirementId, parameterValues }] : [];
+      const { registered } = await gtm.gtm_register_pending_item(propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions, discoverySessionId, ...requirement);
       return registered > 0 ? { registered } : { registered, note: 'Ningún tag usa esa entidad, así que no hay nada que probar.' };
     },
+  });
+
+  tool('gtm_open_requirement', {
+    title: 'Abrir un requerimiento',
+    description:
+      'Abre la carpeta del pedido en las notas del cliente, o retoma una con requirementId. Ábrelo antes de crear o cambiar eventos, sin preguntar la descripción (de tres a cinco palabras).',
+    input: {
+      client: z.string().trim().min(1).max(60),
+      description: z.string().trim().min(3).max(120),
+      ticket: z.string().trim().max(40).optional(),
+      requestedBy: z.string().trim().max(100).optional(),
+      routes: z.array(z.string().max(500)).max(100).optional(),
+      requirementId: z.string().max(120).optional(),
+    },
+    access: 'local',
+    run: (input) => gtm_open_requirement(input),
+  });
+
+  tool('gtm_get_requirement', {
+    title: 'Ver requerimientos',
+    description: 'Sin requirementId, los requerimientos del cliente. Con él, sus eventos, qué creó, qué cambió y cómo revertirlo.',
+    input: { client: z.string().trim().min(1).max(60), requirementId: z.string().max(120).optional() },
+    access: 'read',
+    run: ({ client, requirementId }) => gtm_get_requirement(client, requirementId),
   });
 
   tool('gtm_list_pending_items', {
@@ -98,10 +133,10 @@ export function registerQaTools(tool: Registrar): void {
     run: async ({ propertyAlias, workspaceId, itemIds }, context) => {
       const workspace = await resolveWorkspaceId(propertyAlias, workspaceId);
       const items = itemIds ?? (await listPendingItemsForWorkspace(propertyAlias, workspace)).map((item) => item.id);
-      const contracts = await Promise.all(items.map(findConfirmedContractForItem));
-      const partners = new Set(contracts.flatMap((contract) => (contract ? [contract.emitterProperty, contract.receiverProperty] : [])));
-      await context.allowWrites(propertyAlias, ...partners);
-      return runQa(propertyAlias, { workspaceId: workspace, itemIds }, context.operation);
+      await context.allowWrites(propertyAlias, ...(await qaPartners(propertyAlias, items)));
+      const report = await runQa(propertyAlias, { workspaceId: workspace, itemIds }, context.operation);
+      const approved = report.items.filter((item) => item.status === 'approved').map((item) => item.itemId);
+      return approved.length > 0 ? { ...report, notes: await onQaApproved(approved) } : report;
     },
   });
 
@@ -130,7 +165,8 @@ export function registerQaTools(tool: Registrar): void {
         note: 'Cómo lo comprobaste',
       });
       const result = await approveBlockedItems(propertyAlias, ready, note, by);
-      return { approved: result.approved, excluded: [...excluded, ...result.excluded], note };
+      const notes = result.approved.length > 0 ? await onQaApproved(result.approved.map((item) => item.itemId)) : undefined;
+      return { approved: result.approved, excluded: [...excluded, ...result.excluded], note, ...(notes ? { notes } : {}) };
     },
   });
 
@@ -174,12 +210,28 @@ export function registerQaTools(tool: Registrar): void {
     title: 'Probar un evento sin tocar GTM',
     description:
       'Prueba un evento del SDK en el sitio antes de crear su tag: carga el SDK, registra el evento, repite las acciones y comprueba que llegue a la capa de datos. Si falla, corrige y vuelve a probar; no crees el tag. Si devuelve un bloqueo del sitio, no lo reintentes.',
-    input: { baseUrl: siteParam, eventConfig: eventConfigSchema, interactions: z.array(interactionSchema).max(50), expectedEvent: z.string().max(200) },
+    input: { baseUrl: siteParam, eventConfig: eventConfigSchema, interactions: z.array(interactionSchema).max(50), expectedEvent: z.string().max(200), simulate: simulateSchema },
     access: 'read',
-    run: async ({ baseUrl, eventConfig, interactions, expectedEvent }, context) => {
+    run: async ({ baseUrl, eventConfig, interactions, expectedEvent, simulate }, context) => {
       await confirmSites(context, visitedUrls(baseUrl, interactions));
-      return withCancellableBrowser('qa', context.signal, () => browser.browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent));
+      return withCancellableBrowser('qa', context.signal, () => browser.browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent, simulate));
     },
+  });
+
+  tool('browser_inventory_routes', {
+    title: 'Inventariar las rutas',
+    description:
+      'Descubre las rutas de una propiedad registrada y qué hay para medir en cada una, en escritorio y teléfono, sin enviar ni cambiar nada. Va por partes: repite con nextOffset. Con routes mira solo esas.',
+    input: {
+      propertyAlias: aliasParam,
+      routes: z.array(z.string().max(500)).max(150).optional(),
+      offset: z.number().int().min(0).optional(),
+      limit: z.number().int().min(1).max(25).optional(),
+      restart: z.boolean().optional(),
+    },
+    access: 'read',
+    run: ({ propertyAlias, ...input }, context) =>
+      withCancellableBrowser('qa', context.signal, () => inventoryRoutes(propertyAlias, input, { signal: context.signal, progress: context.operation.progress })),
   });
 
   tool('browser_find_element', {
@@ -197,12 +249,18 @@ export function registerQaTools(tool: Registrar): void {
   tool('browser_observe_page', {
     title: 'Mirar qué hace la página por dentro',
     description:
-      'Abre el sitio y devuelve lo que no se ve en pantalla: qué guarda en localStorage, sessionStorage y cookies (nombres y forma, nunca valores), qué pide a su servidor, qué mensajes recibe de otras ventanas o iframes, qué eventos envía a la capa de datos y qué avisos o errores aparecen. Con interactions repite acciones y dice qué cambió después: un dato que subió, una ruta nueva, un pedido, un aviso. Úsala para elegir la señal de un evento cuando un clic no alcanza, por ejemplo para medir un resultado y no un intento. No envía datos a las plataformas.',
-    input: { baseUrl: siteParam, interactions: z.array(interactionSchema).max(50).optional() },
+      'Abre el sitio y devuelve lo que no se ve en pantalla: qué guarda en localStorage, sessionStorage y cookies (nombres y forma, nunca valores; de las respuestas del servidor, solo el valor de los campos que dicen el resultado), qué pide a su servidor, qué mensajes recibe de otras ventanas o iframes, qué eventos envía a la capa de datos y qué avisos o errores aparecen. Con interactions repite acciones y dice qué cambió después: un dato que subió, una ruta nueva, un pedido, un aviso. Mientras las repite, ningún pedido que escriba (todo lo que no sea GET, HEAD u OPTIONS) llega al sitio: aparece en requests con blocked. Para ver qué pasa tras la respuesta, simúlala con simulate. Al cargar la página, el sitio envía lo que envía con cualquier visita. Úsala para elegir la señal de un evento cuando un clic no alcanza, por ejemplo para medir un resultado y no un intento. No envía datos a las plataformas.',
+    input: {
+      baseUrl: siteParam,
+      interactions: z.array(interactionSchema).max(50).optional(),
+      viewport: z.enum(['desktop', 'mobile']).optional(),
+      consent: z.enum(['accept', 'reject']).optional(),
+      simulate: simulateSchema,
+    },
     access: 'read',
-    run: async ({ baseUrl, interactions }, context) => {
+    run: async ({ baseUrl, interactions, viewport, consent, simulate }, context) => {
       await confirmSites(context, visitedUrls(baseUrl, interactions));
-      return withCancellableBrowser('qa', context.signal, () => observePage(baseUrl, interactions, { signal: context.signal }));
+      return withCancellableBrowser('qa', context.signal, () => observePage(baseUrl, interactions, { signal: context.signal, viewport, consent, simulate }));
     },
   });
 
@@ -237,7 +295,7 @@ export function registerQaTools(tool: Registrar): void {
 
   tool('browser_get_network_calls', {
     title: 'Ver los envíos',
-    description: 'Devuelve los pedidos de red de una sesión de prueba cuya dirección contiene filter.',
+    description: 'Devuelve los pedidos de red de una sesión de prueba cuya dirección contiene filter. De un envío a una plataforma, la dirección y el cuerpo sin credenciales ni datos personales; de un pedido del sitio, el método, la ruta con los identificadores como :id y la forma de lo enviado, sin valores.',
     input: { sessionId: idParam, filter: z.string().max(300) },
     access: 'read',
     run: ({ sessionId, filter }) => browser.browser_get_network_calls(sessionId, filter),

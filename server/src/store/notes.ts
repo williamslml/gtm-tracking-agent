@@ -13,8 +13,9 @@
  *     <Cliente>/parameters.md    qué significa cada parámetro
  *     <Cliente>/monitoring.md    los eventos que se vigilan
  *     <Cliente>/reports/         auditorías, monitoreo y exportaciones
+ *     <Cliente>/work/<id>/       un requerimiento: <id>.md y sus capturas en img/
  *
- * Todo lo que se guarda aquí es `.md`. Se relee antes de cada escritura y solo se cambia la tabla que corresponde.
+ * Todo lo que se guarda aquí es `.md`, salvo esas capturas. Se relee antes de cada escritura y solo se cambia la tabla que corresponde.
  */
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -229,10 +230,33 @@ export function clientNotePath(client: string, note: ClientNote): string {
 
 export const glossaryPath = (): string => assertNoCopies(adopt(join(notesRoot(), GLOSSARY_NOTE), join(notesRoot(), 'knowledge.md')));
 
+/** Fecha, ticket si lo hay y descripción. Es el nombre de la carpeta y de su nota, y no cambia. */
+export const REQUIREMENT_ID = /^\d{4}-\d{2}-\d{2}_(?:[A-Za-z0-9-]+_)?[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export function requirementNotePath(client: string, id: string): string {
+  if (!REQUIREMENT_ID.test(id)) throw new AppError('VALIDATION_ERROR', `"${id}" no es un requerimiento. Búscalo con gtm_get_requirement.`);
+  return assertNoCopies(clientPath(client, 'work', id, `${id}.md`));
+}
+
+/** Lo que hay en `work/`: los requerimientos y, si Drive las dejó, copias de sus carpetas. Lo demás que haya ahí se ignora. */
+function workEntries(client: string): { ids: string[]; copies: string[] } {
+  const folder = clientPath(client, 'work');
+  const names = subfolders(folder).map((path) => basename(path)).sort();
+  const ids = names.filter((name) => REQUIREMENT_ID.test(name));
+  const copies = names.filter((name) => ids.some((id) => name.startsWith(id) && COPY_SUFFIX.test(name.slice(id.length)))).map((name) => join(folder, name));
+  return { ids, copies };
+}
+
+export const listRequirementIds = (client: string): string[] => workEntries(client).ids;
+
 /** Todas las copias en conflicto de la carpeta, para avisarlas sin esperar a que se use cada nota. */
 export function findConflictCopies(): string[] {
   const notes = [join(notesRoot(), GLOSSARY_NOTE), ...listClients().flatMap((client) => Object.values(CLIENT_NOTES).map(([name]) => clientPath(client, name)))];
-  return notes.flatMap(copiesOf);
+  const requirements = listClients().flatMap((client) => {
+    const { ids, copies } = workEntries(client);
+    return [...copies, ...ids.flatMap((id) => copiesOf(clientPath(client, 'work', id, `${id}.md`)))];
+  });
+  return [...notes.flatMap(copiesOf), ...requirements];
 }
 
 export function reportsFolder(client: string): string {

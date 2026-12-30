@@ -5,7 +5,7 @@
 La persona describe lo que ve («el botón Comprar»), no el elemento técnico. Puede ser un botón, un enlace o un contenedor con varios hijos. Identifica el que recibe la interacción.
 
 1. Llama a `browser_find_element` con la página y la descripción completa: texto, sección, posición y lo que lo rodea. Nunca escribas un selector de memoria.
-2. Si nombró una página sin dar su ruta («la de contacto»), pide la ruta. No la adivines.
+2. Si nombró una página sin dar su ruta («la de contacto»), búscala en los enlaces del sitio, en lo publicado y en las notas. Pídela solo si no aparece o hay dos posibles. No la adivines.
 3. Mira primero la sección y después el elemento. Cada candidato trae `section`, con su bloque y lo que contiene. Dos botones con el mismo texto se distinguen por ahí.
 4. La herramienta entiende posiciones simples (header, footer, izquierda, centro, derecha). Para «el segundo», «debajo de» o «al lado de», razona con los textos y las secciones que devolvió. Si no alcanza, usa `browser_screenshot`.
 5. Di qué tipo de elemento es si no es un botón o un enlace: «campo de correo», «lista de país», «formulario de contacto». Sin eso, los campos y formularios no se buscan.
@@ -67,10 +67,10 @@ Un cambio de dirección no siempre recarga la página. En esos sitios una vista 
 
 ## Computadora y teléfono
 
-La misma página puede mostrar elementos distintos según la pantalla. Las herramientas abren el sitio con tamaño de computadora. Si la persona quiere medir en los dos:
+La misma página puede mostrar elementos distintos según la pantalla. Las herramientas abren el sitio con tamaño de computadora. `browser_observe_page` y `qaSpec` aceptan `viewport: 'mobile'` para hacerlo como teléfono: emula pantalla, táctil y agente de usuario, aunque no es un dispositivo real. Si la persona quiere medir en los dos:
 
 - busca un selector basado en algo común a ambas versiones;
-- si el menú o el botón del teléfono es otro elemento, pide su descripción y créale su condición;
-- aclara que la versión del teléfono no se probó automáticamente y cómo comprobarla con la vista previa de GTM.
+- si el menú o el botón del teléfono es otro elemento, búscalo en el inventario o pide su descripción, y créale su condición;
+- prueba también el teléfono con `viewport`, y di que se probó con un teléfono emulado, no en un dispositivo. Si no se pudo, dilo y explica cómo comprobarlo con la vista previa de GTM.
 
 Si pidió solo una de las dos, deja la otra fuera de forma explícita.

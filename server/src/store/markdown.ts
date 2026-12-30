@@ -7,6 +7,12 @@ export interface MarkdownTable {
   rows: string[][];
 }
 
+/**
+ * Un texto ajeno (del sitio, de GTM o de una nota) sin que abra enlaces, imágenes ni HTML. Conserva
+ * los saltos de línea y aplicarlo dos veces da lo mismo, así que sirve para comparar con lo ya escrito.
+ */
+export const inertText = (text: string): string => text.replace(/[^\S\n]+|[\p{Cc}\p{Cf}](?<!\n)/gu, ' ').replace(/</g, '‹').replace(/>/g, '›').replace(/\]\(/g, '] (').trim();
+
 const escapeCell = (value: string) => value.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>').trim();
 
 function splitRow(line: string): string[] {

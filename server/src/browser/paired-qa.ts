@@ -8,6 +8,7 @@ import type { DataLayerEvent, NetworkCall, PairedQaSuiteConfig, QaSuiteItem, QAS
 import { childLogger } from '../lib/logger.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
+import { contextOptionsFor } from './page-conditions.js';
 import { captureNetwork } from './network-capture.js';
 import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStarted, releaseSession, type BrowserLauncher, defaultLauncher } from './sessions.js';
 import { describePayloadProblem } from './qa-checks.js';
@@ -16,6 +17,7 @@ import { runInteractionsWithSdkReady } from './qa-interactions.js';
 import { installSdkWatch } from './sdk-watch.js';
 import { attributionProblem } from './attribution.js';
 import { finalizeQaItem } from './qa-finalize.js';
+import { watchQaEvidence, type QaItemSetup } from './qa-evidence.js';
 import { collectPageProblems, installNavigationDelay, installQaJsHooksIfEnabled } from './qa-page-setup.js';
 
 const log = childLogger('browser.runner');
@@ -52,7 +54,8 @@ async function runPairedSession(
   const defaultTimeoutMs = Number(process.env.QA_TARGET_TIMEOUT_MS ?? 5000);
   const browser = await launchBrowser();
   pendingBrowsers.set(browser, Date.now());
-  const context = await newGuardedContext(browser);
+  // Los dos lados comparten la página: el equipo, la acción y la captura son del emisor.
+  const context = await newGuardedContext(browser, contextOptionsFor((config.emitter as QaItemSetup).viewport));
   await installQaJsHooksIfEnabled(context);
   await installSdkWatch(context);
   const page = await context.newPage();
@@ -65,6 +68,16 @@ async function runPairedSession(
   collectPageProblems(page, [], [], abortedUrls);
 
   const preview = await installGtmPreview(context, null, config.containerConfigs);
+
+  // Cada lado puede simular lo suyo.
+  const emitterSetup: QaSuiteItem & QaItemSetup = config.emitter;
+  const receiverSetup: QaSuiteItem & QaItemSetup = config.receiver;
+  const evidence = await watchQaEvidence(
+    page,
+    { ...emitterSetup, simulate: [...(emitterSetup.simulate ?? []), ...(receiverSetup.simulate ?? [])] },
+    config.baseUrl,
+    true
+  );
 
   sessions.set(sessionId, { browser, context, page, networkCalls, lastUsedAt: Date.now(), inUse: true });
   pendingBrowsers.delete(browser);
@@ -94,7 +107,7 @@ async function runPairedSession(
     await gotoPublicUrl(page, config.baseUrl);
     // Mismo motivo que en runQaSuite (ver `runInteractionsWithSdkReady`): el
     // QA no interactúa antes de que el registro del emisor exista.
-    await runInteractionsWithSdkReady(page, config.emitter, config.emitter.interactions, defaultTimeoutMs);
+    await runInteractionsWithSdkReady(page, config.emitter, config.emitter.interactions, defaultTimeoutMs, evidence.beforeInteraction);
     await waitForDataLayerEvent(
       page,
       buildDataLayerMatcher(config.emitter.expectedEvent, config.emitter.eventConfig),
@@ -176,7 +189,7 @@ async function runPairedSession(
   };
 
   return [
-    preview.check(await aplicarValidaciones(emitterResult, config.emitter)),
-    preview.check(await aplicarValidaciones(receiverResult, config.receiver)),
+    await evidence.finish(preview.check(await aplicarValidaciones(emitterResult, config.emitter))),
+    await evidence.finish(preview.check(await aplicarValidaciones(receiverResult, config.receiver))),
   ];
 }

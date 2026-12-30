@@ -2,6 +2,8 @@
 const PATTERNS: ReadonlyArray<[RegExp, string]> = [
   [/\b(Bearer|Basic)\s+[\w.~+/=-]{8,}/gi, '$1 [oculto]'],
   [/\bya29\.[\w-]+/g, '[oculto]'],
+  // Claves de acceso que se reconocen por su prefijo. Se exige un número para no tomar un nombre común.
+  [/\b(?:sk|pk|rk|whsec|ghp|gho|ghu|ghs|ghr|github_pat|glpat|npm|shpat|xox[abprs])[_-](?=[\w-]*\d)[\w-]{8,}/g, '[oculto]'],
   [/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, '[oculto]'],
   [
     /((?:access_token|refresh_token|id_token|client_secret|code_verifier|authorizationCode|gtm_auth|api_key|apikey|passwd|password|token)["']?\s*(?:[=:]|%3D)\s*["']?)[^\s"'&,}%]+/gi,

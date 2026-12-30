@@ -1,3 +1,4 @@
+import { saveSiteAudit, SITE_AUDIT_STATUSES } from '../../audit/site-report.js';
 import { z } from 'zod';
 import { exportAudit } from '../../audit/export.js';
 import { auditProperty } from '../../audit/service.js';
@@ -37,8 +38,8 @@ async function monitorAll(days: MonitorPeriod | undefined, { operation }: ToolCo
       }
       const { rows } = await readPropertyCatalog(property);
       const { events, ...report } = await monitorProperty(link, rows, { days, only });
-      const attention = events.filter((event) => event.health === 'caido' || event.health === 'degradado' || event.count === 0 || event.earlySignal !== null || event.anomalousRise);
-      reviewed.push({ ...report, notInGa4: report.notInGa4.length, totalEvents: events.length, needAttention: attention.length + report.notPublished.length, attention: attention.slice(0, 10) });
+      const attention = events.filter((event) => event.health === 'failed' || event.health === 'degraded' || event.count === 0 || event.earlySignal !== null || event.anomalousRise);
+      reviewed.push({ ...report, notInGa4: report.notInGa4.length, totalEvents: events.length, needAttention: attention.length + report.notPublished.length + report.paused.length, attention: attention.slice(0, 10) });
     } catch (error) {
       operation.signal?.throwIfAborted();
       notReviewed.push({ propertyAlias: property.alias, reason: error instanceof AppError ? error.message : 'Ocurrió un error inesperado.' });
@@ -56,7 +57,7 @@ export function registerMonitoringTools(tool: Registrar): void {
   tool('gtm_audit_container', {
     title: 'Auditar un contenedor',
     description:
-      'Audita lo publicado y, aparte, los cambios del workspace: duplicados, referencias rotas, SDK, HTML personalizado, datos personales, consentimiento, nombres, elementos sin uso y eventos que no llegan. scope monitored muestra solo lo que afecta a los eventos elegidos en monitoring.md; all, todo el contenedor. Lo decide la persona. No modifica nada. notReviewed dice lo que no se pudo revisar: nunca lo presentes como correcto. checkSite false omite la visita al sitio. saveReport guarda además el informe en .md.',
+      'Audita lo publicado y, aparte, los cambios del workspace: duplicados, referencias rotas, SDK, HTML personalizado, datos personales, consentimiento, nombres, elementos sin uso y eventos que no llegan. scope monitored muestra solo lo que afecta a los eventos elegidos en monitoring.md; all, todo el contenedor. No modifica nada. notReviewed dice lo que no se pudo revisar: nunca lo presentes como correcto. checkSite false omite la visita al sitio. saveReport guarda además el informe en .md.',
     input: { propertyAlias: aliasParam, scope: z.enum(['monitored', 'all']), checkSite: z.boolean().optional(), saveReport: z.boolean().optional(), ...pageParams },
     access: 'read',
     run: async ({ propertyAlias, scope, checkSite, saveReport, ...page }, { operation }) => {
@@ -68,6 +69,34 @@ export function registerMonitoringTools(tool: Registrar): void {
         file: saveReport ? await exportAudit(report) : null,
       };
     },
+  });
+
+  tool('gtm_save_site_audit', {
+    title: 'Guardar la auditoría del sitio',
+    description:
+      'Guarda el informe de la auditoría del sitio en .md en los informes del cliente: resumen, cobertura, una fila por ruta y evento y un solo paso siguiente. No cambia GTM ni el catálogo.',
+    input: {
+      propertyAlias: aliasParam,
+      summary: z.string().trim().min(1).max(2000),
+      coverage: z.array(z.string().trim().min(1).max(300)).min(1).max(60),
+      rows: z
+        .array(
+          z.object({
+            route: z.string().trim().min(1).max(300),
+            action: z.string().trim().min(1).max(200),
+            when: z.string().trim().max(300),
+            platform: z.string().trim().max(100),
+            parameters: z.string().trim().max(500),
+            status: z.enum(SITE_AUDIT_STATUSES),
+            severity: z.enum(['alta', 'media', 'baja']).optional(),
+            fix: z.string().trim().max(500).optional(),
+          })
+        )
+        .max(500),
+      nextStep: z.string().trim().min(1).max(500),
+    },
+    access: 'local',
+    run: (input) => saveSiteAudit(input),
   });
 
   tool('gtm_link_ga4', {
@@ -133,7 +162,7 @@ export function registerMonitoringTools(tool: Registrar): void {
   tool('gtm_monitor_events', {
     title: 'Revisar los datos',
     description:
-      'Compara en GA4 los eventos elegidos en monitoring.md con el período anterior y dice cuáles van bien, bajaron, cayeron o nunca llegaron, ordenados por urgencia. No revisa el resto del catálogo. notPublished son los elegidos que ya no están publicados. Incluye usuarios, sesiones, ingresos y eventos clave. Sin propertyAlias resume todas las propiedades. dataUntil es el último día que GA4 terminó de procesar: un día sin terminar no es una caída.',
+      'Compara en GA4 los eventos elegidos en monitoring.md con el período anterior y dice cuáles van bien, bajaron, cayeron o nunca llegaron, ordenados por urgencia. No revisa el resto del catálogo. notPublished son los elegidos que ya no están publicados y paused, los que están en pausa. health es la salud (ok, degraded, failed o no_data). Incluye usuarios, sesiones, ingresos y eventos clave. Sin propertyAlias resume todas las propiedades. dataUntil es el último día que GA4 terminó de procesar: un día sin terminar no es una caída.',
     input: { propertyAlias: aliasParam.optional(), days: daysParam.optional() },
     access: 'read',
     run: async ({ propertyAlias, days }, context) => {

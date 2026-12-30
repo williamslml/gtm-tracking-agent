@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { EVENT_STATUSES } from '../src/catalog/validation/status.js';
+import { EVENT_HEALTH_LABEL, EVENT_STATE_LABEL } from '../src/catalog/states.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const skillsDir = join(root, 'plugin/skills');
@@ -293,7 +293,10 @@ describe('respuestas simuladas de las pruebas de las skills', () => {
   // Con valores que el servidor nunca devuelve, una prueba podría pasar y la skill fallar de verdad.
   it.each<[string, readonly string[], string?]>([
     ['confidence', ['comprobado', 'por revisar']],
-    ['status', EVENT_STATUSES, 'gtm_monitor_events'],
+    ['status', Object.keys(EVENT_STATE_LABEL), 'gtm_monitor_events'],
+    ['status', Object.keys(EVENT_STATE_LABEL), 'gtm_query_catalog'],
+    ['health', Object.keys(EVENT_HEALTH_LABEL), 'gtm_monitor_events'],
+    ['health', Object.keys(EVENT_HEALTH_LABEL), 'gtm_query_catalog'],
     ['qaStatus', ['pending', 'approved', 'in_review', 'paused', 'manual_required']],
   ])('«%s» usa los valores del servidor', (key, allowed, tool = '') => {
     const used = values.filter((item) => item.key === key && item.name.includes(tool) && typeof item.value === 'string');
@@ -304,6 +307,20 @@ describe('respuestas simuladas de las pruebas de las skills', () => {
   it('los roles son los del servidor', () => {
     const roles = values.filter((item) => item.key === 'roles').flatMap((item) => item.value as unknown[]).map((role) => (typeof role === 'string' ? role : 'registro'));
     expect(roles.filter((role) => !['builder', 'tracking', 'registro'].includes(role))).toEqual([]);
+  });
+});
+
+describe('estados y salud', () => {
+  const list = (title: string) => new RegExp(`${title}: ([^.]+)\\.`).exec(read(join(skillsDir, MAIN, 'references/wording.md')))?.[1]?.split(/, | y /);
+  it('las palabras son las del servidor', () => {
+    expect(list('Eventos')).toEqual(Object.values(EVENT_STATE_LABEL));
+    expect(list('Salud')).toEqual(Object.values(EVENT_HEALTH_LABEL));
+    expect(list('Pruebas')).toContain(EVENT_STATE_LABEL.paused);
+  });
+
+  it('la referencia de salud explica cada valor', () => {
+    const health = read(join(skillsDir, MAIN, 'references/health.md'));
+    for (const label of Object.values(EVENT_HEALTH_LABEL)) expect(health).toContain(`| ${label} |`);
   });
 });
 

@@ -38,10 +38,13 @@ const PAGE = `<!doctype html><html><head><script>
 
 const shared = sharedBrowser();
 let site: LocalServer;
+let requests: string[] = [];
 beforeAll(async () => {
   site = await localServer((request, response) => {
+    requests.push(`${request.method} ${request.url!.split('?')[0]}`);
     if (request.url?.startsWith('/api/')) return void response.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
-    response.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
+    const body = request.url === '/carga' ? `<script>fetch('/api/visita', { method: 'POST', body: '{}' })</script>` : PAGE;
+    response.writeHead(200, { 'content-type': 'text/html' }).end(body);
   });
 });
 afterAll(async () => {
@@ -49,6 +52,7 @@ afterAll(async () => {
   site.close();
 });
 const url = () => `http://public.test:${site.port}/`;
+const paid = [{ path: '/api/pay', outcome: 'success' as const, body: '{"ok":true}' }];
 
 it('sin acciones dice qué guarda y qué pide la página, sin mostrar ningún valor', async () => {
   const seen = await observePage(url(), [], { launchBrowser: shared.launcher });
@@ -59,7 +63,7 @@ it('sin acciones dice qué guarda y qué pide la página, sin mostrar ningún va
   expect(seen.stored.localStorage).toContainEqual({ key: 'theme', paths: [] });
   expect(seen.stored.sessionStorage).toEqual([{ key: 'visits', paths: [] }]);
   expect(seen.stored.cookies).toEqual(['promo']);
-  expect(seen.requests).toEqual([{ when: 'al cargar', method: 'GET', url: `http://public.test:${site.port}/api/config`, status: 200, count: 1 }]);
+  expect(seen.requests).toEqual([{ when: 'al cargar', method: 'GET', url: `http://public.test:${site.port}/api/config`, status: 200, count: 1, received: [{ key: 'ok', type: 'sí o no', value: true }] }]);
   expect(seen.dataLayerEvents).toEqual(['page_ready']);
   expect(seen.changes).toEqual([]);
   const text = JSON.stringify(seen);
@@ -68,7 +72,10 @@ it('sin acciones dice qué guarda y qué pide la página, sin mostrar ningún va
 });
 
 it('con una acción dice qué cambió: el dato que subió, la ruta, el pedido, el mensaje y el aviso', async () => {
-  const seen = await observePage(url(), [{ type: 'click', selector: '#pay' }], { launchBrowser: shared.launcher });
+  requests = [];
+  const seen = await observePage(url(), [{ type: 'click', selector: '#pay' }], { launchBrowser: shared.launcher, simulate: paid });
+  // La respuesta simulada se contesta en el navegador: la escritura no llega al sitio.
+  expect(requests).not.toContain('POST /api/pay');
   expect(seen.changes).toEqual(
     expect.arrayContaining([
       { where: 'localStorage', key: 'user', change: 'cambió', paths: [{ path: 'balance', change: 'subió' }] },
@@ -79,11 +86,25 @@ it('con una acción dice qué cambió: el dato que subió, la ruta, el pedido, e
   expect(seen.changes).toHaveLength(3);
   expect(seen.routeChanges).toEqual(['/gracias']);
   expect(seen.endUrl).toBe(`http://public.test:${site.port}/gracias`);
-  expect(seen.requests).toContainEqual({ when: 'tras las acciones', method: 'POST', url: `http://public.test:${site.port}/api/pay`, status: 200, count: 1 });
+  expect(seen.requests).toContainEqual({ when: 'tras las acciones', method: 'POST', url: `http://public.test:${site.port}/api/pay`, status: 200, count: 1, simulated: 'success', received: [{ key: 'ok', type: 'sí o no', value: true }] });
   expect(seen.messages).toEqual([{ origin: `http://public.test:${site.port}`, type: 'PAYMENT_DONE', keys: ['type', 'amount', 'card'], count: 1 }]);
   expect(seen.dataLayerEvents).toEqual(['page_ready', 'pago_ok']);
   expect(seen.appeared).toEqual([{ kind: 'aviso', selector: '[role="alert"]', text: 'Recarga exitosa' }]);
   expect(JSON.stringify(seen)).not.toContain('4111');
+});
+
+it('al repetir una acción, lo que escribe no llega al sitio y se informa como bloqueado', async () => {
+  requests = [];
+  const seen = await observePage(url(), [{ type: 'click', selector: '#pay' }], { launchBrowser: shared.launcher });
+  expect(requests.filter((line) => !line.startsWith('GET'))).toEqual([]);
+  expect(seen.requests).toContainEqual({ when: 'tras las acciones', method: 'POST', url: `http://public.test:${site.port}/api/pay`, status: null, blocked: true, count: 1 });
+});
+
+it('al cargar, el sitio escribe como con cualquier visita', async () => {
+  requests = [];
+  const seen = await observePage(`${url()}carga`, [], { launchBrowser: shared.launcher });
+  expect(requests).toContain('POST /api/visita');
+  expect(seen.requests).toContainEqual(expect.objectContaining({ when: 'al cargar', method: 'POST', status: 200 }));
 });
 
 it('si una acción no se puede repetir lo dice, y entrega lo observado hasta ahí', async () => {

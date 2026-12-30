@@ -13,7 +13,8 @@
  * 2. **Efectos en el propio sitio**: todo request que no sea GET/HEAD/OPTIONS
  *    (envío de formulario, `fetch` POST al backend del sitio, carrito, pago)
  *    se aborta y queda registrado. Si el evento dependía de esa respuesta, la
- *    validación no puede concluir y lo informa en vez de marcarlo «Fallido».
+ *    validación no puede concluir. Entonces se repite con `answerSiteWrites`:
+ *    el navegador contesta esos envíos con un éxito inventado, sin que salgan.
  * 3. **`navigator.sendBeacon`**: se reemplaza por un `fetch` con `keepalive`
  *    para que pase por la misma intercepción (Playwright no siempre ve los
  *    beacons). Los service workers se bloquean al crear el contexto: podrían
@@ -25,7 +26,7 @@
  * WebSockets no pasan por esta intercepción, y tampoco el segundo salto de una
  * redirección: un recurso del sitio que redirige a una plataforma sí llega.
  */
-import type { BrowserContext, Route } from 'playwright';
+import type { BrowserContext, Request, Route } from 'playwright';
 import { TRACKING_PROVIDERS } from '../tracking/providers/index.js';
 import { hostnameOf, pathnameOf } from '../tracking/providers/shared.js';
 import type { NetworkCall } from './types.js';
@@ -120,7 +121,7 @@ function routeBeaconsThroughFetch(): void {
 export async function installLiveTrafficGuard(
   context: BrowserContext,
   networkCalls: NetworkCall[],
-  { blockSiteWrites = true }: { blockSiteWrites?: boolean } = {}
+  { blockSiteWrites = true, answerSiteWrites = false }: { blockSiteWrites?: boolean; answerSiteWrites?: boolean } = {}
 ): Promise<LiveTrafficLog> {
   const log: LiveTrafficLog = { blockedPlatformHits: [], blockedSiteRequests: [] };
   await context.addInitScript(routeBeaconsThroughFetch);
@@ -150,7 +151,18 @@ export async function installLiveTrafficGuard(
 
     if (blockSiteWrites && isSideEffectRequest(method)) {
       log.blockedSiteRequests.push({ method, url: withoutQuery(url) });
-      await route.abort('blockedbyclient');
+      // Una navegación se corta siempre: contestarla cambiaría la página por la respuesta inventada.
+      if (!answerSiteWrites || request.isNavigationRequest()) return route.abort('blockedbyclient');
+      const origin = request.headers().origin;
+      // La página pudo cerrarse antes de recibirla.
+      await route
+        .fulfill({
+          status: 200,
+          contentType: 'application/json',
+          headers: origin ? { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' } : {},
+          body: '{"success":true,"ok":true,"status":"success"}',
+        })
+        .catch(() => {});
       return;
     }
 
@@ -158,6 +170,30 @@ export async function installLiveTrafficGuard(
   });
 
   return log;
+}
+
+/**
+ * Mientras `isHolding`, ningún pedido que escriba ni mensaje por WebSocket llega al servidor. Sirve
+ * para actuar en una página que ya cargó sin que la acción tenga efecto. Se registra antes que las
+ * respuestas simuladas, para que estas sigan contestando.
+ */
+export async function installWriteHold(context: BrowserContext) {
+  const hold = { isHolding: false, held: new WeakSet<Request>(), heldMessages: 0 };
+  await context.route('**/*', async (route: Route) => {
+    const request = route.request();
+    if (!hold.isHolding || !isSideEffectRequest(request.method()) || isPlatformHitRequest(request.url(), request.resourceType())) return route.fallback();
+    hold.held.add(request);
+    // Abortar así una navegación deja la página como estaba.
+    await route.abort(request.isNavigationRequest() ? 'aborted' : 'blockedbyclient');
+  });
+  await context.routeWebSocket(/.*/, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (hold.isHolding) hold.heldMessages += 1;
+      else server.send(message);
+    });
+  });
+  return hold;
 }
 
 /**

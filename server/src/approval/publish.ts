@@ -94,6 +94,8 @@ function describe(live: Version | null, version: Version, managed: ReadonlySet<s
   const addedPaused = after.filter((tag) => !before.has(tag.tagId!) && tag.paused === true);
   const stopped = [...removed.filter((tag) => tag.paused !== true), ...after.filter((tag) => tag.paused === true && before.has(tag.tagId!) && before.get(tag.tagId!)!.paused !== true)];
   const others = changes.filter((item) => item.type !== 'tag' && (item.travelsAlone || !['trigger', 'variable'].includes(item.type))).map((item) => item.name);
+  // Un cambio de nombre no altera lo que se mide, pero la persona tiene que verlo.
+  const renamed = after.filter((tag) => before.has(tag.tagId!) && nameOf(before.get(tag.tagId!)!) !== nameOf(tag) && !changed.includes(tag) && !stopped.includes(tag));
   const known = destinations(live);
   const fresh = [...destinations(version)].filter((id) => !known.has(id));
   // Una versión preparada ya comprobó el QA de lo que gestiona el plugin; lo demás no pasó por él.
@@ -103,6 +105,7 @@ function describe(live: Version | null, version: Version, managed: ReadonlySet<s
     ['Agrega', added.map(nameOf)],
     ['Cambia', changed.map(nameOf)],
     ['Quita', removed.map(nameOf)],
+    ['Renombra', renamed.map((tag) => `${nameOf(before.get(tag.tagId!)!)} → ${nameOf(tag)}`)],
     ['Queda en pausa', addedPaused.map(nameOf)],
     // Es el único aviso antes de que se apague en el sitio: no se recorta.
     ['Deja de medir', stopped.map(nameOf), stopped.length],
@@ -110,7 +113,8 @@ function describe(live: Version | null, version: Version, managed: ReadonlySet<s
     ['Destinos nuevos', fresh, 20],
     ['Cambian sin probar', untested.map(nameOf)],
   ];
-  return [...rows.filter(([, names]) => names.length > 0).map(([label, names, max]) => `${label}: ${nameList(names, max)}`), `QA: ${qa}`];
+  const lines = rows.filter(([, names]) => names.length > 0).map(([label, names, max]) => `${label}: ${nameList(names, max)}`);
+  return [...(lines.length > 0 ? lines : ['No cambia ningún tag.']), `QA: ${qa}`];
 }
 
 const siteOf = (baseUrl: string | null | undefined, fallback: string) => {

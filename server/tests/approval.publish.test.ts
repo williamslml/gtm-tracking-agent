@@ -39,6 +39,16 @@ describe('publicar una versión preparada', () => {
     expect((await releaseHistory(ALIAS)).publications[0]).toMatchObject({ containerVersionId, origin: 'Publicada con el plugin' });
   });
 
+  it('dice qué se renombra, y lo dice cuando no cambia ningún tag', async () => {
+    await addEvent(container, 'compra', { qa: true });
+    container.publishWorkspace();
+    await publish((await prepareRelease(ALIAS, { name: 'Sin cambios' })).containerVersionId);
+    expect(ask.mock.calls[0]![0].message).toContain('No cambia ningún tag.');
+    container.findTag('GA4 compra')!.name = 'Compra web';
+    await publish((await prepareRelease(ALIAS, { name: 'Nombre nuevo' })).containerVersionId);
+    expect(ask.mock.calls[1]![0].message).toContain('Renombra: GA4 compra → Compra web');
+  });
+
   it('si la persona no confirma, o no se le puede preguntar, no publica', async () => {
     await addEvent(container, 'compra', { qa: true });
     const { containerVersionId } = await prepareRelease(ALIAS, { name: 'Eventos de compra' });

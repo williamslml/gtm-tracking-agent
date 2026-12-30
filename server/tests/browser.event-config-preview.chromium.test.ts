@@ -23,14 +23,16 @@ const published = [
   { id: 'pub_buy', name: 'add_to_cart', trigger: 'click', selector: '#btn', eventType: 'ecommerce' },
 ];
 let site: LocalServer;
+const served: string[] = [];
 
 beforeAll(async () => {
-  site = await localServer((_request, response) => {
+  site = await localServer((request, response) => {
+    served.push(`${request.method} ${request.url}`);
     response
       .writeHead(200, { 'content-type': 'text/html' })
       .end(
         `<!doctype html><head><script>${sdk}</script><script>${JSON.stringify(published)}.forEach(function (c) { window.tracker.registerEvent(c); });</script></head>` +
-          '<body><button id="btn">Comprar</button></body>'
+          '<body><button id="btn" onclick="fetch(\'/api/compra\', { method: \'POST\' })">Comprar</button></body>'
       );
   });
 });
@@ -95,5 +97,17 @@ describe('el sitio ya envía un evento con el mismo nombre', () => {
 
     expect(result.passed).toBe(false);
     expect(result.sdkTrace).toEqual([{ id: 'evt_cta', reason: 'when', detail: null }]);
+  });
+
+  it('con una respuesta simulada no llega nada al servidor y dice qué se respondió', async () => {
+    served.length = 0;
+    const result = await preview(own, {
+      interactions: [{ type: 'click', selector: '#btn' }, { type: 'wait', ms: 300 }],
+      simulate: [{ path: '/api/compra', outcome: 'rejected' }],
+    });
+
+    expect(result.passed).toBe(true);
+    expect(result.requests).toContainEqual(expect.objectContaining({ method: 'POST', status: 200, simulated: 'rejected' }));
+    expect(served.filter((line) => line.startsWith('POST'))).toEqual([]);
   });
 });

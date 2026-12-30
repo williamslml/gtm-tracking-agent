@@ -7,7 +7,10 @@ import { testedFingerprint } from '../catalog/config-fingerprint.js';
 import { getGtmClient, getProperty } from '../gtm/client.js';
 import { extractTagEventName } from '../gtm/tagging-style.js';
 import { findConfirmedContractForItem } from '../gtm/contracts.js';
-import { approveManually, getPendingItem, listPendingItemsForWorkspace, reopenPendingItem, type PendingItemRecord } from '../gtm/pending-items.js';
+import { getContainerRole } from '../gtm/container-roles.js';
+import { readLiveVersion } from '../catalog/published.js';
+import { toSnakeCase } from '../browser/datalayer.js';
+import { approveManually, currentEvidence, getPendingItem, listLatestTagItems, listPendingItemsForWorkspace, reopenPendingItem, type PendingItemRecord } from '../gtm/pending-items.js';
 import { QA_VERSION_PREFIX } from '../gtm/versions.js';
 import { resolveWorkspaceId } from '../gtm/workspace-resolution.js';
 import { dialogText, nameList } from '../lib/dialog.js';
@@ -17,6 +20,7 @@ import { withPropertyLock } from '../lib/process-lock.js';
 import { readWorkspace } from '../approval/workspace-snapshot.js';
 import { gtm_create_version } from '../mcp/tools/gtm-versions.tools.js';
 import type { PendingItem } from '../store/state.js';
+import type { TestEvidence } from './evidence-types.js';
 import { MAX_RETRIES_PER_ITEM } from './failure-classifier.js';
 import { runQaCycleForItem, type QaCycleInput } from './run-qa-cycle.js';
 
@@ -32,6 +36,8 @@ export interface QaRunItem {
   status: PendingItem['qaStatus'];
   reason: string;
   attempts: number;
+  /** Lo que salió en esta prueba, con la ruta de cada captura. */
+  evidence?: TestEvidence[];
 }
 
 export interface QaRunReport {
@@ -42,6 +48,57 @@ export interface QaRunReport {
 function requireOwn(item: PendingItem, propertyAlias: string): PendingItem {
   if (item.propertyAlias !== propertyAlias) throw new AppError('VALIDATION_ERROR', `Ese pendiente no pertenece a "${propertyAlias}".`);
   return item;
+}
+
+/** El constructor que crea un evento nuevo que este pendiente recibe, sin un contrato que los una. */
+interface BuilderSource {
+  propertyAlias: string;
+  item: PendingItem;
+}
+
+/**
+ * Sin publicar, el evento no está en el sitio y la prueba del distribuidor no lo ve. Solo cuenta un tag que
+ * el constructor todavía no publicó: uno publicado ya envía el evento en la página.
+ */
+async function builderSource(propertyAlias: string, item: PendingItem, liveOf: typeof readLiveVersion): Promise<BuilderSource | null> {
+  const event = item.qaSpec?.expectedEvent;
+  if (!event) return null;
+  const role = await getContainerRole(propertyAlias).catch(() => null);
+  for (const builder of role?.receivesFrom ?? []) {
+    if (builder === propertyAlias) continue;
+    const creators = (await listLatestTagItems(builder)).filter((other) => toSnakeCase(other.qaSpec?.expectedEvent ?? '') === toSnakeCase(event));
+    if (creators.length === 0) continue;
+    const live = await liveOf(builder);
+    if (creators.some((other) => live?.tag?.some((tag) => tag.tagId === other.entityId))) return null;
+    return { propertyAlias: builder, item: creators.find((other) => other.qaStatus === 'approved') ?? creators[0]! };
+  }
+  return null;
+}
+
+/** Los constructores sin publicar de los que reciben los pendientes que no tienen contrato. */
+async function builderSources(propertyAlias: string, items: PendingItem[]): Promise<Map<string, BuilderSource>> {
+  const sources = new Map<string, BuilderSource>();
+  const read = new Map<string, ReturnType<typeof readLiveVersion>>();
+  const liveOf = (alias: string) => read.get(alias) ?? read.set(alias, readLiveVersion(alias)).get(alias)!;
+  for (const item of items) {
+    if (await findConfirmedContractForItem(item.id)) continue;
+    const source = await builderSource(propertyAlias, item, liveOf);
+    if (source) sources.set(item.id, source);
+  }
+  return sources;
+}
+
+/** Las otras propiedades en las que probar estos pendientes crea una versión de prueba. */
+export async function qaPartners(propertyAlias: string, itemIds: readonly string[]): Promise<string[]> {
+  const items = await Promise.all(itemIds.map(getPendingItem));
+  const contracts = await Promise.all(itemIds.map(findConfirmedContractForItem));
+  const sources = await builderSources(propertyAlias, items);
+  return [
+    ...new Set([
+      ...contracts.flatMap((contract) => (contract ? [contract.emitterProperty, contract.receiverProperty] : [])),
+      ...[...sources.values()].filter((source) => source.item.qaStatus === 'approved').map((source) => source.propertyAlias),
+    ]),
+  ];
 }
 
 /** Los cerrojos se toman siempre en el mismo orden: dos sesiones no se esperan entre sí. */
@@ -64,12 +121,15 @@ export async function runQa(
       throw new AppError('VALIDATION_ERROR', `Estos pendientes ya fueron reemplazados o son de otro workspace: ${outdated.map((item) => item.entityName).join(', ')}. Vuelve a listarlos.`);
     }
   }
-  // Pedido por su nombre se repite siempre; sin elegir, lo que todavía no está aprobado.
-  const items = requested ?? latest.filter((item) => item.qaStatus !== 'approved' && item.qaStatus !== 'paused');
+  // Pedido por su nombre se repite siempre; sin elegir, lo que todavía no está aprobado o dejó de estarlo.
+  const outdatedIds = requested ? new Set<string>() : await withOutdatedEvidence(propertyAlias, latest);
+  const items = requested ?? latest.filter((item) => outdatedIds.has(item.id) || (item.qaStatus !== 'approved' && item.qaStatus !== 'paused'));
   if (items.length === 0) return { containerVersionId: null, items: [] };
 
   const contracts = new Map(await Promise.all(items.map(async (item) => [item.id, await findConfirmedContractForItem(item.id)] as const)));
+  const sources = await builderSources(propertyAlias, items);
   const partners = [...contracts.values()].flatMap((contract) => (contract ? [contract.emitterProperty, contract.receiverProperty] : []));
+  partners.push(...[...sources.values()].filter((source) => source.item.qaStatus === 'approved').map((source) => source.propertyAlias));
 
   return withPropertyLocks(
     [propertyAlias, ...partners],
@@ -82,6 +142,19 @@ export async function runQa(
       const pairedVersions = new Map<string, string>([[propertyAlias, containerVersionId]]);
       const report = new Map<string, QaRunItem>();
       const covered = new Set<string>();
+      const versionOf = async (alias: string) => {
+        const version = pairedVersions.get(alias) ?? (await gtm_create_version(alias, await resolveWorkspaceId(alias), stamp)).containerVersionId;
+        pairedVersions.set(alias, version);
+        return version;
+      };
+      /** La versión de prueba del constructor sirve solo si lleva la configuración que se aprobó. */
+      const readySource = async ({ propertyAlias: alias, item: creator }: BuilderSource): Promise<QaCycleInput['source']> => {
+        if (creator.qaStatus !== 'approved') return undefined;
+        const containerVersionId = await versionOf(alias);
+        const version = await getGtmClient().getVersion(await getProperty(alias), containerVersionId);
+        if (testedFingerprint(version, creator.entityId) !== creator.approvedFingerprint) return undefined;
+        return { propertyAlias: alias, pendingItemId: creator.id, containerVersionId };
+      };
       for (const [index, item] of items.entries()) {
         if (covered.has(item.id)) continue;
         operation.signal?.throwIfAborted();
@@ -91,20 +164,20 @@ export async function runQa(
           const isEmitter = contract.emitterItemId === item.id;
           const partner = isEmitter ? contract.receiverProperty : contract.emitterProperty;
           const partnerItem = (isEmitter ? contract.receiverItemId : contract.emitterItemId)!;
-          if (!pairedVersions.has(partner)) {
-            pairedVersions.set(partner, (await gtm_create_version(partner, await resolveWorkspaceId(partner), stamp)).containerVersionId);
-          }
-          pairedItem = { propertyAlias: partner, pendingItemId: partnerItem, containerVersionId: pairedVersions.get(partner)! };
+          pairedItem = { propertyAlias: partner, pendingItemId: partnerItem, containerVersionId: await versionOf(partner) };
           // La prueba cruzada resuelve los dos lados a la vez.
           covered.add(partnerItem);
         }
+        const found = sources.get(item.id);
+        const source = found ? await readySource(found) : undefined;
+        const waitingFor = found && !source ? found.propertyAlias : undefined;
         for (let attempt = 1; ; attempt++) {
           // Cada intento prueba los dos lados: el resultado de ambos sale siempre de la misma pasada.
           await reopenPendingItem(item.id);
           if (pairedItem) await reopenPendingItem(pairedItem.pendingItemId);
           operation.progress?.(index, items.length, `Probando ${item.entityName}${attempt > 1 ? ` (intento ${attempt} de ${MAX_RETRIES_PER_ITEM})` : ''}`);
           const { classification } = await withCancellableBrowser('qa', operation.signal, () =>
-            runQaCycleForItem({ propertyAlias, pendingItemId: item.id, containerVersionId, attempt, pairedItem, signal: operation.signal })
+            runQaCycleForItem({ propertyAlias, pendingItemId: item.id, containerVersionId, attempt, pairedItem, source, waitingFor, signal: operation.signal })
           );
           const partner = pairedItem ? await getPendingItem(pairedItem.pendingItemId) : null;
           if (classification.action === 'retry' || (partner?.qaStatus === 'pending' && attempt < MAX_RETRIES_PER_ITEM)) {
@@ -114,7 +187,7 @@ export async function runQa(
           const saved = await getPendingItem(item.id);
           for (const tested of partner ? [saved, partner] : [saved]) {
             const { reason } = tested.lastQaResult as { reason: string };
-            report.set(tested.id, { itemId: tested.id, propertyAlias: tested.propertyAlias, entityName: tested.entityName, status: tested.qaStatus, reason, attempts: attempt });
+            report.set(tested.id, { itemId: tested.id, propertyAlias: tested.propertyAlias, entityName: tested.entityName, status: tested.qaStatus, reason, attempts: attempt, ...(tested.evidence ? { evidence: tested.evidence } : {}) });
           }
           break;
         }
@@ -136,6 +209,20 @@ function workspaceReader(propertyAlias: string): (workspaceId: string) => Promis
     read.set(workspaceId, found);
     return found;
   };
+}
+
+/** Los aprobados cuya configuración cambió después de la prueba: su evidencia ya no vale. */
+async function withOutdatedEvidence(propertyAlias: string, items: PendingItem[]): Promise<Set<string>> {
+  const read = workspaceReader(propertyAlias);
+  const outdated = new Set<string>();
+  for (const item of items) {
+    if (item.qaStatus !== 'approved' || !item.evidence?.length) continue;
+    const { tags, triggers, variables, templates } = await read(item.workspaceId);
+    const fingerprint = testedFingerprint({ tag: tags, trigger: triggers, variable: variables, customTemplate: templates }, item.entityId);
+    // Un tag que ya no está no se puede probar.
+    if (fingerprint && currentEvidence(item, fingerprint).length === 0) outdated.add(item.id);
+  }
+  return outdated;
 }
 
 /** Comprueba que se pueda aprobar a mano y describe qué configuración se probó. */

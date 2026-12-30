@@ -15,10 +15,10 @@ El monitoreo revisa solo los eventos de `monitoring.md`, no todo el catálogo. S
 
 1. Llama a `gtm_monitor_events`. Sin propiedad, resume todas. El período es de 7 días; admite también 14 y 28. Si piden otro, usa el más cercano y dilo.
 2. Si preguntó por un evento, usa `gtm_get_event_trend`, esté o no en la lista. Si no está y algo va mal, menciona en una línea que puede agregarlo.
-3. Empieza por lo que necesita atención: estado, variación, desde cuándo, último dato y qué hacer. Lo sano va en una línea.
+3. Empieza por lo que necesita atención: salud, variación, desde cuándo, último dato y qué hacer. Lo sano va en una línea.
 4. Di hasta qué día hay datos completos. GA4 tarda hasta 48 horas, así que un día sin terminar de procesar no es una caída.
 5. Ante una caída clara, busca la causa: compara la fecha con las versiones publicadas y prueba el evento en el sitio, como se indica abajo.
-6. `notPublished` son eventos elegidos que ya no están publicados: trátalos como una caída, salvo que los hayan quitado a propósito.
+6. `notPublished` son eventos elegidos que no están publicados y `paused`, los que están en pausa: trátalos como una caída, salvo que los hayan quitado o pausado a propósito.
 7. Di lo que no se pudo revisar, como una propiedad sin GA4 vinculado.
 
 ## Versión del SDK
@@ -35,6 +35,7 @@ Sirve para confirmar que un evento publicado funciona hoy, lo vigiles o no.
 2. Si alguna prueba envía un formulario, registra una cuenta o compra, acuérdalo antes con la persona. Las demás córrelas sin preguntar.
 3. Lo que viene en `withoutTest` no se comprobó: dilo y menciona que se le puede crear una prueba con `/gtm-tracking:manage`.
 4. Un resultado bloqueado o sin correr no es un aprobado.
+5. Si `reason` dice que el envío al sitio se contestó con un éxito simulado, dilo: no comprueba que el sitio lo acepte.
 
 ## Al terminar
 

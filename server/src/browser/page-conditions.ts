@@ -1,0 +1,54 @@
+/** El tamaño del equipo con que se mira un sitio y la respuesta a su aviso de cookies. */
+import type { BrowserContextOptions, Page } from 'playwright';
+
+export type Viewport = 'desktop' | 'mobile';
+export type ConsentChoice = 'accept' | 'reject';
+
+const MOBILE_USER_AGENT = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36';
+
+export const contextOptionsFor = (viewport: Viewport = 'desktop'): BrowserContextOptions =>
+  viewport === 'mobile' ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: MOBILE_USER_AGENT } : { viewport: { width: 1280, height: 720 } };
+
+/** Corre dentro de la página: marca el botón de la elección pedida dentro del aviso de cookies. */
+function markConsentButton(choice: ConsentChoice): boolean {
+  const KNOWN = {
+    accept: '#onetrust-accept-btn-handler, #CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll, #CybotCookiebotDialogBodyButtonAccept, #didomi-notice-agree-button, .cc-allow',
+    reject: '#onetrust-reject-all-handler, #CybotCookiebotDialogBodyButtonDecline, #didomi-notice-disagree-button, .cc-deny',
+  };
+  const WORDS = {
+    accept: /^(acept|accept|allow all|permitir|agree|i agree|de acuerdo|estoy de acuerdo|entendido|got it|ok$|aceitar|concordo)/i,
+    reject: /^(rechaz|reject|decline|deny|denegar|refus|recus|rejeitar|no acept|(solo|sólo|only|apenas) .*(necesari|esencial|necessary|essential)|necessary only)/i,
+  };
+  const visible = (element: Element) => {
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden';
+  };
+  const BANNERS = '[id*=cookie i], [class*=cookie i], [id*=consent i], [class*=consent i], [id*=gdpr i], [class*=gdpr i], [role=dialog], [aria-modal=true]';
+  // Fuera de los avisos conocidos, un botón que envía un formulario o un enlace a otra página hace
+  // algo más que responder: por sus palabras no se distingue de un registro.
+  const acts = (element: Element) => {
+    const link = element.closest('a[href]');
+    if (link && link.getAttribute('href') !== '#') return true;
+    const button = element.closest('button, input') as HTMLButtonElement | null;
+    const type = (button?.getAttribute('type') ?? '').toLowerCase();
+    const submits = type === 'submit' || type === 'image' || (button?.tagName === 'BUTTON' && type !== 'button' && type !== 'reset');
+    return Boolean(button && submits && (button.form ?? button.closest('form')));
+  };
+  const known = [...document.querySelectorAll(KNOWN[choice])].find(visible);
+  const banners = [...document.querySelectorAll(BANNERS)].filter((element) => element !== document.body && /cookie|consent/i.test(element.textContent ?? ''));
+  const found =
+    known ??
+    banners
+      .flatMap((banner) => [...banner.querySelectorAll('button, [role=button], a, input[type=button]')])
+      .find((element) => visible(element) && !acts(element) && WORDS[choice].test((element.textContent || element.getAttribute('value') || '').trim()));
+  found?.setAttribute('data-gtm-agent-consent', '');
+  return Boolean(found);
+}
+
+/** Devuelve si había un aviso y se respondió. */
+export async function answerConsent(page: Page, choice: ConsentChoice): Promise<boolean> {
+  if (!(await page.evaluate(markConsentButton, choice).catch(() => false))) return false;
+  await page.click('[data-gtm-agent-consent]', { timeout: 2_000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  return true;
+}

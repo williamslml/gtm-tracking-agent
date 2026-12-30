@@ -17,6 +17,7 @@ import { runPairedQaSuite, runQaSuite } from '../src/browser/runner.js';
 import { closeAllQaSessions } from '../src/browser/sessions.js';
 import type { QASuiteResult } from '../src/browser/types.js';
 import { testedFingerprint } from '../src/catalog/config-fingerprint.js';
+import { setContainerRole } from '../src/gtm/container-roles.js';
 import { recordEventContract } from '../src/gtm/contracts.js';
 import { getProperty } from '../src/gtm/client.js';
 import { getPendingItem, registerPendingItem, updatePendingItemQaResult } from '../src/gtm/pending-items.js';
@@ -67,6 +68,17 @@ beforeEach(async () => {
 });
 
 describe('lote', () => {
+  it('si la configuración de un aprobado cambió, su evidencia deja de valer y se prueba de nuevo', async () => {
+    const changed = await addEvent('sitio', container, 'Uno');
+    const same = await addEvent('sitio', container, 'Dos');
+    const first = await runQa('sitio');
+    expect(first.items[0]!.evidence).toEqual([expect.objectContaining({ status: 'passed', fingerprint: expect.any(String) })]);
+    container.workspace((await getPendingItem(changed.itemId)).workspaceId).tag.find((tag) => tag.tagId === changed.tagId)!.parameter = [{ type: 'template', key: 'html', value: 'otro' }];
+    const report = await runQa('sitio');
+    expect(report.items.map((item) => item.itemId)).toEqual([changed.itemId]);
+    expect(report.items.map((item) => item.itemId)).not.toContain(same.itemId);
+  });
+
   it('prueba lo que no está aprobado contra una sola versión y nunca publica', async () => {
     const first = await addEvent('sitio', container, 'Uno');
     const second = await addEvent('sitio', container, 'Dos');
@@ -387,5 +399,57 @@ describe('aprobación a mano', () => {
     container.workspace().tag = [];
     await expect(approveBlockedItem('sitio', itemId, 'nota', 'persona@ejemplo.com')).rejects.toMatchObject({ code: 'GTM_NOT_FOUND' });
     expect((await getPendingItem(itemId)).qaStatus).toBe('manual_required');
+  });
+});
+
+describe('distribuidor de un evento que el constructor todavía no publicó', () => {
+  async function roles() {
+    const other = await registerTestProperty('otro');
+    await setContainerRole('sitio', { roles: ['builder'] }, 'persona@ejemplo.com');
+    await setContainerRole('otro', { roles: ['tracking'], receivesFrom: ['sitio'] }, 'persona@ejemplo.com');
+    return other;
+  }
+
+  it('si el constructor está aprobado, carga también su versión de prueba', async () => {
+    const other = await roles();
+    const builder = await addEvent('sitio', container, 'Emite');
+    await runQa('sitio');
+    const receiver = await addEvent('otro', other, 'Recibe');
+    suite.mockClear();
+
+    const { items } = await runQa('otro');
+
+    expect(Object.keys(suite.mock.calls[0]![0].containerConfigs!).sort()).toEqual([container.publicId, other.publicId].sort());
+    expect(items).toMatchObject([{ itemId: receiver.itemId, status: 'approved', reason: expect.stringMatching(/«sitio»/) }]);
+    expect([container.versions.length, other.versions.length]).toEqual([2, 1]);
+    expect((await getPendingItem(builder.itemId)).qaStatus).toBe('approved');
+    expect(container.liveVersionId).toBeNull();
+  });
+
+  it('sin aprobar, no la carga y el fallo dice qué probar primero, sin reintentar', async () => {
+    const other = await roles();
+    await addEvent('sitio', container, 'Emite');
+    await addEvent('otro', other, 'Recibe');
+    answer('page.waitForFunction: Timeout 5000ms exceeded.');
+
+    const { items } = await runQa('otro');
+
+    expect(Object.keys(suite.mock.calls[0]![0].containerConfigs!)).toEqual([other.publicId]);
+    expect(suite).toHaveBeenCalledTimes(1);
+    expect(items).toMatchObject([{ status: 'in_review', reason: expect.stringMatching(/prueba primero/i), evidence: [{ status: 'not_run' }] }]);
+    expect(container.versions).toHaveLength(0);
+  });
+
+  it('si el constructor ya lo publicó, se prueba como siempre', async () => {
+    const other = await roles();
+    await addEvent('sitio', container, 'Emite');
+    await runQa('sitio');
+    container.publishWorkspace();
+    await addEvent('otro', other, 'Recibe');
+    suite.mockClear();
+
+    await runQa('otro');
+
+    expect(Object.keys(suite.mock.calls[0]![0].containerConfigs!)).toEqual([other.publicId]);
   });
 });
