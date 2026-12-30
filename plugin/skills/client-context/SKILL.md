@@ -37,7 +37,7 @@ Es investigar el cliente completo: nada cambia en GTM ni en su sitio. Sin conexi
 
 Si pide registrar un contenedor que nombra, el alcance es ese: no ofrezcas los demás. Si no dio su dirección, búscala como en **Sus webs**. Si falta o no sirve un dato sin el que no se puede registrar, pregunta solo eso, con un ejemplo de cómo escribirlo; el SDK y el resto del alta van después de registrarlo.
 
-1. **Pregunta al inicio,** en un solo mensaje numerado y una cosa por número, solo lo que frena el alta y no se puede averiguar, sin pedir nada más fuera de esa lista: cuáles de los contenedores sin registrar de `gtm_list_accounts` son suyos, su GA4 y qué SDK usa: el suyo, el del plugin o ninguno. Lo que ya tiene una respuesta razonable no se pregunta:
+1. **Pregunta al inicio.** La primera línea dice cómo está todo: la conexión lista y el cliente aún sin registrar. Después, en ese mismo mensaje, numerado y una cosa por número, solo lo que frena el alta y no se puede averiguar, sin pedir nada más fuera de esa lista: cuáles de los contenedores sin registrar de `gtm_list_accounts` son suyos, por su nombre y sin códigos, su GA4 y qué SDK usa: el suyo, el del plugin o ninguno. Lo que ya tiene una respuesta razonable no se pregunta:
    - las direcciones no se piden todavía: se buscan en el paso 2;
    - una sola GA4 posible se usa y se dice como un hecho, sin pedir respuesta;
    - otras webs, o una de pruebas, las busca el análisis.
@@ -98,7 +98,7 @@ No es una auditoría: no busca problemas ni propone arreglos. Para eso está `/g
    - **Avisos**: lo que no se pudo mirar (`notReviewed`), lo que quedó fuera de la respuesta (`omitted`), los entornos de pruebas y hosts apartados (`otherHosts`), los `conflicts` con sus dos formas y sin juzgarlas, y cada contradicción con una corrección (`contradictions`), que se mantiene;
    - **Pendiente**: un sitio sin contenedor o sin GA4. Lo que no está registrado no se repite aquí si vas a preguntar por ello.
 
-Nombra contenedores y GA4 como los conoce la persona (`containerName` y el `name` de cada GA4), sin ID. No preguntes para confirmar el mapa ni frenes el análisis: ella lo corrige después.
+Nombra contenedores y GA4 como los conoce la persona (`containerName` y el `name` de cada GA4), sin ID. De cada sitio di los dos nombres: su contenedor y su GA4. No preguntes para confirmar el mapa ni frenes el análisis: ella lo corrige después.
 
 Si casi no hay eventos publicados, dilo: no hay convención que aprender, no guardes reglas y los eventos nuevos usarán la convención por defecto del plugin.
 
