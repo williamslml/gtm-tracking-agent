@@ -32,7 +32,13 @@ import {
   type BrowserLauncher,
   defaultLauncher,
 } from './sessions.js';
-import { describePageProblems, describePayloadProblem, hasNetworkContract, NOTHING_TO_VALIDATE } from './qa-checks.js';
+import {
+  describePageProblems,
+  describePayloadProblem,
+  hasNetworkContract,
+  isUserAction,
+  NOTHING_TO_VALIDATE,
+} from './qa-checks.js';
 import { runInteractionsWithSdkReady, waitForLateHits } from './qa-interactions.js';
 import { installSdkWatch } from './sdk-watch.js';
 import { attributionProblem } from './attribution.js';
@@ -96,13 +102,15 @@ export async function runQaSuite(
           config.containerConfigs
         );
     const evidence = await watchQaEvidence(page, item, config.baseUrl, !options.live);
+    let actedAt: number | undefined;
     const beforeInteraction = async (interaction: Interaction, index: number): Promise<void> => {
       if (interaction.type !== 'goto') liveTraffic.isActing = true;
       await evidence.beforeInteraction(interaction, index);
+      if (isUserAction(interaction)) actedAt ??= Date.now();
     };
     const finalize = async (result: QASuiteResult): Promise<QASuiteResult> => {
       const finalized = await finalizeQaItem(
-        { page, item, sessionId, baseUrl: config.baseUrl, networkCalls, abortedUrls, settleNetwork },
+        { page, item, sessionId, baseUrl: config.baseUrl, networkCalls, abortedUrls, settleNetwork, actedAt },
         result
       );
       return {

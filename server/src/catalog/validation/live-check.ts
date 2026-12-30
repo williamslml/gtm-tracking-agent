@@ -29,7 +29,7 @@ import { runLiveCheck } from '../../browser/runner.js';
 import { NOT_EMITTED_BY_CONFIG, UNATTRIBUTABLE } from '../../browser/attribution.js';
 import { looksLikeExternalBlock } from '../../browser/external-block.js';
 import { PAGE_STOPPED } from '../../browser/responsiveness.js';
-import { PAGE_PROBLEMS_SEPARATOR } from '../../browser/qa-checks.js';
+import { PAGE_PROBLEMS_SEPARATOR, SENT_BEFORE_ACTION } from '../../browser/qa-checks.js';
 import { getContainerRole, isUrlInScope, type ContainerRoleRecord } from '../../gtm/container-roles.js';
 import { findConfirmedContractForItem } from '../../gtm/contracts.js';
 import { getPendingItem, type PendingItemRecord } from '../../gtm/pending-items.js';
@@ -200,6 +200,12 @@ export function explainLiveFailure(result: QASuiteResult): { outcome: Validation
     return {
       outcome: 'failed',
       reason: 'El nombre del evento llegó, pero no lo envió este tag. Puede que ya no cargue o no dispare.',
+    };
+  }
+  if (browserError.startsWith(SENT_BEFORE_ACTION)) {
+    return {
+      outcome: 'failed',
+      reason: 'El envío sale al cargar la página y no con la acción del evento. Revisa el trigger del tag.',
     };
   }
   if (/contrato por plataforma/i.test(message)) {

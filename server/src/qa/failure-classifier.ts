@@ -9,7 +9,7 @@
 import type { QASuiteResult } from '../browser/types.js';
 import { describeUnreachable, didNotAnswer, looksLikeExternalBlock } from '../browser/external-block.js';
 import { PREVIEW_NOT_SERVED } from '../browser/route-interceptor.js';
-import { PAGE_PROBLEMS_SEPARATOR } from '../browser/qa-checks.js';
+import { PAGE_PROBLEMS_SEPARATOR, SENT_BEFORE_ACTION } from '../browser/qa-checks.js';
 import { SEND_NOT_SEEN } from '../tracking/expectations.js';
 import { NOT_EMITTED_BY_CONFIG, UNATTRIBUTABLE } from '../browser/attribution.js';
 
@@ -40,6 +40,7 @@ const OWN_FAILURES: ReadonlyArray<[RegExp, FailureCategory]> = [
   [/^El evento llegó con el nombre /, 'wrong_event_name'],
   [/^La prueba no tiene nada que validar/, 'invalid_test'],
   [/^El constructor nunca envió/, 'emitter_failed'],
+  [new RegExp(`^${SENT_BEFORE_ACTION}`), 'misconfigured_trigger_or_dynamic_render'],
 ];
 
 /** Igual, pero el tag todavía puede llegar a disparar. */

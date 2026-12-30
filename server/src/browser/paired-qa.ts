@@ -26,6 +26,7 @@ import {
   describePageProblems,
   describePayloadProblem,
   hasNetworkContract,
+  isUserAction,
   NOTHING_TO_VALIDATE,
   PAGE_PROBLEMS_SEPARATOR,
 } from './qa-checks.js';
@@ -138,6 +139,7 @@ async function runPairedSession(
     ];
   }
 
+  let actedAt: number | undefined;
   try {
     await gotoPublicUrl(page, config.baseUrl);
     // Mismo motivo que en runQaSuite (ver `runInteractionsWithSdkReady`): el
@@ -150,6 +152,7 @@ async function runPairedSession(
       async (interaction, index) => {
         if (interaction.type !== 'goto') liveTraffic.isActing = true;
         await evidence.beforeInteraction(interaction, index);
+        if (isUserAction(interaction)) actedAt ??= Date.now();
       }
     );
     await waitForDataLayerEvent(
@@ -224,7 +227,7 @@ async function runPairedSession(
   // Las mismas validaciones que la prueba de un solo elemento: contrato por plataforma, con su espera, y forma del payload.
   const aplicarValidaciones = async (resultado: QASuiteResult, item: QaSuiteItem): Promise<QASuiteResult> => {
     const enriched = await finalizeQaItem(
-      { page, item, sessionId, baseUrl: config.baseUrl, networkCalls, abortedUrls, settleNetwork },
+      { page, item, sessionId, baseUrl: config.baseUrl, networkCalls, abortedUrls, settleNetwork, actedAt },
       resultado
     );
     const problemas: string[] = [];

@@ -2,7 +2,7 @@
  * Comprobaciones sobre lo observado en una prueba: red, errores de la página y forma del evento.
  */
 import { buildDataLayerMatcher, toSnakeCase } from './datalayer.js';
-import type { DataLayerEvent, NetworkCall, QaSuiteItem } from './types.js';
+import type { DataLayerEvent, Interaction, NetworkCall, QaSuiteItem } from './types.js';
 
 /**
  * Texto de cada envío, tal cual y decodificado (GA4 manda `ep.option=comenzar%20a%20estudiar`). GA4 agrupa
@@ -29,6 +29,36 @@ export const NOTHING_TO_VALIDATE =
 /** Si la prueba espera un envío. Sin eso ni un evento, pasaría siempre. */
 export const hasNetworkContract = (item: QaSuiteItem): boolean =>
   [item.platformExpectations, item.networkMatch, item.networkMatchAll].some((list) => (list?.length ?? 0) > 0);
+
+export const SENT_BEFORE_ACTION = 'El envío salió antes de la acción de la prueba y no después';
+
+/** Una persona hace estas acciones; esperar o abrir otra página no provoca un evento de clic. */
+export const isUserAction = ({ type }: Interaction): boolean => type === 'click' || type === 'fill';
+
+const PAGE_LOAD_EVENT = /^(page_?view|page_?load|session_start|first_visit)$/i;
+const NAMED_EVENT = /(?:^|[?&])(?:en|ev|event|event_name|ea)=([^&]+)/i;
+const ACTION_TRIGGERS = new Set(['click', 'pointerdown', 'submit', 'form-submit', 'change', 'input']);
+
+/**
+ * Lo que la prueba espera como efecto de su acción. Un tag que dispara en todas las páginas ya envió al cargar, y
+ * contar ese envío lo aprobaría sin que la acción lo provoque. Queda fuera lo que sí nace al cargar: una base, la
+ * vista de página y un evento del dataLayer que no viene de una acción.
+ */
+export function expectedFromAction(item: QaSuiteItem): {
+  expectations: NonNullable<QaSuiteItem['platformExpectations']>;
+  fragments: string[];
+} {
+  const isFromAction = item.expectedEvent
+    ? ACTION_TRIGGERS.has(String(item.eventConfig?.trigger))
+    : item.interactions.some(isUserAction);
+  if (!isFromAction) return { expectations: [], fragments: [] };
+  const fragments = item.networkMatchAll ?? [];
+  const event = fragments.map((fragment) => NAMED_EVENT.exec(fragment)?.[1]).find(Boolean);
+  return {
+    expectations: (item.platformExpectations ?? []).filter(({ event: name }) => name && !PAGE_LOAD_EVENT.test(name)),
+    fragments: event && !PAGE_LOAD_EVENT.test(event) ? fragments : [],
+  };
+}
 
 /** Cuántos envíos llevan todos los fragmentos, o alguno. Cada uno cuenta una vez, viaje como viaje. */
 export function countHits(
