@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
 
-import { registerProperty } from '../src/gtm/client.js';
+import { registerProperty, updateProperty } from '../src/gtm/client.js';
 import { getContainerRole } from '../src/gtm/container-roles.js';
 import { getTagPlacementPolicy, setTagPlacementPolicy } from '../src/gtm/tag-placement-policy.js';
 import { buildTrackingSdkTagHtml } from '../src/gtm/tracking-sdk-install.js';
@@ -206,6 +206,20 @@ describe('setTagPlacementPolicy', () => {
 
     await setTagPlacementPolicy({ mode: 'independent' }, EMAIL);
     expect((await getContainerRole(PROP_A)).roles).toEqual(['builder']);
+  });
+
+  it('no deja dos constructores en la misma ruta, pero respeta lo que ya estaba guardado', async () => {
+    const split = (builder: string, listener: string) =>
+      setTagPlacementPolicy(
+        { mode: 'split_by_type', pairs: [{ customHtmlProperty: builder, listenerProperty: listener }] },
+        EMAIL
+      );
+    await updateProperty(PROP_B, { baseUrl: 'https://sitio0.test' });
+    await split(PROP_A, PROP_B);
+    await expect(split(PROP_B, PROP_A)).rejects.toThrow(/No se guardó nada/);
+    expect((await getContainerRole(PROP_B)).roles).toEqual(['tracking']);
+    expect((await getTagPlacementPolicy()).pairs[0]).toMatchObject({ customHtmlProperty: PROP_A });
+    await expect(split(PROP_A, PROP_B)).resolves.toMatchObject({ mode: 'split_by_type' });
   });
 
   it('una propiedad que no está registrada se rechaza sin guardar nada', async () => {
