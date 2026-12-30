@@ -11,7 +11,7 @@ type Handler = (tool: string, args: Record<string, unknown>) => unknown;
 function setup(handler: Handler) {
   const transport = vi.fn<Transport>(async (_server, tool, args) => {
     const value = handler(tool, args);
-    return (value as { isError?: boolean }).isError ? (value as never) : text(value);
+    return (value as { isError?: boolean } | null)?.isError ? (value as never) : text(value);
   });
   const api = createStapeTagmanager('agent', createGateway(transport));
   return {
@@ -85,6 +85,31 @@ describe('Tag Manager sobre Stape', () => {
       api.accounts.containers.versions.get({ path: 'accounts/10/containers/20/versions/7' })
     ).rejects.toThrow(/completa/);
   });
+
+  it('no entrega otra versión que la pedida', async () => {
+    const { api } = setup(version(1));
+    await expect(
+      api.accounts.containers.versions.get({ path: 'accounts/10/containers/20/versions/8' })
+    ).rejects.toThrow(/lista completa/);
+  });
+
+  it.each([null, 'texto', { error: 'x' }, { data: 'x' }, { data: { tag: [] } }])(
+    'una respuesta que no se entiende no es una lista vacía: %j',
+    async (value) => {
+      const { api } = setup(() => value as object);
+      await expect(
+        api.accounts.containers.workspaces.tags.list({ parent: 'accounts/10/containers/20/workspaces/3' })
+      ).rejects.toThrow(/lista completa/);
+    }
+  );
+
+  it.each([{}, { data: [] }, { tag: [] }, { pagination: { hasNextPage: false } }])(
+    'una lista vacía sí lo es: %j',
+    async (value) => {
+      const { client } = setup(() => value);
+      await expect(client.listTags(property, '3')).resolves.toEqual([]);
+    }
+  );
 
   it('la fachada no tiene forma de publicar, fijar la última versión ni gestionar usuarios', () => {
     const { api } = setup(version(0));

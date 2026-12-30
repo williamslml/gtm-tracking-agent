@@ -96,6 +96,17 @@ const hasNext = (value: unknown): boolean => (value as { hasNextPage?: unknown }
 const incomplete = () =>
   new AppError('GTM_API_ERROR', 'No se pudo leer la lista completa de GTM. Inténtalo nuevamente.');
 
+/** Una respuesta que no se entiende no es una lista vacía: con ella, algo en uso parecería sin usar. */
+function listed(result: Row | null, value: unknown): Row[] {
+  const isEmpty =
+    value == null &&
+    typeof result === 'object' &&
+    result !== null &&
+    (Object.keys(result).length === 0 || 'pagination' in result);
+  if (!Array.isArray(value) && !isEmpty) throw incomplete();
+  return rows(value);
+}
+
 /** Un caché por origen de llamadas, para que cada prueba quede aislada. */
 const versionCaches = new WeakMap<StapeCall, VersionCache>();
 
@@ -134,7 +145,7 @@ export function createStapeTagmanager(
     const items: Row[] = [];
     for (let page = 1; page <= MAX_PAGES; page++) {
       const result = await run(tool, { ...args, action: 'list', page, itemsPerPage: pageSize });
-      items.push(...rows(result.data ?? result[key]));
+      items.push(...listed(result, result?.data ?? result?.[key]));
       if (!hasNext(result.pagination)) return items;
     }
     throw incomplete();
@@ -179,9 +190,11 @@ export function createStapeTagmanager(
   /** Stape entrega la versión por tipos y por páginas: se arma completa y se compara con su resumen. */
   async function fullVersion(args: Args, action: 'get' | 'live'): Promise<Row> {
     const first = await versionPage(args, action, 'tag', 1);
-    const header = first.version as Row | undefined;
-    const summary = first.summary as Record<string, number> | undefined;
+    const header = first?.version as Row | undefined;
+    const summary = first?.summary as Record<string, number> | undefined;
     if (!header || !summary) throw incomplete();
+    // La persona confirma lo que se lee aquí: tiene que ser la versión que se pidió.
+    if (args.containerVersionId && String(header.containerVersionId) !== args.containerVersionId) throw incomplete();
     // La primera consulta ya dice qué versión es: si está guardada, no se lee el resto.
     const fingerprint = typeof header.fingerprint === 'string' ? header.fingerprint : null;
     const key = [args.accountId, args.containerId, header.containerVersionId].join('/');
