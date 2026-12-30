@@ -182,6 +182,19 @@ describe('evento del SDK: la acción la declara su configuración, no el trigger
     expect(mapOf({ tienda: { tag: [sdk('a', config)] } }).relations.map((item) => item.event)).toEqual(['purchase', 'pago_sin_confirmar']);
   });
 
+  it('el selector se ve tal como está escrito, sin < ni acentos graves', () => {
+    const selector = '#alta > a[href*="/pago"] [lang|=es]';
+    expect(rowOf(`{ id: 'p', name: 'a_b', trigger: 'click', selector: '${selector}' }`)).toMatchObject({ action: `clic en ${selector}` });
+    const odd = "#a<!--\\n## otro `x`";
+    expect(rowOf(`{ id: 'p', name: 'a_b', trigger: 'click', selector: '${odd}' }`)!.action).not.toMatch(/[<`\n]/);
+  });
+
+  it('el selector de un trigger de GTM también', () => {
+    const trigger: Trigger = { triggerId: '1', name: 'Alta', type: 'click', filter: [condition('cssSelector', '{{Click Element}}', '#alta > a[data-id]')] };
+    const [row] = rowsOf({ web: { tag: [ga4('1', 'alta', ['1'])], trigger: [trigger] } });
+    expect(row!.action).toBe('clic «Alta»: Click Element coincide con el selector #alta > a[data-id]');
+  });
+
   it('varios triggers y señales que no son del elemento', () => {
     const config = `{ id: 'p', name: 'x_y', multiTriggerMode: 'or', trigger: 'submit', triggers: [{ trigger: 'submit', selector: '.alta' }, { trigger: 'fetch', xhrConfig: { endpoint: '/api/alta' } }] }`;
     expect(rowOf(config)).toMatchObject({ action: 'envío del formulario .alta o pedido de red a /api/alta', detection: 'envío de formulario o pedido de red · SDK de Tracking' });

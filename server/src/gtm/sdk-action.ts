@@ -9,6 +9,16 @@ import { UNREADABLE, type SdkConfig } from './tagging-style.js';
 
 export const plain = (value: string) => (isInstructionLike(value) ? '(oculto)' : safeName(scrub(value), 100));
 
+/**
+ * Un selector, una ruta o un valor de condición tal como está escrito: `#`, `[`, `]`, `>` y `|` son
+ * parte de él. Sin saltos de línea no sale de su celda, y sin `<` ni acentos graves no abre HTML ni código.
+ */
+export function exact(value: string): string {
+  if (isInstructionLike(value)) return '(oculto)';
+  const clean = scrub(value).replace(/[\p{Cc}\p{Cf}\u2028\u2029<`]+/gu, ' ').trim();
+  return clean.length > 200 ? `${clean.slice(0, 200)}…` : clean;
+}
+
 const NO_DATA = 'sin dato';
 const ALIASES: Record<string, string> = { submit: 'form-submit', 'history-change': 'page-view', xhr: 'http-request', fetch: 'http-request' };
 
@@ -40,7 +50,9 @@ const SIGNALS: Record<string, { label: string; action: string; target?: (config:
 };
 
 const isObject = (value: unknown): value is SdkConfig => typeof value === 'object' && value !== null && !Array.isArray(value);
-const textOf = (value: unknown) => (typeof value === 'string' && value ? plain(value) || NO_DATA : NO_DATA);
+const textOf = (value: unknown) => (typeof value === 'string' && value ? exact(value) || NO_DATA : NO_DATA);
+/** Un nombre de evento se sanea como en el resto del mapa. */
+const nameOf = (value: unknown) => (typeof value === 'string' && value ? plain(value) || NO_DATA : NO_DATA);
 const fieldOf = (value: unknown, key: string, absent?: string): unknown => (value === undefined ? (absent ?? UNREADABLE) : isObject(value) ? (value[key] ?? absent ?? UNREADABLE) : UNREADABLE);
 const numberOf = (value: unknown, format: (value: number) => string) => (typeof value === 'number' ? format(value) : NO_DATA);
 function duration(ms: number): string {
@@ -102,6 +114,6 @@ export function describeSdkAction(config: SdkConfig | null): { action: string; d
   const prefix = !several && !flow ? '' : ordered ? 'pasos en orden: ' : mode === 'and' ? 'todos, en cualquier orden: ' : mode === 'or' ? '' : `combinación ${NO_DATA}: `;
   let action = `${prefix}${signals.map((signal) => signal.action).join(joiner)}${items.length > MAX_SIGNALS ? ` y ${items.length - MAX_SIGNALS} más` : ''}`;
   if (flow && config.within !== undefined) action += `; en un plazo de ${numberOf(config.within, duration)}`;
-  if (flow && config.otherwise !== undefined) action += `; si no termina, envía «${textOf(isObject(config.otherwise) ? config.otherwise.name : UNREADABLE)}»`;
+  if (flow && config.otherwise !== undefined) action += `; si no termina, envía «${nameOf(isObject(config.otherwise) ? config.otherwise.name : UNREADABLE)}»`;
   return { action, detection: signals.map((signal) => signal.label).join(joiner) };
 }
