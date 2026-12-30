@@ -169,7 +169,7 @@ Con varios tags, el evento está activo si alguno lo está. La fecha de cambio e
 | Fallido   | La última validación no pasó o dejó de llegar a GA4.         |
 | Sin datos | Sin validación ni datos.                                     |
 
-El catálogo usa la última validación en el sitio. Lo que llega a GA4 se suma al monitorear: si la validación pasó después de una baja, el evento queda Correcto y se avisa que puede ser una falsa alarma. Una validación solo cuenta para la configuración que probó.
+El catálogo usa la última validación en el sitio. Lo que llega a GA4 se suma al monitorear: si la validación pasó después de una baja, el evento queda Correcto y se avisa que puede ser una falsa alarma. Los días se comparan en la zona horaria de la propiedad de GA4. Una validación solo cuenta para la configuración que probó.
 
 Una corrección abierta se indica aparte (`correcting`), sin cambiar el estado. Se cierra cuando lo publicado de _ese_ evento cambió y volvió a validarse. Vence a los 14 días.
 

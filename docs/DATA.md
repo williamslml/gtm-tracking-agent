@@ -138,7 +138,7 @@ Las secciones del cliente terminan en `· cliente`, que ningún nombre de propie
 | `Correcciones · cliente` | `Fecha \| Propiedad \| Corrección \| Motivo`; `todas` vale para el cliente. Lo descartado en `Alcance · cliente` se guarda como una huella, no como ID. Al renombrar una propiedad se actualizan sus filas y títulos; al olvidarla quedan marcados « · olvidada » | La persona, a mano o con `kind: 'correction'`. No se reescribe y vale por encima de lo generado. |
 | `Alcance · cliente` | `Tipo \| Valor`: `Contenedor descartado`, `GA4 descartada`, `Entorno de pruebas`, `Producción` o `Instalado en` (`<propiedad> → <host>`) | `gtm_set_client_scope`, o a mano. |
 
-Las columnas y secciones que agrega la persona se conservan. Si la nota no alcanza para todas las propiedades, la fila «Propiedades sin analizar» dice cuáles faltan.
+Las columnas y secciones que agrega la persona se conservan: al volver a aprender, cada celda sigue con su fila (la que tiene el mismo texto en la primera columna) y se va con ella si esa fila ya no se genera. En `Estilo`, `sin determinar` es que hay eventos publicados, pero ninguno usa un trigger propio que diga con qué estilo se hizo. Si la nota no alcanza para todas las propiedades, la fila «Propiedades sin analizar» dice cuáles faltan.
 
 Una nota anterior se sigue leyendo. La primera vez que se vuelve a guardar, sus reglas pasan a `Reglas anteriores · cliente` para no perderlas; ahí no tienen la autoridad de una corrección, y `gtm_get_client_context` las entrega como `previousRules`. El texto que la persona escribe fuera de las tablas se conserva.
 
@@ -150,7 +150,7 @@ Cómo arma el cliente su código propio. La escribe `gtm_save_conventions`. `## 
 
 El mapa acción, GA4 y plataformas. Cada propiedad tiene `## <propiedad>` con `Acción | Evento | Plataforma | Datos | Conversión | Consentimiento | Cómo se detecta | Tag | Web en GA4` y `## <propiedad> · piezas` con `Aspecto | Detalle` sobre sus triggers y variables. Del cliente: `Contenedores · cliente` (`Evento | Lo genera | Lo envía`), `Duplicados · cliente` (`Evento | Plataforma | Tags`) y `GA4 · cliente` (`GA4 | Web | Eventos`). En un evento del SDK, la acción y la detección son las que declara la configuración de `registerEvent` en el tag (se lee sin ejecutarla); su trigger de GTM solo la registra y se anota si limita dónde. `sin dato` es que lo publicado no lo dice o no está escrito tal cual.
 
-En las dos, cada tabla guarda hasta 300 filas y avisa cuántas quedaron fuera. Las tablas se reescriben al volver a aprender; lo que se escriba fuera se conserva. Lo de una propiedad que no se pudo leer no cambia, y lo del cliente solo se reescribe si se leyeron todas. Como la carpeta es compartida, al leerlas se oculta lo que parezca una orden o una credencial.
+En las dos, cada tabla guarda hasta 300 filas y avisa cuántas quedaron fuera. Las tablas se reescriben al volver a aprender, sin las columnas que se les agreguen; lo que se escriba fuera se conserva, también otra tabla en la misma sección y aunque la del plugin ya no haga falta. Lo de una propiedad que no se pudo leer no cambia, y lo del cliente solo se reescribe si se leyeron todas. Como la carpeta es compartida, al leerlas se oculta lo que parezca una orden o una credencial.
 
 ### decisions.md
 
