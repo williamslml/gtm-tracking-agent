@@ -567,6 +567,10 @@
     var type = getType(value);
     if (type === 'number' && value === 0) return null;
     if (type === 'function' || type === 'symbol') return null;
+    if (type === 'bigint') {
+      value = String(value);
+      type = 'string';
+    }
     if (type === 'array' && value.length === 0) return null;
     if (type === 'object') {
       var hasKeys = false;
@@ -635,7 +639,7 @@
    */
   function hashUserId(value) {
     var type = getType(value);
-    if (type !== 'string' && type !== 'number') return null;
+    if (type !== 'string' && type !== 'number' && type !== 'bigint') return null;
     var normalized = String(value).trim().toLowerCase();
     return normalized === '' ? null : sha256Hex(normalized);
   }
@@ -643,6 +647,7 @@
   /** Lo que va bajo una clave de id se envía como llega, salvo un `user_id` que tenga dentro. */
   function keepAsIs(value, depth, seen) {
     var type = getType(value);
+    if (type === 'bigint') return String(value);
     if ((type !== 'object' && type !== 'array') || typeof value.toJSON === 'function') return value;
     if (depth >= 10 || seen.indexOf(value) !== -1) return null;
     seen.push(value);
@@ -673,6 +678,15 @@
    * evento anterior.
    */
   function dispatch(eventKey, name, dataObj, usePascal) {
+    try {
+      send(eventKey, name, dataObj, usePascal);
+    } catch (err) {
+      // Quien llama es el código del sitio, por ejemplo al confirmar una compra.
+      log('Evento descartado por un error', err);
+    }
+  }
+
+  function send(eventKey, name, dataObj, usePascal) {
     if (!eventKey || !name || typeof name !== 'string' || !name.trim()) {
       log('dispatch abortado: nombre de evento inválido', { ev: eventKey, name: name });
       return;

@@ -164,4 +164,24 @@ describe('SDK - datos', () => {
     expect(rest.map(({ name }) => name)).toEqual(['barato']);
     await site.close();
   });
+
+  it('un dato que no se puede enviar no lanza errores en el código del sitio', async () => {
+    const site = await open({});
+    const failed = await site.page.evaluate(`(() => {
+      const ciclo = { id: 1 };
+      ciclo.valid = ciclo;
+      const roto = { get monto() { throw new Error('roto'); } };
+      const errors = [];
+      for (const data of [{ monto: 12n, order_id: 34n, contents: [{ id: 56n }] }, { ciclo, valid: ciclo }, roto]) {
+        try { window.tracker.track('compra', data); window.tracker.ecommerce('compra_eco', {}, data); }
+        catch (error) { errors.push(String(error)); }
+      }
+      return errors;
+    })()`);
+    expect(failed).toEqual([]);
+    const events = await site.events(0);
+    expect(events[0]).toEqual({ name: 'compra', monto: 12, order_id: '34', contents: [{ id: '56' }] });
+    expect(events).toHaveLength(4);
+    await site.close();
+  });
 });
