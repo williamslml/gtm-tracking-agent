@@ -10,7 +10,7 @@
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
 import { connect, type AddressInfo, type LookupFunction } from 'node:net';
 import { pipeline, type Duplex } from 'node:stream';
-import type { Browser, BrowserContext, Page, Request } from 'playwright';
+import type { Browser, BrowserContext, BrowserContextOptions, Page, Request } from 'playwright';
 import { assertPublicHttpUrl, resolvePublicAddresses } from '../lib/ssrf-guard.js';
 import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
@@ -133,8 +133,9 @@ function getEgressProxyUrl(): Promise<string> {
  * `<-loopback>` quita la excepción de Chromium que manda `localhost`, `127.*` y
  * `169.254.*` directo, sin proxy.
  */
-export async function newGuardedContext(browser: Browser): Promise<BrowserContext> {
+export async function newGuardedContext(browser: Browser, options: BrowserContextOptions = {}): Promise<BrowserContext> {
   return browser.newContext({
+    ...options,
     proxy: { server: await getEgressProxyUrl(), bypass: '<-loopback>' },
     // Un service worker podría reenviar pedidos por fuera de la guarda de tráfico.
     serviceWorkers: 'block',

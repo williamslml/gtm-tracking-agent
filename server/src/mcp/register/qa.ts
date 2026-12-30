@@ -13,9 +13,10 @@ import { gtm_get_requirement, gtm_open_requirement, onQaApproved } from '../../r
 import type { PendingItem } from '../../store/state.js';
 import { hideCode, revealCode } from '../preview-access.js';
 import { confirmSites, visitedUrls } from '../sites.js';
-import { containerQaConfigSchema, entityRefSchema, eventConfigSchema, interactionSchema, qaSpecSchema, qaSuiteItemSchema } from '../schemas.js';
+import { containerQaConfigSchema, entityRefSchema, eventConfigSchema, interactionSchema, qaSpecSchema, qaSuiteItemSchema, simulateSchema } from '../schemas.js';
 import { aliasParam, idParam, pageParams, paginate, workspaceParam, type Registrar } from '../tool.js';
 import { observePage } from '../../browser/page-observer.js';
+import { inventoryRoutes } from '../../browser/route-inventory.js';
 import * as browser from '../tools/browser.tools.js';
 import * as gtm from '../tools/gtm.tools.js';
 
@@ -211,12 +212,28 @@ export function registerQaTools(tool: Registrar): void {
     title: 'Probar un evento sin tocar GTM',
     description:
       'Prueba un evento del SDK en el sitio antes de crear su tag: carga el SDK, registra el evento, repite las acciones y comprueba que llegue a la capa de datos. Si falla, corrige y vuelve a probar; no crees el tag. Si devuelve un bloqueo del sitio, no lo reintentes.',
-    input: { baseUrl: siteParam, eventConfig: eventConfigSchema, interactions: z.array(interactionSchema).max(50), expectedEvent: z.string().max(200) },
+    input: { baseUrl: siteParam, eventConfig: eventConfigSchema, interactions: z.array(interactionSchema).max(50), expectedEvent: z.string().max(200), simulate: simulateSchema },
     access: 'read',
-    run: async ({ baseUrl, eventConfig, interactions, expectedEvent }, context) => {
+    run: async ({ baseUrl, eventConfig, interactions, expectedEvent, simulate }, context) => {
       await confirmSites(context, visitedUrls(baseUrl, interactions));
-      return withCancellableBrowser('qa', context.signal, () => browser.browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent));
+      return withCancellableBrowser('qa', context.signal, () => browser.browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent, simulate));
     },
+  });
+
+  tool('browser_inventory_routes', {
+    title: 'Inventariar las rutas',
+    description:
+      'Descubre las rutas de una propiedad registrada y qué hay para medir en cada una, en escritorio y teléfono, sin enviar ni cambiar nada. Va por partes: repite con nextOffset. Con routes mira solo esas.',
+    input: {
+      propertyAlias: aliasParam,
+      routes: z.array(z.string().max(500)).max(150).optional(),
+      offset: z.number().int().min(0).optional(),
+      limit: z.number().int().min(1).max(25).optional(),
+      restart: z.boolean().optional(),
+    },
+    access: 'read',
+    run: ({ propertyAlias, ...input }, context) =>
+      withCancellableBrowser('qa', context.signal, () => inventoryRoutes(propertyAlias, input, { signal: context.signal, progress: context.operation.progress })),
   });
 
   tool('browser_find_element', {
@@ -234,12 +251,18 @@ export function registerQaTools(tool: Registrar): void {
   tool('browser_observe_page', {
     title: 'Mirar qué hace la página por dentro',
     description:
-      'Abre el sitio y devuelve lo que no se ve en pantalla: qué guarda en localStorage, sessionStorage y cookies (nombres y forma, nunca valores), qué pide a su servidor, qué mensajes recibe de otras ventanas o iframes, qué eventos envía a la capa de datos y qué avisos o errores aparecen. Con interactions repite acciones y dice qué cambió después: un dato que subió, una ruta nueva, un pedido, un aviso. Úsala para elegir la señal de un evento cuando un clic no alcanza, por ejemplo para medir un resultado y no un intento. No envía datos a las plataformas.',
-    input: { baseUrl: siteParam, interactions: z.array(interactionSchema).max(50).optional() },
+      'Abre el sitio y devuelve lo que no se ve en pantalla: qué guarda en localStorage, sessionStorage y cookies (nombres y forma, nunca valores; de las respuestas del servidor, solo el valor de los campos que dicen el resultado), qué pide a su servidor, qué mensajes recibe de otras ventanas o iframes, qué eventos envía a la capa de datos y qué avisos o errores aparecen. Con interactions repite acciones y dice qué cambió después: un dato que subió, una ruta nueva, un pedido, un aviso. Úsala para elegir la señal de un evento cuando un clic no alcanza, por ejemplo para medir un resultado y no un intento. No envía datos a las plataformas.',
+    input: {
+      baseUrl: siteParam,
+      interactions: z.array(interactionSchema).max(50).optional(),
+      viewport: z.enum(['desktop', 'mobile']).optional(),
+      consent: z.enum(['accept', 'reject']).optional(),
+      simulate: simulateSchema,
+    },
     access: 'read',
-    run: async ({ baseUrl, interactions }, context) => {
+    run: async ({ baseUrl, interactions, viewport, consent, simulate }, context) => {
       await confirmSites(context, visitedUrls(baseUrl, interactions));
-      return withCancellableBrowser('qa', context.signal, () => observePage(baseUrl, interactions, { signal: context.signal }));
+      return withCancellableBrowser('qa', context.signal, () => observePage(baseUrl, interactions, { signal: context.signal, viewport, consent, simulate }));
     },
   });
 

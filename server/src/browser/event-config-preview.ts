@@ -12,6 +12,8 @@ import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { captureNetwork } from './network-capture.js';
 import { installNavigationDelay } from './qa-page-setup.js';
+import { recordEndpoints } from './endpoint-shape.js';
+import { applyResponseSimulation, assertSimulationRules } from './response-simulator.js';
 import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStarted, releaseSession, type BrowserLauncher, defaultLauncher } from './sessions.js';
 import { leaveLastField, performInteraction, waitForTrackerRegistration, waitForTrackerEngine } from './qa-interactions.js';
 
@@ -50,6 +52,7 @@ export async function runEventConfigPreview(
   // Playwright para nada. Los `goto` posteriores y las redirecciones los cubre
   // navigation-guard.ts.
   await assertPublicHttpUrl(config.baseUrl);
+  assertSimulationRules(config.simulate ?? []);
 
   const sessionId = randomUUID();
 
@@ -91,6 +94,13 @@ export async function runEventConfigPreview(
 
       sessions.set(sessionId, { browser, context, page, networkCalls, lastUsedAt: Date.now(), inUse: true, isolation });
       pendingBrowsers.delete(browser);
+
+      // Al final: así gana a las demás intercepciones.
+      const simulation = await applyResponseSimulation(page, config.simulate ?? []);
+      const endpoints = recordEndpoints(page, (request) => {
+        const simulated = simulation.outcomeOf(request);
+        return simulated ? { simulated } : {};
+      });
 
       try {
         // A diferencia de runQaSuite, donde el SDK y el EventConfig vienen del contenedor en cada carga, aquí
@@ -136,6 +146,7 @@ export async function runEventConfigPreview(
           sessionId,
           passed: true,
           expectedEvent: config.expectedEvent,
+          requests: await endpoints.read(),
           observedDataLayer: isolation.dataLayer(await readDataLayer(page)),
         };
       } catch (error) {
@@ -150,6 +161,7 @@ export async function runEventConfigPreview(
           sessionId,
           passed: false,
           expectedEvent: config.expectedEvent,
+          requests: await endpoints.read().catch(() => []),
           observedDataLayer: isolation.dataLayer(observed),
           sdkTrace: isolation.restore(trace),
           error: `${isolation.restore(message)}${siteNote}`,

@@ -2,6 +2,7 @@
  * Herramientas browser_* de docs/API.md, con la firma exacta documentada ahí. El QA corre con Playwright
  * sobre el environment que arma gtm_bind_qa_environment (gtm.tools.ts).
  */
+import type { SimulationRule } from '../../browser/simulation-types.js';
 import {
   findElement,
   getSessionDataLayer,
@@ -31,9 +32,10 @@ export async function browser_preview_event_config(
   baseUrl: string,
   eventConfig: Record<string, unknown>,
   interactions: Interaction[],
-  expectedEvent: string
+  expectedEvent: string,
+  simulate?: SimulationRule[]
 ): Promise<QASuiteResult> {
-  return runEventConfigPreview({ baseUrl, eventConfig, interactions, expectedEvent });
+  return runEventConfigPreview({ baseUrl, eventConfig, interactions, expectedEvent, ...(simulate ? { simulate } : {}) });
 }
 
 export async function browser_find_element(

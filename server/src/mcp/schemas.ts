@@ -14,21 +14,23 @@ export const interactionSchema = z.union([
 
 export const containerQaConfigSchema = z.object({ authorizationCode: z.string(), environmentId: z.string() });
 
+export const simulateSchema = z
+  .array(
+    z.object({
+      path: z.string().max(2_000),
+      method: z.string().max(10).optional(),
+      outcome: z.enum(['success', 'error', 'rejected', 'slow', 'offline', 'empty', 'custom']),
+      status: z.number().int().min(100).max(599).optional(),
+      body: z.string().max(20_000).optional(),
+    })
+  )
+  .max(10)
+  .optional()
+  .describe('Respuestas del servidor que la prueba simula; el pedido no llega a él.');
+
 const testFields = {
   viewport: z.enum(['desktop', 'mobile']).optional(),
-  simulate: z
-    .array(
-      z.object({
-        path: z.string().max(2_000),
-        method: z.string().max(10).optional(),
-        outcome: z.enum(['success', 'error', 'rejected', 'slow', 'offline', 'empty', 'custom']),
-        status: z.number().int().min(100).max(599).optional(),
-        body: z.string().max(20_000).optional(),
-      })
-    )
-    .max(10)
-    .optional()
-    .describe('Respuestas del servidor que la prueba simula; el pedido no llega a él.'),
+  simulate: simulateSchema,
 };
 
 export const qaSuiteItemSchema = z.object({

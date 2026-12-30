@@ -136,6 +136,10 @@ Los nombres, notas, HTML, páginas y métricas que vienen de GTM, GA4 y los siti
 - **Envíos a plataformas.** Se leen y se detienen antes de salir, para no ensuciar los datos del cliente.
 - **Efectos en el sitio.** Al validar eventos publicados también se detienen los envíos al sitio (todo lo que no sea GET, HEAD u OPTIONS). **En el QA no**: un formulario o una compra que la prueba complete llega de verdad. Usa un sitio de pruebas o detén la interacción antes del envío.
 - **Lo que no se evita.** La visita queda en los registros del sitio, y un GET o un WebSocket con efectos se ejecuta.
+- **Inventario de rutas.** Abre solo lo que muestra contenido (menús, pestañas, acordeones, modales) y, al pulsar, detiene escrituras, navegación y mensajes WebSocket. Lo demás queda anotado sin pulsar. Lo que el sitio envía solo al cargar sí llega.
+- **Respuestas del servidor.** El modelo ve ruta, método, estado y clave y tipo de cada dato. Ve el valor solo de los campos que dicen el resultado (éxito, estado, código y mensaje de error), con los datos personales ocultos: la persona lo autorizó para saber qué confirma un evento. La limpieza de un mensaje es heurística.
+- **Respuestas simuladas.** Se contestan dentro del navegador y el pedido no llega al servidor. Ningún 3xx, y los envíos a plataformas no se simulan.
+- **Navegador de la persona.** Es del modelo, no del plugin: no tiene estos bloqueos. La skill lo limita a mirar, en pestañas propias y solo en sitios del cliente, sin escribir contraseñas, cambiar de cuenta ni leer cookies o tokens. Es una instrucción, no una barrera.
 
 ## HTML personalizado
 

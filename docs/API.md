@@ -158,9 +158,10 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `gtm_reject_pending_items(propertyAlias, note, workspaceId?, itemIds?)` | P | Rechaza pendientes con un motivo. |
 | `gtm_quick_preview_check(propertyAlias, workspaceId)` | L | Comprueba que el workspace compile. GTM no compila lo que no usa ningún tag con trigger: `notChecked` nombra los tags HTML (`tags`) y las variables de JavaScript (`variables`) que quedaron sin comprobar, o es `null` si no se pudo leer. |
 | `gtm_bind_qa_environment(propertyAlias, containerVersionId)` | L | Prepara el environment `latest` en solo lectura. |
-| `browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent)` | L | Prueba un evento del SDK en el sitio sin tocar GTM. |
+| `browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent, simulate?)` | L | Prueba un evento del SDK en el sitio sin tocar GTM. |
+| `browser_inventory_routes(propertyAlias, routes?, offset?, limit?, restart?)` | L | Rutas de una propiedad registrada y qué hay para medir en cada una, por partes. |
 | `browser_find_element(baseUrl, description, mode?)` | L | Busca un botón, enlace, campo, lista, casilla o formulario, o un componente repetido con `mode: 'pattern'`. |
-| `browser_observe_page(baseUrl, interactions?)` | L | Mira qué guarda la página, qué pide a su servidor, qué mensajes recibe y qué cambia al repetir una acción. |
+| `browser_observe_page(baseUrl, interactions?, viewport?, consent?, simulate?)` | L | Mira qué guarda la página, qué pide a su servidor, qué mensajes recibe y qué cambia al repetir una acción. |
 | `browser_run_qa_suite(baseUrl, authorizationCode, environmentId, items, containerConfigs?)` | L | Corre pruebas sueltas contra un environment. |
 | `browser_get_datalayer(sessionId)` | L | Capa de datos de una sesión. |
 | `browser_get_network_calls(sessionId, filter)` | L | Pedidos de red de una sesión. |
@@ -168,6 +169,8 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 
 - `gtm_approve_blocked_qa` recibe de 1 a 20 pendientes de una propiedad. El diálogo describe cada prueba y pide una nota para todas. Lo que no está en `manual_required`, es de otra propiedad o cambió queda en `excluded` con su motivo; si no queda ninguno, no hay diálogo. Vuelve a comprobar cada uno después de la respuesta y devuelve `approved`, `excluded` y la nota.
 - Toda herramienta que abre una dirección (las tres `browser_*` de arriba, `browser_run_qa_suite`, `gtm_register_pending_item` y `gtm_detect_container_roles`) abre sin preguntar solo los sitios de las propiedades registradas; para otro, incluido el de un `goto`, muestra un diálogo (ver [SECURITY](SECURITY.md#direcciones-que-abre-el-navegador)).
+- `browser_inventory_routes` solo abre lo que muestra contenido y nombra en `notPressed` lo demás; topes de 150 rutas y 25 por llamada. Devuelve `routes` (con `elements`, `endpoints`, `dataLayerEvents`, `storageKeys`, `viewports`, `consent` y `notPressed`), `skipped`, `needsSession`, `notReviewed`, `total` y `nextOffset`.
+- De cada pedido, `browser_observe_page` y el inventario devuelven ruta, método, estado y la forma de lo enviado y recibido (clave y tipo); el valor, solo de los campos que dicen el resultado.
 - `browser_observe_page` nunca devuelve valores guardados: solo las claves, los caminos dentro de un JSON (`user.balance`) y su tipo. De un cambio dice si es nuevo, se quitó, cambió, subió o bajó. Los pedidos van sin parámetros de la dirección.
 - `interactions` admite `goto`, `click`, `fill`, `wait` y `advance`, que adelanta el reloj del SDK en esa página para probar un vencimiento. Cuando una prueba previa falla, `sdkTrace` trae las últimas decisiones del SDK: qué paso se cumplió y qué frenó el evento. En la prueba previa solo cuenta lo que produce la configuración probada: se registra con un id y un nombre temporales, que no aparecen en ningún resultado, así que un evento igual que el sitio ya envíe no la aprueba ni figura en `observedDataLayer` o `sdkTrace`.
 - En `browser_run_qa_suite`, `gtm_run_qa` y la validación de lo publicado, que el evento esté en la capa de datos no basta: con `eventConfig`, el SDK tiene que haber registrado esa configuración y anotado que la envió (`getTrace`). Si la envió otro, falla. Si no se puede saber (SDK sin `getTrace`, o la página registra con ese `id` algo distinto en nombre, trigger, selector, filtros, pasos o condiciones), tampoco aprueba: el error lo dice y el pendiente queda en `manual_required`. Sin `eventConfig` (eventos nativos o del código del sitio) se prueba como siempre.
@@ -304,22 +307,6 @@ Sin eventos elegidos, `gtm_monitor_events` no revisa nada y pide elegirlos: nunc
 Firmas fijadas para el trabajo en curso. Pasan a las tablas de arriba al registrarse. Cada área exporta la función y solo el coordinador la registra en `mcp/register`.
 
 ```text
-browser_inventory_routes(propertyAlias, routes?, offset?, limit?, restart?)            L
-  server/src/browser/route-inventory.ts
-  Recorre rutas de una propiedad registrada dentro de su alcance, con tope, avance y reanudación.
-  Devuelve { routes: [{ path, template, sameAs?, viewports, consent, elements, endpoints, notPressed }],
-             skipped: [{ path, reason }], needsSession, total, nextOffset }.
-
-browser_observe_page(baseUrl, interactions?, viewport?, consent?, simulate?)           L
-browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent, simulate?)  L
-  server/src/browser/response-simulator.ts · server/src/browser/endpoint-shape.ts
-  viewport 'desktop' | 'mobile'; consent 'accept' | 'reject'.
-  simulate: hasta 10 { path, method?, outcome, status?, body? } con outcome
-  'success' | 'error' | 'rejected' | 'slow' | 'offline' | 'empty' | 'custom'. Nada llega al servidor.
-  Los pedidos observados traen ruta, método, estado y la forma de lo enviado y recibido (clave y tipo),
-  más el valor solo de los campos de resultado.
-  En qaSpec, `simulate` vale lo mismo y `viewport` elige el tamaño.
-
 gtm_save_site_audit(propertyAlias, summary, coverage, rows, nextStep)                   P
   server/src/audit/site-report.ts
   rows: { route, action, when, platform, parameters, status, severity, fix } con status

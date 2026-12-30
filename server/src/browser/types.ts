@@ -1,5 +1,7 @@
 /** Tipos compartidos de las herramientas de navegador (docs/API.md). */
 import type { PlatformExpectation, TrackingAnalysis } from '../tracking/types.js';
+import type { ObservedEndpoint } from './endpoint-shape.js';
+import type { SimulationRule } from './simulation-types.js';
 
 export interface ContainerQaConfig {
   authorizationCode: string;
@@ -45,6 +47,8 @@ export interface QASuiteResult {
   expectedEvent: string;
   observedDataLayer: DataLayerEvent[];
   error?: string;
+  /** Solo en la prueba previa: los pedidos al servidor, sin sus datos. */
+  requests?: Array<ObservedEndpoint & { simulated?: SimulationRule['outcome'] }>;
   /** Decisiones del SDK cuando la prueba falla: por qué el evento no salió. */
   sdkTrace?: Array<{ id: string; reason: string; detail: unknown }>;
   /** Qué fragmentos de red se verificaron (evidencia de lo probado, no solo passed=true). */
@@ -231,4 +235,6 @@ export interface EventConfigPreviewConfig {
   eventConfig: Record<string, unknown>;
   interactions: Interaction[];
   expectedEvent: string;
+  /** Respuestas inventadas para los pedidos del sitio. */
+  simulate?: SimulationRule[];
 }
