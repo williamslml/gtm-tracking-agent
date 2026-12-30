@@ -195,6 +195,21 @@ describe('alcance', () => {
   });
 });
 
+it('el destino repetido de otras dos propiedades no se atribuye a una de nombre parecido', async () => {
+  for (const [alias, platformId] of [
+    [ALIAS, 'G-OTRO1234'],
+    [`${ALIAS}2`, 'G-ABC1234'],
+    [`mi ${ALIAS}`, 'G-ABC1234'],
+  ] as const) {
+    if (alias !== ALIAS) await registerTestProperty(alias, { client: 'Cliente' });
+    await grantPlatformConsent({ propertyAlias: alias, platform: 'ga4', platformId, consentedBy: 'Ana' });
+  }
+  container.addTag(ga4Event('compra'));
+  container.publishWorkspace();
+  const { published } = await auditProperty(ALIAS);
+  expect(published!.findings.filter((item) => item.rule === 'destino-en-varios-contenedores')).toEqual([]);
+});
+
 describe('solo los eventos elegidos', () => {
   const choose = (...names: string[]) =>
     changeWatchlist(

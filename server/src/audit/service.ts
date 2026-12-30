@@ -140,11 +140,19 @@ export async function auditProperty(
   if (activeWorkspaceId) {
     workspace = await attempt('Cambios del workspace', async () => {
       const client = getGtmClient();
-      const [{ tags, triggers, variables }, builtIn] = await Promise.all([
+      const [{ tags, triggers, variables, templates }, builtIn] = await Promise.all([
         readWorkspace(client, property, activeWorkspaceId),
         client.listBuiltInVariables(property, activeWorkspaceId),
       ]);
-      const version = { ...live, tag: tags, trigger: triggers, variable: variables, builtInVariable: builtIn };
+      const version = {
+        ...live,
+        tag: tags,
+        trigger: triggers,
+        variable: variables,
+        builtInVariable: builtIn,
+        // Se leen solo si algo las usa.
+        customTemplate: templates.length > 0 ? templates : live?.customTemplate,
+      };
       const inScope = within(publishedPart, scope === 'all' ? version : partOf(version, watched));
       const after = runRules({ version, knowledge }).filter(inScope);
       // Mismo alcance en los dos lados: un cambio puede sumar a un evento elegido algo que ya existía.
@@ -159,7 +167,10 @@ export async function auditProperty(
   }
 
   const connections = await attempt('Destinos en otros contenedores', () => listPlatformConnections(property.client));
-  for (const warning of findDuplicateDestinations(connections ?? []).filter((text) => text.includes(propertyAlias))) {
+  // El aviso nombra las dos propiedades: «sitio» no es «sitio2».
+  const isOwn = (text: string) =>
+    text.includes(` desde ${propertyAlias} y desde `) || text.includes(` y desde ${propertyAlias} en `);
+  for (const warning of findDuplicateDestinations(connections ?? []).filter(isOwn)) {
     findings.push({
       rule: 'destino-en-varios-contenedores',
       severity: 'media',
