@@ -405,6 +405,14 @@ describe('contenido', () => {
     expect(manage).toMatch(/Una variable no se edita: crea otra con `gtm_create_variable`/);
   });
 
+  it('la tabla de publicar incluye lo mismo que «Qué entra»', () => {
+    const row = read(join(skillsDir, MAIN, 'references/interview.md'))
+      .split('\n')
+      .find((line) => line.startsWith('| Propiedades y cambios a incluir |'))!;
+    expect(row).toContain('lo del requerimiento en curso');
+    expect(skills.find((skill) => skill.dir === 'publish')!.text).toContain('entra solo ese');
+  });
+
   it('publicar y revertir sin más datos llegan al diálogo sin una pregunta de más', () => {
     const text = (dir: string) => skills.find((skill) => skill.dir === dir)!.text;
     expect(text('publish')).toMatch(/el comando sin texto, pide publicar/);
