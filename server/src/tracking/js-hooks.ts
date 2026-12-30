@@ -432,9 +432,9 @@ export function analyzeJsCalls(calls: readonly QaJsCall[]): TrackingHit[] {
         }
         if (comando === 'event') {
           const parametros = params(args[2]);
-          const destino = parametros.send_to ?? id ?? '';
-          if (/^AW-\d+/.test(destino)) hits.push(hit('google_ads', destino, texto(args[1]), parametros));
-          else hits.push(hit('ga4', idGa4 ?? destino, texto(args[1]), parametros));
+          const destino = parametros.send_to ?? '';
+          if (/^AW-\d+/.test(destino)) hits.push(hit('google_ads', destino, id, parametros));
+          else hits.push(hit('ga4', /^G-/i.test(destino) ? destino : idGa4, id, parametros));
         }
         break;
       }

@@ -153,6 +153,16 @@ describe('hooks de JS', () => {
     expect(hits[0]).toMatchObject({ platform: 'clarity', event: 'agrego_al_carrito' });
   });
 
+  it('gtag: con dos GA4, un evento con `send_to` es de esa y no de la primera', () => {
+    const hits = analyzeJsCalls([
+      llamada('gtag', ['event', 'antes', {}]),
+      llamada('gtag', ['config', 'G-PRUEBA0001']),
+      llamada('gtag', ['event', 'lead', { send_to: 'G-PRUEBA0002' }]),
+      llamada('gtag', ['event', 'lead', {}]),
+    ]);
+    expect(hits.filter((hit) => hit.event).map((hit) => hit.accountId)).toEqual([null, 'G-PRUEBA0002', 'G-PRUEBA0001']);
+  });
+
   it('GTag: `config`/`event` van a GA4 salvo que el destino sea `AW-…` (Google Ads)', () => {
     const hits = analyzeJsCalls([
       llamada('gtag', ['config', 'G-PRUEBA0001']),
