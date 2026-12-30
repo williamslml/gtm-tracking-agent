@@ -329,6 +329,42 @@ describe('detección (solo sugiere)', () => {
     expect((await getContainerRole(builder)).confirmed).toBe(false);
   });
 
+  it('si no se pudo leer el contenedor, no sugiere un rol aunque sea el único', async () => {
+    const host = `${uid()}.com`;
+    await insertProperty(`det-fallo-${uid()}`, { baseUrl: `https://${host}`, publicId: 'GTM-FALLO' });
+    const scan = async () => [{ url: `https://${host}/`, path: '/', containerIds: ['GTM-FALLO'], platforms: [] }];
+    const readTags = async () => Promise.reject(new Error('sin respuesta'));
+    const { containers } = await detectContainerRoles(CLIENT, [`https://${host}/`], {}, { scan, readTags });
+    expect(containers[0]).toMatchObject({ managed: true, suggestedRoles: [] });
+    expect(containers[0]!.reasons[0]).toMatch(/No se pudo leer/);
+  });
+
+  it('la misma ruta en dos subdominios no se confunde', async () => {
+    const host = `${uid()}.com`;
+    const page = (at: string, path: string, ...containerIds: string[]) => ({
+      url: `https://${at}${path}`,
+      path,
+      containerIds,
+      platforms: [],
+    });
+    const scan = async () => [
+      page(host, '/', 'GTM-TODO', 'GTM-WWW'),
+      page(host, '/planes', 'GTM-TODO', 'GTM-WWW', 'GTM-RUTA'),
+      page(`blog.${host}`, '/', 'GTM-TODO', 'GTM-BLOG'),
+    ];
+    const { containers } = await detectContainerRoles(
+      CLIENT,
+      [`https://${host}/`],
+      {},
+      { scan, readTags: async () => [] }
+    );
+    const scopeOf = (id: string) => containers.find((item) => item.containerPublicId === id)!.scope;
+    expect(scopeOf('GTM-TODO')).toEqual({ type: 'domain', host, routes: [] });
+    expect(scopeOf('GTM-WWW')).toEqual({ type: 'domain', host, routes: [] });
+    expect(scopeOf('GTM-BLOG')).toEqual({ type: 'subdomain', host: `blog.${host}`, routes: [] });
+    expect(scopeOf('GTM-RUTA')).toEqual({ type: 'routes', host, routes: ['/planes'] });
+  });
+
   it('un contenedor solo en el sitio se sugiere como constructor, pero sigue sin confirmar', async () => {
     const host = `${uid()}.com`;
     const alias = `det-solo-${uid()}`;

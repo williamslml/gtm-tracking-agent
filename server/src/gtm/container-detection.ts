@@ -11,7 +11,8 @@
  * sirve para avisos, por ejemplo cuando el mismo ID de destino puede recibir el mismo evento dos veces.
  * Nunca se pide conectarlo ni darle acceso.
  *
- * Alcance sugerido: dominio si carga en todas las páginas revisadas; si no, las rutas donde aparece. Una
+ * Alcance sugerido: dominio si carga en todas las páginas revisadas, el subdominio si carga en todas las de
+ * ese subdominio y en ninguna otra; si no, las rutas donde aparece. Una
  * persona tiene que confirmarlo.
  */
 import type { tagmanager_v2 } from 'googleapis';
@@ -120,12 +121,16 @@ export function classifyContainerContent(tags: tagmanager_v2.Schema$Tag[]): Cont
 async function readContainerTags(alias: string): Promise<tagmanager_v2.Schema$Tag[]> {
   const property = await getProperty(alias);
   const client = getGtmClient();
-  const live = await client.getLiveVersion(property).catch(() => null);
-  const workspace = property.activeWorkspaceId
-    ? await client.listTags(property, property.activeWorkspaceId).catch(() => [])
-    : [];
+  const reads = await Promise.allSettled([
+    client.getLiveVersion(property).then((version) => version?.tag ?? []),
+    property.activeWorkspaceId ? client.listTags(property, property.activeWorkspaceId) : [],
+  ]);
   const byId = new Map<string, tagmanager_v2.Schema$Tag>();
-  for (const tag of [...(live?.tag ?? []), ...workspace]) byId.set(tag.tagId ?? `${byId.size}`, tag);
+  for (const read of reads)
+    if (read.status === 'fulfilled') for (const tag of read.value) byId.set(tag.tagId ?? `${byId.size}`, tag);
+  // Sin nada leído, un fallo no puede pasar por «no tiene tags».
+  const failed = reads.find((read) => read.status === 'rejected');
+  if (failed && byId.size === 0) throw failed.reason;
   return [...byId.values()];
 }
 
@@ -134,9 +139,16 @@ export interface DetectionDeps {
   readTags?: (alias: string) => Promise<tagmanager_v2.Schema$Tag[]>;
 }
 
-function scopeFor(loadsOn: string[], okPaths: string[], host: string | null): ContainerScope {
-  const everywhere = okPaths.length > 0 && okPaths.every((path) => loadsOn.includes(path));
-  return everywhere ? { type: 'domain', host, routes: [] } : { type: 'routes', host, routes: [...loadsOn].sort() };
+const pathsOf = (pages: readonly ContainerScanPage[]) => [...new Set(pages.map((page) => page.path))];
+
+/** Una misma ruta puede existir en dos subdominios, así que se comparan páginas y no rutas. */
+function scopeFor(loaded: ContainerScanPage[], okPages: ContainerScanPage[], host: string | null): ContainerScope {
+  if (okPages.length > 0 && loaded.length === okPages.length) return { type: 'domain', host, routes: [] };
+  const hosts = [...new Set(loaded.map((page) => normalizeHost(page.url)))];
+  const only = hosts.length === 1 ? hosts[0]! : host;
+  if (hosts.length === 1 && okPages.every((page) => normalizeHost(page.url) !== only || loaded.includes(page)))
+    return { type: only === host ? 'domain' : 'subdomain', host: only, routes: [] };
+  return { type: 'routes', host: only, routes: pathsOf(loaded).sort() };
 }
 
 export async function detectContainerRoles(
@@ -150,7 +162,6 @@ export async function detectContainerRoles(
   operation.progress?.(pages.length, pages.length, 'Leyendo los contenedores');
   const readTags = deps.readTags ?? readContainerTags;
   const okPages = pages.filter((page) => !page.error);
-  const okPaths = okPages.map((page) => page.path);
   const host = normalizeHost(urls[0]);
   const warnings: string[] = pages
     .filter((page) => page.error)
@@ -165,36 +176,34 @@ export async function detectContainerRoles(
 
   const drafts = await Promise.all(
     ids.map(async (id) => {
-      const loadsOn = okPages.filter((page) => page.containerIds.includes(id)).map((page) => page.path);
+      const loaded = okPages.filter((page) => page.containerIds.includes(id));
       const property = properties.find((candidate) => candidate.containerPublicId?.toUpperCase() === id);
       const current = property ? roleByAlias.get(property.alias) : undefined;
       if (!property) {
-        return { id, loadsOn, alias: null, signals: null as ContainerContentSignals | null, current };
+        return { id, loaded, alias: null, signals: null, current };
       }
-      let signals: ContainerContentSignals;
-      try {
-        signals = classifyContainerContent(await readTags(property.alias));
-      } catch {
-        signals = { builderSignals: 0, trackingSignals: 0, reasons: ['No se pudo leer el contenedor.'] };
-      }
-      return { id, loadsOn, alias: property.alias, signals, current };
+      const signals = await readTags(property.alias).then(classifyContainerContent, () => null);
+      return { id, loaded, alias: property.alias, signals, current };
     })
   );
 
   const containers: ContainerSuggestion[] = drafts.map((draft) => {
-    const scope = scopeFor(draft.loadsOn, okPaths, host);
+    const scope = scopeFor(draft.loaded, okPages, host);
     const base = {
       containerPublicId: draft.id,
       managed: draft.alias !== null,
       propertyAlias: draft.alias,
       scope,
-      loadsOn: draft.loadsOn,
+      loadsOn: pathsOf(draft.loaded),
       receivesFrom: [] as string[],
       currentRoles: draft.current?.roles ?? [],
       currentRoleConfirmed: draft.current?.confirmed ?? false,
     };
     if (!draft.signals) {
-      return { ...base, suggestedRoles: [], reasons: [`${NOT_MANAGED_LABEL}.`] };
+      const reason = draft.alias
+        ? 'No se pudo leer el contenedor, así que no se sugiere un rol. Vuelve a intentarlo o dilo tú.'
+        : `${NOT_MANAGED_LABEL}.`;
+      return { ...base, suggestedRoles: [], reasons: [reason] };
     }
     const { builderSignals, trackingSignals, reasons } = draft.signals;
     const suggestedRoles: ContainerRole[] = [];
@@ -205,6 +214,8 @@ export async function detectContainerRoles(
     return { ...base, suggestedRoles, reasons: alone ? ['Es el único contenedor del sitio.', ...reasons] : reasons };
   });
 
+  const loadsTogether = (a: string, b: string) =>
+    okPages.some((page) => page.containerIds.includes(a) && page.containerIds.includes(b));
   for (const container of containers) {
     if (!container.suggestedRoles.includes('tracking')) continue;
     container.receivesFrom = containers
@@ -212,7 +223,7 @@ export async function detectContainerRoles(
         (other) =>
           other.suggestedRoles.includes('builder') &&
           other.propertyAlias &&
-          other.loadsOn.some((path) => container.loadsOn.includes(path))
+          loadsTogether(other.containerPublicId, container.containerPublicId)
       )
       .map((other) => other.propertyAlias!)
       .sort();
@@ -241,10 +252,12 @@ export async function detectContainerRoles(
     for (const item of page.platforms ?? [])
       platformKeys.set(`${item.platform}:${item.id}`, { platform: item.platform, platformId: item.id });
   }
+  const pagesWith = ({ platform, platformId }: { platform: string; platformId: string }) =>
+    okPages.filter((page) =>
+      (page.platforms ?? []).some((item) => item.platform === platform && item.id === platformId)
+    );
   const platforms: DetectedPlatform[] = [...platformKeys.values()].map(({ platform, platformId }) => {
-    const loadsOn = okPages
-      .filter((page) => (page.platforms ?? []).some((item) => item.platform === platform && item.id === platformId))
-      .map((page) => page.path);
+    const loaded = pagesWith({ platform, platformId });
     const managedBy = [
       ...new Set(
         connections
@@ -252,15 +265,15 @@ export async function detectContainerRoles(
           .map((connection) => connection.propertyAlias)
       ),
     ].sort();
-    return { platform, platformId, loadsOn, scope: scopeFor(loadsOn, okPaths, host), managedBy };
+    return { platform, platformId, loadsOn: pathsOf(loaded), scope: scopeFor(loaded, okPages, host), managedBy };
   });
 
   // Único aviso de envío: el MISMO ID puede recibir el mismo evento dos veces.
   // Mandar a varios destinos distintos es normal y no se avisa.
   for (const detected of platforms.filter((item) => item.managedBy.length > 0)) {
     const managedAliases = new Set(detected.managedBy);
-    for (const path of detected.loadsOn) {
-      const page = okPages.find((candidate) => candidate.path === path)!;
+    for (const page of pagesWith(detected)) {
+      const { path } = page;
       const loaded = containers.filter((container) => page.containerIds.includes(container.containerPublicId));
       const others = loaded.filter(
         (container) => !container.propertyAlias || !managedAliases.has(container.propertyAlias)
