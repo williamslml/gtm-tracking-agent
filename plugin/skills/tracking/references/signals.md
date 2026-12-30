@@ -29,7 +29,7 @@ Empieza por lo más simple. Si un clic con un selector responde la pregunta de l
 3. Repite la acción con `interactions` y mira qué cambió: un dato que subió, una ruta nueva, un pedido, un mensaje, un aviso. Eso es lo que el sitio hace cuando la acción termina.
 4. Con eso responde las preguntas de arriba. Lo que no se pueda saber mirando, pregúntalo.
 
-La herramienta muestra claves, caminos y tipos, nunca valores. Si necesitas saber qué valor trae un dato, pregúntale a la persona.
+La herramienta muestra claves, caminos y tipos. De lo que responde el servidor da además el valor de los campos que dicen el resultado; de lo guardado, ningún valor. Si necesitas saber qué trae otro dato, pregúntale a la persona. Con `viewport` y `consent` mira cómo cambia en teléfono o al aceptar o rechazar cookies.
 
 ## Qué señal usar
 
@@ -120,6 +120,25 @@ Son ejemplos de combinación, no plantillas. Los nombres son inventados: usa los
 ```
 
 Otras combinaciones frecuentes: la sección leída de la ruta con `pathSegment`, un código convertido en nombre con `transform` y `map`, un dato que a veces está guardado y a veces en pantalla con `fallbacks`, y el mismo evento con otro selector en teléfono usando `when` con `viewportWidth`.
+
+## Confirmar con la respuesta
+
+Si el resultado lo decide el servidor, el evento sale cuando su respuesta lo confirma, no con el clic.
+
+- Un HTTP correcto puede traer un error: mira el campo que dice el resultado y ponlo como condición (en el SDK, `when` sobre `httpResponseData`). Si no se puede leer, usa lo que el sitio muestra al terminar y di que la respuesta no se confirmó.
+- El campo y sus valores salen de una respuesta real, del código del sitio o de la persona. Una respuesta simulada no los prueba.
+- Prueba el éxito y el error con `simulate`, en la prueba previa y en `qaSpec`: el éxito cuenta una vez; un error, un rechazo con HTTP correcto y una caída no cuentan como éxito.
+- Un reintento de la misma acción no es otra: cuenta el resultado, no cada pedido.
+- La prueba simulada evita el efecto solo si sabes qué pedidos envía la acción y todos quedan simulados. Si no, necesita el permiso de una prueba con efectos.
+
+## El navegador de la persona
+
+Solo si el del plugin no alcanza, como una página que pide una sesión que la persona ya tiene abierta, y solo en los sitios de las propiedades del cliente. No sirve para saltar un bloqueo ni un CAPTCHA del sitio, ni para correr la prueba.
+
+- Trabaja en segundo plano, en pestañas propias, y ciérralas al terminar.
+- Solo mira. Todo lo que pulse, escriba o envíe pide permiso.
+- No escribas contraseñas, no cambies de cuenta y no leas cookies, tokens ni datos personales.
+- No tiene los bloqueos del plugin: lo que hagas llega al sitio y a sus plataformas. No repitas acciones y di qué quedó medido.
 
 ## Selectores que resisten
 

@@ -14,6 +14,16 @@
 4. Si el pedido describe una secuencia («cuando intenta registrarse y cuando lo logra»), son dos eventos. No los mezcles.
 5. Un clic en «Enviar» no es un envío logrado. Si importa el resultado, busca la señal real: la página de gracias, el mensaje de éxito, la respuesta del servidor o el dato que el sitio actualiza. Las jugadas están en [signals.md](signals.md).
 
+## Qué vale la pena medir
+
+Cuando la persona no dice qué acciones, entra lo que sirve para saber si alguien avanza, convierte o se traba: lo que lo acerca a lo que el sitio busca, lo que lo logra y lo que lo frena o falla. Juzga cada acción por la pregunta que respondería y por lo que se haría con la respuesta, no por el tipo de elemento ni por el rubro.
+
+- Las opciones de una misma acción son valores de un parámetro, no eventos aparte.
+- Lo decorativo, y la navegación que no dice nada sobre avanzar o trabarse, queda fuera.
+- Lo que la plataforma ya mide sola no se repite.
+- Lo descartado se muestra con su motivo, para que se pueda rescatar.
+- Las prioridades que la persona dijo y las del cliente valen sobre este filtro.
+
 ## Elegir los parámetros
 
 - Agrega solo los que ayudan a responder lo que la persona quiere saber. Que un dato esté disponible no es motivo para enviarlo.
