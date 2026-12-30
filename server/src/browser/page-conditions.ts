@@ -22,9 +22,9 @@ function markConsentButton(choice: ConsentChoice): boolean {
   };
   const WORDS = {
     accept:
-      /^(acept|accept|allow all|permitir|agree|i agree|de acuerdo|estoy de acuerdo|entendido|got it|ok$|aceitar|concordo)/i,
+      /^(acept|(sí|si),? acepto|accept|allow all|permitir|agree|i (agree|accept)|consent(ir)?$|de acuerdo|estoy de acuerdo|entendido|got it|ok$|aceitar|concordo)/i,
     reject:
-      /^(rechaz|reject|decline|deny|denegar|refus|recus|rejeitar|no acept|(solo|sólo|only|apenas) .*(necesari|esencial|necessary|essential)|necessary only)/i,
+      /^(rechaz|reject|decline|deny|denegar|refus|recus|rejeitar|no (acept|consentir)|do not consent|(solo|sólo|only|apenas) .*(necesari|esencial|necessary|essential)|necessary only)/i,
   };
   // Una ventana que nombra las cookies puede ser la de un pago: aceptar ahí compromete a algo más.
   const COMMITS =
@@ -39,22 +39,31 @@ function markConsentButton(choice: ConsentChoice): boolean {
   // algo más que responder: por sus palabras no se distingue de un registro.
   const acts = (element: Element) => {
     const link = element.closest('a[href]');
-    if (link && link.getAttribute('href') !== '#') return true;
+    // `#`, `#!` y `javascript:` se quedan en la página; `#/pago` es una ruta.
+    if (link && !/^(#(?!!?\/)|javascript:)/i.test(link.getAttribute('href')!.trim())) return true;
     const button = element.closest('button, input') as HTMLButtonElement | null;
     const type = (button?.getAttribute('type') ?? '').toLowerCase();
     const submits =
       type === 'submit' || type === 'image' || (button?.tagName === 'BUTTON' && type !== 'button' && type !== 'reset');
     return Boolean(button && submits && (button.form ?? button.closest('form')));
   };
-  // `<html class="cookies">` o el contenedor de toda la página no son el aviso.
+  // `<html class="cookies">` o el contenedor de toda la página no son el aviso. Uno fijo sí puede tener su propio pie.
   const isWholePage = (element: Element) =>
     element === document.body ||
     element === document.documentElement ||
-    (!element.matches('[role=dialog], [aria-modal=true]') && element.querySelector('main, nav, footer') !== null);
+    (!element.matches('[role=dialog], [aria-modal=true]') &&
+      element.querySelector(
+        ['fixed', 'sticky'].includes(getComputedStyle(element).position) ? 'main, nav' : 'main, nav, footer'
+      ) !== null);
   const namesOf = (element: Element) =>
     [element.textContent, ...['value', 'aria-label', 'title'].map((name) => element.getAttribute(name))].join(' ');
-  const known = [...document.querySelectorAll(KNOWN[choice])].find(visible);
-  const banners = [...document.querySelectorAll(BANNERS)].filter(
+  // Usercentrics y otros ponen el aviso dentro de un componente web.
+  const roots: Array<Document | ShadowRoot> = [document];
+  for (const root of roots)
+    for (const element of root.querySelectorAll('*')) if (element.shadowRoot) roots.push(element.shadowRoot);
+  const all = (selector: string) => roots.flatMap((root) => [...root.querySelectorAll(selector)]);
+  const known = all(KNOWN[choice]).find(visible);
+  const banners = all(BANNERS).filter(
     (element) => !isWholePage(element) && /cookie|consent/i.test(element.textContent ?? '')
   );
   const found =

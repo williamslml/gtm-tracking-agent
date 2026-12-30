@@ -51,6 +51,7 @@ it.each([
     '<button id="x" type="submit" form="f">Aceptar</button></div><form id="f"></form><div>',
   ],
   ['un enlace a otra página', '<a id="x" href="/aceptar-y-suscribirme">Aceptar</a>'],
+  ['un enlace a otra ruta de la misma página', '<a id="x" href="#/suscripcion">Aceptar</a>'],
   ['un botón dentro de un enlace', '<a href="/otra"><button id="x">Aceptar</button></a>'],
 ])('no marca %s', async (_name, banner) => {
   expect(await clickedOn(banner)).toEqual([]);
@@ -84,9 +85,35 @@ it.each([
   ['un botón suelto', '<button id="x">Aceptar</button>'],
   ['un botón de tipo button en un formulario', '<form><button type="button" id="x">Aceptar</button></form>'],
   ['un enlace con #', '<a id="x" href="#">Aceptar</a>'],
+  ['un enlace con #!', '<a id="x" href="#!">Aceptar</a>'],
+  ['un enlace que solo corre código', '<a id="x" href="javascript:void(0)">Aceptar</a>'],
+  ['un enlace sin dirección', '<a id="x" role="button">Aceptar todo</a>'],
+  ['«I accept»', '<button id="x">I accept</button>'],
+  ['«Sí, acepto»', '<button id="x">Sí, acepto</button>'],
+  ['«Consentir», de Google', '<button id="x">Consentir</button>'],
   ['un aviso conocido aunque envíe un formulario', '<form><button id="onetrust-accept-btn-handler">OK</button></form>'],
 ])('sigue respondiendo con %s', async (_name, banner) => {
   expect(await clickedOn(banner)).toHaveLength(1);
+});
+
+it('responde un aviso fijo que tiene su propio pie', async () => {
+  const banner = `<div class="cookie-bar" style="position: fixed; bottom: 0">Usamos cookies <footer><button id="x">Aceptar</button></footer></div>`;
+  expect(await clickedIn(banner)).toEqual(['x']);
+});
+
+it.each([
+  ['accept', 'Accept All'],
+  ['reject', 'Deny'],
+] as const)('responde un aviso dentro de un componente web, como el de Usercentrics: %s', async (choice, text) => {
+  const browser = await shared.launcher();
+  const page = await (await browser.newContext()).newPage();
+  await page.setContent(`<main>Hola</main><div id="usercentrics-root"></div><script>
+    const root = document.getElementById('usercentrics-root').attachShadow({ mode: 'open' });
+    root.innerHTML = '<div role="dialog">We use cookies <button>Deny</button><button>Accept All</button></div>';
+    root.addEventListener('click', (event) => (window.clicked = event.target.textContent));</script>`);
+  expect(await answerConsent(page, choice)).toBe(true);
+  expect(await page.evaluate('window.clicked')).toBe(text);
+  await browser.close();
 });
 
 it('al mirar la página, la respuesta al aviso no escribe en el sitio', async () => {
