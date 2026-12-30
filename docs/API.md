@@ -88,7 +88,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 
 `gtm_delete_elements` recibe de 1 a 50 elementos `{ propertyAlias, workspaceId, type, id }`, con `type` `tag`, `trigger` o `variable`, de una o varias propiedades.
 
-- Antes de preguntar comprueba todos: que el plugin los gestione y que nada fuera de la lista dependa de ellos. No se puede borrar un tag del que depende otro tag (va en secuencia, necesita su tag base o el SDK, o escucha su evento), un trigger que usa un tag (también como excepción), otro trigger que lo agrupa o una zona, ni una variable que lee un tag, un trigger u otra variable. Los que no pasan se muestran en el diálogo como fuera de la lista. Si hay un trigger en la lista y no se pudieron leer las zonas del contenedor, el diálogo lo dice.
+- Antes de preguntar comprueba todos: que el plugin los gestione y que nada fuera de la lista dependa de ellos. No se puede borrar un tag del que depende otro tag (va en secuencia, necesita su tag base o el SDK, o escucha un evento que solo él crea, en el SDK o empujándolo a la capa de datos desde su HTML), un trigger que usa un tag (también como excepción), otro trigger que lo agrupa o una zona, ni una variable que lee un tag, un trigger, otra variable o una zona. Los que no pasan se muestran en el diálogo como fuera de la lista. Si hay un trigger o una variable en la lista y no se pudieron leer las zonas del contenedor, el diálogo lo dice.
 - Borra primero los tags, después los triggers y al final las variables. Si uno falla, sigue con los que no dependen de él.
 - Devuelve `deleted` y, con su motivo, `excluded` y `failed`. Sin diálogo, o si la persona cancela, no borra nada.
 
