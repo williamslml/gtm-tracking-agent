@@ -136,7 +136,9 @@ Cuando el pedido no se entiende, muestra solo los comandos que vengan al caso:
 
 Tag, trigger, variable, workspace, versión, QA y Knowledge se escriben así.
 
-**Estados.** Eventos: Activo, Degradado, Fallido, Pendiente, Inactivo y Ya no está publicado. Pruebas: Sin probar, Aprobado, Con un problema por revisar, El sitio bloqueó la prueba, En pausa y Rechazado. SDK: Instalado y Sin instalar. No muestres el valor interno, como `in_review`.
+**Estados.** Eventos: Activo, Pausado, Eliminado y Pendiente. Salud: Correcto, Degradado, Fallido y Sin datos. Pruebas: Sin probar, Aprobado, Con un problema por revisar, El sitio bloqueó la prueba, Pausado y Rechazado. SDK: Instalado y Sin instalar. No muestres el valor interno, como `in_review`.
+
+El estado dice dónde está el evento y la salud, si funciona: no los mezcles. Solo lo publicado sin pausar tiene salud. **Pendiente** es algo aprobado que todavía no se publicó: si el evento ya se publicaba, el sitio sigue como antes.
 
 ## Tono
 

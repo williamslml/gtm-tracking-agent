@@ -4,7 +4,7 @@
 
 Empieza por lo que necesita atención, de lo más grave a lo menos. Lo sano se resume en una línea al final. Para cada evento con problemas:
 
-- qué estado tiene y cuánto varió, con los dos números;
+- qué salud tiene y cuánto varió, con los dos números;
 - desde cuándo y cuál es el último dato;
 - la causa probable, si hay evidencia, y qué hacer ahora.
 
@@ -15,13 +15,14 @@ Si nada necesita atención, dilo primero y da el total revisado.
 
 ## Leer el monitoreo
 
-| Estado | Qué significa |
+`health` es la salud y junta GA4 con la última prueba en el sitio; `ga4Health` es solo GA4.
+
+| Salud | Qué significa |
 |---|---|
-| Activo | Llega como siempre |
+| Correcto | Llega como siempre o pasó la prueba |
 | Degradado | Llega bastante menos que en el período anterior |
-| Fallido | Dejó de llegar |
-| Pendiente | Tiene una corrección abierta |
-| Inactivo | No hay datos para comparar |
+| Fallido | Dejó de llegar o la prueba falló |
+| Sin datos | No hay con qué comparar ni prueba |
 
 - **Un día sin procesar no es una caída.** GA4 tarda hasta 48 horas. Usa `dataUntil` y `processingNote`, y no concluyas nada con ayer y hoy. `earlySignal` es un aviso temprano: preséntalo así.
 - **Una variación necesita volumen.** Pasar de 2 a 1 es −50 % y no dice nada.
@@ -29,6 +30,8 @@ Si nada necesita atención, dilo primero y da el total revisado.
 - **Mira primero la propiedad entera.** Si todo bajó a la vez, revisa el tráfico, el consentimiento y el tag base antes que cada evento.
 - **Solo cubre los eventos de `monitoring.md`.** Dilo al dar el total, para que nadie lea «todo bien» como todo el catálogo.
 - **Un evento en `notInGa4` no es una falla.** Va a otra plataforma o su nombre sale de una variable, así que GA4 no puede confirmarlo. Los que nunca llegaron están en `events`, con `count` 0.
+- **Solo se revisa lo publicado sin pausar.** Lo de `paused` está publicado en pausa y lo de `notPublished`, no está publicado: ninguno tiene salud.
+- **`correcting`** dice que tiene una corrección abierta.
 - **`possibleFalseAlarm`** quiere decir que bajó en GA4 y que después pasó la prueba en el sitio.
 - `totals` trae usuarios, sesiones, ingresos y eventos clave del período y del anterior: úsalos para saber si bajó el evento o el tráfico.
 - No mezcles propiedades ni períodos sin que lo pidan.
