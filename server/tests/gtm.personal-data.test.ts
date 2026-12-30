@@ -45,6 +45,26 @@ describe('fixedPersonalData', () => {
     expect(fixedPersonalData(sdk(key, value))).toEqual([key]);
   });
 
+  it.each([
+    ['dato', '+51 999 888 777', true],
+    ['x', '4111 1111 1111 1111', true],
+    ['x', '4111111111111111', true],
+    ['x', '378282246310005', true],
+    ['dato', '45678901A', true],
+    ['dato', 'X1234567L', true],
+    ['dato', '999888777', false],
+    ['x', '4111 1111 1111 1112', false],
+    // Una hora en milisegundos y un código de barras que cumplen la suma.
+    ['momento', '1767052800003', false],
+    ['x', '7750182000003', false],
+    ['pixelId', '4111111111111111', false],
+    ['sku', '45678901A', false],
+    ['x', '+1', false],
+    ['x', '1499.90', false],
+  ])('con un nombre neutro, lo reconoce por la forma: %s = %s → %s', (key, value, expected) => {
+    expect(fixedPersonalData(sdk(key, value))).toEqual(expected ? [key] : []);
+  });
+
   it('lo encuentra en cada evento de un mismo tag', () => {
     const tag = html(
       "window.tracker.registerEvent({ name: 'a' }); window.tracker.registerEvent({ name: 'b', parameters: [{ key: 'email', source: 'fixed', value: 'ana@example.com' }] });"

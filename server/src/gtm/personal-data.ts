@@ -60,14 +60,17 @@ const ABOUT =
 /** Palabras que solo dicen de quién es. */
 const OWNER = /^(user|customer|client|cliente|usuario|contacto|titular|numero|number)$/;
 
-function kindOf(name: string): Kind | undefined {
-  const parts = name
+const wordsOf = (name: string): string[] =>
+  name
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
+
+function kindOf(name: string): Kind | undefined {
+  const parts = wordsOf(name);
   if (parts.some((part) => ABOUT.test(part))) return undefined;
   const own = parts.filter((part) => !OWNER.test(part));
   const joined = (list: string[]) => list.slice(1).map((part, index) => `${list[index]}${part}`);
@@ -78,6 +81,29 @@ function kindOf(name: string): Kind | undefined {
   );
 }
 
+/** Un código de producto o de pedido puede tener la forma de una tarjeta o de un documento. */
+const CODE =
+  /^(sku|gtin|ean|upc|item|items|product|producto|productos|codigo|code|order|pedido|transaction|pixel|tag|conversion)$/;
+
+function isCard(value: string): boolean {
+  if (!/^\d(?:[ -]?\d){12,18}$/.test(value)) return false;
+  const number = value.replace(/\D/g, '');
+  // Solo los comienzos de las marcas conocidas: por azar, uno de cada diez números largos cumple la suma.
+  if (!/^(3[047689]|4|5[0-8]|2[2-7]|6)/.test(number)) return false;
+  const sum = [...number].reverse().reduce((total, char, index) => {
+    const digit = Number(char) * (index % 2 === 1 ? 2 : 1);
+    return total + (digit > 9 ? digit - 9 : digit);
+  }, 0);
+  return sum % 10 === 0;
+}
+
+/** Un dato personal que se reconoce solo por su forma. Un número suelto no: puede ser un precio o un id. */
+function hasPersonalShape(field: string, value: string): boolean {
+  if (/^\+\d[\d\s().-]*$/.test(value) && digits(value) >= 8 && digits(value) <= 15) return true;
+  if (wordsOf(field).some((word) => ABOUT.test(word) || CODE.test(word))) return false;
+  return isCard(value) || /^(\d{8}|[XYZ]\d{7})-?[A-Z]$/i.test(value);
+}
+
 /** ¿El nombre del campo dice que guarda un dato de una persona? */
 export const isPersonalName = (name: string): boolean => kindOf(name) !== undefined;
 
@@ -85,7 +111,8 @@ function isPersonal(field: string, raw: string): boolean {
   const value = raw.replace(/\{\{[^{}]*\}\}/g, '').trim();
   if (!value || HASH.test(value)) return false;
   if (hasEmail(value)) return true;
-  return !isLocation(value) && Boolean(kindOf(field)?.looksLike?.(value));
+  if (isLocation(value)) return false;
+  return hasPersonalShape(field, value) || Boolean(kindOf(field)?.looksLike?.(value));
 }
 
 type Pair = [field: string, value: string];
