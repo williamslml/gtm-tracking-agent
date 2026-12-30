@@ -177,6 +177,15 @@ describe('quitar y actualizar', () => {
 });
 
 describe('renameProperty', () => {
+  it('no pisa una sección que la persona escribió con el nombre nuevo', async () => {
+    await register('tienda', '1');
+    const file = clientPath('Cliente', 'containers.md');
+    writeFileSync(file, `${readFileSync(file, 'utf8')}\n## Contactos\n\nEscribir a la agencia.\n`);
+    await expect(renameProperty('tienda', 'Contactos')).rejects.toMatchObject(REJECTED);
+    expect(readFileSync(file, 'utf8')).toContain('Escribir a la agencia.');
+    expect((await getProperty('tienda')).alias).toBe('tienda');
+  });
+
   it('lleva al nombre nuevo las notas, el estado local y todas las referencias, sin tocar la otra propiedad ni GTM', async () => {
     await fill('tienda');
     const renamed = await renameProperty('tienda', 'tienda-pe');

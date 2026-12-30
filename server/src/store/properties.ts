@@ -207,9 +207,15 @@ export function savePropertyNote(note: PropertyNote): void {
 /** La sección entera con otro nombre, con lo que la persona escribió en ella. La anterior queda hasta que se quite. */
 export function copyPropertyNote({ alias, client }: Pick<PropertyNote, 'alias' | 'client'>, newAlias: string): void {
   assertAlias(newAlias);
-  updateNote(fileFor(client), noteHeader('Contenedores', INTRO), (text) =>
-    writeSection(text, newAlias, () => readSection(text, alias) ?? '')
-  );
+  updateNote(fileFor(client), noteHeader('Contenedores', INTRO), (text) => {
+    // Las propiedades ya se descartaron antes: con ese título solo puede haber algo escrito por la persona.
+    if (readSection(text, newAlias) !== null)
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `La nota de contenedores ya tiene una sección «${newAlias}» escrita a mano. Elige otro nombre o cambia ese título.`
+      );
+    return writeSection(text, newAlias, () => readSection(text, alias) ?? '');
+  });
 }
 
 export function deletePropertyNote(note: Pick<PropertyNote, 'alias' | 'client'>): void {
