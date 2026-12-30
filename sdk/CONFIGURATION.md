@@ -89,7 +89,7 @@ Cada uno lleva `key`, `source` y, según la fuente, `value`.
 | `index` | La posición entre sus hermanos, desde 0 |  |
 | `parent`, `grandparent` | El texto del contenedor directo o del siguiente |  |
 | `ancestor` | El texto de un contenedor más arriba, según `parentLevel` |  |
-| `localStorage`, `sessionStorage`, `cookie` | Un dato guardado | La clave. Si es JSON, `capturedValue` es el camino, como `items[0].price` |
+| `localStorage`, `sessionStorage`, `cookie` | Un dato guardado | La clave. Si es JSON, `capturedValue` es el camino, como `items[0].price`; un texto simple se envía entero |
 | `pageUrl`, `pagePath`, `pageHostname` | La dirección, la ruta o el dominio |  |
 | `urlParam` | Un parámetro de la dirección, como `?plan=pro` | El nombre del parámetro |
 | `pathSegment` | Una parte de la ruta | La posición desde 0. Con un número negativo cuenta desde el final: `-1` es la última |
@@ -200,7 +200,7 @@ El SDK ya ignora un clic repetido en medio segundo y un evento idéntico en 2 se
 
 El sitio dice su versión en la consola, en la línea `[tracking-sdk] activado`. Todo lo anterior vale desde la 2.4.1. Con la 2.4.0 o una anterior, ten en cuenta:
 
-- **Cuerpos que no son JSON.** `httpRequestPayload`, `httpResponseData` y `postMessageData` envían el texto completo si no pueden leer el camino pedido, y un formulario puede llevar una contraseña. Úsalos solo con JSON. Desde la 2.4.1 el dato sale vacío, y un formulario se lee por el nombre del campo.
+- **Textos que no son JSON.** `httpRequestPayload`, `httpResponseData`, `postMessageData` y `capturedValue` envían el texto completo si no leen el camino pedido, hasta una contraseña o un correo. Úsalos solo con JSON. Desde la 2.4.1 sale vacío, y un formulario se lee por el nombre del campo.
 - **`user_id`.** No se cifra dentro de una clave que contiene «id», como `identity` o `video`. Ponlo en el primer nivel.
 - **Textos.** Un texto sin cifras con saltos de línea o espacios dobles se descarta; con cifras, sus palabras se pegan. Agrega `transform: [{ trim: true }]`.
 - **Montos.** En cuentas, comparaciones y `number`, «S/. 20» o «Bs. 100», con punto después de la moneda, se leen mal. Quita antes la moneda con `replace`.

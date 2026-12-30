@@ -1133,7 +1133,9 @@
       /**
        * Extrae un valor anidado de un objeto/JSON-string usando un path de puntos (soporta 'items[0].price').
        * Con `strict`, un texto que no es JSON da vacío: el cuerpo de un pedido o un mensaje puede traer
-       * datos que nadie pidió, como una contraseña.
+       * datos que nadie pidió, como una contraseña. Sin él, un texto simple guardado por el sitio («Pro»)
+       * se lee entero, y uno que puede traer más datos (un formulario, un token, un JSON cortado, un
+       * correo) también da vacío.
        */
       _extractPathFromValue: function (rawValue, path, strict) {
         if (!path) return rawValue;
@@ -1143,7 +1145,7 @@
             try {
               data = JSON.parse(rawValue);
             } catch (e) {
-              return strict ? '' : rawValue;
+              return strict || /[@{[=]|.{100}/.test(rawValue) ? '' : rawValue;
             }
           }
           if (!data) return '';
@@ -3263,14 +3265,10 @@
           value = (own && own.href) || '';
         } else if (source === 'src') {
           value = (own && own.src) || '';
-        } else if (source === 'localStorage') {
+        } else if (source === 'localStorage' || source === 'sessionStorage') {
           // `storageGet` devuelve null si el navegador bloquea el storage: el
           // parámetro queda vacío, pero el evento se sigue enviando.
-          var raw1 = storageGet('localStorage', paramValue || storageKey) || '';
-          value = this._extractPathFromValue(raw1, paramPath);
-        } else if (source === 'sessionStorage') {
-          var raw2 = storageGet('sessionStorage', paramValue || storageKey) || '';
-          value = this._extractPathFromValue(raw2, paramPath);
+          value = this._extractPathFromValue(storageGet(source, paramValue || storageKey) || '', paramPath);
         } else if (source === 'cookie') {
           var raw3 = readCookie(getCookieString(), paramValue) || '';
           try {

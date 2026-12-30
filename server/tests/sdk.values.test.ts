@@ -89,6 +89,52 @@ describe('SDK - datos', () => {
     await site.close();
   });
 
+  it('`capturedValue` sobre un texto que no es JSON lee el texto simple, y nunca uno que puede traer más datos', async () => {
+    const token = `eyJhbGciOiJIUzI1NiJ9.${'eyJlbWFpbCI6ImFuYUBjb3JyZW8ucGUifQ'.repeat(3)}.firma`;
+    const saved: Record<string, string> = {
+      json: '{"plan":"Oro"}',
+      simple: 'Plan Básico',
+      monto: 'S/ 1,250.50',
+      correo: 'ana@correo.pe',
+      formulario: 'email=ana&plan=pro',
+      cortado: '{"plan":"pro","nombre":"Ana',
+      cookie_express: 'j:{"plan":"pro","nombre":"Ana"}',
+      token,
+    };
+    const site = await open({
+      events: [
+        {
+          id: 'x',
+          name: 'x',
+          ...click,
+          parameters: Object.keys(saved).flatMap((key) => [
+            param(key, 'localStorage', { value: key, capturedValue: 'plan' }),
+            param(`c_${key}`, 'cookie', { value: key, capturedValue: 'plan' }),
+          ]),
+        },
+      ],
+    });
+    await site.page.evaluate((all) => {
+      for (const [key, value] of Object.entries(all)) {
+        localStorage.setItem(key, value);
+        document.cookie = `${key}=${encodeURIComponent(value)}`;
+      }
+    }, saved);
+    await site.page.click('#go');
+    expect(await site.events()).toEqual([
+      {
+        name: 'x',
+        json: 'oro',
+        c_json: 'oro',
+        simple: 'plan basico',
+        c_simple: 'plan basico',
+        monto: 1250.5,
+        c_monto: 1250.5,
+      },
+    ]);
+    await site.close();
+  });
+
   it('user_id sale cifrado en cualquier lugar, y lo demás bajo una clave con «id» llega igual que antes', async () => {
     const hash = sha256('ana@correo.com');
     const event = await track(`{
