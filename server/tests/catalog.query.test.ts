@@ -381,10 +381,12 @@ describe('huella de la configuración', () => {
       expect(of({ nested: 'dos' })).not.toBe(of({ nested: 'uno' }));
     });
 
-    it.each([[{ scheduleStartMs: '1' }], [{ scheduleEndMs: '1' }], [{ enablingTriggerId: ['5'] }], [{ disablingTriggerId: ['5'] }]])(
-      'cambia si la variable queda con %j',
-      (variable) => expect(of({ variable })).not.toBe(of())
-    );
+    it.each([
+      [{ scheduleStartMs: '1' }],
+      [{ scheduleEndMs: '1' }],
+      [{ enablingTriggerId: ['5'] }],
+      [{ disablingTriggerId: ['5'] }],
+    ])('cambia si la variable queda con %j', (variable) => expect(of({ variable })).not.toBe(of()));
   });
 
   it('encuentra variables con comillas o barras en el nombre, y no se cuelga si se citan en círculo', () => {

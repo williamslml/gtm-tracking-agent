@@ -585,7 +585,9 @@ describe('código de las variables', () => {
     expect(of(audit(js('function() { return eval(location.hash); }')), 'javascript-riesgoso')).toMatchObject([
       { severity: 'alta', confidence: 'comprobado', entity: { kind: 'variable', name: 'dato' } },
     ]);
-    expect(of(audit(js('function() { return ; ')), 'javascript-riesgoso')).toMatchObject([{ confidence: 'por revisar' }]);
+    expect(of(audit(js('function() { return ; ')), 'javascript-riesgoso')).toMatchObject([
+      { confidence: 'por revisar' },
+    ]);
     for (const fine of ['function() { return {{Page Path}}.length; }', '() => 1', 'function() { return 1; };\n'])
       expect(of(audit(js(fine)), 'javascript-riesgoso')).toEqual([]);
   });

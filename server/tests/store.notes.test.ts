@@ -65,7 +65,9 @@ describe('tablas', () => {
   );
 
   it('una línea ajena queda en un renglón y no abre nada', () => {
-    expect(inertLine('# T\n\n## Falsa <img src=x> [v](javascript:x)')).toBe('\\# T ## Falsa ‹img src=x› [v] (javascript:x)');
+    expect(inertLine('# T\n\n## Falsa <img src=x> [v](javascript:x)')).toBe(
+      '\\# T ## Falsa ‹img src=x› [v] (javascript:x)'
+    );
     for (const start of ['- a', '* a', '+ a', '```', '~~~', '===', '[x]: http://m.test'])
       expect(inertLine(start)).toBe(`\\${start}`);
     expect(inertLine('Página /a-b: 3 * 2')).toBe('Página /a-b: 3 * 2');

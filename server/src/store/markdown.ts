@@ -47,8 +47,7 @@ function splitRow(line: string): string[] {
 }
 
 /** Con uno o dos guiones hace falta además una barra: sin ella puede ser una lista vacía. */
-const isSeparator = (line: string) =>
-  /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(line) && /\||---/.test(line);
+const isSeparator = (line: string) => /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(line) && /\||---/.test(line);
 
 /** Dónde está la primera tabla: su encabezado y la línea que sigue a su última fila. */
 function tableRange(lines: string[]): [number, number] | null {
@@ -101,9 +100,7 @@ function sectionRange(lines: string[], heading: string): [number, number] | null
 export function listSections(text: string): string[] {
   const lines = text.split(/\r?\n/);
   const fenced = fencedLines(lines);
-  return lines.flatMap((line, i) =>
-    !fenced[i] && /^##\s/.test(line) ? [line.replace(/^##\s+/, '').trim()] : []
-  );
+  return lines.flatMap((line, i) => (!fenced[i] && /^##\s/.test(line) ? [line.replace(/^##\s+/, '').trim()] : []));
 }
 
 export function readSection(text: string, heading: string): string | null {
@@ -149,10 +146,7 @@ export function keepAdditions(
   return {
     headers: [...next.headers, ...extra],
     rows: [
-      ...next.rows.map((row) => [
-        ...row,
-        ...extra.map((_, i) => before.get(row[0]!)?.[next.headers.length + i] ?? ''),
-      ]),
+      ...next.rows.map((row) => [...row, ...extra.map((_, i) => before.get(row[0]!)?.[next.headers.length + i] ?? '')]),
       ...previous.rows.filter((row) => !isOwn(row[0]!)),
     ],
   };
@@ -173,7 +167,7 @@ export function writeSection(text: string, heading: string, render: (previous: s
 /** El texto sin su primera tabla cuyo encabezado empieza con `header`. */
 export function withoutTable(text: string, header: string): string {
   const lines = text.split(/\r?\n/);
-  for (let from = 0; ; ) {
+  for (let from = 0; ;) {
     const range = tableRange(lines.slice(from));
     if (!range) return text;
     const [start, end] = [from + range[0], from + range[1]];

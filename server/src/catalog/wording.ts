@@ -76,7 +76,10 @@ interface TriggerWords {
 }
 
 /** Cuándo se activa, sin nombres de GTM. Con varios triggers, todos: basta uno. */
-export function momentOf({ otherTriggers = [], ...trigger }: TriggerWords & { otherTriggers?: TriggerWords[] }): string {
+export function momentOf({
+  otherTriggers = [],
+  ...trigger
+}: TriggerWords & { otherTriggers?: TriggerWords[] }): string {
   // Un evento del SDK se activa por su configuración; sus triggers solo lo registran.
   const isSdkEvent = trigger.detection && trigger.detection !== 'sin dato';
   return [...new Set([trigger, ...(isSdkEvent ? [] : otherTriggers)].map(momentOfTrigger))]
@@ -165,7 +168,9 @@ function safeAddress(url: string): string {
 
 /** Lo que se puede escribir de un valor: sin credenciales, correos ni textos que parezcan órdenes. */
 function safeValue(name: string, value: string): string | null {
-  const clean = String(/^https?:\/\//i.test(value.trim()) ? safeAddress(value.trim()) : cleanValue(name, decoded(value)))
+  const clean = String(
+    /^https?:\/\//i.test(value.trim()) ? safeAddress(value.trim()) : cleanValue(name, decoded(value))
+  )
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, MAX_VALUE);

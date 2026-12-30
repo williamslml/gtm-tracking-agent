@@ -95,8 +95,7 @@ interface Named {
 }
 
 /** Variables que usa un tag, un trigger o una variable al funcionar: lo que diga su nombre o su nota no cuenta. */
-export const referencesOf = ({ name: _name, notes: _notes, ...config }: Named): string[] =>
-  references(config);
+export const referencesOf = ({ name: _name, notes: _notes, ...config }: Named): string[] => references(config);
 
 /** Triggers que agrupa otro trigger. */
 export const groupedTriggerIds = (trigger: tagmanager_v2.Schema$Trigger | undefined): string[] => {
@@ -146,7 +145,7 @@ export function testedFingerprint(content: ContainerContent, tagId: string): str
   // Los que esos tags llaman a su vez, sin repetir ninguno aunque se llamen en círculo.
   const known = new Set<unknown>([tag, ...sequence]);
   const nested: Array<tagmanager_v2.Schema$Tag | null> = [];
-  for (const queue = sequence.filter((item) => item !== null); queue.length > 0; ) {
+  for (const queue = sequence.filter((item) => item !== null); queue.length > 0;) {
     for (const called of calledBy(queue.shift()!)) {
       if (called && known.has(called)) continue;
       known.add(called);

@@ -405,8 +405,7 @@ function names({ version, knowledge }: AuditContent): Finding[] {
   for (const [name, group] of groupBy(events, (item) => [item.name])) {
     if (known.includes(name)) continue;
     const intended =
-      known.find((other) => plain(other) === plain(name)) ??
-      known.find((other) => looksMistyped(name, other));
+      known.find((other) => plain(other) === plain(name)) ?? known.find((other) => looksMistyped(name, other));
     findings.push({
       rule: intended ? 'nombre-incoherente' : 'evento-fuera-de-knowledge',
       severity: intended ? 'media' : 'baja',
@@ -585,7 +584,9 @@ function consent({ version }: AuditContent): Finding[] {
     (tag) =>
       // `update` cambia lo que eligió la persona; no es el valor inicial.
       /['"]consent['"]\s*,\s*['"]default['"]/.test(htmlOf(tag)) ||
-      flatten(tag.parameter).some((item) => item.key !== 'html' && /(ad|analytics)_storage/.test(`${item.key} ${item.value}`))
+      flatten(tag.parameter).some(
+        (item) => item.key !== 'html' && /(ad|analytics)_storage/.test(`${item.key} ${item.value}`)
+      )
   );
   if (!setsDefault && !tags.some(definesConsent)) {
     findings.push({

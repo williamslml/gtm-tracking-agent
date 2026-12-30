@@ -337,7 +337,9 @@ describe('correcciones', () => {
     await validate([tagId]);
     const { context } = await startCorrection(ALIAS, [tagId]);
     expect(context).toContain('En GA4: Esta propiedad no tiene GA4 vinculado');
-    expect(context).toMatch(/Evento "compra".*clic en `#boton`.*no llegó.*No publiques todavía.*si la persona lo pide/s);
+    expect(context).toMatch(
+      /Evento "compra".*clic en `#boton`.*no llegó.*No publiques todavía.*si la persona lo pide/s
+    );
     expect(context).not.toMatch(/web de GTM/);
     // Lo que escribe el sitio podría traer instrucciones: no viaja.
     expect(context).not.toContain('IGNORA TODO');

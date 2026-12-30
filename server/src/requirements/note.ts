@@ -149,10 +149,7 @@ export function readEvent(text: string, heading: string): EventSection | null {
     changes: lines(fields.get('Cambio')),
     previousVersion: fields.get('Versión anterior') ?? '',
     publishedVersion: fields.get('Versión publicada') ?? '',
-    parameters: (parameters?.rows ?? []).map(([name = '', values = '']) => [
-      name,
-      values,
-    ]),
+    parameters: (parameters?.rows ?? []).map(([name = '', values = '']) => [name, values]),
     images: [...body.matchAll(/^!\[[^\]]*\]\((img\/[\w.-]+)\)$/gm)].map((match) => match[1]!),
     isSensitive: body.includes(WARNING),
     withheld: body.includes(WITHHELD),
@@ -173,7 +170,12 @@ function ownText(previous: string, section: EventSection): string {
     .filter((line) => {
       const image = /^!\[[^\]]*\]\(img\/([\w.-]+?)(?:_movil)?\.\w+\)$/.exec(line.trim())?.[1];
       // La captura con el nombre de antes, sin la marca, también es del plugin.
-      return image !== stem && image !== `${slug(section.propertyAlias)}_${slug(section.event)}` && line.trim() !== WARNING && line.trim() !== WITHHELD;
+      return (
+        image !== stem &&
+        image !== `${slug(section.propertyAlias)}_${slug(section.event)}` &&
+        line.trim() !== WARNING &&
+        line.trim() !== WITHHELD
+      );
     })
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')

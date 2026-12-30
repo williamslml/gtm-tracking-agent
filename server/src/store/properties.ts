@@ -121,7 +121,13 @@ function fromSection(client: string, alias: string, section: string): PropertyNo
     baseUrl: get('baseUrl') || null,
     description: get('description') || null,
     taggingStyles: styles.length > 0 ? [...new Set(styles)] : ['sdk'],
-    disconnected: decode(STATES, get('disconnected').replace(/^((?:des)?conectad)a$/i, '$1o') || STATES.on, LABELS.disconnected, alias) === 'off',
+    disconnected:
+      decode(
+        STATES,
+        get('disconnected').replace(/^((?:des)?conectad)a$/i, '$1o') || STATES.on,
+        LABELS.disconnected,
+        alias
+      ) === 'off',
     roles: [...new Set(list(get('roles')).map((role) => decode(ROLES, role, LABELS.roles, alias)))],
     scopeType: get('scopeType') ? decode(SCOPES, get('scopeType'), LABELS.scopeType, alias) : 'domain',
     scopeHost: get('scopeHost') || null,
