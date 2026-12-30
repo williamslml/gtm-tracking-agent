@@ -9,7 +9,7 @@
  * (`tracking/registry.ts`). Nunca hace clic, nunca escribe y nunca toca GTM.
  */
 import type { Page } from 'playwright';
-import { closeBrowser, defaultLauncher, pendingBrowsers, type BrowserLauncher } from './sessions.js';
+import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
@@ -125,9 +125,7 @@ export async function scanGtmContainers(
   const queue = [...new Set(urls)].slice(0, MAX_PAGES);
   for (const url of queue) await assertPublicHttpUrl(url);
 
-  const browser = await (options.launchBrowser ?? defaultLauncher)();
-  // Registrado: al cancelar o apagar también se cierra.
-  pendingBrowsers.set(browser, Date.now());
+  const browser = await openBrowser(options.launchBrowser ?? defaultLauncher);
   const results: ContainerScanPage[] = [];
   try {
     // Si se canceló mientras abría, nadie lo cerró todavía.

@@ -17,6 +17,7 @@ import {
   pendingBrowsers,
   evictStaleSessions,
   ensureEvictionTimerStarted,
+  openBrowser,
   type BrowserLauncher,
   defaultLauncher,
 } from './sessions.js';
@@ -128,8 +129,7 @@ export async function findElement(
   await assertPublicHttpUrl(baseUrl);
 
   const sessionId = randomUUID();
-  const browser = await launchBrowser();
-  pendingBrowsers.set(browser, Date.now());
+  const browser = await openBrowser(launchBrowser);
   const context = await newGuardedContext(browser);
   const page = await context.newPage();
   const networkCalls: NetworkCall[] = [];

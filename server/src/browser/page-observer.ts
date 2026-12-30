@@ -11,7 +11,7 @@ import { readDataLayer } from './datalayer.js';
 import { installLiveTrafficGuard, installWriteHold } from './live-traffic-guard.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { performInteraction } from './qa-interactions.js';
-import { closeBrowser, defaultLauncher, pendingBrowsers, type BrowserLauncher } from './sessions.js';
+import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
 import { recordEndpoints, type ObservedEndpoint } from './endpoint-shape.js';
 import { answerConsent, contextOptionsFor, type ConsentChoice, type Viewport } from './page-conditions.js';
 import { applyResponseSimulation, assertSimulationRules } from './response-simulator.js';
@@ -240,8 +240,7 @@ export async function observePage(
 ): Promise<PageObservation> {
   await assertPublicHttpUrl(baseUrl);
   assertSimulationRules(simulate);
-  const browser = await launchBrowser();
-  pendingBrowsers.set(browser, Date.now());
+  const browser = await openBrowser(launchBrowser);
   try {
     signal?.throwIfAborted();
     const context = await newGuardedContext(browser, contextOptionsFor(viewport));

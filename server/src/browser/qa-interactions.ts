@@ -5,8 +5,11 @@ import { type Page } from 'playwright';
 import type { Interaction, QaSuiteItem } from './types.js';
 import { gotoPublicUrl } from './navigation-guard.js';
 import { forgetPreviousPages } from './datalayer.js';
+import { throwIfJobCancelled } from './sessions.js';
 
 export async function performInteraction(page: Page, interaction: Interaction): Promise<void> {
+  // El cierre del navegador tarda: sin esto, un clic podría salir después de cancelar.
+  throwIfJobCancelled();
   switch (interaction.type) {
     case 'goto':
       await gotoPublicUrl(page, interaction.url);

@@ -2,7 +2,7 @@
 import { installGtmPreview } from './route-interceptor.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
-import { closeBrowser, defaultLauncher, pendingBrowsers, type BrowserLauncher } from './sessions.js';
+import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
 
 const LOAD_TIMEOUT_MS = 12_000;
 
@@ -25,8 +25,7 @@ export async function checkSdkInBrowser(
   { launchBrowser = defaultLauncher, signal }: { launchBrowser?: BrowserLauncher; signal?: AbortSignal } = {}
 ): Promise<SdkBrowserCheck> {
   const { expected } = config;
-  const browser = await launchBrowser();
-  pendingBrowsers.set(browser, Date.now());
+  const browser = await openBrowser(launchBrowser);
   try {
     // Si se canceló mientras abría, nadie lo cerró todavía.
     signal?.throwIfAborted();

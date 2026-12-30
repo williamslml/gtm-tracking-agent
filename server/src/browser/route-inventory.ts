@@ -30,7 +30,7 @@ import {
   type RouteVisit,
 } from './route-explorer.js';
 import { readSourceRoutes, type SourceRoutes } from './route-sources.js';
-import { closeBrowser, defaultLauncher, pendingBrowsers, type BrowserLauncher } from './sessions.js';
+import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
 import type { GtmPropertyRecord } from '../gtm/gtm-client.js';
 
 export const MAX_ROUTES = 150;
@@ -200,8 +200,7 @@ export async function inventoryRoutes(
 
   const wanted = offset + limit;
   if (!state || (state.pending.length > 0 && state.done.length < wanted)) {
-    const browser = await launchBrowser();
-    pendingBrowsers.set(browser, Date.now());
+    const browser = await openBrowser(launchBrowser);
     const explorers = new Map<string, Explorer>();
     try {
       signal?.throwIfAborted();

@@ -1,6 +1,7 @@
 /**
  * Registro de las sesiones de navegador abiertas y su limpieza por tiempo.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import type { NetworkCall } from './types.js';
 import type { PreviewIsolation } from './preview-isolation.js';
@@ -80,6 +81,26 @@ export const sessions = new Map<string, QaSession>();
  * cierra. Se cierran en la evicción, pasado el mismo TTL.
  */
 export const pendingBrowsers = new Map<Browser, number>();
+
+/** La cancelación del trabajo en curso: la ven todos los caminos sin pasarla de función en función. */
+const jobSignal = new AsyncLocalStorage<AbortSignal | undefined>();
+
+export const withJobSignal = <T>(signal: AbortSignal | undefined, job: () => Promise<T>): Promise<T> =>
+  jobSignal.run(signal, job);
+
+export function throwIfJobCancelled(): void {
+  jobSignal.getStore()?.throwIfAborted();
+}
+
+/** Único modo de abrir un navegador: no abre nada tras una cancelación y cierra el que estaba abriendo. */
+export async function openBrowser(launch: BrowserLauncher): Promise<Browser> {
+  throwIfJobCancelled();
+  const browser = await launch();
+  if (jobSignal.getStore()?.aborted) await closeBrowser(browser);
+  throwIfJobCancelled();
+  pendingBrowsers.set(browser, Date.now());
+  return browser;
+}
 
 const SESSION_TTL_MS = 10 * 60 * 1000;
 

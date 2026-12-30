@@ -16,6 +16,7 @@ import { recordEndpoints } from './endpoint-shape.js';
 import { applyResponseSimulation, assertSimulationRules } from './response-simulator.js';
 import {
   sessions,
+  openBrowser,
   pendingBrowsers,
   evictStaleSessions,
   ensureEvictionTimerStarted,
@@ -99,8 +100,7 @@ export async function runEventConfigPreview(
   const result = await (async (): Promise<QASuiteResult> => {
     let browser: Browser | undefined;
     try {
-      browser = await launchBrowser();
-      pendingBrowsers.set(browser, Date.now());
+      browser = await openBrowser(launchBrowser);
       const context = await newGuardedContext(browser);
       const page = await context.newPage();
       const networkCalls: NetworkCall[] = [];

@@ -1,5 +1,5 @@
 import { withBrowserLock, type BrowserJobPriority } from './browser-lock.js';
-import { closeAllQaSessions } from './sessions.js';
+import { closeAllQaSessions, withJobSignal } from './sessions.js';
 
 /**
  * Trabajo de navegador que se puede cancelar sin dejar ventanas abiertas. Escucha la cancelación recién
@@ -16,7 +16,7 @@ export function withCancellableBrowser<T>(
     const stop = () => void closeAllQaSessions();
     signal?.addEventListener('abort', stop, { once: true });
     try {
-      const result = await job();
+      const result = await withJobSignal(signal, job);
       signal?.throwIfAborted();
       return result;
     } catch (error) {
@@ -24,6 +24,8 @@ export function withCancellableBrowser<T>(
       throw error;
     } finally {
       signal?.removeEventListener('abort', stop);
+      // Lo que se terminó de abrir mientras se cancelaba.
+      if (signal?.aborted) await closeAllQaSessions();
     }
   });
 }

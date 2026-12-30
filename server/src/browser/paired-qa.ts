@@ -15,6 +15,7 @@ import {
   pendingBrowsers,
   evictStaleSessions,
   ensureEvictionTimerStarted,
+  openBrowser,
   releaseSession,
   type BrowserLauncher,
   defaultLauncher,
@@ -60,8 +61,7 @@ async function runPairedSession(
   ensureEvictionTimerStarted();
   evictStaleSessions();
   const defaultTimeoutMs = Number(process.env.QA_TARGET_TIMEOUT_MS ?? 5000);
-  const browser = await launchBrowser();
-  pendingBrowsers.set(browser, Date.now());
+  const browser = await openBrowser(launchBrowser);
   // Los dos lados comparten la página: el equipo, la acción y la captura son del emisor.
   const context = await newGuardedContext(browser, contextOptionsFor((config.emitter as QaItemSetup).viewport));
   await installQaJsHooksIfEnabled(context);

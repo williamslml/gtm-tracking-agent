@@ -1,7 +1,7 @@
 /** Revisión general del plugin: cada punto dice si está bien y, si no, qué hacer. */
 import { accessSync, constants, mkdirSync } from 'node:fs';
 import { basename } from 'node:path';
-import { closeBrowser, defaultLauncher } from '../browser/sessions.js';
+import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers } from '../browser/sessions.js';
 import { PLUGIN_VERSION } from '../config/app.js';
 import { requirePublishedSdk, sdkRelease } from '../config/sdk-release.js';
 import { listProperties } from '../gtm/client.js';
@@ -46,10 +46,13 @@ export async function diagnose(): Promise<{ pluginVersion: string; ok: boolean; 
         : fail(`Tienes Node ${process.versions.node}. Instala la versión ${MIN_NODE} o una posterior.`)
     ),
     check('Navegador', async () => {
-      const browser = await defaultLauncher();
-      const version = browser.version();
-      await closeBrowser(browser);
-      return `Disponible (${version})`;
+      const browser = await openBrowser(defaultLauncher);
+      try {
+        return `Disponible (${browser.version()})`;
+      } finally {
+        pendingBrowsers.delete(browser);
+        await closeBrowser(browser);
+      }
     }),
     check('Carpeta de datos', () => {
       const folder = dataDir();

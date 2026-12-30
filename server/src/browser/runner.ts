@@ -24,6 +24,8 @@ import {
   pendingBrowsers,
   evictStaleSessions,
   ensureEvictionTimerStarted,
+  openBrowser,
+  throwIfJobCancelled,
   getSession,
   closeQaSession,
   type BrowserLauncher,
@@ -64,8 +66,7 @@ export async function runQaSuite(
   /** Una corrida completa del item: navegador, sesión y veredicto propios. */
   const runItemOnce = async (item: QaSuiteItem & QaItemSetup): Promise<QaEvidenceResult> => {
     const sessionId = randomUUID();
-    const browser = await launchBrowser();
-    pendingBrowsers.set(browser, Date.now());
+    const browser = await openBrowser(launchBrowser);
     const context = await newGuardedContext(browser, contextOptionsFor(item.viewport));
     await installQaJsHooksIfEnabled(context);
     await installSdkWatch(context);
@@ -218,6 +219,7 @@ export async function runQaSuite(
     const outcomes: QaEvidenceResult[] = [];
     for (let run = 0; run < runs; run++) {
       outcomes.push(await runItemOnce(item));
+      throwIfJobCancelled();
     }
     const pasaron = outcomes.filter((outcome) => outcome.passed).length;
     if (runs === 1 || pasaron === 0 || pasaron === runs) {

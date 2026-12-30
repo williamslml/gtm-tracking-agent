@@ -1,7 +1,7 @@
 /** Mira si el sitio ya trae un SDK por su cuenta: en su código o desde un contenedor que el plugin no lee. */
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
-import { closeBrowser, defaultLauncher, pendingBrowsers, type BrowserLauncher } from './sessions.js';
+import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
 
 const LOAD_TIMEOUT_MS = 5_000;
 const MAX_EVENTS = 20;
@@ -19,8 +19,7 @@ export async function detectSiteSdk(
   baseUrl: string,
   { launchBrowser = defaultLauncher, signal }: { launchBrowser?: BrowserLauncher; signal?: AbortSignal } = {}
 ): Promise<SiteSdk> {
-  const browser = await launchBrowser();
-  pendingBrowsers.set(browser, Date.now());
+  const browser = await openBrowser(launchBrowser);
   try {
     signal?.throwIfAborted();
     const context = await newGuardedContext(browser);
