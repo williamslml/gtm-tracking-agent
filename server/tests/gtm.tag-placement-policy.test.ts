@@ -109,6 +109,18 @@ describe('setTagPlacementPolicy', () => {
     expect(readState().tagPlacement).not.toHaveProperty('warnings');
   });
 
+  it('si el distribuidor es de otro cliente, no guarda la política ni ningún rol', async () => {
+    await registerProperty({ alias: 'ajena', client: 'Otro', accountId: '1', containerId: '9' });
+    await expect(
+      setTagPlacementPolicy(
+        { mode: 'split_by_type', pairs: [{ customHtmlProperty: PROP_A, listenerProperty: 'ajena' }] },
+        EMAIL
+      )
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect((await getTagPlacementPolicy()).mode).toBe('independent');
+    expect((await getContainerRole(PROP_A)).confirmed).toBe(false);
+  });
+
   it('guarda varios pares y mantiene su orden', async () => {
     const result = await setTagPlacementPolicy(
       {

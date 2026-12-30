@@ -369,7 +369,10 @@ export async function setContainerRole(
  * Valida varios contenedores a la vez, cada uno frente a cómo quedarían los demás,
  * y devuelve cómo guardarlos. Si uno no es válido, no se guarda ninguno.
  */
-export async function planContainerRoles(items: ReadonlyArray<{ alias: string; input: ContainerRoleInput }>) {
+export async function planContainerRoles(
+  items: ReadonlyArray<{ alias: string; input: ContainerRoleInput }>,
+  options: { skipConflictCheck?: boolean } = {}
+) {
   const candidates = items.map(({ alias, input }) => {
     const current = toRecord(noteOrThrow(alias));
     const roles = [...new Set(input.roles ?? [])].sort() as ContainerRole[];
@@ -382,7 +385,7 @@ export async function planContainerRoles(items: ReadonlyArray<{ alias: string; i
     };
   });
   const planned: Array<Awaited<ReturnType<typeof planContainerRole>>> = [];
-  for (const { alias, input } of items) planned.push(await planContainerRole(alias, input, {}, candidates));
+  for (const { alias, input } of items) planned.push(await planContainerRole(alias, input, options, candidates));
   return {
     /** Alcances ya normalizados, en el orden de `items`: es lo que se guarda y lo que se muestra. */
     scopes: planned.map((item) => item.scope),
