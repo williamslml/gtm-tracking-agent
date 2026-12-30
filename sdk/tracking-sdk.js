@@ -1349,7 +1349,8 @@
               if (kind === 'element-removed') {
                 for (var j = 0; j < mutation.removedNodes.length; j++) {
                   var gone = matching(mutation.removedNodes[j]);
-                  if (gone) self._handleEvent(config, {}, gone);
+                  // Un elemento que solo cambió de lugar sigue en la página.
+                  if (gone && !document.documentElement.contains(gone)) self._handleEvent(config, {}, gone);
                 }
               } else if (kind === 'attribute-change') {
                 var changed = mutation.type === 'attributes' ? matching(mutation.target) : null;
@@ -1377,7 +1378,14 @@
               : { childList: true, subtree: true, characterData: kind === 'text-change' }
           );
         };
-        if (document.documentElement) start();
+        if (!document.documentElement) return;
+        if (kind === 'text-change') {
+          // El texto de partida: volver a escribir el mismo no es un cambio.
+          var present = document.querySelectorAll(config.selector);
+          for (var p = 0; p < present.length && p < 50; p++)
+            lastText.push({ el: present[p], text: present[p].textContent || '' });
+        }
+        start();
       },
 
       /** `scroll-depth`: una vez por página, al pasar `scrollConfig.percent` del alto. */

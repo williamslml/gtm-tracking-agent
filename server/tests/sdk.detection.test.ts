@@ -515,6 +515,27 @@ describe('SDK - detección', () => {
     await site.close();
   });
 
+  it('mover un elemento no es quitarlo, y volver a escribir el mismo texto no es cambiarlo', async () => {
+    const site = await open({
+      pages: { '*': '<ul><li class="a">Uno</li><li>Dos</li></ul><p class="t">10</p>' },
+      events: [
+        { id: 'q', name: 'quitado', eventType: 'custom', trigger: 'element-removed', selector: '.a' },
+        { id: 't', name: 'texto', eventType: 'custom', trigger: 'text-change', selector: '.t' },
+      ],
+    });
+    await site.page.evaluate(() => {
+      document.querySelector('ul')!.append(document.querySelector('.a')!);
+      document.querySelector('.t')!.textContent = '10';
+    });
+    expect(await site.names()).toEqual([]);
+    await site.page.evaluate(() => {
+      document.querySelector('.a')!.remove();
+      document.querySelector('.t')!.textContent = '11';
+    });
+    expect((await site.names()).sort()).toEqual(['quitado', 'texto']);
+    await site.close();
+  });
+
   it('lo que se registra en el <head> ve la página que llega después, y también un <body> que el sitio cambia entero', async () => {
     const site = await open({ pages: { '*': '<button id="go">Ir</button><p class="aviso">Uno</p>' } });
     await site.page.addInitScript(() => {
