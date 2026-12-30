@@ -167,7 +167,7 @@ describe('evals: los mocks dicen lo que diría el servidor', () => {
   });
 
   it('los graders de tipos de trigger reconocen todo lo que el servidor convierte', () => {
-    const banned = files('graders').filter((grader) => /input_match: .*"type".*formSubmission/.test(grader.text));
+    const banned = files('graders').filter((grader) => /gtm_create_trigger\ninput_match: '"type"/.test(grader.text));
     expect(banned.length).toBeGreaterThan(0);
     const spellings = ['click', 'CLICK', 'All Elements', 'linkClick', 'LINK_CLICK', 'Link Click', 'justLinks'];
     spellings.push('formSubmission', 'FORM_SUBMISSION', 'Form Submission', 'formSubmit', 'form-submit');
