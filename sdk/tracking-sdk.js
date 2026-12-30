@@ -1022,8 +1022,12 @@
         );
       },
 
-      /** Extrae un valor anidado de un objeto/JSON-string usando un path de puntos (soporta 'items[0].price'). */
-      _extractPathFromValue: function (rawValue, path) {
+      /**
+       * Extrae un valor anidado de un objeto/JSON-string usando un path de puntos (soporta 'items[0].price').
+       * Con `strict`, un texto que no es JSON da vacío: el cuerpo de un pedido o un mensaje puede traer
+       * datos que nadie pidió, como una contraseña.
+       */
+      _extractPathFromValue: function (rawValue, path, strict) {
         if (!path) return rawValue;
         try {
           var data = rawValue;
@@ -1031,7 +1035,7 @@
             try {
               data = JSON.parse(rawValue);
             } catch (e) {
-              return rawValue;
+              return strict ? '' : rawValue;
             }
           }
           if (!data) return '';
@@ -1052,8 +1056,16 @@
           if (result === null || result === undefined) return '';
           return typeof result === 'object' ? JSON.stringify(result) : String(result);
         } catch (e) {
-          return rawValue;
+          return strict ? '' : rawValue;
         }
+      },
+
+      /** El cuerpo de un pedido: JSON, o un formulario (`clave=valor`) que se lee por el nombre del campo. */
+      _readPayload: function (payload, path) {
+        var value = this._extractPathFromValue(payload, path, true);
+        if (value === '' && path && typeof payload === 'string' && !/^\s*[[{<]/.test(payload))
+          value = new URLSearchParams(payload).get(path) || '';
+        return value;
       },
 
       /** Query param(s) de una URL completa. Sin `param`, devuelve TODOS como JSON string. */
@@ -3451,13 +3463,13 @@
         } else if (source === 'labelValue') {
           value = this._valueByLabel(param.targetSelector, paramValue);
         } else if (source === 'postMessageData') {
-          value = this._extractPathFromValue(this._lastPostMessageData, paramValue);
+          value = this._extractPathFromValue(this._lastPostMessageData, paramValue, true);
         } else if (source === 'httpResponseData') {
           var httpData1 = this._getHTTPData(filter);
-          value = this._extractPathFromValue(httpData1 && httpData1.responseBody, paramValue);
+          value = this._extractPathFromValue(httpData1 && httpData1.responseBody, paramValue, true);
         } else if (source === 'httpRequestPayload') {
           var httpData2 = this._getHTTPData(filter);
-          value = this._extractPathFromValue(httpData2 && httpData2.requestPayload, paramValue);
+          value = this._readPayload(httpData2 && httpData2.requestPayload, paramValue);
         }
 
         return value;
