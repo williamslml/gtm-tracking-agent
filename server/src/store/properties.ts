@@ -166,11 +166,13 @@ export function assertAlias(alias: string): string {
     clean.length > 60 ||
     /[\r\n#|·,]|^container:/.test(clean) ||
     clean in {} ||
-    clean.toLowerCase() === 'todas'
+    clean.toLowerCase() === 'todas' ||
+    // Una propiedad de antes que ya lo tiene se sigue usando.
+    (clean.includes(';') && !findPropertyNote(clean))
   ) {
     throw new AppError(
       'VALIDATION_ERROR',
-      `"${alias}" no sirve como nombre de propiedad. No uses comas, barras verticales ni saltos de línea.`
+      `"${alias}" no sirve como nombre de propiedad. No uses comas, punto y coma, barras verticales ni saltos de línea.`
     );
   }
   return clean;

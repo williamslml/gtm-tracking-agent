@@ -247,6 +247,15 @@ describe('nombres peligrosos', () => {
     expect(existsSync(dataPath('notas')) ? readdirSync(dataPath('notas')) : []).toEqual([]);
   });
 
+  it('un nombre nuevo no lleva punto y coma, pero la propiedad que ya lo tiene se sigue usando', async () => {
+    expect(() => assertAlias('a;b')).toThrow(/punto y coma/);
+    await register();
+    const file = containersFile();
+    writeFileSync(file, readFileSync(file, 'utf8').replace('## sitio', '## a;b'));
+    savePropertyNote({ ...findPropertyNote('a;b')!, baseUrl: 'https://s.test' });
+    expect(findPropertyNote('a;b')!.baseUrl).toBe('https://s.test');
+  });
+
   it('acepta nombres normales con tildes', () => {
     expect(assertClientName(' Peñón & Cía 2 ')).toBe('Peñón & Cía 2');
   });
