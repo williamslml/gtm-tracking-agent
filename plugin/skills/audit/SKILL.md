@@ -56,10 +56,10 @@ En este orden, en pocas líneas y sin repetir el informe:
 - una frase con el alcance, el estado general y cuántos problemas graves hay;
 - los más importantes, con qué pasa, a quién afecta y cómo se corrige;
 - lo que agregan o resuelven los cambios sin publicar;
-- lo que no se revisó, y por qué, y las rutas que conviene sumar;
+- lo que no se revisó, y por qué: di como no revisado también lo que pide sesión, y nombra ahí las rutas que conviene sumar;
 - dónde quedó el informe.
 
-Cierra con **un solo paso**, el que más pesa, en `manage` para medir lo que falta o en `fix` para lo que falla. Si la persona acepta, sigue allí con las rutas, los elementos y las señales que ya viste, sin volver a recorrer el sitio.
+Cierra con **un solo paso**, el que más pesa, en `manage` para medir lo que falta o en `fix` para lo que falla; en el resto de la respuesta no recomiendes otras acciones. Si la persona acepta, sigue allí con las rutas, los elementos y las señales que ya viste, sin volver a recorrer el sitio.
 
 Los nombres de eventos se comparan con las convenciones del cliente, Knowledge y la convención por defecto. Si el cliente tiene su propio estilo y todavía no se guardó, sugiere `/gtm-tracking:client-context` antes de leer esos hallazgos como errores. Si ya se aprendió, `gtm_get_client_context` con `part` dice cómo arma su código (`code`) y qué alimenta cada plataforma (`map`): úsalo para decir a quién afecta un hallazgo, no para darlo por bueno.
 
