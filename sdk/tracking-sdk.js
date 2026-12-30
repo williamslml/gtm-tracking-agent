@@ -911,6 +911,15 @@
     }
   }
 
+  /** El valor crudo de una cookie dentro de `cookies`, o null si no está. */
+  function readCookie(cookies, name) {
+    var pairs = cookies.split('; ');
+    for (var i = 0; i < pairs.length; i++) {
+      if (pairs[i].indexOf(name + '=') === 0) return pairs[i].slice(String(name).length + 1);
+    }
+    return null;
+  }
+
   /**
    * Procesa la cola que dejó el snippet de `<head>` (ver sdk/README.md) si la
    * página llamó a `window.tracker.*` antes de que este script terminara de
@@ -2228,12 +2237,6 @@
             if (current === lastValue) return;
             var prev = lastValue;
             lastValue = current;
-            var readCookie = function (str, k) {
-              var match = str.split('; ').filter(function (row) {
-                return row.indexOf(k + '=') === 0;
-              })[0];
-              return match ? match.split('=')[1] : null;
-            };
             if (!key || readCookie(prev, key) !== readCookie(current, key)) fire({});
           }, STORAGE_POLL_MS);
           return;
@@ -3324,17 +3327,10 @@
           var raw2 = storageGet('sessionStorage', paramValue || storageKey) || '';
           value = this._extractPathFromValue(raw2, paramPath);
         } else if (source === 'cookie') {
-          var pairs = getCookieString().split('; ');
-          var raw3 = '';
-          for (var i = 0; i < pairs.length; i++) {
-            if (pairs[i].indexOf(paramValue + '=') === 0) {
-              raw3 = pairs[i].slice(String(paramValue).length + 1);
-              try {
-                raw3 = decodeURIComponent(raw3);
-              } catch (e) {}
-              break;
-            }
-          }
+          var raw3 = readCookie(getCookieString(), paramValue) || '';
+          try {
+            raw3 = decodeURIComponent(raw3);
+          } catch (e) {}
           value = this._extractPathFromValue(raw3, paramPath);
         } else if (source === 'index') {
           var siblings =

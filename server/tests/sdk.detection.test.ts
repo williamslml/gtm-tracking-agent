@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeBrowser, defaultLauncher } from '../src/browser/sessions.js';
 import { openSite, ORIGIN, type SiteOptions } from './helpers/sdk-site.js';
 
+const param = (key: string, source: string, rest: object = {}) => ({ key, source, ...rest });
+
 describe('SDK - detección', () => {
   let browser: Browser;
   beforeAll(async () => {
@@ -52,6 +54,27 @@ describe('SDK - detección', () => {
     await other.goto(ORIGIN);
     await other.evaluate(() => localStorage.setItem('carro', '2'));
     await expect.poll(() => site.names(0)).toHaveLength(3);
+    await site.close();
+  });
+
+  it('storage-change ve el cambio de una cookie, también después de un signo igual, y solo en su clave', async () => {
+    const site = await open({
+      before: () => (document.cookie = 'token=a=1'),
+      events: [
+        {
+          id: 'c',
+          name: 'cambio',
+          eventType: 'custom',
+          trigger: 'storage-change',
+          storageChangeConfig: { storageType: 'cookie', key: 'token' },
+          parameters: [param('valor', 'cookie', { value: 'token' })],
+        },
+      ],
+    });
+    await site.page.evaluate(() => (document.cookie = 'otra=1'));
+    expect(await site.names(1200)).toEqual([]);
+    await site.page.evaluate(() => (document.cookie = 'token=a=2'));
+    await expect.poll(() => site.events(0)).toEqual([{ name: 'cambio', valor: 'a=2' }]);
     await site.close();
   });
 });
