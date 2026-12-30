@@ -12,9 +12,13 @@ const PROXY =
 
 const hasTestWord = (label: string) => label.split('-').some((part) => TEST_WORD.test(part));
 
+/** Segundos niveles que un país usa como sufijo: `tienda.com.pe`. En `staging.bcp.pe`, `bcp` es el dominio. */
+const SECOND_LEVEL =
+  /^(com?|org?|net?|gob|gov|gub|go|gouv|govt|edu?|ac|mil|nom|info|biz|ltd|plc|sch|firm|ind|gen|art|web)$/;
+
 /** El dominio registrable (las dos últimas etiquetas, o tres con `.com.pe`) no cuenta como etiqueta de entorno. */
 const registrableSize = (labels: readonly string[]) =>
-  labels.length > 2 && labels.at(-1)!.length === 2 && labels.at(-2)!.length <= 3 ? 3 : 2;
+  labels.length > 2 && labels.at(-1)!.length === 2 && SECOND_LEVEL.test(labels.at(-2)!) ? 3 : 2;
 
 export function classifyHost(value: string): HostKind {
   const host = value.trim().toLowerCase().replace(/\.$/, '');
