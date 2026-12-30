@@ -141,6 +141,29 @@ describe('lista permitida', () => {
     }
   });
 
+  it('solo se permiten las lecturas que el plugin usa', () => {
+    const passing = TOOLS.flatMap((tool) =>
+      ACTIONS.filter((action) => READS.has(action) && isAllowed('agent', 'gtm', tool, { action })).map(
+        (action) => `${tool}.${action}`
+      )
+    );
+    expect(passing.sort()).toEqual(
+      [
+        'gtm_built_in_variable_read.list',
+        'gtm_environment_read.list',
+        'gtm_folder_read.list',
+        ...['gtm_tag_read', 'gtm_template_read', 'gtm_trigger_read', 'gtm_variable_read'].flatMap((tool) => [
+          `${tool}.get`,
+          `${tool}.list`,
+        ]),
+        'gtm_version_header_read.list',
+        'gtm_version_read.get',
+        'gtm_version_read.live',
+        ...['get', 'getStatus', 'list', 'quickPreview'].map((action) => `gtm_workspace_read.${action}`),
+      ].sort()
+    );
+  });
+
   it('el camino de sincronizar solo lee', () => {
     const passing = TOOLS.flatMap((tool) =>
       ACTIONS.filter((action) => isAllowed('sync', 'gtm', tool, { action })).map((action) => `${tool}.${action}`)
@@ -159,6 +182,7 @@ describe('lista permitida', () => {
     ]) {
       expect(isAllowed('agent', 'ga4', tool, {})).toBe(false);
     }
+    expect(isAllowed('agent', 'ga4', 'run_realtime_report', {})).toBe(false);
     expect(isAllowed('agent', 'ga4', 'run_report', {})).toBe(true);
     expect(isAllowed('agent', 'ga4', 'run_report', { action: 'publish' })).toBe(false);
   });
