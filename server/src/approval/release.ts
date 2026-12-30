@@ -22,6 +22,7 @@ import {
   HOLD_REASONS,
   holdReason,
   LINKER_TYPE,
+  losesSequence,
   tagsTurnedOff,
   type PublishSplit,
 } from './publish-split.js';
@@ -121,8 +122,11 @@ export async function assertVersionIsPublishable(
     active.map((tag) => tag.tagId!)
   );
   const { sdkCheck } = propertyState(propertyAlias);
+  const isPaused = (tag: tagmanager_v2.Schema$Tag) => tag.paused === true;
   const problems = active.flatMap((tag) => {
-    const reason = holdReason({ tag, content: version, live, item: items.get(tag.tagId!) ?? null, sdkCheck });
+    const reason =
+      holdReason({ tag, content: version, live, item: items.get(tag.tagId!) ?? null, sdkCheck }) ??
+      (losesSequence({ tag, tags: version.tag ?? [], isPaused, live }) ? 'sequence-paused' : null);
     return reason ? [`«${stripAgentPrefix(tag.name ?? tag.tagId!)}»: ${HOLD_REASONS[reason]}`] : [];
   });
   if (problems.length > 0)
@@ -162,7 +166,7 @@ export async function prepareRelease(
         const names = remainingConflicts.map((item) => `«${item.entityName}»`).join(', ');
         throw new AppError(
           'GTM_CONFLICT',
-          `No se creó ninguna versión: hay cambios que chocan con lo publicado en ${names}. Decide cuál conservar con gtm_resolve_conflict.`
+          `No se creó ninguna versión: hay cambios que chocan con lo publicado en ${names}. Decide en cada uno si se queda tu cambio o lo publicado (gtm_resolve_conflict).`
         );
       }
 
@@ -269,10 +273,9 @@ export async function prepareRelease(
         changes,
         ...(await describeSplit(propertyAlias, split)),
         steps: [
-          `Abre el contenedor ${property.containerPublicId ?? propertyAlias} en tagmanager.google.com.`,
-          `Ve a «Versiones» y abre la ${containerVersionId}, «${name}».`,
-          'Revisa los cambios y elige «Publicar» en el menú de la versión.',
-          'Avísame cuando termine para comprobar lo publicado y actualizar el catálogo.',
+          `Pídeme publicar la versión ${containerVersionId} y confírmala en el diálogo.`,
+          `Si prefieres hacerlo en GTM: abre el contenedor ${property.containerPublicId ?? propertyAlias} en tagmanager.google.com, ve a «Versiones», abre la ${containerVersionId}, «${name}», y elige «Publicar» en su menú.`,
+          'Si la publicas en GTM, avísame cuando termine para comprobar lo publicado y actualizar el catálogo.',
         ],
         warnings,
       };
@@ -358,10 +361,9 @@ export async function explainRollback(propertyAlias: string, targetVersionId?: s
     link: versionLink(property, target),
     changes: listChanges(live, version, await managedKeys(propertyAlias), ALL_KINDS),
     steps: [
-      `Abre el contenedor ${property.containerPublicId ?? propertyAlias} en tagmanager.google.com.`,
-      `Ve a «Versiones» y abre la ${target}.`,
-      'Elige «Publicar» en el menú de la versión. Los sitios vuelven a usarla en unos minutos.',
-      'Avísame cuando termine para comprobarlo y actualizar el catálogo.',
+      `Pídeme volver a la versión ${target} y confírmala en el diálogo. Los sitios vuelven a usarla en unos minutos.`,
+      `Si prefieres hacerlo en GTM: abre el contenedor ${property.containerPublicId ?? propertyAlias} en tagmanager.google.com, ve a «Versiones», abre la ${target} y elige «Publicar» en su menú.`,
+      'Si lo haces en GTM, avísame cuando termine para comprobarlo y actualizar el catálogo.',
     ],
     warnings: [
       ...(wasPublished

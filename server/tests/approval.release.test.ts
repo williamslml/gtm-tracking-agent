@@ -97,6 +97,18 @@ describe('preparar una versión', () => {
     expect(container.versions).toEqual([]);
   });
 
+  it('un tag de la secuencia que alguien pausó mientras se creaba también la descarta', async () => {
+    const setupTag = container.addTag({ name: 'Previo', type: 'html' });
+    await addEvent(container, 'compra', { tag: { setupTag: [{ tagName: 'Previo' }] }, qa: true });
+    const create = container.createVersion.bind(container);
+    vi.spyOn(container, 'createVersion').mockImplementation((...args) => {
+      tag(setupTag.tagId!).paused = true;
+      return create(...args);
+    });
+    await expect(prepare()).rejects.toThrow(/en secuencia con otro tag que queda en pausa/);
+    expect(container.versions).toEqual([]);
+  });
+
   it('si no puede borrar la versión insegura, lo dice en vez de afirmar que la descartó', async () => {
     const { tagId } = await addEvent(container, 'compra', { qa: true });
     const create = container.createVersion.bind(container);
@@ -411,6 +423,7 @@ describe('volver atrás', () => {
       to: { containerVersionId: '1', name: 'Primera' },
       changes: [{ id: tagId, change: 'changed' }],
     });
+    expect(rollback.steps[0]).toMatch(/^Pídeme volver a la versión/);
     expect(rollback.steps.join(' ')).toMatch(/Publicar/);
     expect(rollback.warnings).toHaveLength(1);
     expect(fakeGtm.writes()).toEqual([]);

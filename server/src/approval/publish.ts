@@ -110,9 +110,15 @@ function describe(live: Version | null, version: Version, managed: ReadonlySet<s
     ...removed.filter((tag) => tag.paused !== true),
     ...after.filter((tag) => tag.paused === true && before.has(tag.tagId!) && before.get(tag.tagId!)!.paused !== true),
   ];
-  const others = changes
-    .filter((item) => item.type !== 'tag' && (item.travelsAlone || !['trigger', 'variable'].includes(item.type)))
-    .map((item) => item.name);
+  const others = changes.filter(
+    (item) =>
+      item.type !== 'tag' &&
+      (item.travelsAlone || item.change === 'removed' || !['trigger', 'variable'].includes(item.type))
+  );
+  // Las plantillas y las variables integradas las agrega el propio plugin; estas piezas, no.
+  const isForeign = others.some(
+    (item) => !item.managed && ['trigger', 'variable', 'zone', 'gtagConfig'].includes(item.type)
+  );
   // Un cambio de nombre no altera lo que se mide, pero la persona tiene que verlo.
   const renamed = after.filter(
     (tag) =>
@@ -130,7 +136,7 @@ function describe(live: Version | null, version: Version, managed: ReadonlySet<s
       ? 'Ya publicada'
       : kind === 'unknown'
         ? 'Sin probar'
-        : addedPaused.length + stopped.length + untested.length > 0
+        : addedPaused.length + stopped.length + untested.length > 0 || isForeign
           ? 'Con pendientes'
           : 'Aprobado';
   const rows: Array<[string, string[], number?]> = [
@@ -141,7 +147,7 @@ function describe(live: Version | null, version: Version, managed: ReadonlySet<s
     ['Queda en pausa', addedPaused.map(nameOf)],
     // Es el único aviso antes de que se apague en el sitio: no se recorta.
     ['Deja de medir', stopped.map(nameOf), stopped.length],
-    ['También cambia', others],
+    ['También cambia', others.map((item) => (item.change === 'removed' ? `se quita ${item.name}` : item.name))],
     ['Destinos nuevos', fresh, 20],
     ['Cambian sin probar', untested.map(nameOf)],
   ];
@@ -175,7 +181,7 @@ async function inspect(ref: VersionRef, property: GtmPropertyRecord, live: Versi
   if (version.name?.startsWith(QA_VERSION_PREFIX)) {
     throw new AppError(
       'VALIDATION_ERROR',
-      'Esa versión es de una prueba de QA: tiene activos cambios sin aprobar y no se publica. Prepara una con gtm_prepare_version.'
+      'Esa versión es de una prueba de QA: tiene activos cambios sin aprobar y no se publica. Prepara una versión con lo aprobado.'
     );
   }
   if (!version.fingerprint)

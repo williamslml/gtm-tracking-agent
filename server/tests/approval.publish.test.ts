@@ -159,6 +159,21 @@ describe('el diálogo', () => {
     ]);
   });
 
+  it('dice qué triggers y variables se quitan, y no los da por aprobados', async () => {
+    const trigger = container.addTrigger({ name: 'Clic ajeno', type: 'click' });
+    const variable = container.addVariable({ name: 'Dato ajeno', type: 'v' });
+    await addEvent(container, 'compra', { qa: true });
+    container.publishWorkspace('Base');
+    const workspace = container.workspace();
+    workspace.trigger = workspace.trigger.filter((item) => item.triggerId !== trigger.triggerId);
+    workspace.variable = workspace.variable.filter((item) => item.variableId !== variable.variableId);
+    await publish((await prepareRelease(ALIAS, { name: 'Limpieza' })).containerVersionId);
+    expect(ask.mock.calls[0]![0].message.split('\n').slice(3)).toEqual([
+      'También cambia: se quita Clic ajeno, se quita Dato ajeno',
+      'QA: Con pendientes',
+    ]);
+  });
+
   it('lista todo lo que deja de medir, aunque sea mucho: es el único aviso', async () => {
     const names = Array.from({ length: 24 }, (_, index) => `evento${index}`);
     for (const name of names) await addEvent(container, name, { qa: true });
@@ -299,7 +314,7 @@ describe('volver a una versión anterior o dejar otra como actual', () => {
     const result = await publish(first.containerVersionId!);
     const { message, confirm } = ask.mock.calls[0]![0];
     expect(message).toBe(
-      `¿Volver a la versión ${first.containerVersionId} en sitio.test?\n\n${head(container, first.containerVersionId!)}\nQuita: GA4 compra\nDeja de medir: GA4 compra\nQA: Ya publicada`
+      `¿Volver a la versión ${first.containerVersionId} en sitio.test?\n\n${head(container, first.containerVersionId!)}\nQuita: GA4 compra\nDeja de medir: GA4 compra\nTambién cambia: se quita Evento compra\nQA: Ya publicada`
     );
     expect(confirm).toBe('Sí, volver');
     expect(container.liveVersionId).toBe(first.containerVersionId);
