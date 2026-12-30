@@ -110,4 +110,21 @@ describe('SDK - datos', () => {
       cifra: 'plan 20 gb',
     });
   });
+
+  it('un objeto usado dos veces sale dos veces, y un ciclo se corta', async () => {
+    const event = await track(`(() => {
+      const plan = { nombre: 'pro' };
+      const ciclo = { nombre: 'a' };
+      ciclo.propio = ciclo;
+      return { elegido: plan, sugerido: plan, lista: [plan, plan], ciclo };
+    })()`);
+    const plan = { nombre: 'pro' };
+    expect(event).toEqual({
+      name: 'prueba',
+      elegido: plan,
+      sugerido: plan,
+      lista: [plan, plan],
+      ciclo: { nombre: 'a' },
+    });
+  });
 });

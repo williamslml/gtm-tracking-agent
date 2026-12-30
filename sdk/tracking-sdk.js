@@ -600,6 +600,8 @@
         var item = cleanSync(value[i], null, depth + 1, seen);
         if (item !== null && item !== undefined) cleanedArr.push(item);
       }
+      // `seen` es solo la rama actual: corta un ciclo, no un objeto repetido.
+      seen.pop();
       return cleanedArr.length > 0 ? cleanedArr : null;
     }
     if (type === 'object') {
@@ -616,6 +618,7 @@
           log('Campo descartado por clean:' + snakeKey);
         }
       }
+      seen.pop();
       return any ? cleanedObj : null;
     }
     return type === 'string' ? normalizeVal(value, key) : value;
