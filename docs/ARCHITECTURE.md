@@ -252,6 +252,19 @@ El tag de instalación no pide prioridad alta de descarga. Competiría con el co
 
 El SDK anota cada decisión (`getTrace`) para explicar por qué un evento no salió, y deja adelantar su reloj en una prueba (`advanceTime`) para verificar un vencimiento sin esperarlo.
 
+### Autonomía y requerimientos: decisiones
+
+| Decisión | Porqué |
+|---|---|
+| Al medir por rutas, la propuesta es la única pregunta y el permiso de las pruebas con efectos es su último punto. | Con un solo «sí» se crea y prueba todo. |
+| Sin permiso, explorar no cambia datos: durante las acciones de `browser_observe_page` las escrituras no llegan al sitio. | Una instrucción sola no evitó que un modelo agregara un producto al carrito. |
+| `gtm_run_qa` se corre con los `itemIds` del pedido. | Sin ellos prueba todo lo pendiente, también lo de otro pedido y sus formularios. |
+| Cada pedido queda en una carpeta de la carpeta de notas, con sus capturas. Las de página completa no se copian. | Se comparte con el equipo y una página entera puede mostrar datos personales. |
+| El momento de un evento del SDK sale de su configuración, no del trigger de GTM. | El trigger solo registra el evento. |
+| El diálogo de publicar dice lo que se renombra, y dice cuando no cambia ningún tag. | La persona confirma sabiendo qué sale. |
+| El inventario agrupa las rutas de una misma plantilla. | Un sitio con muchas fichas iguales no cabía en una respuesta. |
+| GTM versiona el workspace entero: variables, triggers, borrados y cambios ajenos viajan juntos. El plugin los separa en el aviso, no en la versión. | La API no permite publicar una parte. |
+
 ## 15. Fuera de alcance
 
 - Publicar o revertir sin la confirmación de la persona, o por un camino que no sea `gtm_publish_version`.
