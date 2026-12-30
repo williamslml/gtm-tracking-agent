@@ -87,6 +87,7 @@ describe('textos', () => {
     'access_token={{DLV - token}}&b=1',
     'https://x.test/ruta?utm_source=correo&gclid=abc',
     'tokens.map((token) => token.id)',
+    ...['pk_evento_2024', 'sk_checkout_step_1_done2', 'npm_install_click1', 'rk-rack-3000-negro', 'sk_test_paso_2'],
     'https://x.test:8080/npm/@marca/a@1.2.3/a.js',
     'plan=basic+mensualidad',
     'lista[0]=uno&items%5B0%5D=dos',
@@ -113,6 +114,28 @@ describe('textos', () => {
       redactSecrets(piece.repeat(200_000 / piece.length));
     expect(Date.now() - started).toBeLessThan(5_000);
   });
+});
+
+it.each([
+  `sk_live_${'aB3d'.repeat(6)}`,
+  `pk_test_${'ab3d'.repeat(6)}`,
+  'sk_test_abc12345',
+  `rk_live_${'aB3d'.repeat(24)}`,
+  `sk-proj-${'aB3_d-'.repeat(12)}`,
+  `sk-ant-api03-${'aB3_d-'.repeat(15)}AA`,
+  `sk-${'aB3d'.repeat(12)}`,
+  `sk-or-v1-${'0a1b'.repeat(16)}`,
+  'sk-lf-12345678-90ab-cdef-1234-567890abcdef',
+  'sk_aB3-dE4_fG5-hI6j',
+  `npm_${'aB3d'.repeat(9)}`,
+  `ghp_${'aB3d'.repeat(9)}`,
+  `github_pat_${'aB3d'.repeat(5)}_${'aB3d'.repeat(12)}`,
+  `glpat-${'aB3_-'.repeat(4)}`,
+  `shpat_${'0a1b'.repeat(8)}`,
+  `whsec_${'aB3d'.repeat(8)}`,
+  'xoxb-1234567890-abcdefghij',
+])('oculta la clave %s entera', (key) => {
+  expect(redactSecrets(`usa ${key} aquí`)).toBe('usa [oculto] aquí');
 });
 
 it('un valor del propio plugin se puede dejar pasar', () => {

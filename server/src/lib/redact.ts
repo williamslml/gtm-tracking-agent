@@ -49,7 +49,13 @@ const PATTERNS: ReadonlyArray<[RegExp, string]> = [
   [/\bAIza[\w-]{30,}/g, HIDDEN],
   [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, HIDDEN],
   // Claves de acceso que se reconocen por su prefijo. Se exige un número para no tomar un nombre común.
-  [/\b(?:sk|pk|rk|whsec|ghp|gho|ghu|ghs|ghr|github_pat|glpat|npm|shpat|xox[abprs])[_-](?=[\w-]*\d)[\w-]{8,}/g, HIDDEN],
+  [/\b(?:whsec|ghp|gho|ghu|ghs|ghr|github_pat|glpat|shpat|xox[abprs])[_-](?=[\w-]{0,200}\d)[\w-]{8,}/g, HIDDEN],
+  // Estos prefijos también empiezan nombres de eventos (`pk_evento_2024`). Una clave tiene un tramo largo sin
+  // separar, mezcla mayúsculas y minúsculas, lleva un UUID o es más larga que un evento de GA4.
+  [
+    /\b(?:sk|pk|rk|npm)[_-](?=[\w-]{0,200}\d)(?:(?:live|test)_[A-Za-z0-9]{8,}(?![\w-])|(?=[\w-]{0,200}[A-Za-z0-9]{16})[\w-]+|(?=[\w-]{0,200}[A-Z])(?=[\w-]{0,200}[a-z])[\w-]{16,}|(?=[\w-]{0,200}[\da-f]{8}-[\da-f]{4}-)[\w-]+|[\w-]{41,})/g,
+    HIDDEN,
+  ],
   [/(?:\b|(?<=%3D))eyJ[\w-]+\.[\w-]+\.[\w-]*/g, HIDDEN],
 ];
 
