@@ -131,7 +131,7 @@ Un evento nativo se prueba por el envío a la plataforma, con su nombre y sus pa
 
 Hay hasta 3 intentos por tag, y uno solo si la prueba hizo un envío real al sitio. Si el sitio bloquea la prueba, no se insiste: queda para que una persona la compruebe y la apruebe con una nota.
 
-**La aprobación vale para una configuración.** Se guarda una huella del tag, sus triggers y sus variables. Si algo cambia, hay que probar de nuevo.
+**La aprobación vale para una configuración.** Se guarda una huella del tag, sus triggers y sus variables. Si algo cambia, hay que probar de nuevo. La huella incluye los tags de la secuencia, también los que esos tags llaman, y la programación de las variables. No incluye el tag base ni el SDK: un cambio en ellos no invalida la prueba de cada evento.
 
 Se conservan las dos últimas versiones de prueba. Las publicadas y las preparadas nunca se borran.
 
@@ -183,7 +183,7 @@ Reglas puras sobre lo publicado (`audit/rules.ts`), más comprobaciones opcional
 
 Revisa solo los eventos que la persona eligió en `monitoring.md`. Un catálogo completo mezcla eventos sin importancia con los que sostienen el negocio, y una caída real se pierde entre avisos. Para un evento suelto está la tendencia.
 
-Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4 terminó de procesar. Usa la mediana y su desviación, que resisten mejor los picos que un promedio. Ayer y hoy no cuentan como caída, porque GA4 puede tardar 48 horas; una baja reciente se muestra como señal temprana. Lo pausado se informa aparte y lo que nunca se publicó no se revisa.
+Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4 terminó de procesar. Usa la mediana y su desviación, que resisten mejor los picos que un promedio. Una baja que cabe en el azar de los conteos no se avisa: tiene que superar 2 veces la raíz de lo habitual para quedar «Degradado» y 3 para quedar «Fallido». Un solo día flojo no es una caída si llegó algo. Un evento sin ninguna llegada en el período nunca queda «Correcto»: es «Fallido» si llegaba con normalidad, «Degradado» si dejó de llegar hace semanas y «Sin datos» si suele llegar muy poco. Los umbrales salen de una simulación que está en las pruebas. Ayer y hoy no cuentan como caída, porque GA4 puede tardar 48 horas; una baja reciente se muestra como señal temprana. Lo pausado se informa aparte y lo que nunca se publicó no se revisa.
 
 ## 13. Lo que se aprende de cada cliente
 

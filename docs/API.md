@@ -4,7 +4,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 
 ## Reglas comunes
 
-- **Permisos.** Cada herramienta es de lectura (`L`), de datos del plugin (`P`), de escritura en el workspace de GTM (`G`) o de borrado (`B`). Las anotaciones MCP salen de esa letra.
+- **Permisos.** Cada herramienta es de lectura (`L`), de datos del plugin (`P`), de escritura en el workspace de GTM (`G`) o de borrado (`B`). Las anotaciones MCP salen de esa letra; una `P` que borra o reemplaza lo guardado se anota además como destructiva.
 - **Primera escritura.** Antes de la primera `G` o `B` en un contenedor, la persona confirma la cuenta y el contenedor en un diálogo. Los contenedores de una misma llamada van juntos en uno. Al confirmar los roles se confirma en el mismo diálogo, así que después no se pide. Se vuelve a pedir si cambia la cuenta de Google o el contenedor.
 - **Diálogos (`D`).** Los responde la persona. No hay un parámetro que los reemplace. Si el cliente no admite diálogos, o la persona cancela, no se hace nada.
 - **Publicar y revertir.** Solo con `gtm_publish_version`, que la persona confirma en un diálogo cada vez, uno para todas las versiones de la llamada. Revertir es publicar una versión anterior, de una en una.
@@ -53,7 +53,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | --- | --- | --- |
 | `gtm_list_workspace_elements(propertyAlias, workspaceId)` | L | Tags, triggers y variables del workspace. |
 | `gtm_find_entity_by_name(propertyAlias, workspaceId, type, nameQuery)` | L | Busca una entidad para reutilizarla. Ante varias parecidas no elige. |
-| `gtm_check_impact(propertyAlias, workspaceId, entityType, entityId)` | L | Qué se afecta al borrar, pausar o editar algo: quién lo usa, los tags y eventos que alcanza, cuáles están publicados o vigilados y qué otra propiedad los usa. |
+| `gtm_check_impact(propertyAlias, workspaceId, entityType, entityId)` | L | Qué se afecta al borrar, pausar o editar algo: quién lo usa, los tags y eventos que alcanza, cuáles están publicados o vigilados y qué otra propiedad los usa. `usedBy` incluye las zonas, y `notReviewed` distingue lo que todavía no se publicó de lo que no se pudo leer. |
 | `gtm_scan_existing_container(propertyAlias)` | L | Cuenta lo que ya existía. |
 | `gtm_detect_tagging_style(propertyAlias)` | L | Cómo está etiquetado lo publicado y qué estilos admite la propiedad. |
 | `gtm_sync_agent_folder(propertyAlias, workspaceId)` | P | Encuentra lo que alguien movió a la carpeta del agente y olvida lo que se borró en GTM. |
@@ -86,7 +86,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 
 `gtm_delete_elements` recibe de 1 a 50 elementos `{ propertyAlias, workspaceId, type, id }`, con `type` `tag`, `trigger` o `variable`, de una o varias propiedades.
 
-- Antes de preguntar comprueba todos: que el plugin los gestione y que nada fuera de la lista dependa de ellos. No se puede borrar un tag del que depende otro tag (va en secuencia, necesita su tag base o el SDK, o escucha su evento), un trigger que usa un tag (también como excepción) u otro trigger que lo agrupa, ni una variable que lee un tag, un trigger u otra variable. Los que no pasan se muestran en el diálogo como fuera de la lista.
+- Antes de preguntar comprueba todos: que el plugin los gestione y que nada fuera de la lista dependa de ellos. No se puede borrar un tag del que depende otro tag (va en secuencia, necesita su tag base o el SDK, o escucha su evento), un trigger que usa un tag (también como excepción) u otro trigger que lo agrupa, ni una variable que lee un tag, un trigger u otra variable. Los que no pasan se muestran en el diálogo como fuera de la lista. Si hay un trigger en la lista y no se pudieron leer las zonas del contenedor, el diálogo lo dice.
 - Borra primero los tags, después los triggers y al final las variables. Si uno falla, sigue con los que no dependen de él.
 - Devuelve `deleted`, `excluded` y `failed`, cada uno con su motivo. Sin diálogo, o si la persona cancela, no borra nada.
 
@@ -228,7 +228,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 
 | Herramienta | Tipo | Qué hace |
 | --- | --- | --- |
-| `gtm_query_catalog(filters, offset?, limit?)` | L | Eventos publicados, leídos de GTM, con su estado. |
+| `gtm_query_catalog(filters, offset?, limit?)` | L | Eventos publicados, leídos de GTM, con su estado. Si más de un trigger activa el evento, los demás van en `otherTriggers`. |
 | `gtm_export_catalog(filters)` | P | Guarda en un informe `.md` los eventos que cumplen un filtro, en `<Cliente>/reports/`. Sin `propertyAlias`, uno por cliente. Devuelve `files`. |
 | `gtm_save_catalog(propertyAlias?)` | P | Deja al día `catalog.md` con todos los eventos publicados del cliente, o de todos. |
 | `gtm_save_implementation_report(propertyAlias, source, rows)` | P | Guarda en un informe `.md` del cliente el resultado de cada fila de un archivo de implementación. |
@@ -301,7 +301,7 @@ Una propiedad sin eventos propios recibe lo común con `inherited`. `previousRul
 | `gtm_unlink_ga4(propertyAlias, ga4PropertyId?)` | P | Sin `ga4PropertyId` quita todos los vínculos; con uno, solo ese. |
 | `gtm_set_monitored_events(propertyAlias, add?, remove?)` | P | Agrega o quita eventos de `monitoring.md`. Sin cambios, muestra la lista. |
 | `gtm_monitor_events(propertyAlias?, days?)` | L | Compara los eventos elegidos en `monitoring.md` con el período anterior en GA4. Con una, suma usuarios, sesiones, ingresos y eventos clave. Sin propiedad, resume todas. |
-| `gtm_get_event_trend(propertyAlias, eventName, days?)` | L | Tendencia y desglose de un evento, esté o no en `monitoring.md`. |
+| `gtm_get_event_trend(propertyAlias, eventName, days?)` | L | Tendencia y desglose de un evento, esté o no en `monitoring.md`. `grouped` y `thresholded` dicen si GA4 agrupó u ocultó filas. |
 
 Sin eventos elegidos, `gtm_monitor_events` no revisa nada y pide elegirlos: nunca recorre todo el catálogo. Para revisarlo entero está la auditoría con `all`. Con `monitored`, la auditoría muestra los hallazgos de esos eventos: sus tags, triggers, variables y tags base, y lo que afecta a todo el contenedor.
 
