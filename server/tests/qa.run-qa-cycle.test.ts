@@ -3,6 +3,7 @@
  * bordes externos (gtm.tools/browser.tools) y se usa el estado local real
  * para los pendientes.
  */
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../src/mcp/tools/gtm.tools.js', () => ({
@@ -132,6 +133,36 @@ describe('runQaCycleForItem', () => {
     expect(outcome.classification.action).toBe('retry');
     const item = await getPendingItem(id);
     expect(item.qaStatus).toBe('pending');
+  });
+
+  it('ni lo guardado ni lo devuelto llevan los datos personales que vio la prueba', async () => {
+    const { id } = await registerPendingItem(
+      'demo',
+      'ws-1',
+      { entityType: 'trigger', entityId: 't1', entityName: '[Agent] click' },
+      qaSpec
+    );
+    vi.mocked(browser_run_qa_suite).mockResolvedValueOnce([
+      {
+        itemId: id,
+        sessionId: 's1',
+        passed: false,
+        expectedEvent: 'generate_lead',
+        observedDataLayer: [{ event: 'generate_lead', email: 'ana@mail.com' }],
+        error: 'Se esperaban 1 hit(s) y llegaron 2 para ana@mail.com.',
+      },
+    ]);
+    const outcome = await runQaCycleForItem({
+      propertyAlias: 'demo',
+      pendingItemId: id,
+      containerVersionId: 'v1',
+      attempt: 1,
+    });
+    const saved = (await getPendingItem(id)).lastQaResult as { evidenceFile: string };
+    for (const text of [JSON.stringify(outcome), JSON.stringify(saved), readFileSync(saved.evidenceFile, 'utf8')]) {
+      expect(text).toContain('generate_lead');
+      expect(text).not.toContain('ana@mail.com');
+    }
   });
 
   it('marca needs_review cuando se agotan los intentos', async () => {

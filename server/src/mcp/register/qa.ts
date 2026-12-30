@@ -11,6 +11,7 @@ import { approveBlockedItems, describeBlockedItems, qaPartners, runQa } from '..
 import { gtm_get_requirement, gtm_open_requirement, onQaApproved } from '../../requirements/index.js';
 import type { PendingItem } from '../../store/state.js';
 import { hideCode, revealCode } from '../preview-access.js';
+import { cleanResult } from '../../qa/clean-value.js';
 import { confirmSites, visitedUrls } from '../sites.js';
 import {
   containerQaConfigSchema,
@@ -377,7 +378,8 @@ export function registerQaTools(tool: Registrar): void {
           ])
         );
       const real = { ...config, authorizationCode: revealCode(config.authorizationCode), containerConfigs };
-      return withCancellableBrowser('qa', context.signal, () => browser.browser_run_qa_suite(real));
+      const results = await withCancellableBrowser('qa', context.signal, () => browser.browser_run_qa_suite(real));
+      return results.map(cleanResult);
     },
   });
 

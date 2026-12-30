@@ -1,4 +1,5 @@
 /** Un dato que salió del sitio, antes de guardarlo o mostrarlo: sin credenciales ni datos personales. */
+import type { QASuiteResult } from '../browser/types.js';
 import { fixedPersonalData } from '../gtm/personal-data.js';
 import { hasEmail, hideEmails } from '../lib/email.js';
 import { redactDeep, redactSecrets } from '../lib/redact.js';
@@ -82,10 +83,11 @@ export function cleanAddress(url: string): string {
   return `${parsed.origin}${path}${parsed.search ? `?${cleanPairs(parsed.search.slice(1))}` : ''}`;
 }
 
-function cleanTree(value: unknown, key = ''): unknown {
+/** Todo un objeto que salió del sitio, con cada dato limpio según su campo. */
+export function cleanTree(value: unknown, key = ''): unknown {
   if (Array.isArray(value)) return value.map((item) => cleanTree(item, key));
   if (value && typeof value === 'object')
-    return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, cleanTree(item, name)]));
+    return Object.fromEntries(Object.entries(value).map(([name, item]) => [cleanText(name), cleanTree(item, name)]));
   if (typeof value === 'string' && /^\s*[[{]/.test(value)) return cleanBody(value);
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
     ? cleanValue(key, value)
@@ -113,4 +115,35 @@ export function cleanBody(body: string): string {
     .split('\n')
     .map((line) => (/^[^\s=&]+=/.test(line) ? cleanPairs(line.replace(/\r$/, '')) : cleanText(line)))
     .join('\n');
+}
+
+/** El resultado de una prueba, para guardarlo o mostrarlo. La cuenta que va en la ruta de un envío se conserva. */
+export function cleanResult<T extends QASuiteResult>(result: T): T {
+  const { itemId, sessionId, tracking, liveTraffic, ...rest } = result;
+  return {
+    ...(cleanTree(rest) as T),
+    itemId,
+    sessionId,
+    ...(tracking && {
+      tracking: {
+        ...tracking,
+        hits: tracking.hits.map((hit) => ({
+          ...(cleanTree(hit) as typeof hit),
+          request: {
+            ...hit.request,
+            url: cleanAddress(hit.request.url),
+          },
+        })),
+      },
+    }),
+    ...(liveTraffic && {
+      liveTraffic: {
+        ...(cleanTree(liveTraffic) as typeof liveTraffic),
+        blockedPlatformHits: liveTraffic.blockedPlatformHits.map(({ url, ...hit }) => ({
+          ...hit,
+          url: cleanAddress(url),
+        })),
+      },
+    }),
+  };
 }

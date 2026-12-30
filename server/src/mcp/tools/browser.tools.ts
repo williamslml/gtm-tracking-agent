@@ -13,6 +13,7 @@ import {
   takeSessionScreenshot,
   type FindElementResult,
 } from '../../browser/runner.js';
+import { cleanResult, cleanTree } from '../../qa/clean-value.js';
 import type { BrowserRunQaSuiteConfig, DataLayerEvent, Interaction, QASuiteResult } from '../../browser/types.js';
 
 export async function browser_run_qa_suite(config: BrowserRunQaSuiteConfig): Promise<QASuiteResult[]> {
@@ -30,13 +31,15 @@ export async function browser_preview_event_config(
   expectedEvent: string,
   simulate?: SimulationRule[]
 ): Promise<QASuiteResult> {
-  return runEventConfigPreview({
-    baseUrl,
-    eventConfig,
-    interactions,
-    expectedEvent,
-    ...(simulate ? { simulate } : {}),
-  });
+  return cleanResult(
+    await runEventConfigPreview({
+      baseUrl,
+      eventConfig,
+      interactions,
+      expectedEvent,
+      ...(simulate ? { simulate } : {}),
+    })
+  );
 }
 
 export async function browser_find_element(
@@ -48,7 +51,7 @@ export async function browser_find_element(
 }
 
 export async function browser_get_datalayer(sessionId: string): Promise<DataLayerEvent[]> {
-  return getSessionDataLayer(sessionId);
+  return cleanTree(await getSessionDataLayer(sessionId)) as DataLayerEvent[];
 }
 
 export async function browser_get_network_calls(sessionId: string, filter: string): Promise<NetworkCallView[]> {

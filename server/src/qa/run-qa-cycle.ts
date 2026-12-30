@@ -18,6 +18,7 @@ import type { TestEvidence } from './evidence-types.js';
 import { classifyFailure, type FailureCategory, type FailureClassification } from './failure-classifier.js';
 import { testedFingerprint } from '../catalog/config-fingerprint.js';
 import { AppError } from '../lib/errors.js';
+import { cleanResult, cleanValue } from './clean-value.js';
 import { saveJsonEvidence } from '../store/evidence.js';
 import type { QaSuiteItem, QASuiteResult } from '../browser/types.js';
 import type { PendingItem } from '../store/state.js';
@@ -341,7 +342,9 @@ async function persistAndClassify(
   { source, waitingFor }: Pick<QaCycleInput, 'source' | 'waitingFor'> = {}
 ): Promise<QaCycleOutcome> {
   const pendingItemId = item.id;
-  const classification = withBuilder(classifyFailure(result, attempt), result, { source, waitingFor });
+  const safe = cleanResult(result);
+  const found = withBuilder(classifyFailure(result, attempt), result, { source, waitingFor });
+  const classification = { ...found, reason: String(cleanValue('reason', found.reason)) };
   const status = result.passed
     ? 'passed'
     : ((classification.category && NOT_PASSED[classification.category]) ?? 'failed');
@@ -364,13 +367,13 @@ async function persistAndClassify(
     passed: result.passed,
     reason: classification.reason,
     category: classification.category,
-    error: result.error?.slice(0, 600) ?? null,
+    error: safe.error?.slice(0, 600) ?? null,
     expectedEvent: result.expectedEvent,
     hitCount: result.hitCount ?? null,
     platforms: [...new Set((result.tracking?.hits ?? []).map((hit) => hit.platform))],
     attempt,
     testedAt: new Date().toISOString(),
-    evidenceFile: saveJsonEvidence(`qa-${pendingItemId}`, result),
+    evidenceFile: saveJsonEvidence(`qa-${pendingItemId}`, safe),
   };
   await updatePendingItemQaResult(
     pendingItemId,
@@ -379,5 +382,5 @@ async function persistAndClassify(
     fingerprint,
     buildEvidence(result, item.qaSpec!, status, fingerprint ?? '')
   );
-  return { classification, result };
+  return { classification, result: safe };
 }
