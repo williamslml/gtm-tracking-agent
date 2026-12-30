@@ -351,7 +351,10 @@ export async function explainRollback(propertyAlias: string, targetVersionId?: s
     throw new AppError('VALIDATION_ERROR', `La versión ${target} ya es la publicada.`);
   const version = await getGtmClient().getVersion(property, target);
   if (version.name?.startsWith(QA_VERSION_PREFIX))
-    throw new AppError('VALIDATION_ERROR', 'Esa versión es de una prueba de QA y no debe publicarse.');
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Esa versión se creó solo para probar y tiene cambios sin aprobar, así que no se publica.'
+    );
   const wasPublished =
     (await protectedVersionIds(propertyAlias)).has(target) &&
     propertyState(propertyAlias).publications.some((item) => item.containerVersionId === target);

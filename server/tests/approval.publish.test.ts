@@ -244,7 +244,7 @@ describe('varias versiones', () => {
       [versions[0]!, { propertyAlias: 'otra', containerVersionId: qa.containerVersionId! }],
       { ask }
     );
-    expect(ask.mock.calls[0]![0].message).toMatch(/No se publica .*prueba de QA/);
+    expect(ask.mock.calls[0]![0].message).toMatch(/No se publica .*solo para probar/);
     expect(result).toMatchObject({ published: [{ propertyAlias: ALIAS }], excluded: [{ propertyAlias: 'otra' }] });
     expect(published()).toHaveLength(1);
   });
@@ -294,7 +294,7 @@ describe('lo que nunca se publica', () => {
   it('una versión de prueba, la que ya está publicada o una que no existe', async () => {
     await addEvent(container, 'compra', { qa: true });
     const qa = await gtm_create_version(ALIAS, container.workspace().workspaceId, 'agent-qa-1');
-    await expect(publish(qa.containerVersionId)).rejects.toThrow(/prueba de QA/);
+    await expect(publish(qa.containerVersionId)).rejects.toThrow(/solo para probar/);
     const live = container.publishWorkspace('Base');
     await expect(publish(live.containerVersionId!)).rejects.toThrow(/ya es la publicada/);
     await expect(publish('999')).rejects.toMatchObject({ code: 'GTM_NOT_FOUND' });

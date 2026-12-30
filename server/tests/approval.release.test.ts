@@ -450,7 +450,7 @@ describe('volver atrás', () => {
     container.addVersion({ name: 'agent-qa-1' });
     container.publishWorkspace();
     await expect(explainRollback(ALIAS)).rejects.toThrow(/No conozco/);
-    await expect(explainRollback(ALIAS, '1')).rejects.toThrow(/prueba de QA/);
+    await expect(explainRollback(ALIAS, '1')).rejects.toThrow(/solo para probar/);
     await expect(explainRollback(ALIAS, '2')).rejects.toThrow(/ya es la publicada/);
     await expect(explainRollback(ALIAS, '99')).rejects.toMatchObject({ code: 'GTM_NOT_FOUND' });
   });

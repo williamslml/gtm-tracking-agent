@@ -4,6 +4,7 @@ import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sd
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GtmClient } from '../src/gtm/client.js';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
 
@@ -130,6 +131,16 @@ describe('respuestas', () => {
       true
     );
     expect(fakeGtm.calls.length).toBe(before);
+  });
+
+  it('si GTM no confirma lo creado, pide mirar antes de repetir, sin nombres internos', async () => {
+    await registerTestProperty();
+    vi.spyOn(GtmClient.prototype, 'createVariable').mockResolvedValueOnce({ name: 'plan' });
+    const { call } = await connect(accept);
+    const { error, text } = await call('gtm_create_variable', variable('plan'));
+    expect(error).toBe(true);
+    expect(text).toMatch(/no confirmó si creó la variable.*antes de volver a intentarlo/);
+    expect(text).not.toContain('variableId');
   });
 
   it('una clave que no existe se rechaza también dentro de un objeto, y en español', async () => {

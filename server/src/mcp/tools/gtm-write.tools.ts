@@ -60,6 +60,10 @@ import {
 
 const log = childLogger('mcp.gtm.tools');
 
+/** Repetir sin mirar podría dejarlo dos veces. */
+const unconfirmed = (item: string) =>
+  `GTM no confirmó si creó ${item}. Mira la lista del workspace antes de volver a intentarlo: puede que ya esté.`;
+
 export async function gtm_create_trigger(
   propertyAlias: string,
   workspaceId: string,
@@ -75,7 +79,7 @@ export async function gtm_create_trigger(
   await enableBuiltInVariableTypes(client, property, workspaceId, builtInTypesForTrigger(payload));
   const created = await client.createTrigger(property, workspaceId, payload);
   if (!created.triggerId) {
-    throw new AppError('GTM_API_ERROR', 'GTM no devolvió triggerId al crear el trigger');
+    throw new AppError('GTM_API_ERROR', unconfirmed('el trigger'));
   }
   await ensureAgentFolder(client, property, workspaceId, { triggerId: [created.triggerId] });
   await recordAgentEntity(propertyAlias, 'trigger', created.triggerId);
@@ -188,7 +192,7 @@ export async function gtm_create_variable(
   assertCustomJavaScriptIsSafe(payload);
   const created = await client.createVariable(property, workspaceId, payload);
   if (!created.variableId) {
-    throw new AppError('GTM_API_ERROR', 'GTM no devolvió variableId al crear la variable');
+    throw new AppError('GTM_API_ERROR', unconfirmed('la variable'));
   }
   await ensureAgentFolder(client, property, workspaceId, { variableId: [created.variableId] });
   await recordAgentEntity(propertyAlias, 'variable', created.variableId);
@@ -304,7 +308,7 @@ export async function gtm_create_tag(
   const repeated = await repeatedEventWarnings(client, property, workspaceId, payload);
   const created = await client.createTag(property, workspaceId, payload);
   if (!created.tagId) {
-    throw new AppError('GTM_API_ERROR', 'GTM no devolvió tagId al crear el tag');
+    throw new AppError('GTM_API_ERROR', unconfirmed('el tag'));
   }
   await ensureAgentFolder(client, property, workspaceId, { tagId: [created.tagId] });
   await recordAgentEntity(propertyAlias, 'tag', created.tagId);

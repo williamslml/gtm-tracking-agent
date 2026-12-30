@@ -181,11 +181,14 @@ async function inspect(ref: VersionRef, property: GtmPropertyRecord, live: Versi
   if (version.name?.startsWith(QA_VERSION_PREFIX)) {
     throw new AppError(
       'VALIDATION_ERROR',
-      'Esa versión es de una prueba de QA: tiene activos cambios sin aprobar y no se publica. Prepara una versión con lo aprobado.'
+      'Esa versión se creó solo para probar y tiene cambios sin aprobar, así que no se publica. Prepara una versión con lo aprobado.'
     );
   }
   if (!version.fingerprint)
-    throw new AppError('GTM_API_ERROR', 'GTM no devolvió la huella de la versión, así que no se publicó.');
+    throw new AppError(
+      'GTM_API_ERROR',
+      'GTM no entregó lo necesario para comprobar que la versión no cambió, así que no se publicó. Vuelve a intentarlo en unos minutos.'
+    );
   const state = propertyState(propertyAlias);
   const kind: PublishKind = state.publications.some((item) => item.containerVersionId === containerVersionId)
     ? 'published-before'
@@ -322,7 +325,7 @@ export async function publishVersions(
       if (versions.length > 1 && isAnyRollback) {
         throw new AppError(
           'VALIDATION_ERROR',
-          'Volver a una versión anterior va de una en una, sin otras versiones en la misma llamada.'
+          'Volver a una versión anterior va de una en una, sin publicar otras a la vez.'
         );
       }
       const inspected = await Promise.allSettled(
