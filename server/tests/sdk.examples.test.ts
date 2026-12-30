@@ -34,11 +34,18 @@ const cases: Record<string, Case> = {
   },
   Compra: {
     html: '<div id="order" data-order-id="A-991">Total <span class="total">USD 1,250.50</span></div>',
+    // La recarga no repite el pedido; el siguiente, en la misma pestaña, sí sale.
     act: async (s) => {
       await s.events();
       await s.page.reload();
+      await s.page.evaluate(() => {
+        const order = document.querySelector('#order')!;
+        const next = order.cloneNode(true) as HTMLElement;
+        next.setAttribute('data-order-id', 'A-992');
+        order.replaceWith(next);
+      });
     },
-    expected: [],
+    expected: [{ name: 'purchase', ecommerce: { transaction_id: 'A-992' } }],
   },
   'Respuesta del servidor': {
     html: `<button onclick="fetch('/api/register',{method:'POST'})">Crear cuenta</button>`,
