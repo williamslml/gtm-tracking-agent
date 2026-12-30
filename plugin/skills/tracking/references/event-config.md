@@ -91,7 +91,7 @@ Cada uno lleva `key`, `source` y, según la fuente, `value`.
 | `index` | La posición entre sus hermanos, desde 0 |  |
 | `parent`, `grandparent` | El texto del contenedor directo o del siguiente |  |
 | `ancestor` | El texto de un contenedor más arriba, según `parentLevel` |  |
-| `localStorage`, `sessionStorage`, `cookie` | Un dato guardado | La clave. Si es JSON, `capturedValue` es el camino, como `items[0].price`; un texto simple se envía entero |
+| `localStorage`, `sessionStorage`, `cookie` | Un dato guardado | La clave. Si es JSON, `capturedValue` es el camino, como `items[0].price`; un texto corto y simple se envía entero |
 | `pageUrl`, `pagePath`, `pageHostname` | La dirección, la ruta o el dominio |  |
 | `urlParam` | Un parámetro de la dirección, como `?plan=pro` | El nombre del parámetro |
 | `pathSegment` | Una parte de la ruta | La posición desde 0. Con un número negativo cuenta desde el final: `-1` es la última |
@@ -127,11 +127,11 @@ Cada uno lleva `key`, `source` y, según la fuente, `value`.
 - Con `'item'`, una acción dentro de un producto envía solo ese producto. Una lista o un carrito envía todos si cada uno tiene la clase `product`, `item`, `cart-item`, `product-card` o `product-item`, o el atributo `data-product`; si no, uno solo.
 - Los elementos dentro de un componente web con shadow DOM no se pueden elegir: usa el selector del componente que los contiene.
 
-**Cómo llegan los datos.** El SDK descarta los vacíos, los nulos y el número 0, convierte los textos con número a número («S/ 20.50» llega como 20.5) y pasa las claves a snake_case. Un «0» leído como texto sí se envía. El signo menos se pierde: «-20» llega como 20. Las claves que contienen `id` no se convierten a número. Los demás textos van en minúsculas y sin tildes; solo conservan las mayúsculas `id`, `item_id`, `transaction_id`, `sku`, `ref`, `coupon`, `affiliation` y los códigos postales.
+**Cómo llegan los datos.** El SDK descarta los vacíos, los nulos y el número 0, convierte a número los textos numéricos («S/ 20.50» llega como 20.5) y pasa las claves a snake_case. Un «0» leído como texto sí se envía. El signo menos se pierde: «-20» es 20. Se cortan a dos decimales («0.0049» es 0) y un solo separador con tres cifras es de miles («1.005» es 1005). Las claves que contienen `id` no se convierten a número. Los demás textos van en minúsculas y sin tildes; solo conservan las mayúsculas `id`, `item_id`, `transaction_id`, `sku`, `ref`, `coupon`, `affiliation` y los códigos postales.
 
 ## Bloques de lógica
 
-Se combinan libremente. Un clic simple no lleva ninguno.
+Se combinan libremente.
 
 **Condiciones.** `when` es una lista: el evento sale solo si se cumplen todas.
 
@@ -157,7 +157,7 @@ when: [
 - `reset` cierra los recorridos abiertos de flujos: `'self'`, `'all'` o una lista de `id`.
 - `removeStorage` quita datos que guardó el sitio: `[{ storageType, key }]`.
 
-También va dentro de un paso y dentro de `otherwise`.
+También va en un paso y en `otherwise`.
 
 **Espera.** `delayMs` espera un tiempo fijo antes de evaluar y leer. `waitFor: { source…, timeoutMs }` espera hasta que un dato exista, y si no aparece el evento no sale.
 
@@ -200,13 +200,13 @@ El SDK ya ignora un clic repetido en medio segundo y un evento idéntico en 2 se
 
 ## Diferencias entre versiones
 
-El sitio dice su versión en la consola, en la línea `[tracking-sdk] activado`. Todo lo anterior vale desde la 2.4.1. Con la 2.4.0 o una anterior, ten en cuenta:
+La consola dice la versión en `[tracking-sdk] activado`. Lo anterior vale desde la 2.4.1. Con una anterior:
 
-- **Textos que no son JSON.** `httpRequestPayload`, `httpResponseData`, `postMessageData` y `capturedValue` envían el texto completo si no leen el camino pedido, hasta una contraseña o un correo. Úsalos solo con JSON. Desde la 2.4.1 sale vacío, y un formulario se lee por el nombre del campo.
+- **Textos que no son JSON.** `httpRequestPayload`, `httpResponseData`, `postMessageData` y `capturedValue` envían el texto completo si no leen el camino pedido, hasta una contraseña. Úsalos solo con JSON. Desde la 2.4.1 la red y los mensajes dan vacío (un formulario se lee por el nombre del campo).
 - **`user_id`.** No se cifra dentro de una clave que contiene «id», como `identity` o `video`. Ponlo en el primer nivel.
 - **Textos.** Un texto sin cifras con saltos de línea o espacios dobles se descarta; con cifras, sus palabras se pegan. Agrega `transform: [{ trim: true }]`.
 - **Montos.** En cuentas, comparaciones y `number`, «S/. 20» o «Bs. 100», con punto después de la moneda, se leen mal. Quita antes la moneda con `replace`.
-- **Fechas, horas y rangos.** «2026-12-30» o «10:30» llegan como un número sin sentido. Desde la 2.4.1 llegan como texto.
+- **Fechas, horas y rangos.** «2026-12-30» o «10:30» llegan como un número sin sentido. Desde la 2.4.1, como texto.
 - **Respuestas de red.** Una respuesta vacía o de texto puede no medirse si el evento lee la respuesta. `httpResponseData` solo funciona en `parameters`, no en `fallbacks`, `when` ni `steps`, y un `httpUrlFilter` sin coincidencias lee el último pedido.
 - **Varios triggers.** Si la señal no cumple un filtro o `when`, el evento ya no sale en esa página. Una secuencia vencida no vuelve a empezar hasta recargar. Dos activadores en el mismo elemento no se cumplen con un solo clic.
 - **Almacenamiento.** Con un `storage-change`, el sitio recibe sus propios cambios como si vinieran de otra pestaña. No lo uses si escucha el evento `storage`.

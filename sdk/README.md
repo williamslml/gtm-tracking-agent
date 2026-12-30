@@ -166,7 +166,7 @@ Los eventos no se tocan: la configuración de una versión sigue valiendo en las
 
 - Pasa las claves a `snake_case` y quita vacíos, nulos y el número 0.
 - Pasa los textos a minúsculas, sin tildes y con un máximo de 500 caracteres. Los identificadores conservan sus mayúsculas.
-- Convierte números escritos como texto: `"USD 17"` a `17`, `"1.234,56"` a `1234.56`. El signo menos se pierde.
+- Convierte números escritos como texto: `"USD 17"` a `17`, `"1.234,56"` a `1234.56`. El signo menos se pierde. Los decimales se cortan a dos, sin redondear (`"0.0049"` llega como 0), y un único separador seguido de tres cifras se lee como de miles (`"1.005"` llega como 1005). Para conservar un valor exacto, envíalo como número.
 - **`user_id`** (también `userId` y `userid`) se envía como SHA-256, después de quitar espacios y pasar a minúsculas. Es el único parámetro con ese trato: no envíes otros datos personales. Hasta la versión 2.4.0 ponlo en el primer nivel: dentro de una clave que contiene «id», como `identity`, no se cifra.
 - Ignora un evento idéntico durante 2 segundos y descarta los que superan 50 KB.
 - Antes de cada evento limpia `event_data` y `ecommerce`, para que GTM no lea valores del anterior.
