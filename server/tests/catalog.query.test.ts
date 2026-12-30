@@ -299,7 +299,7 @@ describe('catálogo completo y exportación', () => {
     saveDescription('Cliente', ALIAS, 'compra', 'currency', 'Moneda del pedido');
     expect(await saveCatalog(ALIAS)).toEqual({ files: [clientPath('Cliente', 'catalog.md')], events: 2, notUpdated: [] });
     const text = inventory();
-    expect(text).toMatch(/\| compra \|.*\| GA4.*Evento es «compra».*currency: Moneda del pedido.*\| Activo \| {2}\| Sin datos \| \d+ \|/);
+    expect(text).toMatch(/\| compra \|.*\| GA4.*Cuando el sitio avisa «compra».*currency: Moneda del pedido.*PEN.*\| Activo \| {2}\| Sin datos \| \d+ \|/);
     expect(text).toContain('| registro |');
     // Los nombres vienen de GTM: no agregan secciones ni muestran correos.
     expect(text.match(/^## .+$/gm)).toEqual([`## ${ALIAS}`]);

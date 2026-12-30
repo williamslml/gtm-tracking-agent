@@ -15,7 +15,7 @@ import { listVocabulary } from '../gtm/knowledge.js';
 import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
 import { propertyState, readState, type CatalogValidation, type PendingItem } from '../store/state.js';
-import { testedFingerprint, type ContainerContent } from './config-fingerprint.js';
+import { references, testedFingerprint, type ContainerContent } from './config-fingerprint.js';
 import { readDescriptions } from './descriptions.js';
 import { syncPublished, type PublishedState } from './published.js';
 import { EVENT_HEALTH_LABEL, EVENT_STATE_LABEL, toEventState, type EventHealth, type EventState, type FilterState } from './states.js';
@@ -41,6 +41,8 @@ export interface CatalogRow {
   /** Condiciones del trigger en JSON; null si no tiene. */
   triggerConditionDetail: string | null;
   parameters: CatalogParameter[];
+  /** Parámetros con un valor escrito en el tag, sin variables: es el único que pueden tener. */
+  fixed?: Record<string, string>;
   /** Estado del evento: con varios tags, el mismo en todos. */
   status: EventState;
   statusText: string;
@@ -91,11 +93,20 @@ function conditionsOf(trigger: tagmanager_v2.Schema$Trigger | undefined): string
   return JSON.stringify(groups.length === 1 ? trigger[groups[0]!] : Object.fromEntries(groups.map((key) => [key, trigger[key]])));
 }
 
+function fixedValues(tag: tagmanager_v2.Schema$Tag): Record<string, string> {
+  const variables = new Set(references(tag.parameter));
+  return Object.fromEntries(
+    mapGtmParameters(tag.parameter)
+      .filter(({ source, type }) => source && type !== 'array' && type !== 'object' && !source.includes('{{') && !variables.has(source))
+      .map(({ name, source }) => [name, source])
+  );
+}
+
 /** Lo que dice una versión de cada tag que envía un evento. */
 type TagEvent = Pick<
   CatalogRow,
   | 'id' | 'propertyAlias' | 'tagId' | 'eventName' | 'tagName' | 'tagType' | 'platform' | 'triggerName' | 'triggerType'
-  | 'triggerConditionDetail' | 'parameters' | 'containerVersionId' | 'paused' | 'managed' | 'expectedInGa4' | 'configFingerprint'
+  | 'triggerConditionDetail' | 'parameters' | 'fixed' | 'containerVersionId' | 'paused' | 'managed' | 'expectedInGa4' | 'configFingerprint'
 >;
 
 export function eventsInVersion(
@@ -127,6 +138,7 @@ export function eventsInVersion(
         triggerType: trigger?.type ?? null,
         triggerConditionDetail: conditionsOf(trigger),
         parameters: mapGtmParameters(tag.parameter),
+        fixed: fixedValues(tag),
         containerVersionId: version.containerVersionId ?? '',
         paused: tag.paused === true,
         managed,
