@@ -4,7 +4,7 @@
  */
 import type { tagmanager_v2 } from 'googleapis';
 import { groupedTriggerIds, references, referencesOf } from '../catalog/config-fingerprint.js';
-import { compareVersions, readSdkSource, sdkRelease } from '../config/sdk-release.js';
+import { compareVersions, sdkRelease } from '../config/sdk-release.js';
 import type { Knowledge } from '../gtm/knowledge.js';
 import { suggestPlatforms } from '../gtm/platform-suggestions.js';
 import { fixedPersonalData, isPersonalName } from '../gtm/personal-data.js';
@@ -20,6 +20,7 @@ import { stripAgentPrefix } from '../gtm/attribution.js';
 import { firesBeforeSdk } from '../gtm/event-tag-trigger.js';
 import { isEventTagHtml } from '../gtm/mappers.js';
 import { plain as plainText, sdkEventKeys } from '../gtm/sdk-action.js';
+import { readSdkInstallation } from '../gtm/tracking-sdk-install.js';
 import { levenshteinDistance } from '../lib/similarity.js';
 import { validateCustomHTML } from '../security/validator.js';
 import { localDay } from '../store/today.js';
@@ -641,8 +642,8 @@ function trackingSdk({ version }: AuditContent): Finding[] {
       events
     );
   }
-  const source = readSdkSource(htmlOf(installed[0]!));
-  if (source.kind === 'current') return [];
+  const source = readSdkInstallation(installed);
+  if (source.state === 'current') return [];
   if (!source.url) {
     return add(
       'media',
@@ -653,9 +654,19 @@ function trackingSdk({ version }: AuditContent): Finding[] {
       'Revisa su código o vuelve a instalar el SDK.'
     );
   }
+  if (source.version === sdkRelease().version) {
+    return add(
+      'media',
+      'comprobado',
+      installed[0]!,
+      'Carga la versión actual del SDK sin comprobar que el archivo sea el original.',
+      'Si alguien cambia ese archivo, el sitio lo ejecuta igual.',
+      'Actualiza el SDK: vuelve a escribir el tag con esa comprobación.'
+    );
+  }
   // Uno más nuevo que el del plugin no se corrige bajándolo.
   if (source.version && compareVersions(source.version, sdkRelease().version) >= 0) return [];
-  return source.kind === 'other-version'
+  return source.state === 'other-version'
     ? add(
         'baja',
         'comprobado',

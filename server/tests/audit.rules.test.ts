@@ -3,6 +3,7 @@ import type { tagmanager_v2 } from 'googleapis';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runRules, sortFindings, type Finding } from '../src/audit/rules.js';
 import { setSdkReleaseForTests } from '../src/config/sdk-release.js';
+import { buildTrackingSdkTagHtml } from '../src/gtm/tracking-sdk-install.js';
 import type { Knowledge } from '../src/gtm/knowledge.js';
 import { constant, customEvent, ga4Event } from './helpers/release.js';
 
@@ -23,6 +24,12 @@ const sdkTag = (url: string | null, overrides: Tag = {}): Tag => ({
   firingTriggerId: [ALL_PAGES],
   ...overrides,
 });
+/** El tag que escribe el plugin, con su comprobación del archivo. */
+const installedSdk = (overrides: Tag = {}): Tag =>
+  sdkTag(null, {
+    parameter: html(buildTrackingSdkTagHtml({ url: sdkUrl('2.0.0'), integrity: 'sha384-x' })),
+    ...overrides,
+  });
 const sdkEvent = (name: string) => html(`<script>window.tracker.registerEvent({ name: '${name}' });</script>`);
 const pixel = (id: string) => html(`<script>fbq('init', '${id}'); fbq('track', 'PageView');</script>`);
 const known = (...names: string[]) =>
@@ -97,7 +104,7 @@ const healthy = (): Version => ({
       parameter: html('<script>window.listo = {{Con "comillas"}};</script>'),
     },
     { tagId: '7', name: 'Registro', type: 'html', firingTriggerId: ['12'], parameter: sdkEvent('registro') },
-    sdkTag(sdkUrl('2.0.0')),
+    installedSdk(),
   ],
   trigger: [
     { triggerId: '10', ...customEvent('compra') },
@@ -465,7 +472,7 @@ describe('SDK', () => {
       const findings = audit({
         tag: [
           { tagId: '1', name: 'Registro', type: 'html', firingTriggerId: [triggerId], parameter: sdkEvent('registro') },
-          sdkTag(sdkUrl('2.0.0')),
+          installedSdk(),
         ],
         trigger: [{ triggerId: '10', name: 'Inicio', type: 'init' }],
       });
@@ -492,13 +499,14 @@ describe('SDK', () => {
       'baja',
       /otra dirección/,
     ],
+    ['no comprueba el archivo', [event, sdkTag(sdkUrl('2.0.0'))], 'media', /sin comprobar/],
     ['no dice de dónde carga', [event, sdkTag(null)], 'media', /no se reconoce/],
   ] as Array<[string, Tag[], string, RegExp]>)('avisa si %s', (_case, tags, severity, evidence) => {
     expect(sdk(...tags)).toMatchObject([{ severity, evidence: expect.stringMatching(evidence) }]);
   });
 
   it('la versión actual no es un hallazgo, ni un contenedor sin SDK ni eventos del SDK', () => {
-    expect(sdk(event, sdkTag(sdkUrl('2.0.0')))).toEqual([]);
+    expect(sdk(event, installedSdk())).toEqual([]);
     expect(sdk({ ...ga4Event('x'), tagId: '1', firingTriggerId: ['10'] })).toEqual([]);
   });
 });
