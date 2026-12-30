@@ -1052,15 +1052,12 @@
     engine._replayEarly();
     engine._releaseInitial();
 
-    // La cola no queda como un array muerto: si una referencia vieja al
-    // `window.tracker` provisorio del snippet sigue encolando DESPUÉS del
-    // arranque, su `push` aplica la llamada al engine en vez de perderla en un
-    // array que ya nadie lee.
-    global.trackerQueue = {
-      push: function (item) {
-        applyTrackerQueueItem(engine, item);
-      },
+    // Se conserva el mismo array: el snippet y las referencias guardadas a su `window.tracker`
+    // encolan en él, y así su `push` sigue llegando al engine después del arranque.
+    queue.push = function (item) {
+      applyTrackerQueueItem(engine, item);
     };
+    queue.length = 0;
   }
 
   function setup() {

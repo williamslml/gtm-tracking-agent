@@ -242,10 +242,9 @@ describe('SDK - bootstrap agnostico de instalacion', () => {
       return {
         stubWasInPlace: w.__stubWasInPlace,
         queuedAtBoot: w.__queuedAtBoot,
-        // Despues del arranque la cola ya no es un array: queda un shim con
-        // `push` que aplica lo que llegue al engine (asi una referencia vieja
-        // al provisorio no pierde llamadas posteriores al arranque).
-        queueAfterBootIsShim: typeof w.trackerQueue.push === 'function' && w.trackerQueue.length === undefined,
+        // Después del arranque la cola sigue siendo el mismo array, vacío, y su `push` aplica lo que
+        // llegue: así una referencia vieja al provisorio no pierde llamadas posteriores.
+        queueAfterBoot: w.trackerQueue.length,
         realRegisterEvent: typeof w.tracker.registerEvent,
         eventNames: w.dataLayer
           .filter((entry: any) => entry.event === 'custom.track' || entry.event === 'ecommerce.track')
@@ -255,7 +254,7 @@ describe('SDK - bootstrap agnostico de instalacion', () => {
 
     expect(after.stubWasInPlace).toBe(true);
     expect(after.queuedAtBoot).toBe(3);
-    expect(after.queueAfterBootIsShim).toBe(true);
+    expect(after.queueAfterBoot).toBe(0);
     expect(after.realRegisterEvent).toBe('function');
     expect(after.eventNames).toEqual(['custom.track:vista_inicial', 'ecommerce.track:compra']);
 

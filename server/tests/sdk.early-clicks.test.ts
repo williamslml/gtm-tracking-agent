@@ -109,6 +109,17 @@ describe('SDK - clics anteriores a la carga', () => {
     await page.context().close();
   }, 120_000);
 
+  it('una referencia a `window.tracker` guardada antes de la carga sigue enviando', async () => {
+    // El código de la guía encola en su propia referencia al buzón.
+    const guardado = `<script>var q = window.trackerQueue = window.trackerQueue || []; window.guardado = { track: function (n, d) { q.push(['track', n, d]); }, registerEvent: function (c) { q.push(['register', c]); } };</script>`;
+    const { page, arrive, events } = await open(guardado);
+    await arrive();
+    await page.evaluate(`window.guardado.track('tarde', {}); window.guardado.registerEvent(${EVENT})`);
+    await page.click('#go');
+    expect((await events()).map((event: any) => event.event_name)).toEqual(['tarde', 'clic_ir']);
+    await page.context().close();
+  }, 120_000);
+
   it('no repite un clic viejo ni algo que no es un elemento, y anota como máximo 20', async () => {
     const { page, arrive, events } = await open(`<script>window.tracker.registerEvent(${EVENT});</script>`);
     await page.evaluate(() => {
