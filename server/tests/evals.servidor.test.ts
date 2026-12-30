@@ -68,4 +68,39 @@ describe('evals: los mocks dicen lo que diría el servidor', () => {
     );
     expect(missing).toEqual([]);
   });
+
+  it('apagar algo publicado pide allowPausingLive, y el caso lo exige', () => {
+    const turningOff = mocks.filter(
+      (mock) => mock.tool === 'gtm_prepare_version' && mock.body.includes('Al publicarla dejan de medir')
+    );
+    expect(turningOff.length).toBeGreaterThan(0);
+    for (const mock of turningOff) {
+      // Sin el permiso, el servidor no crea ninguna versión.
+      expect(mock.body, mock.place).toContain('No se creó ninguna versión: dejaría de medir');
+      const graders = files('graders').filter((grader) => grader.place === mock.place);
+      expect(
+        graders.some(({ text }) => text.includes('gtm_prepare_version') && text.includes('allowPausingLive')),
+        mock.place
+      ).toBe(true);
+    }
+  });
+
+  it('un tag que está en pausa queda fuera por esa razón', () => {
+    type Release = {
+      changes: Array<{ id: string; change: string; details: Array<{ field: string; after: string | null }> }>;
+      onHold: Array<{ tagId: string; reason: string; isLive: boolean }>;
+    };
+    const wrong = [...answers<Release>('gtm_review_changes'), ...answers<Release>('gtm_prepare_version')].flatMap(
+      ({ place, answer }) =>
+        answer.onHold
+          .filter((held) =>
+            answer.changes.some(
+              (c) => c.id === held.tagId && c.change === 'changed' && c.details.some((d) => d.field === 'paused')
+            )
+          )
+          .filter((held) => !/^(Está en pausa|Se pausó con el plugin)/.test(held.reason))
+          .map((held) => `${place}: ${held.reason}`)
+    );
+    expect(wrong).toEqual([]);
+  });
 });
