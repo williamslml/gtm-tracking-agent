@@ -192,6 +192,14 @@ describe('qué se puede afirmar', () => {
     expect(runner.mock.calls[0]![0].item).toMatchObject({ viewport: 'mobile' });
   });
 
+  it('repite la respuesta simulada con la que se probó', async () => {
+    const { tagId, itemId } = await published();
+    const simulate = [{ path: '/api/saldo', method: 'GET', outcome: 'empty' as const }];
+    setSpec(itemId, { expectedEvent: 'compra', simulate });
+    await validate([tagId]);
+    expect(runner.mock.calls[0]![0].item).toMatchObject({ simulate });
+  });
+
   it('un envío bloqueado deja el fallo sin concluir, salvo que falte el elemento', async () => {
     const { tagId } = await published();
     const liveTraffic = {

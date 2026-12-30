@@ -141,6 +141,8 @@ export function toSuiteItem(itemId: string, spec: QASpec): QaSuiteItem & QaItemS
     platformExpectations: spec.platformExpectations,
     taggingStyle: spec.taggingStyle,
     viewport: spec.viewport,
+    // Sin esto se revalida contra la respuesta real y un evento de error o de lista vacía se da por caído.
+    simulate: spec.simulate,
     // Una sola corrida: una validación encadena muchos eventos.
     runs: 1,
   };
