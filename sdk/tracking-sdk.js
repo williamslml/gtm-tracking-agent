@@ -1499,6 +1499,7 @@
           wrappedConfig.trigger = triggerConfig.trigger;
           wrappedConfig.selector = triggerConfig.selector || config.selector;
           wrappedConfig.selectorText = triggerConfig.selectorText || undefined;
+          wrappedConfig.selectorHref = triggerConfig.selectorHref || config.selectorHref;
           copySignalConfigs(wrappedConfig, triggerConfig);
           wrappedConfig._multiTriggerIndex = idx;
           wrappedConfig._multiTriggerMode = multiTriggerMode;

@@ -945,4 +945,24 @@ describe('SDK - detección', () => {
     expect(await site.events()).toEqual([{ name: 'view_item', ecommerce: { items: [{ item_id: 'A1' }] } }]);
     await site.close();
   });
+
+  it('cada activador de una combinación respeta su selectorHref', async () => {
+    const site = await open({
+      pages: { '*': '<a id="x" href="#otro">Otro</a> <a id="w" href="#whatsapp">Escribir</a>' },
+      events: [
+        {
+          id: 'h',
+          name: 'contacto',
+          eventType: 'custom',
+          multiTriggerMode: 'or',
+          triggers: [{ id: 'w', trigger: 'click', selector: 'a', selectorHref: '#whatsapp' }],
+        },
+      ],
+    });
+    await site.page.click('#x');
+    expect(await site.names()).toEqual([]);
+    await site.page.click('#w');
+    expect(await site.names()).toEqual(['contacto']);
+    await site.close();
+  });
 });
