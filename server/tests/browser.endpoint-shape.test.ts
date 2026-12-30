@@ -47,6 +47,20 @@ describe('forma de un intercambio', () => {
     expect(cleanResultText('Sesión eyJhbGciOi.eyJzdWIi.abc vencida')).not.toContain('eyJ');
   });
 
+  it('no entrega claves de acceso ni nombres de usuario como estado, código o mensaje', () => {
+    // Armadas por partes para que ningún escáner las tome por reales.
+    const keys = ['sk', 'ghp', 'xoxb', 'sk_live'].map((prefix) => `${prefix}_abc123def456ghi7`);
+    for (const key of keys) {
+      const { received } = shapeOfExchange({ status: 400, sent: {}, received: { status: key, error: { code: key, message: `Clave ${key} vencida` } } });
+      expect(JSON.stringify(received)).not.toContain('abc123');
+    }
+    const { received } = shapeOfExchange({ status: 200, sent: {}, received: { status: 'juan.perez', code: 'ok' } });
+    expect(JSON.stringify(received)).not.toContain('juan');
+    expect(cleanResultText('No existe maria.gomez en el sistema.')).not.toContain('gomez');
+    expect(cleanResultText('No hay stock.')).toBe('No hay stock.');
+    expect(valuesOf(shapeOfExchange({ status: 200, sent: {}, received: { status: 'OUT_OF_STOCK' } }).received)).toEqual({ status: 'OUT_OF_STOCK' });
+  });
+
   it('las claves y las rutas con identificadores no los muestran', () => {
     const { received } = shapeOfExchange({ status: 200, sent: {}, received: { 'ana@ejemplo.com': 1, '45879632': { ok: true } } });
     expect(JSON.stringify(received)).not.toMatch(/ana@|45879632/);
