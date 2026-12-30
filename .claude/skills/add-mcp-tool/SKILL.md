@@ -38,7 +38,7 @@ description: Se activa al agregar o modificar una herramienta gtm_* o browser_* 
 
    ```bash
    npm run typecheck --workspace=server
-   npm run lint --workspace=server
+   npm run lint
    npm run test --workspace=server
    node scripts/build-plugin.mjs
    ```

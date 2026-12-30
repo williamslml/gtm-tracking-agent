@@ -413,6 +413,21 @@ describe('contenido', () => {
     expect(skills.find((skill) => skill.dir === 'publish')!.text).toContain('entra solo ese');
   });
 
+  it('las órdenes npm de las instrucciones del repositorio existen', () => {
+    const scripts = (path: string) => Object.keys((JSON.parse(readDoc(path)) as { scripts: object }).scripts);
+    const missing = [
+      'AGENTS.md',
+      'docs/TESTING.md',
+      'docs/CONVENTIONS.md',
+      '.claude/skills/add-mcp-tool/SKILL.md',
+    ].flatMap((file) =>
+      [...readDoc(file).matchAll(/npm run ([\w:-]+)( --workspace=server)?/g)]
+        .filter(([, name, server]) => !scripts(server ? 'server/package.json' : 'package.json').includes(name!))
+        .map(([command]) => `${file}: ${command}`)
+    );
+    expect(missing).toEqual([]);
+  });
+
   it('publicar y revertir sin más datos llegan al diálogo sin una pregunta de más', () => {
     const text = (dir: string) => skills.find((skill) => skill.dir === dir)!.text;
     expect(text('publish')).toMatch(/el comando sin texto, pide publicar/);
