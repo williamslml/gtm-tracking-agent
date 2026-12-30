@@ -290,12 +290,12 @@ class FakeGtm {
     return container;
   }
 
-  /** Hace fallar las próximas `times` llamadas, por ejemplo `fail('gtm_tag.create', '403 Forbidden')`. */
+  /** Hace fallar las próximas `times` llamadas, por ejemplo `fail('gtm_tag_write.create', '403 Forbidden')`. */
   fail(call: string, text: string, times = 1): void {
     this.failures.push({ matches: (item) => `${item.tool}.${item.action}` === call, text, remaining: times });
   }
 
-  /** Argumentos de las llamadas a esa acción, por ejemplo `callsTo('gtm_tag.create')`. */
+  /** Argumentos de las llamadas a esa acción, por ejemplo `callsTo('gtm_tag_write.create')`. */
   callsTo(call: string): Args[] {
     return this.calls.filter((item) => `${item.tool}.${item.action}` === call).map((item) => item.args);
   }
