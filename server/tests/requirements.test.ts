@@ -188,7 +188,7 @@ describe('al publicar', () => {
     const event = await addEvent(container, 'reenvio', { qa: true, tag: { name: 'Envío general', parameter: [{ type: 'template', key: 'eventName', value: '{{Evento}}' }] } });
     set(event.itemId, { requirementId });
     await onQaApproved([event.itemId]);
-    expect(note(requirementId)).toContain('reenvio');
+    expect(note(requirementId).match(/^##+ .*$/gm)!.join()).toContain('reenvio');
     expect(note(requirementId)).not.toContain('## Envío general');
   });
 
