@@ -5,6 +5,7 @@
  * parámetros de la dirección no se leen para el resultado.
  */
 import type { Page, Request } from 'playwright';
+import { hasEmail, hideEmails } from '../lib/email.js';
 import { redactSecrets } from '../lib/redact.js';
 import { isPlatformHitRequest } from './live-traffic-guard.js';
 
@@ -22,19 +23,37 @@ const MAX_DEPTH = 4;
 const MAX_BODY = 200_000;
 const MAX_MESSAGE = 160;
 
+const FILE = /\.(html?|xhtml|php|aspx?|jsp|jsf|do|action|cgi|cfm|json|xml|txt|pdf|m?js|css|svc|asmx|graphql)$/i;
+
 /** Un correo, un número largo o un código: identifican a alguien o algo, no describen la estructura. */
-const isIdentifier = (part: string) =>
-  /@|%40/.test(part) ||
-  /^\d+$/.test(part) ||
-  /\d{5,}/.test(part) ||
-  /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(part) ||
-  (part.length >= 12 && /\d/.test(part) && /[a-z]/i.test(part) && !/^[a-z]+(-[a-z]+)*-?v?\d{1,2}$/i.test(part));
+function isIdentifier(raw: string): boolean {
+  let part = raw;
+  try {
+    part = decodeURIComponent(raw);
+  } catch {
+    // Se juzga como llegó.
+  }
+  const digits = part.replace(/\D/g, '').length;
+  return (
+    /@|%(25)*40/.test(part) ||
+    hasEmail(part) ||
+    /^\d+$/.test(part) ||
+    /\d{5,}/.test(part) ||
+    // `999-888-777`: un teléfono o un documento con separadores.
+    (digits >= 5 && !/\p{L}/u.test(part)) ||
+    /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(part) ||
+    (part.length >= 12 && digits > 0 && /[a-z]/i.test(part) && !/^[a-z]+(-[a-z]+)*-?v?\d{1,2}$/i.test(part))
+  );
+}
+
+/** `juan.perez` es una persona; `contacto.html`, un archivo. */
+const isPersonName = (part: string) => /^\p{L}{2,}(\.\p{L}{2,})+\d*$/u.test(part) && !FILE.test(part);
 
 /** `/pedidos/12345` → `/pedidos/:id`. */
 export const templatePath = (path: string): string =>
   path
     .split('/')
-    .map((part) => (part && isIdentifier(part) ? ':id' : part))
+    .map((part) => (part && (isIdentifier(part) || (path.includes('/') && isPersonName(part))) ? ':id' : part))
     .join('/')
     .slice(0, 200);
 
@@ -100,8 +119,7 @@ export function cleanResultText(text: string, known: readonly string[] = []): st
   for (const value of [...new Set(words)].sort((a, b) => b.length - a.length)) {
     clean = clean.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped(value)}(?![\\p{L}\\p{N}])`, 'giu'), '[dato]');
   }
-  clean = clean
-    .replace(/[\w.+%-]+@[\w-]+(\.[\w-]+)+/g, '[correo]')
+  clean = hideEmails(clean)
     .replace(/\bhttps?:\/\/\S+/gi, '[dirección]')
     // `palabra.palabra` suele ser un usuario o un dominio.
     .replace(/(?<![\p{L}\p{N}_-])\p{L}[\p{L}\p{N}_-]*(\.\p{L}[\p{L}\p{N}_-]*)+/gu, '[dato]')

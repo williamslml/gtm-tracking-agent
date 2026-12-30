@@ -1,13 +1,17 @@
 /** Un dato que salió del sitio, antes de guardarlo o mostrarlo: sin credenciales ni datos personales. */
 import { fixedPersonalData } from '../gtm/personal-data.js';
-import { cleanForReport, redactDeep } from '../lib/redact.js';
+import { hasEmail, hideEmails } from '../lib/email.js';
+import { redactDeep, redactSecrets } from '../lib/redact.js';
+
+/** Sin credenciales ni correos, también los codificados. */
+const cleanText = (text: string): string => hideEmails(redactSecrets(text));
 
 export type Value = string | number | boolean;
 
 /** Cada dato se juzga por el nombre de su campo (`ep.email`, `ud[ph]`) y por la forma de su valor. */
 export function cleanValue(key: string, value: Value): Value {
   // De una dirección se oculta lo que lleva, no la dirección entera.
-  if (typeof value === 'string' && /^https?:\/\/[^\s?#]*\?/i.test(value)) return cleanForReport(cleanAddress(value));
+  if (typeof value === 'string' && /^(https?:\/\/|\/(?!\/))\S*$/i.test(value)) return cleanText(cleanPage(value));
   const field =
     key
       .split(/[.[\]]+/)
@@ -15,16 +19,46 @@ export function cleanValue(key: string, value: Value): Value {
       .at(-1) ?? '';
   if (fixedPersonalData({ parameter: [{ key: field, value: String(value) }] }).length > 0) return '[oculto]';
   const clean = redactDeep(value, field) as Value;
-  return typeof clean === 'string' ? cleanForReport(clean) : clean;
+  return typeof clean === 'string' ? cleanText(clean) : clean;
 }
 
-const decoded = (text: string): string => {
-  try {
-    return decodeURIComponent(text.replace(/\+/g, ' '));
-  } catch {
-    return text;
+/** Una dirección dentro de otra viaja codificada una vez por cada nivel. */
+const MAX_LEVELS = 3;
+
+function decoded(text: string): string {
+  let result = text;
+  for (let level = 0; level < MAX_LEVELS; level += 1) {
+    try {
+      const next = decodeURIComponent(result.replace(/\+/g, ' '));
+      if (next === result) break;
+      result = next;
+    } catch {
+      break;
+    }
   }
-};
+  return result;
+}
+
+/** Una parte de la ruta que es un correo, un teléfono o un documento. */
+function cleanPath(path: string): string {
+  return path
+    .split('/')
+    .map((part) => {
+      const text = decoded(part);
+      const isNumber = !/\p{L}/u.test(text) && text.replace(/\D/g, '').length >= 7;
+      return isNumber || hasEmail(text) ? '[oculto]' : part;
+    })
+    .join('/');
+}
+
+/** La dirección de una página del sitio, completa o solo la ruta: además se limpia lo que va en la ruta. */
+function cleanPage(address: string): string {
+  const [, origin = '', path = '', query, hash] =
+    /^(https?:\/\/[^/?#]*)?([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/is.exec(address) ?? [];
+  const host = origin.replace(/^(https?:\/\/).*@/i, '$1');
+  const route = path.includes(';') ? cleanPairs(path, ';') : cleanPath(path);
+  return `${host}${route}${query === undefined ? '' : `?${cleanPairs(query)}`}${hash === undefined ? '' : `#${/^!?\//.test(hash) ? cleanPage(hash) : cleanPairs(hash)}`}`;
+}
 
 /** `a=1&b=2` con cada valor limpio. Lo que no cambia queda como viajó. */
 export function cleanPairs(text: string, separator = '&'): string {
@@ -32,19 +66,19 @@ export function cleanPairs(text: string, separator = '&'): string {
     .split(separator)
     .map((pair) => {
       const at = pair.indexOf('=');
-      if (at < 0) return cleanForReport(pair);
+      if (at < 0) return cleanText(pair);
       const value = decoded(pair.slice(at + 1));
       const clean = String(cleanValue(decoded(pair.slice(0, at)), value));
-      return clean === value ? pair : `${pair.slice(0, at)}=${clean}`;
+      return clean === value ? cleanText(pair) : `${pair.slice(0, at)}=${clean}`;
     })
     .join(separator);
 }
 
-/** Una dirección sin usuario ni ancla, con los parámetros limpios, también los que van en la ruta con `;`. */
+/** La dirección de un envío: sin usuario ni ancla, con los parámetros limpios, también los que van en la ruta con `;`. */
 export function cleanAddress(url: string): string {
   const parsed = URL.parse(url);
-  if (!parsed) return cleanForReport(url);
-  const path = parsed.pathname.includes(';') ? cleanPairs(parsed.pathname, ';') : cleanForReport(parsed.pathname);
+  if (!parsed) return cleanText(url);
+  const path = parsed.pathname.includes(';') ? cleanPairs(parsed.pathname, ';') : cleanText(parsed.pathname);
   return `${parsed.origin}${path}${parsed.search ? `?${cleanPairs(parsed.search.slice(1))}` : ''}`;
 }
 
@@ -68,7 +102,7 @@ export function cleanBody(body: string): string {
     }
   }
   if (/Content-Disposition:\s*form-data/i.test(body)) {
-    return cleanForReport(
+    return cleanText(
       body.replace(
         /(; name="([^"]*)"[^\r\n]*\r?\n(?:[^\r\n]+\r?\n)*\r?\n)([\s\S]*?)(?=\r?\n--)/g,
         (_all, head: string, name: string, value: string) => `${head}${cleanValue(name, value)}`
@@ -77,6 +111,6 @@ export function cleanBody(body: string): string {
   }
   return body
     .split('\n')
-    .map((line) => (/^[^\s=&]+=/.test(line) ? cleanPairs(line.replace(/\r$/, '')) : cleanForReport(line)))
+    .map((line) => (/^[^\s=&]+=/.test(line) ? cleanPairs(line.replace(/\r$/, '')) : cleanText(line)))
     .join('\n');
 }

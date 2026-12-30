@@ -97,5 +97,10 @@ describe('forma de un intercambio', () => {
     expect(templatePath('/clientes/45879632/pedidos/9f1c2b7a4d3e8f60')).toBe('/clientes/:id/pedidos/:id');
     expect(templatePath('/u/ana%40ejemplo.com')).toBe('/u/:id');
     expect(templatePath('/api/v2/citas')).toBe('/api/v2/citas');
+    expect(templatePath('/tel/999-888-777')).toBe('/tel/:id');
+    expect(templatePath('/u/ana%2540ejemplo.com/juan.perez')).toBe('/u/:id/:id');
+    expect(templatePath('/ayuda/contacto.html')).toBe('/ayuda/contacto.html');
+    // Una clave guardada en el navegador no es una ruta.
+    expect(templatePath('app.settings')).toBe('app.settings');
   });
 });
