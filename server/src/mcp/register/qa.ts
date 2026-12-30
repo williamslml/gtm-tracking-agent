@@ -298,7 +298,7 @@ export function registerQaTools(tool: Registrar): void {
 
   tool('browser_get_network_calls', {
     title: 'Ver los envíos',
-    description: 'Devuelve los pedidos de red de una sesión de prueba cuya dirección contiene filter.',
+    description: 'Devuelve los pedidos de red de una sesión de prueba cuya dirección contiene filter. De un envío a una plataforma, la dirección y el cuerpo sin credenciales ni datos personales; de un pedido del sitio, el método, la ruta con los identificadores como :id y la forma de lo enviado, sin valores.',
     input: { sessionId: idParam, filter: z.string().max(300) },
     access: 'read',
     run: ({ sessionId, filter }) => browser.browser_get_network_calls(sessionId, filter),

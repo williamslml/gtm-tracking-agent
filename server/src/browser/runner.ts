@@ -16,6 +16,7 @@ import { matchesDataLayerEntry, buildDataLayerMatcher, readDataLayer, waitForDat
 import type { BrowserRunQaSuiteConfig, NetworkCall, QaSuiteItem, QASuiteResult } from './types.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard, withoutGuardFailures } from './live-traffic-guard.js';
+import { viewNetworkCall, type NetworkCallView } from './network-view.js';
 import { captureNetwork } from './network-capture.js';
 import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStarted, getSession, closeQaSession, type BrowserLauncher, defaultLauncher } from './sessions.js';
 import { describePageProblems, describePayloadProblem } from './qa-checks.js';
@@ -239,9 +240,10 @@ export async function getSessionDataLayer(sessionId: string) {
   return isolation ? isolation.dataLayer(entries) : entries;
 }
 
-export function getSessionNetworkCalls(sessionId: string, filter: string): NetworkCall[] {
+export function getSessionNetworkCalls(sessionId: string, filter: string): NetworkCallView[] {
   const { networkCalls, isolation } = getSession(sessionId);
-  const calls = isolation ? isolation.network(networkCalls) : networkCalls;
+  // Se filtra sobre lo que se muestra: filtrar lo crudo dejaría adivinar un valor oculto.
+  const calls = (isolation ? isolation.network(networkCalls) : networkCalls).map(viewNetworkCall);
   if (!filter) return calls;
   return calls.filter((call) => call.url.includes(filter));
 }

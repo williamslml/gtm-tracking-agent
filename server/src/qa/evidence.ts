@@ -1,11 +1,11 @@
 /** Arma la evidencia de una prueba: qué salió, hacia dónde y con qué resultado, sin datos personales. */
 import type { QaEvidenceResult } from '../browser/qa-evidence.js';
 import { matchesDataLayerEntry } from '../browser/datalayer.js';
-import { fixedPersonalData } from '../gtm/personal-data.js';
 import type { QASpec } from '../gtm/types.js';
-import { cleanForReport, redactDeep } from '../lib/redact.js';
+import { cleanForReport } from '../lib/redact.js';
 import { checkPlatformExpectations, sameEvent } from '../tracking/expectations.js';
 import type { TrackingHit } from '../tracking/types.js';
+import { cleanValue } from './clean-value.js';
 import type { TestEvidence } from './evidence-types.js';
 
 const MAX_PARAMETERS = 60;
@@ -20,12 +20,9 @@ function leaves(value: unknown, key: string): Array<[string, Value]> {
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? [[key, value]] : [];
 }
 
-/** Cada dato se juzga por el nombre de su campo y por la forma de su valor. */
 function hidden(key: string, value: Value): Value {
-  const field = key.slice(key.lastIndexOf('.') + 1);
-  if (fixedPersonalData({ parameter: [{ key: field, value: String(value) }] }).length > 0) return '[oculto]';
-  const clean = redactDeep(value, field) as Value;
-  return typeof clean === 'string' ? cleanForReport(clean).slice(0, MAX_VALUE) : clean;
+  const clean = cleanValue(key, value);
+  return typeof clean === 'string' ? clean.slice(0, MAX_VALUE) : clean;
 }
 
 const clean = (values: Record<string, unknown>): TestEvidence['parameters'] =>

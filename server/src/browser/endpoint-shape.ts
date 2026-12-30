@@ -161,7 +161,7 @@ export function shapeOfExchange({ status, sent, received, query = [] }: Exchange
 }
 
 /** JSON, formulario o multipart. De otro texto no sale nada: podría ser el dato mismo. */
-function parseBody(text: string | null | undefined, contentType: string): unknown {
+export function parseBody(text: string | null | undefined, contentType: string): unknown {
   if (!text || text.length > MAX_BODY) return undefined;
   const trimmed = text.trim();
   if (/^[[{]/.test(trimmed)) {
