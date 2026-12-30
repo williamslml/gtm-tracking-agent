@@ -27,8 +27,9 @@ const GTM: Record<StapePath, Allowlist> = {
     gtm_container_read: ['list'],
   },
   agent: {
-    gtm_auth_status: null,
-    gtm_workspace_read: ['get', 'list', 'getStatus', 'quickPreview'],
+    gtm_account_read: ['list'],
+    gtm_container_read: ['list'],
+    gtm_workspace_read: ['list', 'getStatus', 'quickPreview'],
     gtm_workspace_write: ['create', 'sync', 'resolveConflict', 'createVersion'],
     gtm_tag_read: ENTITY_READS,
     gtm_tag_write: ENTITY_WRITES,

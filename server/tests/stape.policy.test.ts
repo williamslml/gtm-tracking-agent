@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { createGateway, type Transport } from '../src/stape/gateway.js';
 import { assertAllowed, type StapePath } from '../src/stape/policy.js';
+import { createStapeTagmanager } from '../src/stape/tagmanager-facade.js';
 
 const isAllowed = (path: StapePath, server: 'gtm' | 'ga4', tool: string, args: Record<string, unknown>) => {
   try {
@@ -141,27 +142,30 @@ describe('lista permitida', () => {
     }
   });
 
-  it('solo se permiten las lecturas que el plugin usa', () => {
-    const passing = TOOLS.flatMap((tool) =>
-      ACTIONS.filter((action) => READS.has(action) && isAllowed('agent', 'gtm', tool, { action })).map(
-        (action) => `${tool}.${action}`
-      )
+  it('se permite justo lo que usa el acceso a Tag Manager, ni más ni menos', async () => {
+    const used = new Set<string>();
+    const api = createStapeTagmanager('agent', async (path, server, tool, args = {}) => {
+      assertAllowed(path, server, tool, args);
+      used.add(`${tool}.${String(args.action)}`);
+      // Sin más datos la lectura de una versión se da por incompleta: aquí solo importa lo que pide.
+      return {};
+    });
+    const target = 'accounts/1/containers/2/workspaces/3/tags/4';
+    const callAll = async (group: object): Promise<void> => {
+      for (const item of Object.values(group)) {
+        if (typeof item === 'function')
+          await item({ path: target, parent: target, requestBody: {} }).catch((error: { code?: string }) => {
+            if (error.code === 'GTM_PERMISSION_DENIED') throw error;
+          });
+        else await callAll(item as object);
+      }
+    };
+    await callAll(api);
+    const allowed = TOOLS.flatMap((tool) =>
+      ACTIONS.filter((action) => isAllowed('agent', 'gtm', tool, { action })).map((action) => `${tool}.${action}`)
     );
-    expect(passing.sort()).toEqual(
-      [
-        'gtm_built_in_variable_read.list',
-        'gtm_environment_read.list',
-        'gtm_folder_read.list',
-        ...['gtm_tag_read', 'gtm_template_read', 'gtm_trigger_read', 'gtm_variable_read'].flatMap((tool) => [
-          `${tool}.get`,
-          `${tool}.list`,
-        ]),
-        'gtm_version_header_read.list',
-        'gtm_version_read.get',
-        'gtm_version_read.live',
-        ...['get', 'getStatus', 'list', 'quickPreview'].map((action) => `gtm_workspace_read.${action}`),
-      ].sort()
-    );
+    expect(allowed.sort()).toEqual([...used].sort());
+    expect(used).toContain('gtm_container_read.list');
   });
 
   it('el camino de sincronizar solo lee', () => {
