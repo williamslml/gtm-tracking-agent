@@ -301,6 +301,7 @@ const NOT_PASSED: Partial<Record<FailureCategory, TestEvidence['status']>> = {
   unattributable: 'blocked',
   send_not_seen: 'blocked',
   preview_not_served: 'not_run',
+  page_unreachable: 'not_run',
   invalid_test: 'not_run',
   emitter_failed: 'not_run',
 };
@@ -321,6 +322,7 @@ function withBuilder(
     !waitingFor ||
     result.passed ||
     classification.category === 'external_block' ||
+    classification.category === 'page_unreachable' ||
     classification.category === 'preview_not_served'
   )
     return classification;

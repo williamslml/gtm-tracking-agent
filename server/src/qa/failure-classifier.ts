@@ -7,7 +7,7 @@
  * intentos, pasa a 'in_review' en vez de reintentar a ciegas.
  */
 import type { QASuiteResult } from '../browser/types.js';
-import { looksLikeExternalBlock } from '../browser/external-block.js';
+import { describeUnreachable, didNotAnswer, looksLikeExternalBlock } from '../browser/external-block.js';
 import { PREVIEW_NOT_SERVED } from '../browser/route-interceptor.js';
 import { PAGE_PROBLEMS_SEPARATOR } from '../browser/qa-checks.js';
 import { SEND_NOT_SEEN } from '../tracking/expectations.js';
@@ -17,6 +17,7 @@ export const MAX_RETRIES_PER_ITEM = 3;
 
 export type FailureCategory =
   | 'external_block'
+  | 'page_unreachable'
   | 'preview_not_served'
   | 'unattributable'
   | 'send_not_seen'
@@ -102,11 +103,22 @@ function classify(result: QASuiteResult, attempt: number): FailureClassification
   // Solo sobre el error de Playwright: el detalle agregado de la página (requests abortados con
   // `net::ERR_*`, recursos de Cloudflare, consola con "Forbidden") aparece en casi cualquier sitio y no
   // indica un bloqueo.
-  if (looksLikeExternalBlock(message.split(PAGE_PROBLEMS_SEPARATOR)[0]!)) {
+  const pageCause = message.split(PAGE_PROBLEMS_SEPARATOR)[0]!;
+  if (looksLikeExternalBlock(pageCause)) {
     return needsReview(
       'external_block',
-      'La página puede estar bloqueando la automatización, por ejemplo con un CAPTCHA. Compruébalo con la vista previa de GTM y apruébalo a mano.'
+      didNotAnswer(pageCause)
+        ? 'La página no respondió. Ábrela en tu navegador: si no carga, espera a que el sitio vuelva y prueba otra vez; si carga, está rechazando la automatización: compruébalo con la vista previa de GTM y apruébalo a mano.'
+        : 'La página puede estar bloqueando la automatización, por ejemplo con un CAPTCHA. Compruébalo con la vista previa de GTM y apruébalo a mano.'
     );
+  }
+
+  // Sin conexión, dirección equivocada o certificado: no hay nada que aprobar a mano.
+  const unreachable = describeUnreachable(pageCause);
+  if (unreachable) {
+    return unreachable.isTransient
+      ? retryOrGiveUp(attempt, 'page_unreachable', 'La página no abrió. Se vuelve a intentar.', unreachable.reason)
+      : needsReview('page_unreachable', unreachable.reason);
   }
 
   // El sitio carga GTM desde su propio dominio o no lo tiene en esa página: repetir no lo cambia.

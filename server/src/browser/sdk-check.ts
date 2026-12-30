@@ -1,6 +1,7 @@
 /** Comprueba en el navegador que el SDK cargue desde jsDelivr, con integridad y una sola vez. */
 import { installGtmPreview } from './route-interceptor.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
+import { pageError } from './external-block.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
 
@@ -42,7 +43,9 @@ export async function checkSdkInBrowser(
     const page = await context.newPage();
     const messages: string[] = [];
     page.on('console', (message) => messages.push(message.text()));
-    await gotoPublicUrl(page, config.baseUrl);
+    await gotoPublicUrl(page, config.baseUrl).catch((error: unknown) => {
+      throw pageError(error);
+    });
     await page
       .waitForFunction(
         () => Boolean((globalThis as { __trackingSdkVersion?: string }).__trackingSdkVersion),

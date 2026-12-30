@@ -9,6 +9,7 @@
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
 import { readDataLayer } from './datalayer.js';
 import { installLiveTrafficGuard, installWriteHold } from './live-traffic-guard.js';
+import { pageError } from './external-block.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { performInteraction } from './qa-interactions.js';
 import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
@@ -260,7 +261,9 @@ export async function observePage(
       };
     });
 
-    await gotoPublicUrl(page, baseUrl);
+    await gotoPublicUrl(page, baseUrl).catch((error: unknown) => {
+      throw pageError(error);
+    });
     await page.waitForTimeout(SETTLE_MS);
     const notes: string[] = [];
     if (consent) {
@@ -283,7 +286,8 @@ export async function observePage(
       signal?.throwIfAborted();
       try {
         await performInteraction(page, interaction);
-      } catch (error) {
+      } catch (raw) {
+        const error = pageError(raw);
         notes.push(
           `No se pudo repetir una acción (${interaction.type}): ${error instanceof Error ? error.message.split('\n')[0]!.slice(0, 160) : 'error desconocido'}. Lo de después no se observó.`
         );

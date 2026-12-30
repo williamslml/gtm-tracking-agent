@@ -11,7 +11,7 @@ import { childLogger } from '../lib/logger.js';
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
-import { looksLikeBlockPage, looksLikeExternalBlock } from './external-block.js';
+import { looksLikeBlockPage, pageError, looksLikeExternalBlock } from './external-block.js';
 import {
   releaseSession,
   sessions,
@@ -231,7 +231,7 @@ export async function findElement(
         blocked: { reason: BLOCKED_REASON },
       };
     }
-    throw error;
+    throw pageError(error);
   } finally {
     releaseSession(sessionId);
   }

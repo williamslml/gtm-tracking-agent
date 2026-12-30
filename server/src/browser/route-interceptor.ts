@@ -4,7 +4,7 @@
  * si el sitio carga GTM desde otra dirección, corre lo publicado y la prueba no vale.
  */
 import type { BrowserContext, Route } from 'playwright';
-import { looksLikeExternalBlock } from './external-block.js';
+import { describeUnreachable, looksLikeExternalBlock } from './external-block.js';
 import { PAGE_PROBLEMS_SEPARATOR } from './qa-checks.js';
 import type { ContainerQaConfig, QASuiteResult } from './types.js';
 
@@ -60,11 +60,9 @@ export async function installGtmPreview(
     missing: () => missingOf(expected),
     check: (result, ids = expected) => {
       const missing = missingOf(ids);
-      if (
-        missing.length === 0 ||
-        (!result.passed && looksLikeExternalBlock((result.error ?? '').split(PAGE_PROBLEMS_SEPARATOR)[0]!))
-      )
-        return result;
+      const cause = result.passed ? '' : (result.error ?? '').split(PAGE_PROBLEMS_SEPARATOR)[0]!;
+      // Si la página no abrió, esa es la causa.
+      if (missing.length === 0 || looksLikeExternalBlock(cause) || describeUnreachable(cause)) return result;
       const names = missing.map((id) => (id === ANY ? 'el contenedor' : id)).join(' ni ');
       const reason = `${PREVIEW_NOT_SERVED}: la página no cargó ${names} desde www.googletagmanager.com, así que no se probó la versión nueva.`;
       return {

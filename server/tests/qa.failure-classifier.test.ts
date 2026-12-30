@@ -190,6 +190,27 @@ describe('classifyFailure', () => {
     expect(classifyFailure(r, 1)).toMatchObject({ action: 'in_review', category: 'unknown' });
   });
 
+  it('una página que no abre por otra causa dice cuál y no se puede aprobar a mano', () => {
+    const offline = result({ error: 'page.goto: net::ERR_INTERNET_DISCONNECTED at https://sitio.com/' });
+    expect(classifyFailure(offline, 1)).toMatchObject({ action: 'retry', category: 'page_unreachable' });
+    expect(classifyFailure(offline, MAX_RETRIES_PER_ITEM)).toMatchObject({
+      action: 'in_review',
+      category: 'page_unreachable',
+      reason: expect.stringMatching(/conexión a internet/),
+    });
+    const expired = result({ error: 'page.goto: net::ERR_CERT_DATE_INVALID at https://sitio.com/' });
+    expect(classifyFailure(expired, 1)).toMatchObject({
+      action: 'in_review',
+      category: 'page_unreachable',
+      reason: expect.stringMatching(/certificado/),
+    });
+  });
+
+  it('un selector con una palabra de bloqueo es un elemento que no se encontró', () => {
+    const error = "locator.click: Timeout 5000ms exceeded.\nCall log:\n  - waiting for locator('#captcha')";
+    expect(classifyFailure(result({ error }), 1)).toMatchObject({ action: 'retry', category: 'selector_not_found' });
+  });
+
   describe('external_block — bloqueo externo (CAPTCHA/bot), nunca se reintenta', () => {
     const blockedMessages = [
       'Please complete the CAPTCHA to continue',

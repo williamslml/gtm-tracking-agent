@@ -6,6 +6,7 @@ import { installGtmPreview } from './route-interceptor.js';
 import { buildDataLayerMatcher, matchesDataLayerEntry, readDataLayer, waitForDataLayerEvent } from './datalayer.js';
 import type { DataLayerEvent, NetworkCall, PairedQaSuiteConfig, QaSuiteItem, QASuiteResult } from './types.js';
 import { childLogger } from '../lib/logger.js';
+import { describeUnreachable, looksLikeExternalBlock } from './external-block.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { contextOptionsFor } from './page-conditions.js';
@@ -108,7 +109,11 @@ async function runPairedSession(
         passed: false,
         expectedEvent: config.receiver.expectedEvent,
         observedDataLayer,
-        error: 'El emisor nunca disparó el evento esperado. Revisa el resultado del tag emisor para ver el detalle.',
+        // Si la página no abrió, la causa es la misma para los dos.
+        error:
+          looksLikeExternalBlock(reason) || describeUnreachable(reason)
+            ? reason
+            : 'El emisor nunca disparó el evento esperado. Revisa el resultado del tag emisor para ver el detalle.',
       },
     ];
   }

@@ -109,7 +109,7 @@ describe('scanGtmContainers', () => {
     const { launchBrowser } = fakeLauncher({ '/': { fails: true }, '/b': { onWindow: ['GTM-AAA1'] } });
     const pages = await scanGtmContainers([home, `${home}b`], { launchBrowser });
     expect(pages).toMatchObject([
-      { containerIds: [], error: 'page.goto: Timeout' },
+      { containerIds: [], error: expect.stringMatching(/^La página no respondió/) },
       { path: '/b', containerIds: ['GTM-AAA1'] },
     ]);
   });

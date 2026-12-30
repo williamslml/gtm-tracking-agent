@@ -10,6 +10,7 @@
  */
 import type { Page } from 'playwright';
 import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
+import { pageError } from './external-block.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
@@ -144,8 +145,9 @@ export async function scanGtmContainers(
           const room = Math.min(options.discoverLinks, MAX_PAGES - queue.length);
           for (const extra of pickLinkedRoutes(url, links, room)) if (!queue.includes(extra)) queue.push(extra);
         }
-      } catch (error) {
+      } catch (raw) {
         signal?.throwIfAborted();
+        const error = pageError(raw);
         results.push({
           url,
           path: new URL(url).pathname || '/',

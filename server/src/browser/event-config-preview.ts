@@ -8,6 +8,7 @@ import type { EventConfigPreviewConfig, NetworkCall, QASuiteResult } from './typ
 import { childLogger } from '../lib/logger.js';
 import { bundledSdkSource } from './bundled-sdk.js';
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
+import { pageError } from './external-block.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { captureNetwork } from './network-capture.js';
@@ -173,7 +174,8 @@ export async function runEventConfigPreview(
       } catch (error) {
         const observed = await readDataLayer(page).catch(() => []);
         const trace = ((await readSdkTrace(page)) ?? []).filter(({ id }) => isolation.owns(id)).slice(-30);
-        const message = error instanceof Error ? error.message : 'error desconocido durante el preview';
+        const cause = pageError(error);
+        const message = cause instanceof Error ? cause.message : 'error desconocido durante el preview';
         const siteNote = observed.some(isolation.isFromSite)
           ? ' Ojo: el sitio ya envía un evento con ese nombre por su cuenta; no cuenta para esta prueba.'
           : '';
