@@ -6,7 +6,7 @@ const node = ['scripts/*.mjs', 'plugin/scripts/*.mjs', 'sdk/build.cjs', '*.mjs']
 
 export default tseslint.config(
   // Lo generado y lo publicado se comprueba comparándolo con su fuente.
-  { ignores: ['plugin/server/', 'sdk/releases/'] },
+  { ignores: ['plugin/server/', 'plugin/evals/', 'sdk/dist/', 'sdk/releases/'] },
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
   js.configs.recommended,
   ...tseslint.configs.recommended,
