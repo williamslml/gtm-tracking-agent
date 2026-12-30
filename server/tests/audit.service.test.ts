@@ -78,9 +78,9 @@ describe('lo que no se pudo revisar', () => {
       warnings: ['GA4 entregó una muestra.'],
       notInGa4: [{}],
       events: [
-        { eventName: 'compra', count: 0, previousCount: 0, lastSeen: null, health: 'sin_datos', tags: [{ tagId: '1' }] },
-        { eventName: 'caido', count: 1, previousCount: 90, lastSeen: '2026-09-01', health: 'caido', tags: [] },
-        { eventName: 'bien', count: 5, previousCount: 5, lastSeen: '2026-09-13', health: 'normal', tags: [] },
+        { eventName: 'compra', count: 0, previousCount: 0, lastSeen: null, ga4Health: 'no_data', tags: [{ tagId: '1' }] },
+        { eventName: 'caido', count: 1, previousCount: 90, lastSeen: '2026-09-01', ga4Health: 'failed', tags: [] },
+        { eventName: 'bien', count: 5, previousCount: 5, lastSeen: '2026-09-13', ga4Health: 'ok', tags: [] },
       ],
     } as never);
     const report = await auditProperty(ALIAS);

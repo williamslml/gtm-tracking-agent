@@ -83,38 +83,38 @@ describe('eventos elegidos', () => {
 });
 
 describe('caídas', () => {
-  it('un evento estable está activo y sin variación', async () => {
+  it('un evento estable está correcto y sin variación', async () => {
     const report = await monitor(daily('compra', 100));
-    expect(report.events[0]).toMatchObject({ status: 'activo', health: 'normal', count: 700, previousCount: 700, variationPct: 0, since: null, lastSeen: LAST, earlySignal: null });
+    expect(report.events[0]).toMatchObject({ health: 'ok', ga4Health: 'ok', count: 700, previousCount: 700, variationPct: 0, since: null, lastSeen: LAST, earlySignal: null });
     expect(report.period).toEqual({ days: 7, startDate: '2026-09-07', endDate: LAST, previousStartDate: '2026-08-31', previousEndDate: '2026-09-06' });
     expect(report.warnings).toEqual([]);
   });
 
   it('una caída real dice desde cuándo', async () => {
     const report = await monitor(daily('compra', (day) => (day >= '2026-09-10' ? 0 : 100)));
-    expect(report.events[0]).toMatchObject({ status: 'fallido', health: 'caido', since: '2026-09-10', lastSeen: '2026-09-09', count: 300 });
+    expect(report.events[0]).toMatchObject({ health: 'failed', ga4Health: 'failed', since: '2026-09-10', lastSeen: '2026-09-09', count: 300 });
   });
 
   it('nota la caída del último día completo aunque el total de la semana se vea normal', async () => {
     const report = await monitor(daily('compra', (day) => (day === LAST ? 0 : 100)));
-    expect(report.events[0]).toMatchObject({ health: 'caido', since: LAST });
+    expect(report.events[0]).toMatchObject({ ga4Health: 'failed', since: LAST });
   });
 
   it('una baja parcial queda degradada', async () => {
     const report = await monitor(daily('compra', (day) => (day >= '2026-09-07' ? 80 : 100)));
-    expect(report.events[0]).toMatchObject({ status: 'degradado', since: '2026-09-07', variationPct: -20 });
+    expect(report.events[0]).toMatchObject({ health: 'degraded', ga4Health: 'degraded', since: '2026-09-07', variationPct: -20 });
   });
 
   it('ayer y hoy en cero no son una caída: es una señal por confirmar', async () => {
     const rows = [...daily('compra', (day) => (day === YESTERDAY ? 0 : 100)), ...daily('page_view', 1000)];
     const [event] = (await monitor(rows)).events;
-    expect(event).toMatchObject({ status: 'activo', health: 'normal', count: 700, since: null });
+    expect(event).toMatchObject({ health: 'ok', ga4Health: 'ok', count: 700, since: null });
     expect(event!.earlySignal).toMatch(/Ayer no llegó/);
   });
 
   it('si ayer no llegó nada de nada, GA4 aún no lo procesa: ni siquiera avisa', async () => {
     const report = await monitor([...daily('compra', 100, LAST), ...daily('page_view', 1000, LAST)]);
-    expect(report.events[0]).toMatchObject({ health: 'normal', earlySignal: null });
+    expect(report.events[0]).toMatchObject({ ga4Health: 'ok', earlySignal: null });
     expect(report.processingNote).toContain(LAST);
   });
 
@@ -126,37 +126,37 @@ describe('caídas', () => {
 
   it('un evento de poco volumen con un día en cero sigue normal', async () => {
     const report = await monitor(daily('compra', (day) => (day === LAST ? 0 : 2)));
-    expect(report.events[0]!.health).toBe('normal');
+    expect(report.events[0]!.ga4Health).toBe('ok');
   });
 
   it('un evento nuevo no se compara con las semanas en que no existía', async () => {
     const report = await monitor(daily('compra', (day) => (day >= '2026-09-05' ? 100 : 0)));
-    expect(report.events[0]).toMatchObject({ status: 'activo', health: 'sin_datos', since: null, note: expect.stringMatching(/historial/) });
+    expect(report.events[0]).toMatchObject({ health: 'ok', ga4Health: 'no_data', since: null, note: expect.stringMatching(/historial/) });
   });
 
   it('un evento nuevo que dejó de llegar del todo sí es una caída', async () => {
     const report = await monitor(daily('compra', (day) => (day >= '2026-09-01' && day <= '2026-09-05' ? 100 : 0)));
-    expect(report.events[0]).toMatchObject({ health: 'caido', since: '2026-09-06' });
+    expect(report.events[0]).toMatchObject({ ga4Health: 'failed', since: '2026-09-06' });
   });
 
   it.each([7, 14, 28] as const)('con %i días pide historial suficiente para la línea base', async (days) => {
     const start = daysEndingAt(YESTERDAY, 200);
     answer(start.map((day) => [day, 'compra', 100]));
     const report = await monitorProperty(link, [row('compra')], { now, days });
-    expect(report.events[0]).toMatchObject({ health: 'normal', count: days * 100 });
+    expect(report.events[0]).toMatchObject({ ga4Health: 'ok', count: days * 100 });
   });
 });
 
 describe('lo que no se puede afirmar', () => {
-  it('un evento que nunca llegó queda inactivo, nunca activo, y va antes que los normales', async () => {
+  it('un evento que nunca llegó queda sin datos, nunca correcto, y va antes que los normales', async () => {
     const report = await monitor(daily('compra', 100), ['compra', 'registro']);
     expect(report.events.map((event) => event.eventName)).toEqual(['registro', 'compra']);
-    expect(report.events[0]).toMatchObject({ status: 'inactivo', health: 'sin_datos', count: 0, lastSeen: null, variationPct: null, note: expect.stringMatching(/No llegó ninguna vez/) });
+    expect(report.events[0]).toMatchObject({ health: 'no_data', ga4Health: 'no_data', count: 0, lastSeen: null, variationPct: null, note: expect.stringMatching(/No llegó ninguna vez/) });
   });
 
   it('uno que empezó a llegar ayer no figura como que nunca llegó', async () => {
     const report = await monitor([...daily('page_view', 100), [YESTERDAY, 'registro', 5]], ['registro']);
-    expect(report.events[0]).toMatchObject({ health: 'sin_datos', lastSeen: YESTERDAY, note: expect.stringMatching(/Empezó a llegar/) });
+    expect(report.events[0]).toMatchObject({ ga4Health: 'no_data', lastSeen: YESTERDAY, note: expect.stringMatching(/Empezó a llegar/) });
   });
 
   it('avisa del muestreo, de los eventos agrupados y de una propiedad vacía', async () => {
@@ -272,21 +272,21 @@ describe('estado que junta GA4, la prueba en el sitio y las correcciones', () =>
       state.validations.compra = { outcome, reason: '', checkedVia: 'network', evidence: null, validatedAt: `${TODAY}T10:00:00.000Z`, configFingerprint };
     });
   const statusNow = async () => {
-    const { status, possibleFalseAlarm } = (await monitor(caida)).events[0]!;
-    return { status, possibleFalseAlarm };
+    const { health, possibleFalseAlarm } = (await monitor(caida)).events[0]!;
+    return { health, possibleFalseAlarm };
   };
 
   it('una baja con la prueba en verde después es una posible falsa alarma; con otra configuración no cuenta', async () => {
     expect((await statusNow()).possibleFalseAlarm).toBe(false);
     validated('passed');
-    expect(await statusNow()).toEqual({ status: 'activo', possibleFalseAlarm: true });
+    expect(await statusNow()).toEqual({ health: 'ok', possibleFalseAlarm: true });
     validated('passed', 'otra');
-    expect((await statusNow()).status).not.toBe('activo');
+    expect((await statusNow()).health).not.toBe('ok');
   });
 
-  it('una corrección abierta figura como pendiente', async () => {
+  it('una corrección abierta se marca aparte y no cambia la salud', async () => {
     updatePropertyState('sitio', (state) => void (state.corrections.compra = { startedAt: new Date().toISOString(), configFingerprint: 'x' }));
-    expect((await statusNow()).status).toBe('pendiente');
+    expect((await monitor(caida)).events[0]).toMatchObject({ correcting: true, health: 'failed' });
   });
 
   it('si GA4 recibe datos y ninguno es de lo publicado, avisa que puede ser otra propiedad', async () => {

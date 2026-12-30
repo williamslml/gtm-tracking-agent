@@ -1,19 +1,9 @@
-/** Estado de un evento publicado, con lo que dice su última prueba en el sitio y lo que llega a GA4. */
-import type { EventHealthStatus } from '../../ga4/evaluator.js';
+/** Salud de un evento publicado: lo que dice su última prueba en el sitio y lo que llega a GA4. */
 import type { CatalogCorrection, CatalogValidation } from '../../store/state.js';
-
-export const EVENT_STATUSES = ['activo', 'degradado', 'fallido', 'pendiente', 'inactivo'] as const;
-export type EventStatus = (typeof EVENT_STATUSES)[number];
+import type { EventHealth } from '../states.js';
 
 /** Una corrección sin publicar en 14 días deja de contar como abierta. */
 export const CORRECTION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
-
-export function statusFromMonitoring(health: EventHealthStatus | null | undefined): EventStatus {
-  if (health === 'normal') return 'activo';
-  if (health === 'degradado') return 'degradado';
-  if (health === 'caido') return 'fallido';
-  return 'inactivo';
-}
 
 export function isCorrectionOpen(input: {
   correction: CatalogCorrection | undefined;
@@ -28,24 +18,18 @@ export function isCorrectionOpen(input: {
   return !validation || validation.configFingerprint !== input.configFingerprint || validation.outcome === 'unavailable';
 }
 
-export function resolveEventStatus(input: {
+export function resolveEventHealth(input: {
   configFingerprint: string;
   validation?: CatalogValidation;
-  correction?: CatalogCorrection;
-  ga4?: { health: EventHealthStatus; dataUntil: string } | null;
-  now?: Date;
-}): { status: EventStatus; possibleFalseAlarm: boolean } {
-  if (isCorrectionOpen({ ...input, correction: input.correction, validation: input.validation })) {
-    return { status: 'pendiente', possibleFalseAlarm: false };
-  }
+  ga4?: { health: EventHealth; dataUntil: string } | null;
+}): { health: EventHealth; possibleFalseAlarm: boolean } {
   // Una prueba de otra configuración no dice nada de la publicada.
   const current = input.validation?.configFingerprint === input.configFingerprint ? input.validation : undefined;
-  if (current?.outcome === 'failed') return { status: 'fallido', possibleFalseAlarm: false };
-  const health = input.ga4?.health;
-  if (health === 'degradado' || health === 'caido') {
+  if (current?.outcome === 'failed') return { health: 'failed', possibleFalseAlarm: false };
+  const health = input.ga4?.health ?? 'no_data';
+  if (health === 'degraded' || health === 'failed') {
     const passedLater = current?.outcome === 'passed' && current.validatedAt.slice(0, 10) > input.ga4!.dataUntil;
-    return passedLater ? { status: 'activo', possibleFalseAlarm: true } : { status: statusFromMonitoring(health), possibleFalseAlarm: false };
+    return passedLater ? { health: 'ok', possibleFalseAlarm: true } : { health, possibleFalseAlarm: false };
   }
-  if (current?.outcome === 'passed') return { status: 'activo', possibleFalseAlarm: false };
-  return { status: statusFromMonitoring(health), possibleFalseAlarm: false };
+  return { health: current?.outcome === 'passed' ? 'ok' : health, possibleFalseAlarm: false };
 }

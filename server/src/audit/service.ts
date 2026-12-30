@@ -155,7 +155,7 @@ export async function auditProperty(propertyAlias: string, options: { scope?: Au
     const report = await attempt('Llegada de eventos a GA4', () => monitorProperty(link, rows, scope === 'all' ? {} : { only: [...watched] }));
     for (const event of report?.events ?? []) {
       const neverArrived = event.count === 0 && event.lastSeen === null;
-      if (!neverArrived && event.health !== 'caido') continue;
+      if (!neverArrived && event.ga4Health !== 'failed') continue;
       findings.push({
         rule: 'evento-no-llega-a-ga4',
         severity: 'alta',

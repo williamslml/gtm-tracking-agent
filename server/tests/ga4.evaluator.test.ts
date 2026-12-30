@@ -3,33 +3,33 @@ import { baselineOf, evaluateEventHealth } from '../src/ga4/evaluator.js';
 import { addDays, daysEndingAt, lastCompleteDay } from '../src/ga4/time.js';
 
 describe('evaluateEventHealth', () => {
-  it('mediana 0: un conteo de 0 es normal, nunca caído', () => {
-    expect(evaluateEventHealth(0, { median: 0, mad: 0, n: 3 })).toEqual({ status: 'normal', anomalousRise: false });
+  it('mediana 0: un conteo de 0 es correcto, nunca caído', () => {
+    expect(evaluateEventHealth(0, { median: 0, mad: 0, n: 3 })).toEqual({ status: 'ok', anomalousRise: false });
     expect(evaluateEventHealth(5, { median: 0, mad: 0, n: 3 }).anomalousRise).toBe(true);
   });
 
   it('sin historial suficiente no juzga, aunque el conteo sea 0', () => {
-    expect(evaluateEventHealth(0, null)).toEqual({ status: 'sin_datos', anomalousRise: false });
-    expect(evaluateEventHealth(0, { median: 100, mad: 10, n: 2 })).toEqual({ status: 'sin_datos', anomalousRise: false });
+    expect(evaluateEventHealth(0, null)).toEqual({ status: 'no_data', anomalousRise: false });
+    expect(evaluateEventHealth(0, { median: 100, mad: 10, n: 2 })).toEqual({ status: 'no_data', anomalousRise: false });
     expect(baselineOf([])).toBeNull();
   });
 
   it.each([
-    [100, 'normal'],
-    [80, 'degradado'],
-    [50, 'caido'],
-    [0, 'caido'],
+    [100, 'ok'],
+    [80, 'degraded'],
+    [50, 'failed'],
+    [0, 'failed'],
   ])('con mediana 100 y desviación 10, %i es %s', (count, status) => {
     expect(evaluateEventHealth(count, { median: 100, mad: 10, n: 3 }).status).toBe(status);
   });
 
   it('avisa de una subida fuera de lo habitual sin llamarla problema', () => {
-    expect(evaluateEventHealth(120, { median: 100, mad: 10, n: 3 })).toEqual({ status: 'normal', anomalousRise: true });
+    expect(evaluateEventHealth(120, { median: 100, mad: 10, n: 3 })).toEqual({ status: 'ok', anomalousRise: true });
   });
 
   it('un historial idéntico no convierte un cambio mínimo en caída', () => {
-    expect(evaluateEventHealth(9, { median: 10, mad: 0, n: 3 }).status).toBe('normal');
-    expect(evaluateEventHealth(5, { median: 10, mad: 0, n: 3 }).status).toBe('caido');
+    expect(evaluateEventHealth(9, { median: 10, mad: 0, n: 3 }).status).toBe('ok');
+    expect(evaluateEventHealth(5, { median: 10, mad: 0, n: 3 }).status).toBe('failed');
   });
 });
 
