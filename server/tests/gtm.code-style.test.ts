@@ -228,6 +228,22 @@ describe('secretos, datos personales y órdenes dentro del código', () => {
     expect(JSON.stringify(result)).not.toContain('clave-secreta');
   });
 
+  it('un token sin nombre delator no queda en los fragmentos', () => {
+    const tokens = [
+      'EAAGm0PX4ZCpsBAKZCx1234567890abcdef',
+      '9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c',
+      'Ab9dEf8gHi7jKl6mNo5pQr4sTu3',
+    ];
+    const result = profileScripts('tienda', {
+      tag: tokens.map((token, index) =>
+        html(`t${index}`, `<script>window.dataLayer.push({ event: 'x', k: '${token}' });</script>`)
+      ),
+    });
+    expect(result.scripts).toHaveLength(3);
+    for (const script of result.scripts) expect(script.fragments['empuja a la capa de datos']).toContain('[oculto]');
+    for (const token of tokens) expect(JSON.stringify(result)).not.toContain(token);
+  });
+
   it('scrub oculta correos, tokens y números largos sin tocar lo normal', () => {
     expect(scrub('GA4 - Evento - ver_plan')).toBe('GA4 - Evento - ver_plan');
     expect(scrub('ana@example.com llamó al 987654321')).toBe('[correo] llamó al [número]');

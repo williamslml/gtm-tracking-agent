@@ -48,12 +48,14 @@ export interface ScriptProfile {
   fragments: Record<string, string>;
 }
 
-/** Quita de un texto ajeno credenciales, correos, números largos y cadenas que parecen claves. */
-export const scrub = (text: string): string =>
+/** Quita de un texto ajeno credenciales, correos y cadenas que parecen claves. */
+const hideKeys = (text: string): string =>
   hideEmails(redactSecrets(text))
     .replace(/\b(?:sk|pk|rk|ghp|xox[abp])[-_][A-Za-z0-9_-]{10,}/g, '[oculto]')
-    .replace(/\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{20,}\b/g, '[oculto]')
-    .replace(/\d{6,}/g, '[número]');
+    .replace(/\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{20,}\b/g, '[oculto]');
+
+/** Lo mismo y, además, los números largos. */
+export const scrub = (text: string): string => hideKeys(text).replace(/\d{6,}/g, '[número]');
 
 /** Nombre ajeno que se va a guardar: saneado, y vacío si da órdenes. */
 export const cleanName = (value: string, max = 80): string =>
@@ -306,8 +308,8 @@ function fragmentOf(lines: readonly string[] | null, pattern: RegExp): string | 
   const line = lines?.find((item) => pattern.test(item))?.trim();
   if (!line) return null;
   // Con espacios o guiones sigue siendo un teléfono o un documento.
-  const clean = hideEmails(redactSecrets(line))
-    .replace(/\d(?:[ -]?\d){6,}/g, '[número]')
+  const clean = hideKeys(line)
+    .replace(/\d(?:[ -]?\d){6,}|\d{6,}/g, '[número]')
     .replace(/`/g, "'")
     .slice(0, MAX_FRAGMENT)
     .trim();
