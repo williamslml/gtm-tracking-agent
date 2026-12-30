@@ -71,7 +71,11 @@ export const xAdsProvider: TrackingProvider = {
     return {
       accountId: firstParam(payload.params, ['txn_id']),
       event: firstParam(payload.params, ['p_id']),
-      params: pick(payload.params, ['tw_sale_amount', 'tw_order_quantity', 'twclid', 'amount', 'currency', 'section']),
+      params: pick(payload.params, [
+        ...['tw_sale_amount', 'tw_order_quantity', 'twclid', 'amount', 'currency', 'section'],
+        // Distinguen dos eventos cuyo `p_id` es el mismo.
+        ...['event', 'events', 'event_id'],
+      ]),
     };
   },
   validate(hit) {

@@ -45,6 +45,27 @@ function providersForHost(hostname: string): TrackingProvider[] {
   return TRACKING_PROVIDERS.filter((provider) => hostBelongsTo(provider, hostname));
 }
 
+/**
+ * El píxel de X manda cada evento dos veces, a `t.co` y a `analytics.twitter.com`: cada par es un solo envío. Se
+ * empareja uno con uno, así dos eventos iguales siguen siendo dos.
+ */
+function withoutXTwins(hits: readonly TrackingHit[]): TrackingHit[] {
+  const unpaired = new Map<string, number>();
+  return hits.filter((hit) => {
+    if (hit.platform !== 'x_ads') return true;
+    const isShort = hostnameOf(hit.request.url) === 't.co';
+    const event = JSON.stringify([hit.accountId, hit.event, hit.params]);
+    const twin = `${!isShort} ${event}`;
+    const waiting = unpaired.get(twin) ?? 0;
+    if (waiting > 0) {
+      unpaired.set(twin, waiting - 1);
+      return false;
+    }
+    unpaired.set(`${isShort} ${event}`, (unpaired.get(`${isShort} ${event}`) ?? 0) + 1);
+    return true;
+  });
+}
+
 /** Payload acotado a un solo hit del request (para GA4 con varios en un POST). */
 function payloadForBatch(payload: ParsedPayload, batch: Record<string, string>): ParsedPayload {
   return { ...payload, params: batch, batches: [batch] };
@@ -166,7 +187,7 @@ export function analyzeTrackingRequests(
   }
 
   return {
-    hits,
+    hits: withoutXTwins(hits),
     unknownRequests: [...unknown.values()].sort((a, b) => b.count - a.count),
     knownVendors: [...known.values()].sort((a, b) => b.count - a.count),
     abortedBodies,

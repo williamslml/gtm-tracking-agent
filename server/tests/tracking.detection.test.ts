@@ -351,10 +351,18 @@ describe('checkPlatformExpectations', () => {
 });
 
 describe('X Ads', () => {
+  const tco = 'https://t.co/i/adsct?txn_id=o1234&p_id=Twitter&events=%5B%22lead%22%5D';
+  const twitter = 'https://analytics.twitter.com/1/i/adsct?txn_id=o1234&p_id=Twitter&events=%5B%22lead%22%5D';
   const hitsOf = (...urls: string[]) =>
     analyzeTrackingRequests(urls.map((url) => req({ url, resourceType: 'image' }))).hits;
 
   it('la carga de la librería no es un envío', () => {
     expect(hitsOf('https://static.ads-twitter.com/uwt.js')).toEqual([]);
+  });
+
+  it('el mismo evento hacia t.co y analytics.twitter.com es un solo envío, y dos eventos son dos', () => {
+    expect(hitsOf(tco, twitter)).toHaveLength(1);
+    expect(hitsOf(tco, twitter, twitter, tco)).toHaveLength(2);
+    expect(hitsOf(twitter, twitter)).toHaveLength(2);
   });
 });
