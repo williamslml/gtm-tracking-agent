@@ -151,4 +151,17 @@ describe('evals: los mocks dicen lo que diría el servidor', () => {
       .filter((mock) => !mock.body.includes('"simulated":"custom"'));
     expect(wrong.map((mock) => mock.place)).toEqual([]);
   });
+
+  it('la revisión general trae los mismos puntos que el servidor', () => {
+    const source = read(join(server, 'src/diagnosis/service.ts'));
+    const names = [...source.matchAll(/check\((?:service === 'gtm' \? )?'([^']+)'(?: : '([^']+)')?/g)].flatMap(
+      (match) => match.slice(1).filter(Boolean)
+    );
+    expect(names).toContain('Analytics');
+    for (const { place, answer } of answers<{ checks: Array<{ name: string }> }>('gtm_diagnose'))
+      expect(
+        answer.checks.map((item) => item.name),
+        place
+      ).toEqual(names);
+  });
 });
