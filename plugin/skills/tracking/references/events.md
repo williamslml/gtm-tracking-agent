@@ -101,5 +101,6 @@ Dos envíos son duplicados solo si la misma acción llega dos veces al mismo des
 
 - El mismo nombre de evento con otro valor de parámetro no es duplicado: es la forma normal de distinguir botones, planes o secciones.
 - Tampoco lo es el mismo evento en otra ruta. Dos rutas pueden tener el DOM igual y un contenido distinto: confirma en cada una qué elemento es y qué dice antes de juntarlas o separarlas.
+- Varios elementos que llevan a la misma acción son un solo evento, con un solo trigger y un solo tag, y un dato que dice desde cuál fue. No hagas un tag por botón.
 - A veces basta sumar el selector o la ruta nueva al trigger de un tag que ya existe, en vez de crear otro. Antes mira con `gtm_check_impact` qué más usa ese trigger: si lo comparten otros tags, crea uno propio.
 - Si el mapa del cliente trae un posible duplicado, compruébalo en el sitio antes de pausar algo.

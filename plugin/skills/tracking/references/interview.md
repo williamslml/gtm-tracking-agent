@@ -16,7 +16,7 @@ Las preguntas que las reglas ya exigen siguen igual: cuál SDK usar, el permiso 
 
 - Cliente nuevo, o con varios contenedores y subdominios: una sola ronda con todo lo que se pueda preguntar a la vez. Solo abre otra lo que depende de una respuesta, como las webs de los contenedores que dijo que son suyos.
 - No pidas ID que las herramientas listan: ofrece por nombre y dominio. Si la persona da un ID o una dirección, úsalos.
-- Cuando se pueda, dos a cuatro opciones concretas, la recomendada primero y con su motivo en pocas palabras.
+- Cuando se pueda, dos a cuatro opciones concretas, la recomendada primero y con su motivo en pocas palabras. Cada una se elige tal cual: «solo uno», sin decir cuál, obliga a preguntar otra vez.
 - Repregunta solo si la respuesta abre una duda nueva que cumple las tres condiciones.
 - **Respuesta a medias:** usa lo que sirve y pide una sola vez lo que todavía bloquea.
 - **Respuesta que no sirve o sin acceso:** di qué no sirvió y cómo resolverlo, con un ejemplo. No la corrijas por tu cuenta ni la guardes.
