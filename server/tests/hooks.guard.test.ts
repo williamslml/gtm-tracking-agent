@@ -143,6 +143,37 @@ describe('la herramienta Monitor también ejecuta órdenes', () => {
   });
 });
 
+describe('la carpeta .claude que no es la del usuario', () => {
+  const run = (command: string) =>
+    ['Bash', 'PowerShell'].map((tool) => decide(tool, { command })?.permissionDecision ?? 'normal');
+
+  it.each([
+    'rm -rf .claude',
+    'rm -rf ./mi-proyecto/.claude',
+    'rm -rf /srv/repo/.claude/*',
+    'Remove-Item -Recurse -Force C:\\repo\\.claude',
+    'mv mi-proyecto/.claude respaldo',
+    'cd ~/repo && rm -rf .claude',
+  ])('pregunta antes de: %s', (command) => expect(run(command)).toEqual(['ask', 'ask']));
+
+  it.each([
+    'rm -rf ~/.claude',
+    'rm -rf $HOME/.claude',
+    'rm -rf "$env:USERPROFILE/.claude"',
+    'rm -rf %USERPROFILE%\\.claude',
+    'rm -rf /c/Users/Ana/.claude',
+    'Remove-Item -Recurse C:\\Users\\Ana\\.claude',
+    'rm -rf /home/ana/.claude/*',
+    'cd ~ && rm -rf .claude',
+    'cd /home/ana; rm -rf ./.claude',
+  ])('niega la del usuario: %s', (command) => expect(run(command)).toEqual(['deny', 'deny']));
+
+  it('con la carpeta de datos dentro, se niega esté donde esté', () => {
+    const data = '/srv/repo/.claude/plugins/data/gtm-tracking-x';
+    expect(decide('Bash', { command: 'rm -rf /srv/repo/.claude' }, data)?.permissionDecision).toBe('deny');
+  });
+});
+
 describe('confirmación antes de borrar', () => {
   it('pide confirmar el borrado de versiones del plugin y ninguna otra herramienta propia', () => {
     const asked = createServer().tools.filter(({ name }) => outcome(own(name)) !== 'normal');

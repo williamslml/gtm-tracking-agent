@@ -59,9 +59,15 @@ const canBePlugin = (segment) => {
   return segment.startsWith(PLUGIN) || (known !== segment && PLUGIN.startsWith(known));
 };
 
+/** Una carpeta `.claude` sin más, y dónde está la del usuario. */
+const BARE_CLAUDE = /(?:^|\/)\.claude(?:\/\*)?$/;
+const IN_HOME =
+  /^(?:~[^/]*|\$\{?(?:env:)?(?:home|userprofile)\}?|%(?:userprofile|homepath)%|(?:[a-z]:)?\/(?:users|home)\/[^/]+|\/root)\/\.claude(?:\/\*)?$/;
+
 /**
  * Qué toca una ruta: `data` y `code` están protegidas; `parent` las contiene, así que solo importa si se borra o se
- * mueve. Las notas son de la persona y Claude puede editarlas.
+ * mueve. `folder` es un `.claude` fuera de la carpeta del usuario, como el de un proyecto, o que no se sabe dónde
+ * está. Las notas son de la persona y Claude puede editarlas.
  */
 function locate(path, dataDir) {
   const file = normal(path);
@@ -74,8 +80,13 @@ function locate(path, dataDir) {
   if (found && canBePlugin(found[2])) return found[1] === 'data' ? inData(found[3] ?? '') : 'code';
   const holds = /(?:^|\/)\.claude(?:\/\*|\/plugins(?:\/(?:\*|data|cache(?:\/([^/]+))?))?)?$/.exec(file);
   // El marketplace se llama gtm-tracking-agent; la copia de otro no contiene este plugin.
-  return holds && (holds[1] === undefined || canBePlugin(holds[1])) ? 'parent' : null;
+  if (!holds || (holds[1] !== undefined && !canBePlugin(holds[1]))) return null;
+  return BARE_CLAUDE.test(file) && !IN_HOME.test(file) ? 'folder' : 'parent';
 }
+
+const CLAUDE_FOLDER = ask(
+  'Esto borra o mueve una carpeta .claude. Si es la de tu usuario, se pierden las pruebas, los permisos y el acceso a Google del plugin. Confirma que es lo que quieres.'
+);
 
 const protectedAnswer = (kind) => (kind === 'code' ? PROTECTED_CODE : PROTECTED_DATA);
 
@@ -311,9 +322,10 @@ function decideStep(part, find) {
   const isOption = /\b(robocopy|xcopy)\b/i.test(part) ? /^[-/]\w+(:\S*)?$/ : /^-/;
   const places = kinds.filter((_kind, index) => !isOption.test(paths[index]));
   const source = places.slice(0, -1);
-  if (kinds.includes('parent') && (REMOVES.test(part) || (MOVES.test(part) && source.includes('parent'))))
-    return PROTECTED_DATA;
-  if (!kind) return null;
+  const takesAway = (holder) =>
+    kinds.includes(holder) && (REMOVES.test(part) || (MOVES.test(part) && source.includes(holder)));
+  if (takesAway('parent')) return PROTECTED_DATA;
+  if (!kind) return takesAway('folder') ? CLAUDE_FOLDER : null;
   const answer = protectedAnswer(kind);
   if (REMOVES.test(part) || MOVES.test(part) || EDITS.test(part)) return answer;
   if (COPIES.test(part)) {
@@ -357,8 +369,9 @@ function decideFiles(command, dataDir, depth = 0) {
   const { text, bodies } = takeHeredocs(expandVariables(command));
   const find = (path) => {
     const own = locate(path, dataDir);
-    if (own || folder === null || isAbsolute(path) || path.startsWith('-')) return own;
-    return locate(`${folder}/${path}`, dataDir);
+    if ((own && own !== 'folder') || folder === null || isAbsolute(path) || path.startsWith('-')) return own;
+    // La carpeta a la que se entró dice si un `.claude` suelto es el del usuario.
+    return locate(`${folder}/${path}`, dataDir) ?? own;
   };
   for (const step of stepsOf(text)) {
     for (const segment of step) {
