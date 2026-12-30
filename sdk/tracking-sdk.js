@@ -35,9 +35,7 @@
  * config, nunca lógica de DOM escrita a mano. Sin chequeo de
  * document.readyState en esos scripts: el trigger del tag de GTM ya
  * garantiza el momento de ejecución. El engine arranca apenas se ejecuta
- * este script (no espera a DOMContentLoaded): lo que depende del DOM
- * (MutationObserver) se difiere hasta que exista
- * document.body.
+ * este script, sin esperar a DOMContentLoaded.
  *
  * Versión: ver `__trackingSdkVersion`.
  * ============================================================================
@@ -1076,7 +1074,6 @@
       _recentClicks: {},
       _watchingRoutes: false,
       _heldInitial: null,
-      _observerPending: false,
       _lastStorageChange: null,
       _flows: {},
       _flowTimer: null,
@@ -1210,20 +1207,6 @@
         if (text === null || USES_NETWORK.test(text)) this._setupNetworkInterception();
       },
 
-      _ensureObserver: function () {
-        if (this._observer || this._observerPending) return;
-        var self = this;
-        if (document.body) {
-          this._setupMutationObserver();
-          return;
-        }
-        this._observerPending = true;
-        document.addEventListener('DOMContentLoaded', function () {
-          self._observerPending = false;
-          self._setupMutationObserver();
-        });
-      },
-
       /**
        * Las señales que se cumplen solas al registrar (la vista de la página actual) esperan a que
        * se repitan los clics anteriores al arranque. Sin esto, un recorrido que empieza con un clic
@@ -1265,7 +1248,7 @@
 
         try {
           if (isMultiTrigger && config.triggers && config.triggers.length > 0) {
-            this._ensureObserver();
+            this._setupMutationObserver();
             this._registerMultiTrigger(config);
           } else {
             if (config.steps && config.steps.length > 0) this._registerFlow(config);
@@ -1293,7 +1276,7 @@
           !includes(NETWORK_TRIGGERS, config.trigger) &&
           (config.trigger === 'element-visible' || !includes(SELF_OBSERVED_TRIGGERS, config.trigger))
         ) {
-          this._ensureObserver();
+          this._setupMutationObserver();
         }
 
         if (!includes(DELEGATABLE_TRIGGERS, config.trigger) && !includes(NETWORK_TRIGGERS, config.trigger)) {
@@ -1989,7 +1972,8 @@
           }
         });
 
-        this._observer.observe(document.body, { childList: true, subtree: true });
+        // El documento y no `body`: así vale desde el <head> y cuando el sitio cambia el <body> entero.
+        this._observer.observe(document, { childList: true, subtree: true });
       },
 
       /** Vincula directamente un evento a elementos que no se pueden resolver por delegación. */

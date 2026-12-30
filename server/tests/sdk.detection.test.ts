@@ -409,6 +409,29 @@ describe('SDK - detección', () => {
     await site.close();
   });
 
+  it('lo que se registra en el <head> ve la página que llega después, y también un <body> que el sitio cambia entero', async () => {
+    const site = await open({ pages: { '*': '<button id="go">Ir</button><p class="aviso">Uno</p>' } });
+    await site.page.addInitScript(() => {
+      const event = { eventType: 'custom', parameters: [{ key: 't', source: 'innerText' }] };
+      const { tracker } = window as any;
+      tracker.registerEvent({ ...event, id: 'v', name: 'visible', trigger: 'element-visible', selector: '.aviso' });
+      tracker.registerEvent({ ...event, id: 'd', name: 'doble', trigger: 'dblclick', selector: '#go' });
+    });
+    await site.go('/otra');
+    await site.page.dblclick('#go');
+    expect(await site.events()).toEqual([
+      { name: 'visible', t: 'uno' },
+      { name: 'doble', t: 'ir' },
+    ]);
+    await site.page.evaluate(() => {
+      const body = document.createElement('body');
+      body.innerHTML = '<p class="aviso">Dos</p>';
+      document.documentElement.replaceChild(body, document.body);
+    });
+    expect((await site.events()).at(-1)).toEqual({ name: 'visible', t: 'dos' });
+    await site.close();
+  });
+
   it.each([true, false])('page-view espera el contenido que lee, en cualquier fuente (spa: %s)', async (spa) => {
     const filters = { pageFilter: { enabled: false, spa } };
     const view = (id: string, rest: object) => ({
