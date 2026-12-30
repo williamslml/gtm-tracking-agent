@@ -66,10 +66,11 @@ export async function waitForTrackerRegistration(
   if (typeof id !== 'string' || id === '') return;
   await page.waitForFunction(
     (eventId: string) => {
-      const tracker = (globalThis as unknown as { tracker?: { registerEvent?: unknown; _events?: Record<string, unknown>; _flows?: Record<string, unknown> } })
+      type Registry = Record<string, unknown>;
+      const tracker = (globalThis as unknown as { tracker?: { registerEvent?: unknown; _events?: Registry; _flows?: Registry; _multiTriggerState?: Registry } })
         .tracker;
-      // Un evento con pasos se guarda como flujo, no como evento suelto.
-      return Boolean(tracker?.registerEvent && tracker._events && (tracker._events[eventId] || tracker._flows?.[eventId]));
+      // Un evento con pasos se guarda como flujo, y uno con varios disparadores, con un id por cada uno.
+      return Boolean(tracker?.registerEvent && tracker._events && (tracker._events[eventId] || tracker._flows?.[eventId] || tracker._multiTriggerState?.[eventId]));
     },
     id,
     { timeout: timeoutMs, polling: 100 }

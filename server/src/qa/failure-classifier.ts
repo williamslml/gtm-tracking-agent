@@ -10,11 +10,12 @@ import type { QASuiteResult } from '../browser/types.js';
 import { looksLikeExternalBlock } from '../browser/external-block.js';
 import { PREVIEW_NOT_SERVED } from '../browser/route-interceptor.js';
 import { PAGE_PROBLEMS_SEPARATOR } from '../browser/qa-checks.js';
+import { NOT_EMITTED_BY_CONFIG, UNATTRIBUTABLE } from '../browser/attribution.js';
 
 export const MAX_RETRIES_PER_ITEM = 3;
 
 export type FailureCategory =
-  'external_block' | 'preview_not_served' | 'selector_not_found' | 'misconfigured_trigger_or_dynamic_render' | 'empty_parameter' | 'unknown';
+  'external_block' | 'preview_not_served' | 'unattributable' | 'selector_not_found' | 'misconfigured_trigger_or_dynamic_render' | 'empty_parameter' | 'unknown';
 
 export type QaAction = 'approved' | 'retry' | 'in_review';
 
@@ -68,6 +69,14 @@ export function classifyFailure(result: QASuiteResult, attempt: number): Failure
   // El sitio carga GTM desde su propio dominio o no lo tiene en esa página: repetir no lo cambia.
   if (message.startsWith(PREVIEW_NOT_SERVED)) {
     return needsReview('preview_not_served', `${message.split(' | ')[0]!} Comprueba que sea la página correcta. Si el sitio carga GTM desde su propio dominio, pruébalo con la vista previa de GTM y apruébalo a mano.`);
+  }
+
+  // Antes que las reglas por palabras: el detalle nombra claves como "selector".
+  if (message.startsWith(UNATTRIBUTABLE)) {
+    return needsReview('unattributable', `${message.split(PAGE_PROBLEMS_SEPARATOR)[0]!} Corrígelo y vuelve a probar, o compruébalo con la vista previa de GTM y apruébalo a mano.`);
+  }
+  if (message.startsWith(NOT_EMITTED_BY_CONFIG)) {
+    return retryOrGiveUp(attempt, 'misconfigured_trigger_or_dynamic_render', 'Este tag todavía no envió el evento. Se vuelve a intentar.', message.split(PAGE_PROBLEMS_SEPARATOR)[0]!.slice(0, 400));
   }
 
   // Falla del contrato por plataforma (`tracking/expectations.ts`): el hit no apareció, o apareció sin el

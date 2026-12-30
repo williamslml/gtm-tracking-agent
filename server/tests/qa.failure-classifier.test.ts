@@ -18,6 +18,17 @@ function result(overrides: Partial<QASuiteResult>): QASuiteResult {
 }
 
 describe('classifyFailure', () => {
+  it('si no se puede atribuir el evento, queda para que lo revise la persona y no se reintenta', () => {
+    const error = 'No se puede confirmar quién envió el evento: la página registró con el id "x" una configuración que no coincide (selector).';
+    expect(classifyFailure(result({ error }), 1)).toMatchObject({ action: 'in_review', category: 'unattributable' });
+  });
+
+  it('si lo envió otro, se reintenta como un trigger que no dispara y después pide revisarlo', () => {
+    const error = 'El evento llegó al dataLayer, pero no lo envió la configuración probada: "x" se registró pero no lo envió.';
+    expect(classifyFailure(result({ error }), 1)).toMatchObject({ action: 'retry', category: 'misconfigured_trigger_or_dynamic_render' });
+    expect(classifyFailure(result({ error }), MAX_RETRIES_PER_ITEM)).toMatchObject({ action: 'in_review', reason: error });
+  });
+
   it('un request abortado o un recurso de Cloudflare en el detalle de la página no es un bloqueo externo', () => {
     const clasificacion = classifyFailure(
       result({

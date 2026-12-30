@@ -58,7 +58,7 @@ const names = (entries: unknown[]) => entries.map((entry) => (entry as { event_n
 describe('el sitio ya envía un evento con el mismo nombre', () => {
   it.each<[string, Record<string, unknown>]>([
     ['un selector que no existe', { ...own, selector: '#no-existe' }],
-    ['un pageFilter de otra ruta', { ...own, filters: { pageFilter: { enabled: true, mode: 'include', matchType: 'equals', paths: ['/otra'] } } }],
+    ['un pageFilter de otra ruta', { ...own, filters: { pageFilter: { enabled: true, mode: 'include', matchType: 'exact', paths: ['/otra'] } } }],
     ['un flujo cuyo segundo paso no ocurre', { id: 'evt_cta', name: 'cta_click', steps: [{ trigger: 'click', selector: '#btn' }, { trigger: 'click', selector: '#no-existe' }] }],
     ['un evento de ecommerce', { id: 'evt_buy', name: 'add_to_cart', trigger: 'click', selector: '#no-existe', eventType: 'ecommerce' }],
   ])('no aprueba %s', async (_case, eventConfig) => {

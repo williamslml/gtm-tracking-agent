@@ -10,6 +10,7 @@
  */
 import type { BrowserContext, Page } from 'playwright';
 import type { DataLayerEvent } from './types.js';
+import { SDK_SNAPSHOT, type SdkSnapshot } from './sdk-watch.js';
 
 // globalThis, no `window`: estas funciones se serializan y corren dentro de
 // la página (contexto DOM real), pero el proyecto no incluye la lib "dom" de
@@ -22,7 +23,7 @@ async function readCurrentDataLayer(page: Page): Promise<DataLayerEvent[]> {
  * dataLayer de cada documento que empezó a descargarse, por su hora de inicio. Un clic en un enlace
  * dispara el evento y cambia de página: sin esto, el evento desaparece antes de que la prueba lo lea.
  */
-const leavingDocuments = new WeakMap<Page, Map<number, DataLayerEvent[]>>();
+const leavingDocuments = new WeakMap<Page, Map<number, { entries: DataLayerEvent[]; sdk: SdkSnapshot | null }>>();
 
 const REMEMBER = '__qaRememberDataLayer';
 
@@ -31,12 +32,12 @@ const REMEMBER = '__qaRememberDataLayer';
  * pendiente. Repite hasta descargarse, porque los tags pueden agregar datos en ese lapso.
  */
 export async function rememberDataLayerOnLeave(context: BrowserContext, page: Page): Promise<void> {
-  const documents = new Map<number, DataLayerEvent[]>();
+  const documents = new Map<number, { entries: DataLayerEvent[]; sdk: SdkSnapshot | null }>();
   leavingDocuments.set(page, documents);
-  await context.exposeBinding(REMEMBER, ({ frame }, id: number, entries: DataLayerEvent[]) => {
-    if (frame === page.mainFrame()) documents.set(id, entries);
+  await context.exposeBinding(REMEMBER, ({ frame }, id: number, entries: DataLayerEvent[], sdk: SdkSnapshot | null) => {
+    if (frame === page.mainFrame()) documents.set(id, { entries, sdk });
   });
-  await context.addInitScript((binding) => {
+  await context.addInitScript(([binding, snapshot]) => {
     const scope = globalThis as unknown as Record<string, unknown> & {
       dataLayer?: unknown[];
       addEventListener: (type: string, listener: () => void) => void;
@@ -44,20 +45,32 @@ export async function rememberDataLayerOnLeave(context: BrowserContext, page: Pa
     if (scope.top !== scope.self) return;
     scope.addEventListener('beforeunload', () => {
       const send = () => {
-        if (scope.dataLayer) (scope[binding] as (id: number, entries: unknown[]) => void)(performance.timeOrigin, [...scope.dataLayer]);
+        if (!scope.dataLayer) return;
+        const sdk = (scope[snapshot] as (() => unknown) | undefined)?.() ?? null;
+        (scope[binding] as (id: number, entries: unknown[], sdk: unknown) => void)(performance.timeOrigin, [...scope.dataLayer], sdk);
       };
       send();
       setInterval(send, 100);
     });
-  }, REMEMBER);
+  }, [REMEMBER, SDK_SNAPSHOT] as const);
 }
 
 /** Lo que dejaron las páginas anteriores. La actual no cuenta: pudo avisar que se iba y no irse. */
-async function readPreviousPages(page: Page): Promise<DataLayerEvent[]> {
+async function readPreviousDocuments(page: Page) {
   const documents = leavingDocuments.get(page);
   if (!documents?.size) return [];
   const current = await page.evaluate(() => performance.timeOrigin);
-  return [...documents].flatMap(([id, entries]) => (id === current ? [] : entries));
+  return [...documents].flatMap(([id, left]) => (id === current ? [] : [left]));
+}
+
+async function readPreviousPages(page: Page): Promise<DataLayerEvent[]> {
+  return (await readPreviousDocuments(page)).flatMap((left) => left.entries);
+}
+
+/** Registros y decisiones del SDK en las páginas anteriores. */
+export async function readPreviousSdk(page: Page): Promise<SdkSnapshot[]> {
+  const left = await readPreviousDocuments(page).catch(() => []);
+  return left.flatMap(({ sdk }) => (sdk ? [sdk] : []));
 }
 
 /** Un `goto` de la prueba empieza de nuevo: lo anterior no cuenta para la página que se abre. */
