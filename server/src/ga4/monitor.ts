@@ -219,7 +219,7 @@ export async function monitorProperty(
   const yesterday = addDays(lastDay, 1);
   // La línea base por día de la semana necesita tres semanas antes del período.
   const start = readingStart(lastDay, days);
-  const { counts, sampled, grouped } = await readDailyEventCounts(link, start, yesterday);
+  const { counts, sampled, grouped, thresholded } = await readDailyEventCounts(link, start, yesterday);
 
   const totals = new Map<string, number>();
   for (const byDay of counts.values())
@@ -277,6 +277,10 @@ export async function monitorProperty(
   const warnings: string[] = [];
   if (sampled) warnings.push('GA4 estimó una parte de los datos con una muestra: los conteos son aproximados.');
   if (grouped) warnings.push('GA4 agrupó eventos en «(other)»: alguno puede figurar como ausente y sí estar llegando.');
+  if (thresholded)
+    warnings.push(
+      'GA4 ocultó datos de pocos usuarios para proteger su privacidad: un evento con pocas llegadas puede figurar en cero.'
+    );
   if (counts.size === 0)
     warnings.push(
       'GA4 no tiene ningún evento en el período. Revisa que sea la propiedad correcta y que el tag base esté activo.'
@@ -287,7 +291,7 @@ export async function monitorProperty(
   ) {
     // Se mira todo lo publicado: que falte un solo evento vigilado no dice nada de la propiedad.
     warnings.push(
-      'GA4 recibe datos, pero ninguno de los eventos publicados. Lo más probable es que esta no sea la propiedad de GA4 de este contenedor: compruébalo antes de buscar fallas.'
+      'GA4 recibe datos, pero ninguno de los eventos publicados. Puede que esta no sea la propiedad de GA4 de este contenedor: compruébalo antes de buscar fallas.'
     );
   } else if (propertyVariationPct !== null && propertyVariationPct <= -50) {
     warnings.push(
@@ -330,7 +334,7 @@ export async function eventTrend(link: Ga4Link, eventName: string, options: { da
   const days = options.days ?? 7;
   const lastDay = lastCompleteDay(options.now ?? new Date(), link.timezone);
   const start = readingStart(lastDay, days);
-  const { counts, sampled } = await readDailyEventCounts(link, start, addDays(lastDay, 1));
+  const { counts, sampled, grouped, thresholded } = await readDailyEventCounts(link, start, addDays(lastDay, 1));
   const byDay = counts.get(eventName) ?? new Map<string, number>();
   return {
     eventName,
@@ -338,5 +342,7 @@ export async function eventTrend(link: Ga4Link, eventName: string, options: { da
     dataUntil: lastDay,
     daily: daysEndingAt(lastDay, days * 2).map((day) => ({ day, count: byDay.get(day) ?? 0 })),
     sampled,
+    grouped,
+    thresholded,
   };
 }

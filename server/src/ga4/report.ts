@@ -102,6 +102,8 @@ export interface Ga4Rows {
   sampled: boolean;
   /** Google agrupó valores en «(other)»: puede faltar algún evento. */
   grouped: boolean;
+  /** Google ocultó filas con pocos usuarios: lo que falta no es un cero comprobado. */
+  thresholded: boolean;
   /** Se llegó al tope de filas pedido y quedaron otras. */
   truncated?: boolean;
 }
@@ -111,7 +113,7 @@ export async function runFullReport(
   request: Omit<Ga4ReportRequest, 'limit' | 'offset'>,
   maxRows = Infinity
 ): Promise<Ga4Rows> {
-  const result: Ga4Rows = { rows: [], sampled: false, grouped: false };
+  const result: Ga4Rows = { rows: [], sampled: false, grouped: false, thresholded: false };
   for (;;) {
     const report = await api.runReport({ ...request, limit: PAGE_SIZE, offset: result.rows.length });
     const page = report.rows ?? [];
@@ -123,6 +125,7 @@ export async function runFullReport(
     }
     result.sampled ||= (report.metadata?.samplingMetadatas?.length ?? 0) > 0;
     result.grouped ||= report.metadata?.dataLossFromOtherRow === true;
+    result.thresholded ||= report.metadata?.subjectToThresholding === true;
     // Sin `rowCount`, una página llena puede no ser la última.
     if (report.rowCount == null ? page.length < PAGE_SIZE : result.rows.length >= report.rowCount) return result;
     if (result.rows.length >= maxRows) return { ...result, truncated: true };
@@ -137,8 +140,8 @@ export async function readDailyEventCounts(
   link: Ga4Link,
   startDate: string,
   endDate: string
-): Promise<{ counts: Map<string, Map<string, number>>; sampled: boolean; grouped: boolean }> {
-  const { rows, sampled, grouped } = await runFullReport({
+): Promise<{ counts: Map<string, Map<string, number>> } & Pick<Ga4Rows, 'sampled' | 'grouped' | 'thresholded'>> {
+  const { rows, sampled, grouped, thresholded } = await runFullReport({
     propertyId: link.ga4PropertyId,
     dateRanges: [{ startDate, endDate }],
     dimensions: ['date', 'eventName'],
@@ -151,7 +154,7 @@ export async function readDailyEventCounts(
     byDay.set(isoDay(date), (byDay.get(isoDay(date)) ?? 0) + (metrics[0] ?? 0));
     counts.set(eventName, byDay);
   }
-  return { counts, sampled, grouped };
+  return { counts, sampled, grouped, thresholded };
 }
 
 export interface PropertyMetrics {

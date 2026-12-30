@@ -316,6 +316,20 @@ describe('lo que no se puede afirmar', () => {
     expect((await monitor([])).warnings.join(' ')).toMatch(/no tiene ningún evento/);
   });
 
+  it('avisa cuando GA4 ocultó filas con pocos usuarios, también en la tendencia', async () => {
+    answer(daily('compra', 100), { subjectToThresholding: true });
+    const report = await monitorProperty(link, [row('compra')], { now });
+    expect(report.warnings.join(' ')).toMatch(/ocultó datos de pocos usuarios/);
+    expect(await eventTrend(link, 'compra', { now })).toMatchObject({ thresholded: true, grouped: false });
+  });
+
+  it('una zona horaria mal escrita en la nota se explica', async () => {
+    answer(daily('compra', 100));
+    await expect(monitorProperty({ ...link, timezone: 'Lima' }, [row('compra')], { now })).rejects.toThrow(
+      /«Lima» no es una zona horaria.*vincular GA4/
+    );
+  });
+
   it('si bajó toda la propiedad, lo dice', async () => {
     const drop = (day: string) => (day >= '2026-09-07' ? 20 : 100);
     const report = await monitor([...daily('compra', drop), ...daily('page_view', drop)]);
