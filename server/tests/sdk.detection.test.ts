@@ -473,6 +473,35 @@ describe('SDK - detección', () => {
     await site.close();
   });
 
+  it('un evento que espera lee la respuesta o el mensaje que lo activó, no el último', async () => {
+    const custom = { eventType: 'custom' };
+    const site = await open({
+      api: { '/api/a': { body: '{"t":"A"}' }, '/api/b': { body: '{"t":"B"}' } },
+      events: [
+        {
+          ...{ ...custom, id: 'r', name: 'red', trigger: 'http-request', xhrConfig: { endpoint: '/api/a' } },
+          ...{ delayMs: 400, parameters: [param('t', 'httpResponseData', { value: 't' })] },
+        },
+        {
+          ...{ ...custom, id: 'm', name: 'mensaje', trigger: 'postmessage', postMessageConfig: { messageType: 'x' } },
+          waitFor: { source: 'attribute', targetSelector: '#go', value: 'title' },
+          parameters: [param('t', 'postMessageData', { value: 't' })],
+        },
+        { ...custom, id: 'todos', name: 'todos', emit: false, trigger: 'postmessage' },
+      ],
+    });
+    await site.page.evaluate(async () => {
+      window.postMessage({ type: 'x', t: 'uno' }, '*');
+      window.postMessage({ type: 'y', t: 'dos' }, '*');
+      await fetch('/api/a');
+      await fetch('/api/b');
+      setTimeout(() => (document.getElementById('go')!.title = 'listo'), 150);
+    });
+    const sent = Object.fromEntries((await site.events(700)).map(({ name, t }) => [name, t]));
+    expect(sent).toEqual({ red: 'a', mensaje: 'uno' });
+    await site.close();
+  });
+
   it('lo que se registra en el <head> ve la página que llega después, y también un <body> que el sitio cambia entero', async () => {
     const site = await open({ pages: { '*': '<button id="go">Ir</button><p class="aviso">Uno</p>' } });
     await site.page.addInitScript(() => {

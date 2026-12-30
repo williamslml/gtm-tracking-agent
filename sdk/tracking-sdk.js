@@ -2532,10 +2532,14 @@
           if (reason) self._note(config.id, reason);
           if (onRejected) onRejected();
         };
-        if (document.prerendering)
+        if (document.prerendering) {
+          var withSignal = this._keepSignal(config);
           return whenActivated(function () {
-            self._handleEvent(config, event, element, onRejected);
+            withSignal(function () {
+              self._handleEvent(config, event, element, onRejected);
+            });
           });
+        }
         try {
           var filters = config.filters;
           if (filters && filters.pageFilter && filters.pageFilter.enabled && !this._checkPageFilter(filters.pageFilter))
@@ -2621,14 +2625,44 @@
         this._sweepFlows();
       },
 
+      /**
+       * Mientras un evento espera puede llegar otra respuesta, otro mensaje u otro cambio. Devuelve una
+       * función que hace su trabajo con el dato que activó este evento a mano.
+       */
+      _keepSignal: function (config) {
+        var self = this;
+        var name = includes(NETWORK_TRIGGERS, config.trigger)
+          ? '_lastHTTPData'
+          : config.trigger === 'postmessage'
+            ? '_lastPostMessageData'
+            : config.trigger === 'storage-change'
+              ? '_lastStorageChange'
+              : null;
+        if (!name)
+          return function (work) {
+            return work();
+          };
+        var signal = this[name];
+        return function (work) {
+          var latest = self[name];
+          self[name] = signal;
+          try {
+            return work();
+          } finally {
+            self[name] = latest;
+          }
+        };
+      },
+
       /** `delayMs` espera un tiempo fijo; `waitFor` espera hasta que un dato exista. */
       _afterWait: function (config, element, triggerId, next, reject) {
         var self = this;
         var wait = config.waitFor;
         var delay = Math.min(Number(config.delayMs) || 0, 10000);
+        var withSignal = this._keepSignal(config);
         var run = function () {
           try {
-            next();
+            withSignal(next);
           } catch (err) {
             if (self._debug) console.warn('Tracker Exception:', err, config);
           }
@@ -2639,7 +2673,11 @@
           var poll = function () {
             var ready = false;
             try {
-              ready = !isEmpty(self._resolve(wait, element, triggerId));
+              ready = !isEmpty(
+                withSignal(function () {
+                  return self._resolve(wait, element, triggerId);
+                })
+              );
             } catch (err) {
               ready = false;
             }
