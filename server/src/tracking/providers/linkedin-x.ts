@@ -60,24 +60,22 @@ export const xAdsProvider: TrackingProvider = {
   match(request, payload) {
     const host = matchHost(X_HOSTS, hostnameOf(request.url));
     if (!host) return null;
-    const path = matchPath(['/i/adsct', '/uwt.js'], pathnameOf(request.url));
+    // `uwt.js` es la librería del píxel: no manda ningún evento.
+    if (pathnameOf(request.url).endsWith('.js')) return null;
+    const path = matchPath(['/i/adsct'], pathnameOf(request.url));
     if (!path) return null;
     const params = matchParams(payload.params, { txn_id: /^[\w]{5,}$/, p_id: /^[\w:{}.|+-]{2,}$/ });
-    const extras = path.includes('uwt.js') ? ['libreria'] : [];
-    return scoreMatch({ host, path, params, extras });
+    return scoreMatch({ host, path, params });
   },
   parse(request, payload) {
     return {
       accountId: firstParam(payload.params, ['txn_id']),
-      // La carga de `uwt.js` NO es un evento: queda sin nombre y
-      // marcada con `libreria`, para no contaminar el vocabulario de eventos.
-      event: pathnameOf(request.url).includes('uwt.js') ? null : firstParam(payload.params, ['p_id']),
+      event: firstParam(payload.params, ['p_id']),
       params: pick(payload.params, ['tw_sale_amount', 'tw_order_quantity', 'twclid', 'amount', 'currency', 'section']),
     };
   },
   validate(hit) {
     const problems: string[] = [];
-    // La carga de la librería no lleva ninguno de los dos.
     if (hit.event && !hit.accountId)
       problems.push('El envío de X Ads trae `p_id` (evento de página) pero no el Pixel ID (`txn_id`)');
     if (hit.bodyReadable && !hit.event) problems.push('El envío de X Ads no trae `p_id` (página/evento)');

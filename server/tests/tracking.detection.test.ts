@@ -349,3 +349,12 @@ describe('checkPlatformExpectations', () => {
     expect(otroEvento[0]).toMatch(/llevó otro evento/);
   });
 });
+
+describe('X Ads', () => {
+  const hitsOf = (...urls: string[]) =>
+    analyzeTrackingRequests(urls.map((url) => req({ url, resourceType: 'image' }))).hits;
+
+  it('la carga de la librería no es un envío', () => {
+    expect(hitsOf('https://static.ads-twitter.com/uwt.js')).toEqual([]);
+  });
+});
