@@ -34,8 +34,7 @@ import { connections } from '../../stape/connection.js';
 import { clientAccounts, rememberAccount } from '../../store/client-accounts.js';
 import { propertyState } from '../../store/state.js';
 import { findPropertyNote } from '../../store/properties.js';
-import { isPublicSuffix } from '../../lib/public-suffix.js';
-import { confirmSites, isOwnHost } from '../sites.js';
+import { confirmSites, newHostLines } from '../sites.js';
 import { aliasParam, assertConnected, idParam, type Registrar } from '../tool.js';
 
 const urlParam = z.string().url().max(2_000);
@@ -299,14 +298,8 @@ export function registerPropertyTools(tool: Registrar): void {
         (property, index) => containers[index]!.roles.length > 0 && !isWriteConfirmed(property, by)
       );
       for (const property of toConfirm) await assertNotedContainer(property);
-      // El host que se confirma pasa a abrirse sin preguntar: va en su propia línea, que no se recorta. Puede
-      // salir de una nota editada a mano aunque no se pida cambiar el alcance.
-      const newHosts = await Promise.all(
-        containers.map(async (_item, index) => {
-          const host = scopes[index]!.host?.replace(/^\*\./, '');
-          return host && !(await isOwnHost(host)) ? host : null;
-        })
-      );
+      // El host que se confirma pasa a abrirse sin preguntar: va en su propia línea, que no se recorta.
+      const hostLines = await Promise.all(scopes.map((scope) => newHostLines(scope.host)));
       const blocks = containers.map(({ propertyAlias, taggingStyles, ...input }, index) => {
         const property = properties[index]!;
         const styles = taggingStyles ?? property.taggingStyles;
@@ -316,11 +309,7 @@ export function registerPropertyTools(tool: Registrar): void {
           `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})`,
           `Rol: ${input.roles.map((role) => ROLE[role]).join(' y ') || 'no lo gestiona el plugin'}`,
           `Alcance: ${where}`,
-          ...(newHosts[index]
-            ? [
-                `El navegador del plugin abrirá sin preguntar: ${dialogText(newHosts[index]!, 260)}${isPublicSuffix(newHosts[index]!) ? '' : ' y sus subdominios'}`,
-              ]
-            : []),
+          ...hostLines[index]!,
           ...(input.receivesFrom?.length
             ? [`Recibe eventos de: ${input.receivesFrom.map((alias) => dialogText(alias, 80)).join(', ')}`]
             : []),

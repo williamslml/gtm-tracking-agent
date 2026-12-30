@@ -12,6 +12,8 @@ const { createServer } = await import('../src/mcp/server.js');
 const { fakeGtm, registerTestProperty } = await import('./helpers/fake-gtm.js');
 const { connections } = await import('../src/stape/connection.js');
 const { AppError } = await import('../src/lib/errors.js');
+const { getContainerRole } = await import('../src/gtm/container-roles.js');
+const { getTagPlacementPolicy } = await import('../src/gtm/tag-placement-policy.js');
 
 type Answer = (message: string) => ElicitResult | Promise<ElicitResult>;
 const accept: Answer = () => ({
@@ -89,18 +91,46 @@ describe('primera escritura', () => {
 });
 
 describe('diálogos que no se reemplazan con un parámetro', () => {
+  const split = { mode: 'split_by_type', pairs: [{ customHtmlProperty: 'sitio', listenerProperty: 'envio' }] };
   const cases: Array<[string, Record<string, unknown>]> = [
-    ['gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'] }], confirmed: true }],
-    ['gtm_set_tag_placement_policy', { mode: 'independent', confirmed: true }],
+    ['gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'] }] }],
+    ['gtm_set_tag_placement_policy', split],
   ];
-  it.each(cases)('%s no hace nada sin la respuesta de la persona', async (name, args) => {
-    await registerTestProperty();
-    const before = fakeGtm.calls.length;
-    const { call } = await connect();
-    expect((await call(name, args)).error).toBe(true);
-    expect(fakeGtm.calls.slice(before).filter((item) => !/read|get|list/.test(`${item.tool} ${item.action}`))).toEqual(
-      []
-    );
+  const register = async () => {
+    await registerTestProperty('sitio');
+    return registerTestProperty('envio');
+  };
+  const expectUntouched = async () => {
+    expect((await getContainerRole('sitio')).confirmed).toBe(false);
+    expect((await getTagPlacementPolicy()).mode).toBe('independent');
+  };
+
+  it.each(cases)('%s no guarda nada sin la respuesta de la persona', async (name, args) => {
+    await register();
+    for (const answer of [undefined, () => ({ action: 'cancel' }) as const]) {
+      const { call } = await connect(answer);
+      expect((await call(name, args)).error).toBe(true);
+      await expectUntouched();
+    }
+  });
+
+  it.each(cases)('%s no acepta un parámetro que dé la respuesta', async (name, args) => {
+    await register();
+    const { call, questions } = await connect(accept);
+    expect((await call(name, { ...args, confirmed: true })).error).toBe(true);
+    expect(questions).toEqual([]);
+    await expectUntouched();
+  });
+
+  it('separar por tipo muestra el contenedor y el alcance que se van a confirmar', async () => {
+    const sender = await register();
+    const { call, questions } = await connect(accept);
+    expect((await call('gtm_set_tag_placement_policy', split)).error).toBe(false);
+    expect(questions[0]).toContain(sender.publicId);
+    expect(questions[0]).toContain('Alcance:');
+    expect((await getContainerRole('sitio')).confirmed).toBe(true);
+    expect((await call('gtm_set_tag_placement_policy', { mode: 'independent' })).error).toBe(false);
+    expect(questions[1]).toContain('Los roles no cambian');
   });
 });
 

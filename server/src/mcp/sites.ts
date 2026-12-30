@@ -34,6 +34,18 @@ export async function isOwnHost(host: string): Promise<boolean> {
   return (await ownHosts()).some((own) => covers(own, host));
 }
 
+/**
+ * Línea del diálogo que dice qué host pasa a abrirse sin preguntar al confirmar un alcance; nada si ya se abría.
+ * Puede salir de una nota editada a mano.
+ */
+export async function newHostLines(scopeHost: string | null): Promise<string[]> {
+  const host = scopeHost?.replace(/^\*\./, '');
+  if (!host || (await isOwnHost(host))) return [];
+  return [
+    `El navegador del plugin abrirá sin preguntar: ${dialogText(host, 260)}${isPublicSuffix(host) ? '' : ' y sus subdominios'}`,
+  ];
+}
+
 /** Un `goto` se lee sin base, como lo hace el navegador: con ella, `https:otro.sitio` parecería propio. */
 export function visitedUrls(
   baseUrl: string,

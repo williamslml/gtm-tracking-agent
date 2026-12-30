@@ -3,12 +3,14 @@ import { publishVersions } from '../../approval/publish.js';
 import { explainRollback, prepareRelease, releaseHistory, reviewRelease } from '../../approval/release.js';
 import { syncPublished } from '../../catalog/published.js';
 import { onPublished } from '../../requirements/index.js';
-import { getContainerRole } from '../../gtm/container-roles.js';
+import { describeScopeText, getContainerRole } from '../../gtm/container-roles.js';
 import { listEventContracts, recordEventContract } from '../../gtm/contracts.js';
-import { getTagPlacementPolicy, setTagPlacementPolicy } from '../../gtm/tag-placement-policy.js';
+import { getTagPlacementPolicy, planTagPlacement, setTagPlacementPolicy } from '../../gtm/tag-placement-policy.js';
 import { QA_VERSION_PREFIX } from '../../gtm/versions.js';
-import { dialogText } from '../../lib/dialog.js';
-import { aliasParam, idParam, workspaceParam, type Registrar } from '../tool.js';
+import { containerLabel, dialogText } from '../../lib/dialog.js';
+import { withProcessLock } from '../../lib/process-lock.js';
+import { aliasParam, assertConnected, idParam, workspaceParam, type Registrar } from '../tool.js';
+import { newHostLines } from '../sites.js';
 import * as gtm from '../tools/gtm.tools.js';
 
 const versionParam = z.string().regex(/^(0|[1-9]\d*)$/, 'Usa el número de la versión.');
@@ -184,20 +186,33 @@ export function registerVersionTools(tool: Registrar): void {
     },
     access: 'local',
     idempotent: true,
-    run: async (input, { ask, email }) => {
+    run: async (input, { ask, email, signal }) => {
       const by = await email();
-      const lines = (input.pairs ?? []).map(
-        (pair) =>
-          `- ${dialogText(pair.customHtmlProperty, 80)} construye los eventos y ${dialogText(pair.listenerProperty, 80)} los envía a las plataformas`
-      );
-      await ask({
-        message:
-          input.mode === 'independent'
-            ? 'Cada contenedor construirá y enviará sus propios eventos.'
-            : ['Se separarán los tags y se confirmarán estos roles:', ...lines].join('\n'),
-        confirm: 'Aplicar este cambio',
-      });
-      return setTagPlacementPolicy(input, by);
+      let message =
+        'Se quita la separación por tipo. Los roles no cambian; se cambian con gtm_confirm_container_roles.';
+      if (input.mode === 'split_by_type') {
+        const aliases = (input.pairs ?? []).flatMap((pair) => [pair.customHtmlProperty, pair.listenerProperty]);
+        const properties = await Promise.all(aliases.map(assertConnected));
+        const { pairs, roles } = await planTagPlacement(input);
+        const blocks = await Promise.all(
+          properties.map(async (property, index) =>
+            [
+              `Propiedad: ${dialogText(aliases[index]!, 80)} (${containerLabel(property)})`,
+              `Alcance: ${dialogText(describeScopeText(roles.scopes[index]!), 300)}`,
+              ...(await newHostLines(roles.scopes[index]!.host)),
+            ].join('\n')
+          )
+        );
+        const lines = pairs.map(
+          (pair) =>
+            `- ${dialogText(pair.customHtmlProperty, 80)} construye los eventos y ${dialogText(pair.listenerProperty, 80)} los envía a las plataformas`
+        );
+        message = [['Se separarán los tags y se confirmarán estos roles:', ...lines].join('\n'), ...blocks].join(
+          '\n\n'
+        );
+      }
+      await ask({ message, confirm: 'Aplicar este cambio' });
+      return withProcessLock('container-roles', () => setTagPlacementPolicy(input, by), { signal });
     },
   });
 }
