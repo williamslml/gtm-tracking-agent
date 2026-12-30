@@ -1,6 +1,6 @@
 /** Archivos del plugin: escritura atómica, concurrencia, estado dañado y evidencias. */
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -50,6 +50,46 @@ describe('escritura atómica', () => {
       })
     ).toThrow('falló');
     expect(existsSync(lock)).toBe(false);
+  });
+
+  it('una sesión lenta no suelta el turno que ya tomó otra', () => {
+    const lock = dataPath('locks', 'prueba.turn');
+    withFileTurn('prueba', () => {
+      rmSync(lock, { recursive: true });
+      mkdirSync(lock);
+      writeFileSync(join(lock, 'otra-sesion'), '');
+    });
+    expect(readdirSync(lock)).toEqual(['otra-sesion']);
+  });
+
+  it('varios procesos que encuentran un turno abandonado no entran a la vez', async () => {
+    const script = dataPath('turno.mjs');
+    mkdirSync(dataPath('locks', 'prueba.turn'), { recursive: true });
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(dataPath('locks', 'prueba.turn'), old, old);
+    buildSync({
+      entryPoints: [source('store/atomic-file.ts')],
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      outfile: dataPath('atomic.mjs'),
+    });
+    writeFileSync(dataPath('cuenta'), '0');
+    writeFileSync(
+      script,
+      `import { readFileSync, writeFileSync } from 'node:fs';
+       import { withFileTurn } from ${JSON.stringify(pathToFileURL(dataPath('atomic.mjs')).href)};
+       const file = ${JSON.stringify(dataPath('cuenta'))};
+       for (let i = 0; i < 20; i++)
+         withFileTurn('prueba', () => {
+           const value = Number(readFileSync(file, 'utf8'));
+           Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2);
+           writeFileSync(file, String(value + 1));
+         });`
+    );
+    await Promise.all([1, 2, 3].map(() => run(process.execPath, [script], { env: process.env })));
+    expect(readFileSync(dataPath('cuenta'), 'utf8')).toBe('60');
+    expect(readdirSync(dataPath('locks'))).toEqual([]);
   });
 
   it('dos procesos que cambian el estado a la vez no pierden ningún cambio', async () => {

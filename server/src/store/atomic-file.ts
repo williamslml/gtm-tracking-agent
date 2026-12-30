@@ -3,7 +3,18 @@
  * dos sesiones de Claude abren cada una su servidor MCP sobre los mismos archivos.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { dataPath } from '../lib/data-dir.js';
 import { AppError } from '../lib/errors.js';
@@ -15,24 +26,76 @@ const heldHere = new Set<string>();
 
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
 
+const ageOf = (path: string) => Date.now() - (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+
+/** Con una marca dentro, quien soltó o retiró el turno por lentitud no puede borrar el de otro. */
+function takeTurn(lock: string, mark: string): void {
+  mkdirSync(lock);
+  try {
+    writeFileSync(join(lock, mark), '');
+  } catch (error) {
+    // Alguien lo retiró en ese instante: hay que pedirlo otra vez.
+    if (codeOf(error) === 'ENOENT') throw Object.assign(new Error('El turno se retiró.'), { code: 'EEXIST' });
+    rmSync(lock, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+function releaseTurn(lock: string, mark: string): void {
+  try {
+    rmSync(join(lock, mark));
+    rmdirSync(lock);
+  } catch {
+    // Ya es de otra sesión, o vence solo.
+  }
+}
+
+/** Aparta un turno abandonado. Una sola sesión a la vez lo decide, y vuelve a mirar antes de apartarlo. */
+function retireStaleTurn(lock: string): void {
+  const guard = `${lock}.retiro`;
+  try {
+    mkdirSync(guard);
+  } catch {
+    if (ageOf(guard) > STALE_MS) rmSync(guard, { recursive: true, force: true });
+    return;
+  }
+  try {
+    if (ageOf(lock) <= STALE_MS) return;
+    const retired = `${lock}.${randomUUID()}`;
+    renameSync(lock, retired);
+    rmSync(retired, { recursive: true, force: true });
+  } catch {
+    // Windows puede tenerlo abierto un instante: se intenta en la vuelta siguiente.
+  } finally {
+    rmSync(guard, { recursive: true, force: true });
+  }
+}
+
 /** `run` debe ser breve y síncrono: mientras dura, las otras sesiones esperan. */
 export function withFileTurn<T>(name: string, run: () => T): T {
   if (heldHere.has(name)) return run();
   const lock = dataPath('locks', `${name}.turn`);
   mkdirSync(dirname(lock), { recursive: true });
+  const mark = randomUUID();
   const deadline = Date.now() + WAIT_MS;
   for (;;) {
     try {
-      mkdirSync(lock);
+      takeTurn(lock, mark);
       break;
     } catch (error) {
       // Windows responde EPERM mientras otro proceso borra la misma carpeta.
       if (codeOf(error) !== 'EEXIST' && codeOf(error) !== 'EPERM') throw error;
-      const age = Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-      if (age > STALE_MS) rmSync(lock, { recursive: true, force: true });
-      else if (Date.now() > deadline)
+      if (Date.now() > deadline) {
+        if (codeOf(error) === 'EPERM' && !statSync(lock, { throwIfNoEntry: false }))
+          throw new AppError(
+            'CONFIG_ERROR',
+            `No hay permiso para escribir en ${dirname(lock)}. Revisa los permisos de esa carpeta e inténtalo nuevamente.`,
+            { cause: error }
+          );
         throw new AppError('BUSY', 'Otra sesión de Claude está guardando datos. Inténtalo nuevamente.');
-      else Atomics.wait(pause, 0, 0, 15);
+      }
+      if (ageOf(lock) > STALE_MS) retireStaleTurn(lock);
+      Atomics.wait(pause, 0, 0, 15);
     }
   }
   heldHere.add(name);
@@ -40,7 +103,7 @@ export function withFileTurn<T>(name: string, run: () => T): T {
     return run();
   } finally {
     heldHere.delete(name);
-    rmSync(lock, { recursive: true, force: true });
+    releaseTurn(lock, mark);
   }
 }
 
@@ -81,7 +144,14 @@ export function writeTextAtomic(file: string, text: string): void {
   mkdirSync(dirname(file), { recursive: true });
   const temporary = join(dirname(file), `.${randomUUID()}.tmp`);
   try {
-    writeFileSync(temporary, text, { encoding: 'utf8', mode: 0o600 });
+    const handle = openSync(temporary, 'w', 0o600);
+    try {
+      writeFileSync(handle, text, 'utf8');
+      // Sin esto, un corte de luz puede dejar el archivo definitivo vacío.
+      fsyncSync(handle);
+    } finally {
+      closeSync(handle);
+    }
     for (let attempt = 0; ; attempt++) {
       try {
         renameSync(temporary, file);
