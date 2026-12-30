@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GtmClient, type GtmPropertyRecord } from '../src/gtm/client.js';
-import { createGateway, type Transport } from '../src/stape/gateway.js';
+import { createGateway, reconnectError, type Transport } from '../src/stape/gateway.js';
 import { createStapeTagmanager } from '../src/stape/tagmanager-facade.js';
 
 const property = { accountId: '10', containerId: '20' } as unknown as GtmPropertyRecord;
@@ -126,6 +126,19 @@ describe('Tag Manager sobre Stape', () => {
   it('conserva la clasificación de errores que usa GtmClient', async () => {
     const { client } = setup(() => ({ isError: true, content: [{ type: 'text', text: '404 not found' }] }));
     await expect(client.listTags(property, '3')).rejects.toMatchObject({ code: 'GTM_NOT_FOUND' });
+  });
+
+  it('lo que ya explica la salida llega tal cual', async () => {
+    const reconnect = reconnectError('gtm');
+    const client = new GtmClient(createStapeTagmanager('agent', async () => Promise.reject(reconnect)));
+    await expect(client.listTags(property, '3')).rejects.toBe(reconnect);
+  });
+
+  it('lo que respondió Google llega resumido, sin IDs ni nombres internos', async () => {
+    const { client } = setup(() => ({ isError: true, content: [{ type: 'text', text: 'Invalid name' }] }));
+    const error = await client.listTags(property, '3').catch((reason: unknown) => reason as Error);
+    expect((error as Error).message).toContain('«Invalid name»');
+    expect((error as Error).message).not.toMatch(/listTags/);
   });
 
   it('rechaza rutas que no son de Tag Manager', async () => {

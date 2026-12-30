@@ -3,6 +3,7 @@
  * cuota, y lecturas simultáneas compartidas (ver stape/gateway.ts, scheduler.ts, retry.ts).
  * La lista permitida (policy.ts) no cambia: se comprueba que sigue mandando.
  */
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GtmClient, type GtmPropertyRecord } from '../src/gtm/client.js';
 import { createGateway, type ToolResult, type Transport } from '../src/stape/gateway.js';
@@ -170,6 +171,54 @@ describe('cuota: espera y reintento', () => {
   });
 });
 
+describe('respuestas de Stape', () => {
+  const only = (transport: Transport) => createGateway(transport, { sleep: async () => undefined });
+  const lost = () => new McpError(ErrorCode.RequestTimeout, 'Request timed out');
+
+  it('si se pierde la respuesta de una creación, no invita a repetirla a ciegas', async () => {
+    for (const error of [lost(), new TypeError('fetch failed')]) {
+      const transport = vi.fn<Transport>(async () => Promise.reject(error));
+      await expect(only(transport)('agent', 'gtm', 'gtm_tag_write', { action: 'create' })).rejects.toMatchObject({
+        code: 'GTM_API_ERROR',
+        retryable: false,
+        message: expect.stringMatching(/no se sabe si el cambio quedó hecho\. Revisa .* antes de repetirlo/),
+      });
+      expect(transport).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('si se pierde la de una lectura, se puede repetir', async () => {
+    const call = only(async () => Promise.reject(lost()));
+    await expect(call('agent', 'gtm', 'gtm_tag_read', { action: 'list' })).rejects.toMatchObject({ retryable: true });
+    await expect(call('agent', 'ga4', 'run_report')).rejects.toMatchObject({ code: 'GA4_API_ERROR', retryable: true });
+  });
+
+  it('un rechazo de Stape no deja la duda', async () => {
+    const call = only(async () => Promise.reject(new McpError(ErrorCode.InvalidParams, 'name is required')));
+    await expect(call('agent', 'gtm', 'gtm_tag_write', { action: 'create' })).rejects.toMatchObject({
+      message: expect.not.stringMatching(/no se sabe/),
+      cause: expect.stringContaining('name is required'),
+    });
+  });
+
+  it.each([
+    ["Tag 'quota' not found", 'GTM_NOT_FOUND'],
+    ['Trigger 429 not found', 'GTM_NOT_FOUND'],
+    ['Container 403 is invalid', 'GTM_API_ERROR'],
+    ['{"error":{"code":429}}', 'GTM_QUOTA_EXCEEDED'],
+    ['Request failed with status code 429', 'GTM_QUOTA_EXCEEDED'],
+    ["Quota exceeded for quota metric 'Queries'", 'GTM_QUOTA_EXCEEDED'],
+    ['Error 409: conflict', 'GTM_CONFLICT'],
+    ['HTTP 403 Forbidden', 'GTM_PERMISSION_DENIED'],
+  ])('clasifica «%s» como %s', async (text, code) => {
+    const call = createGateway(async () => fail(text), {
+      sleep: async () => undefined,
+      retry: { ...DEFAULT_RETRY_POLICY, maxAttempts: 1 },
+    });
+    await expect(call('agent', 'gtm', 'gtm_tag_read', { action: 'get' })).rejects.toMatchObject({ code });
+  });
+});
+
 describe('concurrencia acotada', () => {
   function slowTransport(delayMs = 5) {
     const state = { active: 0, peak: 0, calls: 0 };
@@ -282,6 +331,36 @@ describe('lecturas simultáneas compartidas', () => {
 
     await call('agent', 'gtm', 'gtm_tag_read', { action: 'list', page: 1 });
     expect(transport).toHaveBeenCalledTimes(2);
+  });
+
+  it('lo que se lee durante un cambio o después nunca es lo de antes', async () => {
+    let value = 'viejo';
+    const release: Array<() => void> = [];
+    const call = createGateway(async (_server, _tool, args) => {
+      if (args.action === 'update') {
+        await tick();
+        value = 'nuevo';
+        return ok({});
+      }
+      const seen = value;
+      await new Promise<void>((resolve) => release.push(resolve));
+      return ok(seen);
+    });
+    const read = () => call('agent', 'gtm', 'gtm_tag_read', { action: 'list' });
+
+    const before = read();
+    await tick();
+    const write = call('agent', 'gtm', 'gtm_tag_write', { action: 'update', tagId: '1' });
+    const during = read();
+    await write;
+    const after = read();
+    const same = read();
+    await tick();
+    expect(release).toHaveLength(3);
+    release.forEach((resolve) => resolve());
+    await Promise.all([before, during]);
+    expect(await after).toBe('nuevo');
+    expect(await same).toBe('nuevo');
   });
 
   it('lecturas con parámetros distintos y escrituras nunca se comparten', async () => {

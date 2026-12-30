@@ -4,7 +4,7 @@
  */
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { AppError, type AppErrorCode } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
@@ -57,8 +57,10 @@ const sendToStape: Transport = async (server, tool, args) => {
 
   const provider = new StoredOAuthProvider(server, NO_REDIRECT);
   const client = new Client({ name: 'gtm-tracking-agent', version: '1.0.0' });
+  let isSent = false;
   try {
     await client.connect(new StreamableHTTPClientTransport(stapeServerUrl(server), { authProvider: provider }));
+    isSent = true;
     return (await client.callTool({ name: tool, arguments: args })) as ToolResult;
   } catch (error) {
     // El SDK pide autorizar de nuevo cuando ni renovando consigue acceso.
@@ -70,15 +72,28 @@ const sendToStape: Transport = async (server, tool, args) => {
       });
       throw reconnectError(server);
     }
+    if (!isSent && !(error instanceof AppError)) {
+      throw new AppError(
+        'EXTERNAL_SERVICE_ERROR',
+        'No se pudo conectar con Google mediante Stape, así que no se hizo nada. Revisa tu conexión a internet e inténtalo nuevamente.',
+        { retryable: true, cause: error }
+      );
+    }
     throw error;
   } finally {
     await client.close().catch(() => undefined);
   }
 };
 
+/** El número puede ser parte de un nombre o de un ID: solo cuenta como estado al comienzo o después de decirlo. */
+const hasStatus = (text: string, status: string) =>
+  new RegExp(`(?:^\\W*|\\b(?:status|code|http|error)\\b[^\\d\\n]{0,20})${status}\\b`, 'i').test(text);
+const QUOTA = /\bquota\b|rate[ -]?limit|too many requests|RESOURCE_EXHAUSTED/i;
+
 function toolError(server: StapeServer, text: string): AppError {
   const prefix = server === 'gtm' ? 'GTM' : 'GA4';
-  if (/\b429\b|quota|rate limit/i.test(text)) {
+  // Los nombres vienen entre comillas: un tag «quota» que no existe no es un límite.
+  if (hasStatus(text, '429') || QUOTA.test(text.replace(/(['"`])[^'"`\n]{1,200}\1/g, ''))) {
     return new QuotaError(
       `${prefix}_QUOTA_EXCEEDED` as 'GTM_QUOTA_EXCEEDED' | 'GA4_QUOTA_EXCEEDED',
       'Se alcanzó el límite de consultas. Espera un momento e inténtalo nuevamente.',
@@ -87,11 +102,11 @@ function toolError(server: StapeServer, text: string): AppError {
     );
   }
   const [suffix, message] =
-    server === 'gtm' && /\b409\b|conflict|fingerprint/i.test(text)
+    server === 'gtm' && (hasStatus(text, '409') || /conflict|fingerprint/i.test(text))
       ? (['CONFLICT', 'Alguien cambió este elemento en GTM. Vuelve a leerlo e inténtalo nuevamente.'] as const)
-      : /\b40[13]\b|permission|forbidden|unauthori[sz]ed|insufficient/i.test(text)
+      : hasStatus(text, '40[13]') || /permission|forbidden|unauthori[sz]ed|insufficient/i.test(text)
         ? (['PERMISSION_DENIED', 'Tu cuenta de Google no tiene permiso para esta operación.'] as const)
-        : /\b404\b|not found/i.test(text)
+        : hasStatus(text, '404') || /not found/i.test(text)
           ? (['NOT_FOUND', 'No se encontró el elemento en Google.'] as const)
           : (['API_ERROR', 'Google no pudo completar la operación. Inténtalo nuevamente.'] as const);
   return new AppError(`${prefix}_${suffix}` as AppErrorCode, message, { retryable: false, cause: text.slice(0, 500) });
@@ -100,6 +115,24 @@ function toolError(server: StapeServer, text: string): AppError {
 /** Stape puede cambiar el nombre de sus herramientas sin aviso. */
 const isMissingTool = (error: unknown) =>
   error instanceof McpError && error.code === ErrorCode.InvalidParams && /tool .* not found/i.test(error.message);
+
+/** Stape contestó que no: el cambio no llegó a hacerse. */
+const wasRejected = (error: unknown): error is Error =>
+  (error instanceof McpError &&
+    [ErrorCode.InvalidParams, ErrorCode.InvalidRequest, ErrorCode.MethodNotFound].includes(error.code)) ||
+  (error instanceof StreamableHTTPError && (error.code ?? 0) >= 400 && (error.code ?? 0) < 500);
+
+/** La respuesta se perdió. Repetir una creación a ciegas la duplicaría. */
+function noResponse(server: StapeServer, args: Record<string, unknown>, error: unknown): AppError {
+  const isSafe = isRetrySafe(server, args);
+  return new AppError(
+    server === 'gtm' ? 'GTM_API_ERROR' : 'GA4_API_ERROR',
+    isSafe
+      ? 'Google no respondió a tiempo. Inténtalo nuevamente en un momento.'
+      : 'Google no respondió a tiempo y no se sabe si el cambio quedó hecho. Revisa cómo está en Tag Manager antes de repetirlo.',
+    { retryable: isSafe, cause: error }
+  );
+}
 
 function parse(server: StapeServer, result: ToolResult): unknown {
   const text = (result.content ?? [])
@@ -170,6 +203,9 @@ export function createGateway(transport: Transport = sendToStape, options: Gatew
             `Stape ya no ofrece la herramienta "${tool}". Actualiza el plugin; si ya tienes la última versión, avisa a quien lo mantiene.`
           );
         }
+        if (!(error instanceof AppError)) {
+          throw wasRejected(error) ? toolError(server, error.message) : noResponse(server, args, error);
+        }
         if (!(error instanceof QuotaError)) throw error;
         if (!retryable) throw quotaGiveUpError(server, error, false);
         const delay = backoffDelay(tries, error.retryAfterMs, policy, random);
@@ -192,12 +228,19 @@ export function createGateway(transport: Transport = sendToStape, options: Gatew
 
   return async (path, server, tool, args = {}) => {
     assertAllowed(path, server, tool, args);
-    if (!isReadOnly(args)) return attempt(path, server, tool, args);
+    if (!isReadOnly(args)) {
+      // Una lectura que empezó antes del cambio no sirve a quien pregunta durante el cambio ni después.
+      reads.clear();
+      return attempt(path, server, tool, args).finally(() => reads.clear());
+    }
     const key = JSON.stringify([path, server, tool, args]);
     let shared = reads.get(key);
     if (!shared) {
-      shared = attempt(path, server, tool, args).finally(() => reads.delete(key));
-      reads.set(key, shared);
+      const own = attempt(path, server, tool, args).finally(() => {
+        if (reads.get(key) === own) reads.delete(key);
+      });
+      shared = own;
+      reads.set(key, own);
     }
     // Copia: quien la recibe puede modificarla sin afectar a los demás.
     return structuredClone(await shared);
