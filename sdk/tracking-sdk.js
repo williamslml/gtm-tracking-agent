@@ -124,18 +124,26 @@
     return result;
   }
 
+  var DIACRITICS = 'àáâãäåòóôõöøèéêëðçìíîïùúûüñšÿýž';
+  var ASCII = 'aaaaaaooooooeeeeeciiiiuuuunsyyz';
+
+  function withoutDiacritics(text) {
+    var out = '';
+    for (var i = 0; i < text.length; i++) {
+      var idx = DIACRITICS.indexOf(text.charAt(i));
+      out += idx !== -1 ? ASCII.charAt(idx) : text.charAt(i);
+    }
+    return out;
+  }
+
   /** Convierte a snake_case (ej. 'Mi Evento' -> 'mi_evento'), sin diacríticos. */
   function toSnakeCase(str) {
     if (!str) return '';
-    var lower = str.toLowerCase().trim();
+    var lower = withoutDiacritics(str.toLowerCase().trim());
     var result = '';
     var lastWasSeparator = false;
-    var diacritics = 'àáâãäåòóôõöøèéêëðçìíîïùúûüñšÿýž';
-    var ascii = 'aaaaaaooooooeeeeeciiiiuuuunsyyz';
     for (var i = 0; i < lower.length; i++) {
       var ch = lower[i];
-      var idx = diacritics.indexOf(ch);
-      if (idx !== -1) ch = ascii[idx];
       if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
         result += ch;
         lastWasSeparator = false;
@@ -233,19 +241,7 @@
 
   /** Carácter que puede pegarle a un código de moneda sin ser parte de la misma palabra. */
   function isCurrencyBoundary(ch) {
-    return (
-      ch === ' ' ||
-      ch === '.' ||
-      ch === ',' ||
-      ch === '/' ||
-      ch === '(' ||
-      ch === ')' ||
-      ch === '-' ||
-      ch === ':' ||
-      ch === ';' ||
-      ch === '+' ||
-      (ch >= '0' && ch <= '9')
-    );
+    return /[ .,/():;+\d-]/.test(ch);
   }
 
   /**
@@ -322,16 +318,9 @@
       trimmed = sinMoneda;
     }
 
-    for (var i = 0; i < trimmed.length; i++) {
-      var ch = trimmed.charAt(i);
-      if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) return value;
-    }
+    if (/[a-z]/i.test(trimmed)) return value;
     if (hasSeveralFigures(trimmed)) return value;
-    var digitsOnly = '';
-    for (var j = 0; j < trimmed.length; j++) {
-      var c = trimmed.charAt(j);
-      if ((c >= '0' && c <= '9') || c === '.' || c === ',') digitsOnly += c;
-    }
+    var digitsOnly = trimmed.replace(/[^\d.,]/g, '');
     if (digitsOnly.length === 0) return value;
 
     var lastDot = digitsOnly.lastIndexOf('.');
@@ -396,15 +385,7 @@
     } else if (!ID_FIELDS[lowerKey]) {
       result = result.toLowerCase();
     }
-    var deaccented = '';
-    var diacritics = 'àáâãäåòóôõöøèéêëðçìíîïùúûüñšÿýž';
-    var ascii = 'aaaaaaooooooeeeeeciiiiuuuunsyyz';
-    for (var i = 0; i < result.length; i++) {
-      var ch = result.charAt(i);
-      var idx = diacritics.indexOf(ch);
-      deaccented += idx !== -1 ? ascii.charAt(idx) : ch;
-    }
-    result = deaccented;
+    result = withoutDiacritics(result);
     var filtered = '';
     for (var j = 0; j < result.length; j++) {
       var c = result.charAt(j);
@@ -412,13 +393,7 @@
         filtered += c;
       }
     }
-    result = filtered.trim();
-    var words = result.split(' ');
-    var cleanWords = [];
-    for (var k = 0; k < words.length; k++) {
-      if (words[k] !== '') cleanWords.push(words[k]);
-    }
-    result = cleanWords.join(' ');
+    result = filtered.replace(/ +/g, ' ').trim();
     if (result.length === 0) return null;
     if (result.length > 500) {
       log('charLimit excedido, truncando key:' + (key || 'desconocido') + '(' + result.length + ' chars)');
@@ -900,7 +875,9 @@
   }
 
   var ELEMENT_SOURCES = ['innerText', 'value', 'data-attribute', 'href', 'src', 'parent', 'grandparent', 'ancestor'];
-  var CONTENT_SOURCES = ELEMENT_SOURCES.concat(['attribute', 'selectedText', 'checked', 'count', 'labelValue']);
+  // Las que se leen del propio elemento y por eso admiten otro con `targetSelector` o `childSelector`.
+  var OWN_SOURCES = ELEMENT_SOURCES.slice(0, 5).concat(['attribute', 'selectedText', 'checked']);
+  var CONTENT_SOURCES = ELEMENT_SOURCES.concat(OWN_SOURCES, ['count', 'labelValue']);
   var HEAD_SOURCES = ['pageTitle', 'meta'];
 
   function isElementSource(param) {
@@ -2067,9 +2044,6 @@
         var initialFired = false;
 
         var handlePageView = function () {
-          if (config.filters && config.filters.pageFilter && config.filters.pageFilter.enabled) {
-            if (!self._checkPageFilter(config.filters.pageFilter)) return;
-          }
           self._handleEvent(config, {}, document.body);
         };
 
@@ -2498,21 +2472,9 @@
         for (var id in this._events) {
           if (!Object.prototype.hasOwnProperty.call(this._events, id)) continue;
           var config = this._events[id];
-          if (config._isMultiTrigger) continue;
           if (!includes(NETWORK_TRIGGERS, config.trigger)) continue;
           if (this._matchesXhrConfig(config, url, data.method, data.status, type))
-            this._handleEvent(config, {}, document.body);
-        }
-
-        for (var multiId in this._events) {
-          if (!Object.prototype.hasOwnProperty.call(this._events, multiId)) continue;
-          var multiConfig = this._events[multiId];
-          if (!multiConfig._isMultiTrigger) continue;
-          if (!includes(NETWORK_TRIGGERS, multiConfig.trigger)) continue;
-
-          if (!this._matchesXhrConfig(multiConfig, url, data.method, data.status, type)) continue;
-
-          this._fire(multiConfig, {}, document.body);
+            this._fire(config, {}, document.body);
         }
       },
 
@@ -3245,17 +3207,7 @@
 
         // El dato puede estar en otro elemento: uno cualquiera de la página (`targetSelector`)
         // o uno dentro del contenedor del elemento (`childSelector`).
-        if (
-          (param.targetSelector || param.childSelector) &&
-          (source === 'innerText' ||
-            source === 'value' ||
-            source === 'data-attribute' ||
-            source === 'href' ||
-            source === 'src' ||
-            source === 'attribute' ||
-            source === 'selectedText' ||
-            source === 'checked')
-        ) {
+        if ((param.targetSelector || param.childSelector) && includes(OWN_SOURCES, source)) {
           var found = null;
           try {
             if (param.targetSelector) found = document.querySelector(param.targetSelector);
