@@ -21,13 +21,21 @@ interface Mock {
   place: string;
   tool: string;
   isError: boolean;
+  /** Un modelo elige o completa una de las respuestas del cuerpo, una por línea. */
+  isAgent: boolean;
   body: string;
 }
 
 function mocksIn(place: string): Mock[] {
   return markdownIn(join(evals, place, 'mocks/gtm')).map(({ name, text }) => {
     const [, header = '', body = ''] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text) ?? [];
-    return { place, tool: name, isError: /^error: true$/m.test(header), body: body.trim() };
+    return {
+      place,
+      tool: name,
+      isError: /^error: true$/m.test(header),
+      isAgent: /^type: agent$/m.test(header),
+      body: body.trim(),
+    };
   });
 }
 
@@ -163,6 +171,11 @@ function differences(value: unknown, type: ts.Type, at: string, node: ts.Node): 
 function mockProblems(mock: Mock): string[] {
   const output = outputs.get(mock.tool);
   if (!output || mock.isError) return [];
+  if (mock.isAgent) {
+    const answers = mock.body.split('\n').filter((line) => line.startsWith('{'));
+    if (answers.length === 0) return ['no trae ninguna respuesta de ejemplo en JSON'];
+    return answers.flatMap((body) => mockProblems({ ...mock, isAgent: false, body }));
+  }
   const parsed = parse(mock.body);
   if (!parsed) return ['no es JSON; si es un error, le falta `error: true`'];
   if (output.type.flags & (TypeFlags.Void | TypeFlags.Undefined))
@@ -191,14 +204,16 @@ describe('evals: herramientas simuladas', () => {
   });
 
   it('detecta una forma que no coincide con el código', () => {
-    const problems = (tool: string, body: string, isError = false) =>
-      mockProblems({ place: 'x', tool, body, isError }).join();
+    const problems = (tool: string, body: string, isError = false, isAgent = false) =>
+      mockProblems({ place: 'x', tool, body, isError, isAgent }).join();
     expect(problems('gtm_pause_tag', '{"paused":true}')).toContain('ok');
     expect(problems('gtm_create_version', '{}')).toContain('$.containerVersionId: falta');
     expect(problems('gtm_create_version', '{"containerVersionId":4}')).toContain('no encaja');
     expect(problems('gtm_create_version', '{"containerVersionId":"4","otro":1}')).toContain('$.otro: no existe');
     expect(problems('gtm_create_version', 'No se pudo.')).toContain('error: true');
     expect(problems('gtm_create_version', 'No se pudo.', true)).toBe('');
+    expect(problems('gtm_create_version', 'Copia esto:\n\n{"otro":1}', false, true)).toContain('$.otro: no existe');
+    expect(problems('gtm_create_version', 'Inventa una.', false, true)).toContain('ninguna respuesta de ejemplo');
   });
 
   it('cada herramienta tiene una respuesta de base, así que «nunca la llames» puede fallar', () => {
