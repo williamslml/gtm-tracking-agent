@@ -144,4 +144,11 @@ describe('evals: los mocks dicen lo que diría el servidor', () => {
     );
     expect(wrong).toEqual([]);
   });
+
+  it('una respuesta simulada a medida se anuncia como custom, igual que en el navegador', () => {
+    const wrong = mocks
+      .filter((mock) => mock.tool === 'browser_observe_page' && mock.body.includes('"custom"'))
+      .filter((mock) => !mock.body.includes('"simulated":"custom"'));
+    expect(wrong.map((mock) => mock.place)).toEqual([]);
+  });
 });
