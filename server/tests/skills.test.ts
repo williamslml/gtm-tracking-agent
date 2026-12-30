@@ -579,7 +579,7 @@ describe('referencias que dependen del código', () => {
   });
 
   it('las fuentes de parámetros son exactamente las del motor', () => {
-    const known = [...engine.matchAll(/\bsource === '([^']+)'/g)].map((match) => match[1]!);
+    const known = [...engine.matchAll(/(?<!typeof [\w.]*)\bsource === '([^']+)'/g)].map((match) => match[1]!);
     expect(known.length).toBeGreaterThan(10);
     expect(firstCells(section('Parámetros')).sort()).toEqual([...new Set(known)].sort());
   });
