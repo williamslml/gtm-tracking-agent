@@ -6,11 +6,12 @@ import { gtm_export_catalog, saveCatalog } from '../src/catalog/export.js';
 import { eventConfigFingerprint, references, testedFingerprint } from '../src/catalog/config-fingerprint.js';
 import { readDescriptions, saveDescription } from '../src/catalog/descriptions.js';
 import { syncPublished } from '../src/catalog/published.js';
+import { recordAgentEntity } from '../src/gtm/attribution.js';
 import { queryFilteredCatalog } from '../src/catalog/query.js';
 import { updatePropertyState } from '../src/store/state.js';
 import { clientPath, notesRoot } from '../src/store/notes.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
-import { addEvent, ALIAS, customEvent, ga4Event } from './helpers/release.js';
+import { addEvent, ALIAS, customEvent, ga4Event, passQa } from './helpers/release.js';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
 
@@ -24,9 +25,12 @@ const tag = (tagId: string) => container.workspace().tag.find((item) => item.tag
 const removeTag = (tagId: string) => container.workspace().tag.splice(container.workspace().tag.indexOf(tag(tagId)), 1);
 
 describe('eventos publicados', () => {
-  it('un contenedor sin publicar no tiene eventos', async () => {
+  it('un contenedor sin publicar solo tiene lo aprobado, como Pendiente y sin salud', async () => {
     await addEvent(container, 'compra', { qa: true });
-    expect(await names()).toEqual([]);
+    await addEvent(container, 'sin_probar');
+    expect(await queryFilteredCatalog({ propertyAlias: ALIAS })).toMatchObject([
+      { eventName: 'compra', status: 'pending', statusText: 'Pendiente', isLive: false, health: null, containerVersionId: '', publishedAt: null },
+    ]);
   });
 
   it('muestra lo publicado, no lo que está en el workspace', async () => {
@@ -41,6 +45,9 @@ describe('eventos publicados', () => {
       eventName: 'compra',
       triggerName: 'Evento compra',
       status: 'active',
+      statusText: 'Activo',
+      stateSince: null,
+      health: 'no_data',
       containerVersionId: '1',
       managed: true,
       expectedInGa4: true,
@@ -51,16 +58,19 @@ describe('eventos publicados', () => {
     expect(fakeGtm.writes()).toEqual([]);
   });
 
-  it('lee también lo que no creó el plugin y deja fuera pausas, bases y el SDK', async () => {
+  it('lee también lo que no creó el plugin, muestra lo pausado y deja fuera bases y el SDK', async () => {
     container.addTag(ga4Event('ajeno'));
     container.addTag({ ...ga4Event('en_pausa'), paused: true });
     container.addTag({ name: 'Base', type: 'googtag', parameter: [{ type: 'template', key: 'tagId', value: 'G-ABC1234' }] });
     container.addTag({ name: 'SDK de Tracking', type: 'html', parameter: [{ type: 'template', key: 'html', value: '<script>1</script>' }] });
     container.publishWorkspace();
-    expect(await queryFilteredCatalog({ propertyAlias: ALIAS })).toMatchObject([{ eventName: 'ajeno', managed: false, qaItemId: null }]);
+    expect(await queryFilteredCatalog({ propertyAlias: ALIAS })).toMatchObject([
+      { eventName: 'ajeno', status: 'active', managed: false, qaItemId: null },
+      { eventName: 'en_pausa', status: 'paused', statusText: 'Pausado', paused: true, isLive: false, health: null },
+    ]);
   });
 
-  it('un evento retirado queda como revertido; si la versión se borró en GTM, no falla', async () => {
+  it('un evento retirado queda como Eliminado; si la versión se borró en GTM, no falla', async () => {
     const gone = await addEvent(container, 'viejo', { qa: true });
     await addEvent(container, 'compra', { qa: true });
     container.publishWorkspace();
@@ -69,12 +79,21 @@ describe('eventos publicados', () => {
     container.publishWorkspace();
     expect((await queryFilteredCatalog({ propertyAlias: ALIAS })).map(({ eventName, status, containerVersionId }) => [eventName, status, containerVersionId])).toEqual([
       ['compra', 'active', '2'],
-      ['viejo', 'removed', '1'],
+      ['viejo', 'deleted', '1'],
     ]);
     expect(await names({ status: 'active' })).toEqual(['compra']);
-    expect(await names({ status: 'removed' })).toEqual(['viejo']);
+    expect(await names({ status: 'deleted' })).toEqual(['viejo']);
     container.versions = container.versions.filter((version) => version.containerVersionId !== '1');
     expect(await names()).toEqual(['compra']);
+  });
+
+  it('entiende el filtro anterior «removed»', async () => {
+    const gone = await addEvent(container, 'viejo', { qa: true });
+    container.publishWorkspace();
+    await syncPublished(ALIAS);
+    removeTag(gone.tagId);
+    container.publishWorkspace();
+    expect(await names({ status: 'removed' })).toEqual(['viejo']);
   });
 
   it('filtra por texto y por día completo', async () => {
@@ -101,6 +120,105 @@ describe('eventos publicados', () => {
     container.publishWorkspace();
     other.publishWorkspace();
     expect((await queryFilteredCatalog({})).map((row) => [row.propertyAlias, row.eventName]).sort()).toEqual([['otro', 'dos'], [ALIAS, 'uno']]);
+  });
+});
+
+describe('estados', () => {
+  const rows = async () => (await queryFilteredCatalog({ propertyAlias: ALIAS })).map(({ eventName, status, stateSince, tagId }) => ({ eventName, status, stateSince, tagId }));
+  const at = (day: string) => `${day}T10:00:00.000Z`;
+  /** Publica el workspace y fija cuándo lo vio el plugin. */
+  const publish = async (day: string) => {
+    container.publishWorkspace();
+    await seen(day);
+  };
+  const seen = async (day: string) => {
+    await syncPublished(ALIAS);
+    updatePropertyState(ALIAS, (state) => void (state.publications.at(-1)!.detectedAt = at(day)));
+  };
+
+  /** Otro tag del mismo evento, con su propio nombre y el mismo trigger, ya aprobado. */
+  const addTag = async (name: string, triggerId: string) => {
+    const { tagId } = container.addTag({ ...ga4Event('compra'), name, firingTriggerId: [triggerId] });
+    await recordAgentEntity(ALIAS, 'tag', tagId!);
+    await passQa(container, tagId!, 'compra');
+    return { tagId: tagId! };
+  };
+
+  it('pausar y reactivar cambia la misma fila, con la fecha desde la que tiene el estado', async () => {
+    const { tagId } = await addEvent(container, 'compra', { qa: true });
+    await publish('2026-09-01');
+    expect(await rows()).toEqual([{ eventName: 'compra', status: 'active', stateSince: null, tagId }]);
+    tag(tagId).paused = true;
+    await publish('2026-09-02');
+    await publish('2026-09-03');
+    expect(await rows()).toEqual([{ eventName: 'compra', status: 'paused', stateSince: at('2026-09-02'), tagId }]);
+    tag(tagId).paused = false;
+    await publish('2026-09-04');
+    expect(await rows()).toEqual([{ eventName: 'compra', status: 'active', stateSince: at('2026-09-04'), tagId }]);
+  });
+
+  it('volver a una versión anterior deja Eliminado, aunque el workspace conserve el cambio aprobado', async () => {
+    await addEvent(container, 'compra', { qa: true });
+    await publish('2026-09-01');
+    const { tagId } = await addEvent(container, 'registro', { qa: true });
+    await publish('2026-09-02');
+    container.publish('1');
+    await seen('2026-09-03');
+    expect((await rows()).find((row) => row.eventName === 'registro')).toEqual({ eventName: 'registro', status: 'deleted', stateSince: at('2026-09-03'), tagId });
+  });
+
+  it('un cambio aprobado sin publicar es Pendiente y la fila muestra lo publicado', async () => {
+    const { tagId } = await addEvent(container, 'compra', { qa: true });
+    await publish('2026-09-01');
+    tag(tagId).parameter![0]!.value = 'compra_2';
+    expect(await rows()).toMatchObject([{ eventName: 'compra', status: 'active' }]);
+    await passQa(container, tagId, 'compra_2');
+    const [row, ...rest] = await queryFilteredCatalog({ propertyAlias: ALIAS });
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({ eventName: 'compra', status: 'pending', isLive: true, health: 'no_data', containerVersionId: '1' });
+    expect(row!.stateSince).not.toBeNull();
+    // Si después cambia sin volver a probarse, lo aprobado ya no está en el borrador.
+    tag(tagId).parameter![0]!.value = 'compra_3';
+    expect(await rows()).toMatchObject([{ eventName: 'compra', status: 'active' }]);
+  });
+
+  it('al renombrar, el nombre anterior queda Eliminado y el nuevo Activo', async () => {
+    const { tagId } = await addEvent(container, 'compra', { qa: true });
+    await publish('2026-09-01');
+    tag(tagId).parameter![0]!.value = 'purchase';
+    await publish('2026-09-02');
+    const found = await queryFilteredCatalog({ propertyAlias: ALIAS });
+    expect(found.map(({ eventName, status, stateSince }) => [eventName, status, stateSince])).toEqual([
+      ['purchase', 'active', at('2026-09-02')],
+      ['compra', 'deleted', at('2026-09-02')],
+    ]);
+    expect(new Set(found.map((row) => row.id)).size).toBe(2);
+  });
+
+  it('con varios tags está Activo si alguno lo está, y quitar uno no lo da por eliminado', async () => {
+    const first = await addEvent(container, 'compra', { qa: true });
+    const second = await addTag('Otra compra', first.triggerId);
+    await publish('2026-09-01');
+    tag(second.tagId).paused = true;
+    await publish('2026-09-02');
+    expect((await queryFilteredCatalog({ propertyAlias: ALIAS })).map(({ tagId, status, paused }) => [tagId, status, paused])).toEqual([
+      [first.tagId, 'active', false],
+      [second.tagId, 'active', true],
+    ]);
+    removeTag(first.tagId);
+    await publish('2026-09-03');
+    expect(await rows()).toMatchObject([{ eventName: 'compra', status: 'paused', tagId: second.tagId }]);
+  });
+
+  it('un evento eliminado que se vuelve a crear no duplica la fila', async () => {
+    const old = await addEvent(container, 'compra', { qa: true });
+    await publish('2026-09-01');
+    removeTag(old.tagId);
+    await publish('2026-09-02');
+    const again = await addTag('Compra nueva', old.triggerId);
+    expect(await rows()).toMatchObject([{ eventName: 'compra', status: 'pending', tagId: again.tagId }]);
+    await publish('2026-09-03');
+    expect(await rows()).toMatchObject([{ eventName: 'compra', status: 'active', stateSince: at('2026-09-03'), tagId: again.tagId }]);
   });
 });
 
@@ -181,14 +299,14 @@ describe('catálogo completo y exportación', () => {
     saveDescription('Cliente', ALIAS, 'compra', 'currency', 'Moneda del pedido');
     expect(await saveCatalog(ALIAS)).toEqual({ files: [clientPath('Cliente', 'catalog.md')], events: 2, notUpdated: [] });
     const text = inventory();
-    expect(text).toMatch(/\| compra \|.*\| GA4.*Evento es «compra».*currency: Moneda del pedido.*\| Publicado \| \d+ \|/);
+    expect(text).toMatch(/\| compra \|.*\| GA4.*Evento es «compra».*currency: Moneda del pedido.*\| Activo \| {2}\| Sin datos \| \d+ \|/);
     expect(text).toContain('| registro |');
     // Los nombres vienen de GTM: no agregan secciones ni muestran correos.
     expect(text.match(/^## .+$/gm)).toEqual([`## ${ALIAS}`]);
     expect(text).not.toContain('ana@example.com');
   });
 
-  it('al actualizar reescribe la tabla, conserva lo que escribió la persona y marca lo retirado', async () => {
+  it('al actualizar reescribe la tabla, conserva lo que escribió la persona y marca lo eliminado', async () => {
     await saveCatalog();
     appendFileSync(clientPath('Cliente', 'catalog.md'), '\nNota de Ana.\n');
     container.workspace().tag.splice(1, 1);
@@ -197,8 +315,8 @@ describe('catálogo completo y exportación', () => {
     expect((await saveCatalog()).events).toBe(2);
     const text = inventory();
     expect(text).toContain('Nota de Ana.');
-    expect(text).toMatch(/\| contacto \|.*Publicado/);
-    expect(text).toMatch(/\| registro \|.*Ya no está publicado/);
+    expect(text).toMatch(/\| contacto \|.*\| Activo \|/);
+    expect(text).toMatch(/\| registro \|.*\| Eliminado \| \d{4}-\d{2}-\d{2} \|/);
   });
 
   it('si una propiedad no se puede leer, lo dice y conserva su tabla', async () => {

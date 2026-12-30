@@ -52,6 +52,15 @@ const row = (eventName: string, overrides: Partial<CatalogRow> = {}): CatalogRow
   triggerConditionDetail: null,
   parameters: [],
   status: 'active',
+  statusText: 'Activo',
+  stateSince: null,
+  paused: false,
+  isLive: true,
+  health: 'no_data',
+  healthText: 'Sin datos',
+  possibleFalseAlarm: false,
+  correcting: false,
+  validation: null,
   containerVersionId: '1',
   publishedAt: null,
   managed: true,
@@ -85,7 +94,7 @@ describe('eventos elegidos', () => {
 describe('caídas', () => {
   it('un evento estable está correcto y sin variación', async () => {
     const report = await monitor(daily('compra', 100));
-    expect(report.events[0]).toMatchObject({ health: 'ok', ga4Health: 'ok', count: 700, previousCount: 700, variationPct: 0, since: null, lastSeen: LAST, earlySignal: null });
+    expect(report.events[0]).toMatchObject({ status: 'active', health: 'ok', ga4Health: 'ok', count: 700, previousCount: 700, variationPct: 0, since: null, lastSeen: LAST, earlySignal: null });
     expect(report.period).toEqual({ days: 7, startDate: '2026-09-07', endDate: LAST, previousStartDate: '2026-08-31', previousEndDate: '2026-09-06' });
     expect(report.warnings).toEqual([]);
   });
@@ -178,11 +187,23 @@ describe('lo que no se puede afirmar', () => {
     answer(daily('compra', 100));
     const report = await monitorProperty(
       link,
-      [row('Lead', { expectedInGa4: false, tagType: 'cvt_1' }), row('GA4 dinámico', { expectedInGa4: false }), row('viejo', { status: 'removed' })],
+      [row('Lead', { expectedInGa4: false, tagType: 'cvt_1' }), row('GA4 dinámico', { expectedInGa4: false }), row('viejo', { status: 'deleted', isLive: false })],
       { now }
     );
     expect(report.events).toEqual([]);
     expect(report.notInGa4.map((item) => item.reason)).toEqual([expect.stringMatching(/otra plataforma/), expect.stringMatching(/sale de una variable/)]);
+  });
+
+  it('no revisa lo pausado ni lo que nunca se publicó, y dice cuál está en pausa', async () => {
+    answer(daily('compra', 100));
+    const report = await monitorProperty(
+      link,
+      [row('pausado', { status: 'paused', paused: true, isLive: false }), row('borrador', { status: 'pending', isLive: false, containerVersionId: '' })],
+      { now, only: ['pausado', 'borrador'] }
+    );
+    expect(report.events).toEqual([]);
+    expect(report.paused).toEqual(['pausado']);
+    expect(report.notPublished).toEqual(['borrador']);
   });
 
   it('ordena por urgencia', async () => {

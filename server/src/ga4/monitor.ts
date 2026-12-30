@@ -3,7 +3,7 @@
  * habitual de cada evento. Lee las dos plataformas en vivo.
  */
 import type { CatalogRow } from '../catalog/query.js';
-import { EVENT_HEALTH_LABEL, type EventHealth } from '../catalog/states.js';
+import { EVENT_HEALTH_LABEL, EVENT_STATE_LABEL, type EventHealth, type EventState } from '../catalog/states.js';
 import { isCorrectionOpen, resolveEventHealth } from '../catalog/validation/status.js';
 import { propertyState } from '../store/state.js';
 import { baselineOf, evaluateEventHealth } from './evaluator.js';
@@ -17,6 +17,8 @@ export type MonitorPeriod = (typeof MONITOR_PERIODS)[number];
 
 export interface MonitoredEvent {
   eventName: string;
+  status: EventState;
+  statusText: string;
   /** Junta GA4 con la última prueba en el sitio. */
   health: EventHealth;
   healthText: string;
@@ -47,8 +49,10 @@ export interface MonitorReport {
   processingNote: string;
   events: MonitoredEvent[];
   notInGa4: Array<{ eventName: string; tagName: string; reason: string }>;
-  /** Eventos pedidos en `only` que ya no están en lo publicado: tampoco pueden llegar. */
+  /** Eventos pedidos en `only` que no están en lo publicado: tampoco pueden llegar. */
   notPublished: string[];
+  /** Publicados con todos sus tags en pausa: no se revisan. */
+  paused: string[];
   propertyVariationPct: number | null;
   warnings: string[];
 }
@@ -150,7 +154,7 @@ export async function monitorProperty(
   const propertyVariationPct = variation(range(lastDay), range(addDays(lastDay, -days)));
   const yesterdayArrived = (totals.get(yesterday) ?? 0) >= 0.5 * (totals.get(addDays(yesterday, -7)) ?? Infinity);
 
-  const active = catalog.filter((row) => row.status === 'active');
+  const active = catalog.filter((row) => row.isLive);
   const only = options.only && new Set(options.only);
   const included = (eventName: string) => !only || only.has(eventName);
   const byEvent = new Map<string, CatalogRow[]>();
@@ -167,6 +171,8 @@ export async function monitorProperty(
     const silentYesterday = yesterdayArrived && usual >= MIN_DAILY_VOLUME && (byDay.get(yesterday) ?? 0) === 0 && evaluated.health !== 'failed';
     return {
       eventName,
+      status: rows[0]!.status,
+      statusText: EVENT_STATE_LABEL[rows[0]!.status],
       ...evaluated,
       ...healthOf(rows, evaluated, lastDay),
       tags: rows.map((row) => ({ tagId: row.tagId, tagName: row.tagName, managed: row.managed })),
@@ -175,6 +181,8 @@ export async function monitorProperty(
   });
   const urgency = (event: MonitoredEvent) => (event.health === 'no_data' && event.count === 0 ? 2.5 : RANK[event.health] + (event.earlySignal ? 0.5 : 0));
   events.sort((a, b) => urgency(b) - urgency(a) || b.count - a.count);
+
+  const paused = [...new Set(catalog.filter((row) => row.paused).map((row) => row.eventName))].filter((name) => included(name) && !active.some((row) => row.eventName === name));
 
   const warnings: string[] = [];
   if (sampled) warnings.push('GA4 estimó una parte de los datos con una muestra: los conteos son aproximados.');
@@ -200,7 +208,8 @@ export async function monitorProperty(
     processingNote: `Se compara hasta el ${lastDay}. GA4 puede tardar hasta 48 horas en terminar un día, por eso ayer y hoy no cuentan como caída.`,
     events,
     notInGa4,
-    notPublished: [...(only ?? [])].filter((name) => !active.some((row) => row.eventName === name)),
+    notPublished: [...(only ?? [])].filter((name) => !paused.includes(name) && !active.some((row) => row.eventName === name)),
+    paused,
     propertyVariationPct,
     warnings,
   };

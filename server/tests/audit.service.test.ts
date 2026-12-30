@@ -185,6 +185,14 @@ describe('solo los eventos elegidos', () => {
     expect(renderAudit(report)).toContain('solo los eventos elegidos');
   });
 
+  it('un evento vigilado en pausa se avisa como pausado', async () => {
+    container.addTag({ ...ga4Event('compra'), paused: true });
+    container.publishWorkspace();
+    choose('compra');
+    const report = await audit();
+    expect(report.published!.findings).toContainEqual(expect.objectContaining({ rule: 'evento-vigilado-sin-publicar', evidence: expect.stringMatching(/en pausa en lo publicado/) }));
+  });
+
   it('compara con GA4 solo esos', async () => {
     await linkAnalytics();
     container.addTag(ga4Event('compra'));

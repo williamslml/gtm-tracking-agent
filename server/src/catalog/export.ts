@@ -8,10 +8,10 @@ import { writeTextAtomic } from '../store/atomic-file.js';
 import { renderTable, writeSectionTable, type MarkdownTable } from '../store/markdown.js';
 import { clientNotePath, noteHeader, updateNote } from '../store/notes.js';
 import { reportPath } from '../store/reports.js';
+import { EVENT_STATE_LABEL } from './states.js';
 import { queryFilteredCatalog, readPropertyCatalog, type CatalogFilters, type CatalogRow } from './query.js';
 
-const HEADERS = ['Evento', 'Qué mide', 'Plataforma', 'Tag', 'Se activa con', 'Datos', 'Estado', 'Versión'];
-const STATUS = { active: 'Publicado', removed: 'Ya no está publicado' } as const;
+const HEADERS = ['Evento', 'Qué mide', 'Plataforma', 'Tag', 'Se activa con', 'Datos', 'Estado', 'Fecha de cambio', 'Salud', 'Versión'];
 /** Configuración del tag, no datos del evento. */
 const SETTINGS = new Set(['eventName', 'measurementId', 'measurementIdOverride', 'sendEcommerceData', 'getEcommerceDataFrom', 'html', 'supportDocumentWrite', 'enhancedUserId']);
 const OPERATORS: Record<string, string> = {
@@ -54,7 +54,8 @@ function dataOf(row: CatalogRow): string {
 
 async function tableOf(rows: readonly CatalogRow[], withProperty = false): Promise<MarkdownTable> {
   const meaning = new Map((await listVocabulary()).events.map((event) => [event.name, event.description]));
-  const sorted = [...rows].sort((a, b) => a.status.localeCompare(b.status) || a.eventName.localeCompare(b.eventName, 'es'));
+  const order = Object.keys(EVENT_STATE_LABEL);
+  const sorted = [...rows].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.eventName.localeCompare(b.eventName, 'es'));
   return {
     headers: [...(withProperty ? ['Propiedad'] : []), ...HEADERS],
     rows: sorted.map((row) =>
@@ -63,10 +64,13 @@ async function tableOf(rows: readonly CatalogRow[], withProperty = false): Promi
         row.eventName,
         meaning.get(row.eventName) ?? 'Sin describir',
         row.platform,
-        row.tagName,
+        // El evento puede seguir activo con uno de sus tags en pausa.
+        row.paused && row.status !== 'paused' ? `${row.tagName} (${EVENT_STATE_LABEL.paused.toLowerCase()})` : row.tagName,
         activation(row),
         dataOf(row),
-        STATUS[row.status],
+        row.statusText,
+        row.stateSince?.slice(0, 10) ?? '',
+        row.healthText ?? '',
         row.containerVersionId,
       ].map(cleanForReport)
     ),
@@ -91,7 +95,7 @@ export async function gtm_export_catalog(filters: CatalogFilters): Promise<{ fil
 }
 
 const CATALOG_INTRO =
-  'Todos los eventos publicados en Google Tag Manager, con una tabla por propiedad. El plugin reescribe las tablas: para cambiar qué significa un dato, edita parameters.md; para describir un evento, glossary.md.';
+  'Los eventos de Google Tag Manager, publicados o aprobados por publicar, con una tabla por propiedad. El plugin reescribe las tablas: para cambiar qué significa un dato, edita parameters.md; para describir un evento, glossary.md.';
 
 export interface SavedCatalog {
   files: string[];
@@ -112,9 +116,9 @@ export async function saveCatalog(propertyAlias?: string): Promise<SavedCatalog>
     const tables: Array<[string, MarkdownTable]> = [];
     for (const property of properties) {
       try {
-        const { rows } = await readPropertyCatalog(property, { withRemoved: true });
+        const { rows } = await readPropertyCatalog(property, { full: true });
         tables.push([property.alias, await tableOf(rows)]);
-        result.events += rows.filter((row) => row.status === 'active').length;
+        result.events += rows.filter((row) => row.isLive).length;
       } catch (error) {
         if (!(error instanceof AppError)) throw error;
         result.notUpdated.push({ propertyAlias: property.alias, reason: error.message });

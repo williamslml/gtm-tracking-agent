@@ -56,6 +56,15 @@ describe('validación a pedido', () => {
     expect(asked).toMatchObject({ outcome: 'unavailable', reason: expect.stringMatching(/no tiene una prueba guardada/) });
   });
 
+  it('no prueba lo pausado ni lo que todavía no se publicó', async () => {
+    const paused = await addEvent(container, 'compra', { qa: true, tag: { paused: true } });
+    await published('registro');
+    const draft = await addEvent(container, 'contacto', { qa: true });
+    expect(await validate()).toHaveLength(1);
+    await expect(validate([paused.tagId])).rejects.toThrow(paused.tagId);
+    await expect(validate([draft.tagId])).rejects.toThrow(draft.tagId);
+  });
+
   it('rechaza un tag que no está publicado', async () => {
     await published();
     await expect(validate(['999'])).rejects.toThrow(/999/);
@@ -141,6 +150,17 @@ describe('qué se puede afirmar', () => {
     [undefined, 'failed', /no se pudo identificar/],
   ])('%s: %s', (error, outcome, reason) => {
     expect(explainLiveFailure(result({ passed: false, error }))).toEqual({ outcome, reason: expect.stringMatching(reason) });
+  });
+});
+
+describe('salud en el catálogo', () => {
+  it('sale de la última prueba de lo publicado', async () => {
+    const { tagId } = await published();
+    expect(await rowOf(tagId)).toMatchObject({ health: 'no_data', healthText: 'Sin datos', correcting: false, validation: null });
+    await validate([tagId]);
+    expect(await rowOf(tagId)).toMatchObject({ health: 'ok', healthText: 'Correcto', validation: { outcome: 'passed' } });
+    await startCorrection(ALIAS, [tagId]);
+    expect(await rowOf(tagId)).toMatchObject({ correcting: true });
   });
 });
 

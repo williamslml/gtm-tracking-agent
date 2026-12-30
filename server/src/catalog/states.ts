@@ -17,3 +17,10 @@ export const EVENT_HEALTH_LABEL: Record<EventHealth, string> = {
   failed: 'Fallido',
   no_data: 'Sin datos',
 };
+
+/** Nombres que un filtro o una nota anterior podía traer. */
+const FORMER_STATES = { removed: 'deleted' } as const;
+
+export type FilterState = EventState | keyof typeof FORMER_STATES;
+
+export const toEventState = (state: FilterState): EventState => (state === 'removed' ? FORMER_STATES.removed : state);
