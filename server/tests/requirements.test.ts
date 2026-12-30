@@ -131,6 +131,37 @@ describe('al aprobar la prueba', () => {
     expect(note(requirementId)).toBe(broken);
   });
 
+  it('conserva lo que la persona escribe en el evento y en el pedido, y reescribir no cambia nada', async () => {
+    const { requirementId } = await open();
+    const { itemId } = await approved(requirementId, 'contacto');
+    await onQaApproved([itemId]);
+    const file = clientPath('Cliente', 'work', requirementId, `${requirementId}.md`);
+    const generated = note(requirementId);
+    await onQaApproved([itemId]);
+    expect(note(requirementId)).toBe(generated);
+    writeFileSync(
+      file,
+      generated
+        .replace('| Dato | Valor |', 'Nota de Ana: hablar con TI.\n\n| Dato | Valor |')
+        .replace('| Momento |', '| Responsable | Ana |\n| Momento |')
+        .replace('| Ticket |', '| Área | Ventas |\n| Ticket |')
+        .replace(/$/, '\n![pantalla](img/mia.png)\n\n```\n## no es un título\n```\n')
+    );
+    await onQaApproved([itemId]);
+    const kept = note(requirementId);
+    for (const own of [
+      'Nota de Ana: hablar con TI.',
+      '| Responsable | Ana |',
+      '| Área | Ventas |',
+      '![pantalla](img/mia.png)',
+      '## no es un título',
+    ])
+      expect(kept.split(own)).toHaveLength(2);
+    expect(kept.match(/!\[contacto\]/g)).toHaveLength(1);
+    await onQaApproved([itemId]);
+    expect(note(requirementId)).toBe(kept);
+  });
+
   it('una prueba que no pasó no deja captura', async () => {
     const { requirementId } = await open();
     const { itemId } = await approved(requirementId, 'contacto', 'blocked');

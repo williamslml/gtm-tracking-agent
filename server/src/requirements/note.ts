@@ -8,10 +8,13 @@ import { isInstructionLike } from '../gtm/style.js';
 import { redactSecrets } from '../lib/redact.js';
 import {
   inertText,
+  keepAdditions,
   listSections,
   parseTable,
   readSection,
   renderTable,
+  withoutTable,
+  writeSection,
   writeSectionTable,
   type MarkdownTable,
 } from '../store/markdown.js';
@@ -44,6 +47,17 @@ export interface EventSection {
 const WARNING = 'Aviso: la captura puede mostrar datos personales. Revísala antes de compartir.';
 const WITHHELD =
   'La captura de la página completa no se copió: puede mostrar datos personales. Queda en el equipo donde se probó.';
+
+const slug = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+/** Nombre de las capturas de un evento, sin su extensión. */
+export const imageStem = (propertyAlias: string, event: string): string => `${slug(propertyAlias)}_${slug(event)}`;
 
 export const headingOf = (propertyAlias: string, event: string) =>
   inertText(`${propertyAlias} · ${event.replace(/\s+/g, ' ')}`);
@@ -82,11 +96,20 @@ export function readRequest(text: string): Request {
   };
 }
 
+/** Los campos del plugin, con las filas que la persona agregó a la tabla anterior. */
+function withAdditions(previous: string | null, header: string, fields: Array<[string, string]>): MarkdownTable {
+  const own = new Set(fields.map(([name]) => name));
+  const table = parseTable(previous ?? '');
+  return keepAdditions(table?.headers[0] === header ? table : null, fieldTable(header, fields), (name) =>
+    own.has(name)
+  );
+}
+
 export const writeRequest = (text: string, request: Request): string =>
   writeSectionTable(
     text,
     REQUEST,
-    fieldTable('Campo', [
+    withAdditions(readSection(text, REQUEST), 'Campo', [
       ['Fecha', request.date],
       ['Ticket', request.ticket],
       ['Pedido por', request.requestedBy],
@@ -134,7 +157,21 @@ export const eventHeadings = (text: string) =>
 export const readEvents = (text: string): EventSection[] =>
   eventHeadings(text).map((heading) => readEvent(text, heading)!);
 
-function renderEvent(section: EventSection): string {
+/** Lo que la persona escribió en la sección de un evento: todo menos lo que genera el plugin. */
+function ownText(previous: string, section: EventSection): string {
+  const stem = imageStem(section.propertyAlias, section.event);
+  return withoutTable(withoutTable(previous, 'Dato'), 'Parámetro')
+    .split('\n')
+    .filter((line) => {
+      const image = /^!\[[^\]]*\]\(img\/([\w.-]+?)(?:_movil)?\.\w+\)$/.exec(line.trim())?.[1];
+      return image !== stem && line.trim() !== WARNING && line.trim() !== WITHHELD;
+    })
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function renderEvent(section: EventSection, previous: string | null): string {
   const alt = inertText(section.event).replace(/[[\]]/g, '');
   const fields: Array<[string, string]> = [
     ['Momento', section.moment.join('\n')],
@@ -147,8 +184,7 @@ function renderEvent(section: EventSection): string {
     ['Versión publicada', section.publishedVersion],
   ];
   return [
-    `## ${headingOf(section.propertyAlias, section.event)}`,
-    renderTable(fieldTable('Dato', fields)),
+    renderTable(withAdditions(previous, 'Dato', fields)),
     ...(section.parameters.length > 0
       ? [
           renderTable({
@@ -160,24 +196,13 @@ function renderEvent(section: EventSection): string {
     ...section.images.map((image) => `![${alt}](${image})`),
     ...(section.isSensitive ? [WARNING] : []),
     ...(section.withheld ? [WITHHELD] : []),
+    ...(previous === null ? [] : [ownText(previous, section)]),
   ].join('\n\n');
 }
 
-/** Cambia la sección de un evento en su lugar, o la agrega al final. */
-export function writeEvent(text: string, section: EventSection): string {
-  const heading = headingOf(section.propertyAlias, section.event);
-  const chunks = text.split(/^(?=## )/m);
-  const index = chunks.findIndex(
-    (chunk) =>
-      chunk
-        .split(/\r?\n/)[0]!
-        .replace(/^##\s+/, '')
-        .trim() === heading
-  );
-  if (index < 0) chunks.push(renderEvent(section));
-  else chunks[index] = renderEvent(section);
-  return `${chunks.map((chunk) => chunk.trimEnd()).join('\n\n')}\n`;
-}
+/** Cambia la sección de un evento en su lugar, con lo que la persona agregó al final, o la agrega a la nota. */
+export const writeEvent = (text: string, section: EventSection): string =>
+  writeSection(text, headingOf(section.propertyAlias, section.event), (previous) => renderEvent(section, previous));
 
 /** La nota y lo que dice, o null si no existe. */
 export function readRequirement(client: string, id: string): { file: string; folder: string; text: string } | null {

@@ -137,6 +137,24 @@ describe('notas de contenedores', () => {
     expect(readFileSync(file).equals(bytes)).toBe(true);
   });
 
+  it('conserva las filas y las columnas que la persona agregó a la tabla', async () => {
+    await register();
+    const file = containersFile();
+    const text = readFileSync(file, 'utf8')
+      .replace('| Concepto | Valor |', '| Concepto | Valor | Nota |')
+      .replace('|---|---|', '|---|---|---|')
+      .replace(/(\| Zona horaria \|[^\n]*)/, '| Contacto | Ana | por la tarde |\n$1')
+      .replace(/(\| Contenedor \| GTM-AAA \|)/, '$1 el nuevo |');
+    writeFileSync(file, text);
+    for (const baseUrl of ['https://uno.test', 'https://dos.test'])
+      savePropertyNote({ ...findPropertyNote('sitio')!, baseUrl });
+    const next = readFileSync(file, 'utf8');
+    expect(next.match(/\| Contacto \| Ana \| por la tarde \|/g)).toHaveLength(1);
+    expect(next).toContain('| Contenedor | GTM-AAA | el nuevo |');
+    expect(next).toContain('https://dos.test');
+    expect(next).not.toContain('https://uno.test');
+  });
+
   it('lee lo que la persona corrigió a mano y rechaza lo que no entiende', async () => {
     await register();
     const file = containersFile();

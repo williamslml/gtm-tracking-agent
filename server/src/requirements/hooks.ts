@@ -29,6 +29,7 @@ import { readState, type PendingItem } from '../store/state.js';
 import {
   eventHeadings,
   headingOf,
+  imageStem,
   PUBLISHED,
   readEvent,
   readRequest,
@@ -117,14 +118,6 @@ interface Draft {
   routes: string[];
 }
 
-const slug = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-
 /** Una sección por evento, con todos sus tags. */
 function draftsOf(propertyAlias: string, content: ContainerContent, items: readonly PendingItem[]): Draft[] {
   const tags = items.filter((item) => item.entityType === 'tag' && item.qaStatus === 'approved');
@@ -167,7 +160,7 @@ function draftsOf(propertyAlias: string, content: ContainerContent, items: reado
         continue;
       }
       images.set(
-        `${slug(propertyAlias)}_${slug(eventName)}${viewport === 'mobile' ? '_movil' : ''}${extension}`,
+        `${imageStem(propertyAlias, eventName)}${viewport === 'mobile' ? '_movil' : ''}${extension}`,
         screenshot.path
       );
     }

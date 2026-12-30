@@ -1,6 +1,6 @@
 /** Contenedores de cada cliente, en `<Cliente>/containers.md`: una sección por propiedad. */
 import { AppError } from '../lib/errors.js';
-import { listSections, parseTable, readSection, removeSection, writeSectionTable } from './markdown.js';
+import { keepAdditions, listSections, parseTable, readSection, removeSection, writeSectionTable } from './markdown.js';
 import { clientNotePath, listClients, noteHeader, readNote, updateNote } from './notes.js';
 
 export interface PropertyNote {
@@ -68,6 +68,9 @@ function decode<K extends string>(names: Record<K, string>, value: string, label
   }
   return key;
 }
+
+const OWN_ROWS = new Set(Object.values(LABELS).map(normal));
+const isOwnRow = (name: string) => OWN_ROWS.has(normal(name));
 
 function toRows(note: PropertyNote): string[][] {
   const joined = (values: string[]) => values.join(' · ');
@@ -175,7 +178,15 @@ export function assertAlias(alias: string): string {
 export function savePropertyNote(note: PropertyNote): void {
   assertAlias(note.alias);
   updateNote(fileFor(note.client), noteHeader('Contenedores', INTRO), (text) =>
-    writeSectionTable(text, note.alias, { headers: ['Concepto', 'Valor'], rows: toRows(note) })
+    writeSectionTable(
+      text,
+      note.alias,
+      keepAdditions(
+        parseTable(readSection(text, note.alias) ?? ''),
+        { headers: ['Concepto', 'Valor'], rows: toRows(note) },
+        isOwnRow
+      )
+    )
   );
 }
 

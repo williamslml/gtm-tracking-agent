@@ -134,6 +134,54 @@ export function writeSectionTable(text: string, heading: string, table: Markdown
   return [...lines.slice(0, range[0] + 1), ...next, ...lines.slice(range[1])].join('\n').replace(/\s+$/, '') + '\n';
 }
 
+/**
+ * La tabla nueva con lo que la persona agregó a la anterior: sus filas y sus columnas. `isOwn` dice qué filas
+ * escribe el plugin; esas se reemplazan o desaparecen.
+ */
+export function keepAdditions(
+  previous: MarkdownTable | null,
+  next: MarkdownTable,
+  isOwn: (name: string) => boolean
+): MarkdownTable {
+  if (!previous) return next;
+  const extra = previous.headers.slice(next.headers.length);
+  const before = new Map(previous.rows.map((row) => [row[0]!, row]));
+  return {
+    headers: [...next.headers, ...extra],
+    rows: [
+      ...next.rows.map((row) => [
+        ...row,
+        ...extra.map((_, i) => before.get(row[0]!)?.[next.headers.length + i] ?? ''),
+      ]),
+      ...previous.rows.filter((row) => !isOwn(row[0]!)),
+    ],
+  };
+}
+
+/** Cambia el contenido de una sección, o la agrega al final. `render` recibe lo que había, o null. */
+export function writeSection(text: string, heading: string, render: (previous: string | null) => string): string {
+  const lines = text.split(/\r?\n/);
+  const range = sectionRange(lines, heading) ?? [lines.length, lines.length];
+  const parts = [
+    lines.slice(0, range[0]).join('\n').trimEnd(),
+    `## ${heading}\n\n${render(readSection(text, heading)).trim()}`,
+    lines.slice(range[1]).join('\n').trim(),
+  ];
+  return `${parts.filter(Boolean).join('\n\n')}\n`;
+}
+
+/** El texto sin su primera tabla cuyo encabezado empieza con `header`. */
+export function withoutTable(text: string, header: string): string {
+  const lines = text.split(/\r?\n/);
+  for (let from = 0; ; ) {
+    const range = tableRange(lines.slice(from));
+    if (!range) return text;
+    const [start, end] = [from + range[0], from + range[1]];
+    if (splitRow(lines[start]!)[0] === header) return [...lines.slice(0, start), ...lines.slice(end)].join('\n');
+    from = end;
+  }
+}
+
 export function removeSection(text: string, heading: string): string {
   const lines = text.split(/\r?\n/);
   const range = sectionRange(lines, heading);
