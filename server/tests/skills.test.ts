@@ -291,6 +291,12 @@ describe('herramientas nombradas', () => {
     expect(roles).toContain('`missing`');
   });
 
+  it('el alta guarda lo que la persona descartó antes de aprender su estilo, para no repetir la pregunta', () => {
+    const lines = skills.find((skill) => skill.dir === 'client-context')!.text.split('\n');
+    expect(lines.find((line) => line.startsWith('3. **Registra**'))).toContain('`gtm_set_client_scope`');
+    expect(lines.find((line) => line.startsWith('6. **Aprende su estilo**'))).toContain('sin repetir');
+  });
+
   it('usa parámetros que están en la firma', () => {
     const used: Array<[string, string]> = [
       ['gtm_audit_container', 'checkSite'],
