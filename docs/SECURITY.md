@@ -23,7 +23,7 @@ Para un límite firme, conecta una cuenta de Google que en GTM no tenga permiso 
 - El plugin nunca pide ni ve tu contraseña de Google.
 - Desconectar borra el acceso de este equipo. Para anularlo en Google, quita el permiso en [tus conexiones](https://myaccount.google.com/connections).
 - Si vuelves a conectar y cancelas, falla o vence, se conserva la conexión anterior.
-- Las credenciales solo se apartan cuando la clave está bien y el archivo no se puede leer. Si Windows no contesta, no se toca nada y se pide reintentar.
+- Unas credenciales que ya no se pueden abrir se apartan, sin borrarlas, al volver a conectar o al desconectar. La llave se aparta también, pero solo si Windows no puede abrirla. Si Windows no contesta, no se toca nada y se pide reintentar.
 - La lista permitida contiene justo las operaciones que usa `stape/tagmanager-facade.ts`; una prueba compara las dos.
 
 ## Credenciales
