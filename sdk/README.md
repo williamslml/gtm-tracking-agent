@@ -66,11 +66,13 @@ No reemplaces la dirección por una rama ni por `latest`: la huella dejaría de 
 
 Abre la consola del navegador. Tiene que aparecer una sola vez:
 
-```
+```text
 [tracking-sdk] activado vX.Y.Z (readyState=…, body=si|no)
 ```
 
 Si dice `carga duplicada ignorada`, el sitio ya lo cargaba por otro lado: deja uno.
+
+El SDK ocupa `window.tracker`. Si el sitio ya usa ese nombre para otra herramienta, la reemplaza: compruébalo antes de instalar, escribiendo `window.tracker` en la consola.
 
 ## Crear el primer evento
 
@@ -162,10 +164,10 @@ Los eventos no se tocan: la configuración de una versión sigue valiendo en las
 
 ## Qué hace con los datos
 
-- Pasa las claves a `snake_case` y quita vacíos, nulos y ceros.
+- Pasa las claves a `snake_case` y quita vacíos, nulos y el número 0.
 - Pasa los textos a minúsculas, sin tildes y con un máximo de 500 caracteres. Los identificadores conservan sus mayúsculas.
-- Convierte números escritos como texto: `"USD 17"` a `17`, `"1.234,56"` a `1234.56`.
-- **`user_id`** (también `userId` y `userid`) se envía como SHA-256, después de quitar espacios y pasar a minúsculas. Es el único parámetro con ese trato: no envíes otros datos personales.
+- Convierte números escritos como texto: `"USD 17"` a `17`, `"1.234,56"` a `1234.56`. El signo menos se pierde.
+- **`user_id`** (también `userId` y `userid`) se envía como SHA-256, después de quitar espacios y pasar a minúsculas. Es el único parámetro con ese trato: no envíes otros datos personales. Hasta la versión 2.4.0 ponlo en el primer nivel: dentro de una clave que contiene «id», como `identity`, no se cifra.
 - Ignora un evento idéntico durante 2 segundos y descarta los que superan 50 KB.
 - Antes de cada evento limpia `event_data` y `ecommerce`, para que GTM no lea valores del anterior.
 
@@ -175,9 +177,9 @@ Los eventos no se tocan: la configuración de una versión sigue valiendo en las
 - **`page-view`.** Se dispara en `DOMContentLoaded`, o en `load` si algún parámetro lee el contenido de la página.
 - **SPA.** Con `pageFilter.spa: true` cuentan `pushState`, `replaceState` y `popstate`. Un sitio que usa `replaceState` para sus filtros generará una vista por cada cambio. Escribir de nuevo la misma dirección no cuenta.
 - **Volver con «Atrás».** Si el navegador muestra la página guardada sin recargarla, cuenta como otra vista.
-- **Páginas cargadas por adelantado.** Nada se mide hasta que la persona abre la página.
+- **Páginas cargadas por adelantado.** Las vistas, los tiempos y los elementos a la vista esperan a que la persona abra la página. Desde la versión 2.4.1, también la red, el almacenamiento y los mensajes.
 - **`element-visible`.** Detecta también elementos que aparecen después.
-- **Almacenamiento bloqueado.** El evento se envía igual; los parámetros que salían de ahí quedan vacíos.
+- **Almacenamiento bloqueado.** El evento se envía igual; los parámetros que salían de ahí quedan vacíos. Desde la versión 2.4.1, `frequency` y `steps` siguen funcionando mientras no se recargue la página.
 
 ## Construcción y publicación
 

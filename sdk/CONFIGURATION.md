@@ -21,7 +21,7 @@ Es el objeto que recibe `window.tracker.registerEvent(...)`.
 
 | Campo | Uso |
 | --- | --- |
-| `id` | Obligatorio y único en el sitio. Dos eventos con el mismo `id` se pisan |
+| `id` | Obligatorio y único en el sitio. Regístralo una sola vez por página: repetirlo reemplaza los clics, pero duplica las vistas, los mensajes y las demás señales |
 | `name` | Obligatorio. Nombre del evento. El SDK lo convierte a snake_case, así que escríbelo ya en ese formato |
 | `trigger` | Qué lo activa, de la lista de abajo. Obligatorio, salvo que el evento use `steps` |
 | `selector` | Obligatorio en los triggers de interacción y en `element-visible` |
@@ -40,11 +40,11 @@ Es el objeto que recibe `window.tracker.registerEvent(...)`.
 | `form-submit` | Se envía el formulario | `selector` del formulario |
 | `change` | Cambia un campo | `selector` |
 | `pointerdown` | Presionan el elemento, antes del clic | `selector` |
-| `element-visible` | El elemento aparece en pantalla, aunque se agregue después | `selector` |
+| `element-visible` | Se ve el 10 % del elemento, aunque se agregue después. Si es mucho más alto que la pantalla puede no llegar: elige uno más pequeño dentro de él | `selector` |
 | `page-view` | Se ve la página. Con `spa: true`, también en cada navegación sin recarga |  |
 | `http-request` | Termina un pedido de red, de cualquier tipo | `xhrConfig` |
 | `postmessage` | Llega un mensaje de otra ventana o de un iframe | `postMessageConfig` |
-| `storage-change` | Cambia un dato guardado por el sitio | `storageChangeConfig` |
+| `storage-change` | Cambia un dato guardado por el sitio. En la misma pestaña detecta lo que escribe, no lo que borra | `storageChangeConfig` |
 | `focusin`, `focusout` | El elemento recibe o pierde el foco | `selector` |
 | `input` | Escriben en un campo | `selector` |
 | `keydown` | Presionan una tecla en el elemento | `selector` y, para una tecla, `keyConfig` |
@@ -80,7 +80,7 @@ Cada uno lleva `key`, `source` y, según la fuente, `value`.
 
 | `source` | Qué lee | `value` |
 | --- | --- | --- |
-| `fixed` | Un valor fijo | El valor |
+| `fixed` | Un valor fijo | El valor. Con varios triggers, `triggerValues: { idDelTrigger: valor }` da uno distinto según cuál lo activó |
 | `innerText` | El texto del elemento |  |
 | `value` | El valor de un campo |  |
 | `data-attribute` | Un atributo `data-*` | El nombre en camelCase, sin `data-`: `data-product-id` es `productId` |
@@ -117,7 +117,7 @@ Cada uno lleva `key`, `source` y, según la fuente, `value`.
 - `elementSelector` lee el dato de un contenedor del elemento en vez del propio, por ejemplo `.product-card` desde su botón. Busca solo hacia arriba.
 - `childSelector` lee de un elemento dentro de ese contenedor, como `.name` dentro de la tarjeta. `targetSelector` lee de cualquier elemento de la página, como el campo del monto al hacer clic en «Pagar». Los tres valen con `innerText`, `value`, `data-attribute`, `href`, `src`, `attribute`, `selectedText` y `checked`.
 - `transform` deja el dato en la forma que sirve, con pasos en orden: `[{ extract: '/planes/(\\w+)' }, { map: { pro: 'Profesional' }, otherwise: 'otro' }]`. Los pasos son `extract` (un patrón; toma el primer grupo, o el que diga `group`), `replace` (`{ pattern, with }`), `map` (una tabla, con `otherwise` para lo que no esté), `split` (`{ by, pick }`), `slice`, `trim`, `lower`, `upper`, `number`, `round` y `hash`.
-- `hash` convierte el dato en un código que no se puede revertir. Úsalo si necesitas distinguir personas sin identificarlas.
+- `hash` convierte en un código un identificador interno del sitio, como un número de cliente, para no enviarlo a la vista. No lo uses con documentos, teléfonos ni correos: se pueden deducir probando valores, así que siguen siendo datos personales.
 - `default` es el valor que se envía cuando no hay dato.
 - `computed` lleva `operation` (`add`, `subtract`, `multiply`, `divide`, `min`, `max` o `concat`) y `operands`, una lista de valores fijos, fuentes o datos recordados: `{ key: 'total', source: 'computed', operation: 'add', operands: [{ source: 'value', targetSelector: '#monto' }, { remembered: 'envio' }] }`. `concat` une textos con `separator`.
 - `dataLayer` admite `dataLayerEvent` para leer solo de los envíos con ese `event`.
@@ -126,7 +126,7 @@ Cada uno lleva `key`, `source` y, según la fuente, `value`.
 - Con `'item'`, una acción dentro de un producto envía solo ese producto. Una lista o un carrito envía todos si cada uno tiene la clase `product`, `item`, `cart-item`, `product-card` o `product-item`, o el atributo `data-product`. Con otras clases envía uno solo: busca el dato en otra fuente.
 - Los elementos dentro de un componente web con shadow DOM no se pueden elegir: usa el selector del componente que los contiene.
 
-**Cómo llegan los datos.** El SDK descarta los vacíos, los nulos y los ceros, convierte los textos con número a número («S/ 20.50» llega como 20.5) y pasa las claves a snake_case. Un precio 0 no se envía. Las claves que contienen `id` no se convierten a número. Los demás textos van en minúsculas y sin tildes; solo conservan las mayúsculas `id`, `item_id`, `transaction_id`, `sku`, `ref`, `coupon`, `affiliation` y los códigos postales.
+**Cómo llegan los datos.** El SDK descarta los vacíos, los nulos y el número 0, convierte los textos con número a número («S/ 20.50» llega como 20.5) y pasa las claves a snake_case. Un «0» leído como texto sí se envía. El signo menos se pierde: «-20» llega como 20. Las claves que contienen `id` no se convierten a número. Los demás textos van en minúsculas y sin tildes; solo conservan las mayúsculas `id`, `item_id`, `transaction_id`, `sku`, `ref`, `coupon`, `affiliation` y los códigos postales.
 
 ## Bloques de lógica
 
@@ -195,4 +195,18 @@ El SDK ya ignora un clic repetido en medio segundo y un evento idéntico en 2 se
 
 ## Datos entre páginas
 
-`storageConfigs: [{ storageType, key, parameterIds }]` guarda parámetros del evento para leerlos en otra página. `deleteStorageConfigs: [{ storageType, key, timing }]` los borra: `'init'` antes de leer los datos y `'after'` con la siguiente interacción. No guardes datos personales.
+`storageConfigs: [{ storageType, key, parameterIds }]` guarda parámetros del evento para leerlos en otra página. `parameterIds` son las `key` de esos parámetros. `deleteStorageConfigs: [{ storageType, key, timing }]` los borra: `'init'` antes de leer los datos y `'after'` con la siguiente interacción. No guardes datos personales.
+
+## Diferencias entre versiones
+
+El sitio dice su versión en la consola, en la línea `[tracking-sdk] activado`. Todo lo anterior vale desde la 2.4.0, con estas excepciones que corrige la 2.4.1. En un sitio con la 2.4.0 o una anterior, tenlas en cuenta:
+
+- **Cuerpos que no son JSON.** `httpRequestPayload`, `httpResponseData` y `postMessageData` envían el texto completo si no pueden leer el camino pedido, y un formulario puede llevar una contraseña. Úsalos solo con JSON. Desde la 2.4.1 el dato sale vacío, y un formulario se lee por el nombre del campo.
+- **`user_id` dentro de otra clave.** No se cifra si va dentro de una clave que contiene «id», como `identity` o `video`. Ponlo en el primer nivel.
+- **Textos.** Un texto sin cifras con un salto de línea o espacios dobles se descarta, y con cifras quedan pegadas las palabras. Agrega `transform: [{ trim: true }]`.
+- **Montos.** En cuentas, comparaciones y `number`, «S/. 20» o «Bs. 100», con punto después de la moneda, se leen mal. Quita la moneda antes con `replace`.
+- **Fechas, horas y rangos.** «2026-12-30» o «10:30» llegan como un número sin sentido. Desde la 2.4.1 llegan como texto.
+- **Respuestas de red.** Una respuesta vacía o de texto puede no medirse si el evento lee la respuesta. `httpResponseData` solo funciona en `parameters`, no en `fallbacks`, `when` ni `steps`, y un `httpUrlFilter` sin coincidencias lee el último pedido.
+- **Varios triggers.** Si la señal no cumple un filtro o `when`, el evento ya no sale en esa página. Una secuencia vencida no vuelve a empezar hasta recargar.
+- **Almacenamiento.** Un `storage-change` hace que el sitio reciba también sus propios cambios como si vinieran de otra pestaña. No lo uses si el sitio escucha el evento `storage`.
+- **`page-view`.** No espera el contenido si el dato sale de `attribute`, `selectedText`, `checked`, `count`, `labelValue` o de una alternativa.
