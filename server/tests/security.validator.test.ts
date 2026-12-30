@@ -101,6 +101,31 @@ describe('validateCustomHTML', () => {
     ['data:', '<script>1</script><object data=" data:text/html,x"></object>'],
     ['data:', '<script>1</script><embed src="data:text/html,x">'],
     ['<base href>', '<script>1</script><base href="https://x.test/">'],
+    ['redirección con <meta>', '<script>1</script><meta http-equiv="refresh" content="0;url=https://x.test/">'],
+    ['script sin https', '<script>1</script><svg><script href="data:text/javascript,x()"></script></svg>'],
+    ['script sin https', '<script>1</script><svg><script xlink:href="http://x.test/a.js"></script></svg>'],
+    ['document.write', '<script>var d = window.document || document; d.write(x)</script>'],
+    ['document.write', '<script>var d = f.contentDocument || f.contentWindow.document; d.write(x)</script>'],
+    ['document.write', '<script>(a ? document : b).write(x)</script>'],
+    ['document.write', '<script>var o = {}; o.d = document; o.d.write(x)</script>'],
+    ['document.write', '<script>var o = { d: document }; o.d.write(x)</script>'],
+    ['document.write', '<script>function f() { d.write(x) } function g() { d = c } var c = document; f()</script>'],
+    ['document.write', '<script>var k = "wri" + "te"; document[k](x)</script>'],
+    ['.innerHTML=', '<script>var k = "innerHTML"; el[k] = x</script>'],
+    ['eval(', '<script>var k = "ev" + "al"; window[k](x)</script>'],
+    ['eval(', '<script>window[["ev", "al"].join("")](x)</script>'],
+    ['eval(', '<script>window["lave".split("").reverse().join("")](x)</script>'],
+    ['eval(', '<script>window[String.fromCharCode(101, 118, 97, 108)](x)</script>'],
+    ['eval(', '<script>window["ev".concat("al")](x)</script>'],
+    ['eval(', '<script>window["evXal".replace("X", "")](x)</script>'],
+    ['eval(', '<script>window[atob("ZXZhbA==")](x)</script>'],
+    ['eval(', '<script>var w = window; var e = w.eval; e(x)</script>'],
+    ['eval(', '<script>var e = f.contentWindow.eval; e(x)</script>'],
+    ['eval(', '<script>Reflect.get(window, "eval")(x)</script>'],
+    ['Function(', '<script>(function () {}).constructor(x)()</script>'],
+    ['Function(', '<script>var F = (function () {}).constructor; F(x)()</script>'],
+    ['setTimeout', '<script>var t = "x()"; setTimeout(t, 1)</script>'],
+    ['setTimeout', '<script>var w = window, t = w.setTimeout; t("x()", 1)</script>'],
   ])('detecta %s en %s', (label, html) => {
     const result = validateCustomHTML(html);
     expect(result.valid).toBe(false);
@@ -127,6 +152,11 @@ describe('validateCustomHTML', () => {
     '<script>var a = Object.assign({}, { html: x }); this.constructor(x);</script>',
     '<script>(function (w, d, s) { var j = d.createElement(s); j.src = "https://x.test/a.js"; d.head.appendChild(j); })(window, document, "script")</script>',
     '<script>1</script><img src="data:image/gif;base64,R0lGOD"><meta name="url" content="url=https://x.test/">',
+    '<script>var k = "innerHTML"; k = "title"; el[k] = x; var i = 0; list[i] = x; i++;</script>',
+    '<script>function send(fn) { setTimeout(fn, 1) } var fn = "texto"; stream.write(fn);</script>',
+    '<script>(function (w, d, s, l) { w[l] = w[l] || []; w[l].push({ event: "x" }); var t = setTimeout(done, 1); clearTimeout(t); })(window, document, "script", "dataLayer");</script>',
+    '<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,"script","https://x.test/fbevents.js");fbq("init","{{Pixel}}");</script>',
+    '<script>(function(h,o,t,j,a,r){h.hj=h.hj||function(){(h.hj.q=h.hj.q||[]).push(arguments)};h._hjSettings={hjid:1,hjsv:6};a=o.getElementsByTagName("head")[0];r=o.createElement("script");r.async=1;r.src=t+h._hjSettings.hjid+j+h._hjSettings.hjsv;a.appendChild(r)})(window,document,"https://x.test/hotjar-",".js?sv=");</script>',
   ])('no confunde con algo peligroso: %s', (html) =>
     expect(validateCustomHTML(html)).toEqual({ valid: true, errors: [], warnings: [] })
   );
