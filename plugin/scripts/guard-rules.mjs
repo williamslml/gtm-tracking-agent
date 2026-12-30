@@ -1,129 +1,125 @@
 /**
- * Reglas del hook PreToolUse, que ejecuta guard.mjs. Evitan que algo se publique o se borre en GTM por fuera del
- * plugin y que se cambien a mano las pruebas y los permisos guardados. Lo que no reconocen sigue su curso normal.
+ * Reglas del hook PreToolUse, que ejecuta guard.mjs. Evitan que algo se publique, se cambie o se borre en GTM por
+ * fuera del plugin, y que se cambien a mano las pruebas, los permisos guardados y los archivos instalados.
+ *
+ * Publicar por otro medio se niega. Una escritura o una duda se pregunta. Una lectura sigue su curso normal.
+ * Son filtros de texto: evitan errores, no aíslan (docs/SECURITY.md).
  */
 import { posix } from 'node:path';
-
-const PUBLISH = /publish|roll_?back|set_?latest|make_?live|go_?live/;
-/** En la terminal solo cuenta la llamada, no una palabra parecida como `published`. */
-const PUBLISH_CALL = /(:|%3A)\s*(publish|set_?latest)\b|\.\s*(publish|set_?latest)\s*\(|["'](publish|set_?latest)["']/i;
-const DELETE = /(^|_)(delete|remove|cleanup|purge|trash)/;
-/** Cambian o quitan muchas piezas de una vez. */
-const BULK = /^(bulk_?update|combine|move_?tag_?id)$/;
-const READ_VERB = '(get|list|read|find|search|scan|describe|export|show)';
-const READ_TOOL = new RegExp(`^(gtm_|gtag_|tagmanager_)?${READ_VERB}(_|$)|_(read|get|list|status|guide)$`);
-const READ_ACTION = new RegExp(`^(${READ_VERB}(_|$)|live$|latest$|status$)`);
-/** Un environment decide qué versión sirve un sitio y su código da acceso a borradores. */
-const RESTRICTED = /environment|permission/;
-const RISKY_HTML = /\beval\s*\(|new\s+Function\s*\(|document\s*\.\s*write|<script[^>]+src\s*=\s*["']?http:/i;
-const ACTION_KEYS = new Set([
-  'action',
-  'actions',
-  'operation',
-  'method',
-  'op',
-  'command',
-  'verb',
-  'tool',
-  'tool_name',
-  'toolname',
-]);
-/** Una dirección solo cuenta si es de la API: un tag también guarda direcciones del sitio. */
-const ADDRESS_KEYS = new Set(['path', 'url', 'endpoint', 'uri']);
-const API_ADDRESS = /accounts\/|tagmanager/i;
-const GTM_API =
-  /tagmanager\.googleapis\.com|googleapis\.com\/tagmanager|(build|discovery)\(\s*['"]tagmanager|serviceName\s*=\s*['"]tagmanager|google\.tagmanager\(|\bstape\.(io|ai)\b/i;
-const GTM_WEB = /^(https?:\/\/)?tagmanager\.google\.com/i;
 
 const deny = (reason) => ({ permissionDecision: 'deny', permissionDecisionReason: reason });
 const ask = (reason) => ({ permissionDecision: 'ask', permissionDecisionReason: reason });
 
-const ONLY_A_PERSON =
-  'Publicar o volver a una versión anterior en Google Tag Manager se hace solo con /gtm-tracking:publish o /gtm-tracking:rollback, que le piden la confirmación a la persona en un diálogo. No uses otro medio.';
-/** Ya abren su propio diálogo: preguntar otra vez no agrega nada. */
-const OWN_WITH_DIALOG = new Set(
-  ['gtm_publish_version', 'gtm_delete_elements'].map((tool) => `mcp__plugin_gtm-tracking_gtm__${tool}`)
+const ONLY_A_PERSON = deny(
+  'Publicar o volver a una versión anterior en Google Tag Manager se hace solo con /gtm-tracking:publish o /gtm-tracking:rollback, que le piden la confirmación a la persona en un diálogo. No uses otro medio.'
+);
+const OUTSIDE_CHANGE = ask(
+  'Esto cambia Google Tag Manager por fuera del plugin, sin sus pruebas ni su registro. Confirma que es lo que quieres.'
+);
+const OPENS_GTM = ask(
+  'Claude va a abrir la web de Google Tag Manager con tu cuenta. Ahí no debe publicar ni revertir: permítelo solo si le pediste mirar algo.'
+);
+const PROTECTED_DATA = deny(
+  'Aquí se guardan las pruebas, los permisos y el acceso a Google del plugin: solo los cambian sus herramientas. Vuelve a correr el QA o pide la confirmación que falta.'
+);
+const PROTECTED_CODE = deny(
+  'Estos son los archivos instalados del plugin y sus controles. Se cambian actualizando o reinstalando el plugin, no a mano.'
 );
 
-const snake = (text) =>
-  text
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/[\s-]+/g, '_')
-    .toLowerCase();
+// ---------------------------------------------------------------------------
+// Rutas protegidas
 
-/** Todos los textos de la llamada con su clave, también dentro de un lote. */
-function textsIn(value, key = '') {
-  if (typeof value === 'string') return [[key, value]];
-  if (Array.isArray(value)) return value.flatMap((item) => textsIn(item, key));
-  if (value && typeof value === 'object') return Object.entries(value).flatMap(([name, item]) => textsIn(item, name));
-  return [];
+const normal = (path) => {
+  const slashes = path.replace(/\\/g, '/').replace(/^\/\/\?\//, '');
+  return posix.normalize(slashes).replace(/\/$/, '').toLowerCase();
+};
+
+const PLUGIN = 'gtm-tracking';
+/** `*`, `gtm*` o `$d` pueden ser la carpeta del plugin. */
+const canBePlugin = (segment) => {
+  const known = segment.split(/[*?[{$%]/)[0];
+  return segment.startsWith(PLUGIN) || (known !== segment && PLUGIN.startsWith(known));
+};
+
+/**
+ * Qué toca una ruta: `data` y `code` están protegidas; `parent` las contiene, así que solo importa si se borra o se
+ * mueve. Las notas son de la persona y Claude puede editarlas.
+ */
+function locate(path, dataDir) {
+  const file = normal(path);
+  const root = dataDir ? normal(dataDir) : null;
+  const inData = (inside) => (inside === 'notas' || inside.startsWith('notas/') ? null : 'data');
+  if (root !== null && (file === root || file.startsWith(`${root}/`))) return inData(file.slice(root.length + 1));
+  if (root !== null && root.startsWith(`${file}/`) && file.length > 2) return 'parent';
+  const found = /(?:^|\/)plugins\/(data|cache\/[^/]+)\/([^/]+)(?:\/(.*))?$/.exec(file);
+  if (found && canBePlugin(found[2])) return found[1] === 'data' ? inData(found[3] ?? '') : 'code';
+  return /(^|\/)\.claude(\/\*|\/plugins(\/(\*|data|cache(\/[^/]+)?))?)?$/.test(file) ? 'parent' : null;
 }
 
-/** `type` también es el tipo de un tag: solo cuenta si es exactamente una orden de publicar. */
-const PUBLISH_TYPE = /^((quick_)?publish(_version)?|set_latest|roll_?back)$/;
+const protectedAnswer = (kind) => (kind === 'code' ? PROTECTED_CODE : PROTECTED_DATA);
 
-/** Una lectura puede hablar de lo publicado: `getPublished`. */
-const isPublish = (action) => PUBLISH.test(READ_ACTION.test(action) ? action.replace(/published/g, '') : action);
-/** `name` suele ser el nombre de un tag: solo cuenta si nombra una herramienta de GTM. */
-const PUBLISH_TOOL = /^(gtm|gtag|tagmanager)_(?!get|list|read)\w*(publish|set_latest)/;
-
-function decideGtmServer(tool, input) {
-  const texts = textsIn(input);
-  const actions = texts
-    .filter(
-      ([key, value]) =>
-        ACTION_KEYS.has(key.toLowerCase()) || (ADDRESS_KEYS.has(key.toLowerCase()) && API_ADDRESS.test(value))
-    )
-    .map(([, value]) => snake(value));
-  const onlyReads = READ_TOOL.test(tool) || (actions.length > 0 && actions.every((action) => READ_ACTION.test(action)));
-  if (
-    (!onlyReads && PUBLISH.test(tool)) ||
-    actions.some(isPublish) ||
-    texts.some(
-      ([key, value]) =>
-        (key.toLowerCase() === 'type' && PUBLISH_TYPE.test(snake(value))) ||
-        (key.toLowerCase() === 'name' && PUBLISH_TOOL.test(snake(value)))
-    )
-  )
-    return deny(ONLY_A_PERSON);
-  if (onlyReads) return null;
-  if (RESTRICTED.test(tool)) {
-    return deny(
-      'Los environments y los permisos de Google Tag Manager los cambia una persona en tagmanager.google.com: un environment decide qué versión recibe un sitio.'
-    );
-  }
-  const deletes =
-    DELETE.test(tool) ||
-    actions.some((action) => DELETE.test(action) || BULK.test(action)) ||
-    texts.some(([key, value]) => key === 'changeStatus' && value === 'deleted');
-  if (deletes)
-    return ask('Esto borra o cambia varias cosas a la vez en Google Tag Manager. Confirma que es lo que quieres.');
-  if (texts.some(([, value]) => RISKY_HTML.test(value))) {
-    return ask(
-      'Este código personalizado usa algo peligroso, como eval, document.write o un script sin https, y por aquí no pasa por la revisión del plugin. Confirma que lo quieres así.'
-    );
-  }
-  return null;
+function decideFile(path, dataDir) {
+  const kind = locate(path, dataDir);
+  return kind === 'data' || kind === 'code' ? protectedAnswer(kind) : null;
 }
 
-const PROTECTED_DATA =
-  'Aquí se guardan las pruebas, los permisos y el acceso a Google del plugin: solo los cambian sus herramientas. Vuelve a correr el QA o pide la confirmación que falta.';
+// ---------------------------------------------------------------------------
+// La API de GTM, en una orden o en una dirección
 
-/** Buscar o registrar un texto no llama a ninguna API. Con una sustitución adentro, sí podría. */
-const ONLY_TEXT =
-  /^\s*(git\s+(commit|log|diff|show|grep|tag)|e?grep|rg|findstr|select-string|sls)\b(?!.*(\$\(|`|<\())/i;
+const GTM_API =
+  /tagmanager\.googleapis\.com|googleapis\.com\/tagmanager|(build|discovery)\(\s*['"]tagmanager|serviceName\s*=\s*['"]tagmanager|google\.tagmanager\(|\bstape\.(io|ai)\b/i;
+/** Solo cuenta la llamada, no una palabra parecida como `published`. */
+const PUBLISH_CALL =
+  /(:|%3A)\s*(publish|set_?latest)\b|\.\s*(publish|set_?latest)\s*\(|["'](publish|set_?latest)["']|=\s*(publish|set_?latest)\b/i;
 const API_WRITE =
-  /(\b|-X)(PUT|PATCH|POST|DELETE)\b|\.(update|create|delete|patch|insert|reauthorize)\(|\s(-d|-F|--data[\w-]*|--json|--form[\w-]*|-body)\b/i;
-const FILE_WRITE =
-  /(^|[\s;&|(/\\"'])((rm|rmdir|rd|mv|move|cp|copy|xcopy|robocopy|scp|rsync|tee|sponge|dd|wget|del|erase|touch|truncate|ln|install|mklink|unzip|tar|ri|mi|ci|cpi|sc|ac|ni|clc|(remove|move|copy|rename|clear|new|set)-(item|content)|(add-content|out-file|expand-archive))(\.exe)?(\s|$)|(sed|perl|ruby)\s([^;&|\n]*\s)?(-\w*i|--in-place))|\bcurl\s[^;&|\n]*(\s-\w*o|--output|-O)|\[(system\.)?io\.\w+\]::(write|append|delete|move|copy|create|replace|open)/i;
-const INTERPRETER = /(^|[\s;&|(/\\])(python3?|py|node|perl|ruby)(\.exe)?\s/i;
-/** Código a la vista, que se puede leer para saber si escribe. De un archivo aparte no se sabe. */
-const INLINE_CODE = /\s-(c|e|p|pe)\b|json\.tool|<</;
-const CODE_WRITES =
-  /write|append|unlink|remove|rename|rmtree|\brm(Sync)?\(|copy|truncate|replace\(|\.dump\(|open\([^)]*,\s*(mode\s*=\s*)?['"][wax+r]*[wax+]|subprocess|child_process|os\.system|base64|fromCharCode/i;
+  /(\b|-X)(PUT|PATCH|POST|DELETE)\b|\.(update|create\w*|delete|patch|insert|reauthorize)\(|\s(-d|-F|--data[\w-]*|--json|--form[\w-]*|--post-\w+|--body-\w+|-body|--tool-arg)\b/i;
+const ACCESS = /environments?\b|user_?permissions?\b/i;
 
-const writesFiles = (command) =>
-  FILE_WRITE.test(command) || (INTERPRETER.test(command) && (!INLINE_CODE.test(command) || CODE_WRITES.test(command)));
+/** Un pedido MCP dice su acción en el texto: es lectura solo si todas lo son. */
+function readsOnly(text) {
+  const actions = [...text.matchAll(/["']?\baction["']?\s*[:=]\s*["']?(\w+)/gi)].map(([, action]) => action);
+  if (actions.length > 0) return actions.every((action) => /^(get|list|read|find|search|live|latest)/i.test(action));
+  const methods = [...text.matchAll(/["']method["']\s*:\s*["']([\w/]+)/gi)].map(([, method]) => method);
+  return methods.length > 0 && methods.every((method) => /^(tools\/list|initialize|ping|get)$/i.test(method));
+}
+
+function decideApi(text) {
+  if (!GTM_API.test(text)) return null;
+  if (PUBLISH_CALL.test(text)) return ONLY_A_PERSON;
+  if (!API_WRITE.test(text) || readsOnly(text)) return null;
+  return ACCESS.test(text) ? ONLY_A_PERSON : OUTSIDE_CHANGE;
+}
+
+// ---------------------------------------------------------------------------
+// La web de GTM
+
+const GTM_HOST = 'tagmanager.google.com';
+const OPENS_IN_CODE = /(goto|open|location|href|navigate|assign|replace)[\s\S]{0,80}tagmanager\.google\.com/i;
+
+/** También como destino de un inicio de sesión: `accounts.google.com/…?continue=…`. */
+function opensGtmWeb(address) {
+  const text = address.trim().replace(/^view-source:/i, '');
+  const url = /^[a-z][\w+.-]*:/i.test(text) ? text : `https://${text.replace(/^\/+/, '')}`;
+  if (!URL.canParse(url)) return false;
+  const { hostname, searchParams } = new URL(url);
+  if (hostname === GTM_HOST || hostname.endsWith(`.${GTM_HOST}`)) return true;
+  return hostname === 'accounts.google.com' && [...searchParams.values()].some((value) => value.includes(GTM_HOST));
+}
+
+// ---------------------------------------------------------------------------
+// Terminal: partir la orden
+
+const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
+const SUBSTITUTION = /\$\(|`|<\(/;
+/** Ejecuta lo que le llega como texto. */
+const SHELL =
+  /(^|[\s;&|({/\\])((ba|z|da)?sh|eval|cmd(\.exe)?\s+\/c|powershell|pwsh|iex|invoke-expression|source)(\.exe)?(\s|$)/i;
+const INTERPRETER = /(^|[\s;&|(/\\])(python3?|py|node|bun|deno|perl|ruby|php|osascript)(\.exe)?(\s|$)/i;
+/** Actúa sobre lo que recibe por la tubería. */
+const ACTS_ON_INPUT =
+  /\b(xargs|parallel|while|foreach(-object)?|(remove|move|rename|clear)-item)\b|%\s*\{|(^|\s)ri(\s|$)/i;
+
+const stripQuotes = (text) => text.replace(/^["']|["']$/g, '');
 
 /** El mensaje de un commit puede ocupar varias líneas y nombrar cualquier cosa. Una sustitución sí se ejecuta. */
 const withoutMessages = (command) =>
@@ -135,101 +131,337 @@ const withoutMessages = (command) =>
       ' '
     );
 
-/** Ruta dentro de los datos del plugin (`''` es la carpeta), o null si queda fuera. */
-function insidePluginData(path, dataDir) {
-  const normal = (text) => posix.normalize(text.replace(/\\/g, '/')).replace(/\/$/, '').toLowerCase();
-  const file = normal(path);
-  const root = dataDir ? normal(dataDir) : null;
-  if (root !== null && (file === root || file.startsWith(`${root}/`))) return file.slice(root.length + 1);
-  const found = /(?:^|\/)plugins\/data\/gtm-tracking[^/]*(?:\/(.*))?$/.exec(file);
-  return found ? (found[1] ?? '') : null;
+/** El archivo que se escribe no se usa en el resto de la orden: lo escrito no se ejecuta aquí. */
+const isUnused = (target, rest) => {
+  const name = stripQuotes(target).split(/[\\/]/).at(-1);
+  return name !== '' && !rest.includes(name) && !SHELL.test(rest);
+};
+
+const HEREDOC = /<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\r?\n([\s\S]*?)\n[ \t]*\2(?=[ \t]*(?:\n|\)|$))/;
+/** Saca los heredocs: el que solo escribe un archivo es texto; los demás son código que alguien ejecuta. */
+function takeHeredocs(command) {
+  const bodies = [];
+  let text = command;
+  for (let found = HEREDOC.exec(text); found; found = HEREDOC.exec(text)) {
+    const [all, quote, , tail, body] = found;
+    const before = text.slice(0, found.index);
+    const line = before.slice(before.lastIndexOf('\n') + 1) + tail;
+    const after = text.slice(found.index + all.length);
+    const target = />{1,2}\s*("[^"]*"|'[^']*'|[^\s;|&<>]+)/.exec(line)?.[1] ?? /\btee\s+(\S+)/.exec(line)?.[1];
+    const others = before.slice(0, before.lastIndexOf('\n') + 1) + after;
+    const isText =
+      /(^|[\s;&(])(cat|tee)\b/.test(line) &&
+      !line.replace(/\|\s*tee\b/, '').includes('|') &&
+      target !== undefined &&
+      isUnused(target, others + line.replace(target, '')) &&
+      (quote !== '' || !SUBSTITUTION.test(body));
+    if (!isText) bodies.push(body);
+    text = `${before}${isText ? '' : ` << "\u0003${bodies.length - 1}\u0003"`}${tail}${after}`;
+  }
+  return { text, bodies };
 }
 
-// Las notas son de la persona: Claude puede editarlas.
-const isProtected = (inside) => inside !== null && inside !== 'notas' && !inside.startsWith('notas/');
-
-const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
-/** Un `|` o un `;` entre comillas no separa órdenes. */
-function splitCommands(command) {
+/** Pasos de la orden, cada uno con los tramos de su tubería. Un `|` o un `;` entre comillas no separa. */
+function stepsOf(command) {
   const quoted = [];
   const bare = command.replace(QUOTED, (text) => `\u0001${quoted.push(text) - 1}\u0002`);
-  return bare
-    .split(/&&|\|\||(?<![>&])&(?![>&\d])|[;|\n]/)
-    .map((part) => part.replace(/\u0001(\d+)\u0002/g, (_all, index) => quoted[Number(index)]));
+  const restore = (part) => part.replace(/\u0001(\d+)\u0002/g, (_all, index) => quoted[Number(index)]);
+  return bare.split(/&&|\|\||(?<![>&])&(?![>&\d])|[;\n]/).map((step) => {
+    const segments = step.split(/(?<!>)\|/).map(restore);
+    const joined = segments
+      .slice(1)
+      .some(
+        (part) => SHELL.test(part) || ACTS_ON_INPUT.test(part) || /^\s*(python3?|node|bun|perl|ruby|php)\b/.test(part)
+      );
+    return joined ? [segments.join(' | ')] : segments;
+  });
 }
 
-const RUNS_TEXT =
-  /\b(ba|z)?sh(\.exe)?\s+-\w*c\b|\beval\b|\bcmd(\.exe)?\s+\/c|\b(powershell|pwsh)\b|\biex\b|invoke-expression/i;
-/** `2>/dev/null` no escribe en los datos, y un `>` entre comillas es una comparación. */
-function redirects(command) {
-  const text = RUNS_TEXT.test(command) ? command : command.replace(QUOTED, 'texto');
-  return text.replace(/\d?>+\s*(&\d|\/dev\/null|\$null|nul\b)/gi, ' ').includes('>');
-}
-
-/** Copiar hacia afuera no cambia los datos. */
-function isCopyOut(part) {
-  if (
-    !/^\s*(cp|copy|copy-item|cpi)\s/i.test(part) ||
-    /\s(-t|--target\S*|-dest\w*)\b/i.test(part) ||
-    part.includes('$(')
-  )
-    return false;
-  const target = part
-    .match(/"[^"]*"|'[^']*'|\S+/g)
-    .at(-1)
-    .replace(/^["']|["']$/g, '');
-  return !isProtected(insidePluginData(target));
-}
-
-const READS_ONLY = /["']?action["']?\s*:\s*["'](get|list|read|find|search|live|latest)\w*["']/i;
-
-function decideTerminal(command) {
-  const calls = splitCommands(withoutMessages(command))
-    .filter((part) => !ONLY_TEXT.test(part))
-    .join('\n')
-    // Windows escapa las comillas del JSON.
-    .replace(/[\\`]+(?=["'])/g, '');
-  const changesAccess =
-    /environments?\b|user_?permissions?\b/i.test(calls) && API_WRITE.test(calls) && !READS_ONLY.test(calls);
-  if (GTM_API.test(calls) && (PUBLISH_CALL.test(calls) || changesAccess)) return deny(ONLY_A_PERSON);
-
-  const paths = [...command.matchAll(/[^\s"'=;|&<>()]*plugins[\\/]+data[\\/]+gtm-tracking[^\s"';|&<>()]*/gi)].map(
-    ([path]) => insidePluginData(path)
-  );
-  const enters = /\b(cd|pushd|sl|set-location)\s+["']?[^\s"';&|]*plugins([\\/]+data)?[\\/]?["']?(?=\s|[;&|]|$)/i.exec(
-    command
-  );
-  if (enters) {
-    const inside = enters[2] ? /gtm-tracking[^\s"';|&<>()]*/gi : /data[\\/]+gtm-tracking[^\s"';|&<>()]*/gi;
-    for (const [path] of command.slice(enters.index + enters[0].length).matchAll(inside))
-      paths.push(insidePluginData(`plugins/${enters[2] ? 'data/' : ''}${path}`));
+/** `D=~/.claude/plugins/data; rm $D/x` se lee como `rm ~/.claude/plugins/data/x`. */
+function expandVariables(command) {
+  let text = command;
+  for (const [, name, value] of command.matchAll(
+    /(?:^|[\s;&|(])(?:export\s+|\$)?([A-Za-z_]\w*)\s*=\s*("[^"]*"|'[^']*'|[^\s;&|()]+)/g
+  )) {
+    const plain = stripQuotes(value);
+    if (/plugins|\.claude|gtm-tracking/i.test(plain))
+      text = text.replace(new RegExp(`\\$(?:\\{${name}\\}|${name}\\b)`, 'gi'), () => plain);
   }
-  if (!paths.some(isProtected)) return null;
-  if (/google\.enc|credentials/i.test(command)) return deny(PROTECTED_DATA);
-  const rest = enters
-    ? command
-    : splitCommands(command)
-        .filter((part) => !isCopyOut(part))
-        .join('\n');
-  return redirects(rest) || writesFiles(rest) ? deny(PROTECTED_DATA) : null;
+  return text;
 }
 
-function decideFile(filePath, dataDir) {
-  return isProtected(insidePluginData(filePath, dataDir)) ? deny(PROTECTED_DATA) : null;
+/** Buscar, registrar o mostrar un texto no llama a ninguna API ni cambia nada. Con una sustitución adentro, sí podría. */
+const ONLY_TEXT = /^\s*(git\s+(commit|log|diff|show|grep|tag)|e?grep|rg|findstr|select-string|sls)\b/i;
+const PRINTS = /^\s*(echo|printf|write-output|write-host)\b/i;
+const isOnlyText = (part) => ONLY_TEXT.test(part) && !SUBSTITUTION.test(part) && !part.includes(' | ');
+
+// ---------------------------------------------------------------------------
+// Terminal: escribir en lo protegido
+
+const REMOVES = /(^|[\s;&|({/\\"'])(rm|rmdir|rd|del|erase|ri|remove-item|unlink|shred)(\.exe)?(\s|$)|\s-delete\b/i;
+const MOVES = /(^|[\s;&|({/\\"'])(mv|move|mi|ren|rename|rni|move-item|rename-item)(\.exe)?(\s|$)/i;
+const COPIES =
+  /(^|[\s;&|({/\\"'])(cp|copy|cpi|copy-item|xcopy|robocopy|scp|rsync|install|unzip|expand-archive)(\.exe)?(\s|$)/i;
+const EDITS =
+  /(^|[\s;&|({/\\"'])(tee|sponge|dd|wget|touch|truncate|ln|mklink|patch|ed|ex|vim?|nano|ac|sc|ni|clc|(add|set|clear)-content|(new|set|clear)-item|out-file)(\.exe)?(\s|$)|(sed|perl|ruby)\s([^;&|\n]*\s)?(-\w*i|--in-place)|\bawk\s[^;&|\n]*-i\s*inplace|\bcurl\s[^;&|\n]*(\s-\w*o|--output|-O)|\[(system\.)?io\.\w+\]::(write|append|delete|move|copy|create|replace|open)|\bgit\s[^;&|\n]*\b(checkout|restore|reset|clean|apply|stash|rm|mv|init|pull|merge)\b/i;
+/** Código a la vista, que se puede leer para saber si escribe. De un archivo aparte no se sabe. */
+const INLINE_CODE = /\s-{1,2}(c|e|p|r|pe|eval|print)\b|\bdeno\s+eval\b|json\.tool|<</;
+const CODE_WRITES =
+  /write|append|unlink|remove|rename|rmtree|\brm(Sync)?\(|copy|truncate|replace\(|\.dump\(|open\([^)]*,\s*(mode\s*=\s*)?['"][wax+r]*[wax+]|put_contents|subprocess|child_process|os\.system|\bexec|base64|fromCharCode|\]\s*\(/i;
+const SECRETS = /google\.enc|credentials/i;
+
+const pathsIn = (text) => text.replace(/""|''/g, '').match(/[^\s"'=;|&<>(),]+/g) ?? [];
+
+function redirectTargets(part) {
+  const quoted = [];
+  const bare = part.replace(QUOTED, (text) => `\u0001${quoted.push(text) - 1}\u0002`);
+  return [...bare.matchAll(/\d?>{1,2}\|?\s*([^\s;|&<>]+)/g)].map(([, target]) =>
+    target.replace(/\u0001(\d+)\u0002/g, (_all, index) => stripQuotes(quoted[Number(index)]))
+  );
 }
+
+function decideStep(part, find) {
+  const redirected = redirectTargets(part)
+    .map(find)
+    .find((kind) => kind === 'data' || kind === 'code');
+  if (redirected) return protectedAnswer(redirected);
+  if (isOnlyText(part) || (PRINTS.test(part) && !SUBSTITUTION.test(part) && !part.includes(' | '))) return null;
+
+  const paths = pathsIn(part);
+  const kinds = paths.map(find);
+  const kind = kinds.find((item) => item === 'data' || item === 'code');
+  if (kinds.includes('data') && SECRETS.test(part)) return PROTECTED_DATA;
+
+  // El último argumento de mover o copiar es el destino.
+  const source = kinds.slice(0, -1);
+  if (kinds.includes('parent') && (REMOVES.test(part) || (MOVES.test(part) && source.includes('parent'))))
+    return PROTECTED_DATA;
+  if (!kind) return null;
+  const answer = protectedAnswer(kind);
+  if (REMOVES.test(part) || MOVES.test(part) || EDITS.test(part)) return answer;
+  if (COPIES.test(part)) {
+    const target = kinds.at(-1);
+    const named = /\s(-t|--target\S*|-dest\w*)\b/i.test(part) || SUBSTITUTION.test(part);
+    return named || target === 'data' || target === 'code' ? answer : null;
+  }
+  if (/(^|\s)tar(\.exe)?\s/i.test(part)) {
+    const archive = kinds[paths.findIndex((path, index) => index > 0 && !path.startsWith('-') && /[./]/.test(path))];
+    return /\btar(\.exe)?\s+(-{0,2}\w*x|.*--extract)/i.test(part) || archive === 'data' || archive === 'code'
+      ? answer
+      : null;
+  }
+  if (INTERPRETER.test(part)) {
+    // Correr un programa instalado no lo cambia.
+    if (!INLINE_CODE.test(part)) return kind === 'code' ? null : answer;
+    return CODE_WRITES.test(part) ? answer : null;
+  }
+  return null;
+}
+
+const CHANGES_FOLDER =
+  /^[\s({]*(cd|chdir|pushd|sl|set-location)\s+(?:-(?:path|literalpath)\s+)?("[^"]*"|'[^']*'|[^\s)]+)/i;
+/** Una variable suelta, como la de un bucle, puede ser una ruta relativa. */
+const isAbsolute = (path) => /^([~/\\%]|[a-z]:|\$(\{?(HOME|USERPROFILE)|env:))/i.test(path);
+
+/** Lo que va entre comillas a un intérprete de órdenes es otra orden. */
+const innerCommands = (part) =>
+  SHELL.test(part) ? (part.match(QUOTED) ?? []).map((text) => text.slice(1, -1).replace(/\\(["\\$`])/g, '$1')) : [];
+
+/** La orden de `bash -c "…"` se revisa aparte, paso por paso. */
+const withoutInner = (part) =>
+  part.replace(/(\s(?:-\w*c|-command|\/c)\s+|^\s*eval\s+)("(?:[^"\\]|\\.)*"|'[^']*')/i, '$1orden');
+
+const strongest = (decisions) =>
+  decisions.find((item) => item?.permissionDecision === 'deny') ?? decisions.find(Boolean) ?? null;
+
+function decideFiles(command, dataDir, depth = 0) {
+  let folder = null;
+  const decisions = [];
+  const { text, bodies } = takeHeredocs(expandVariables(command));
+  const find = (path) => {
+    const own = locate(path, dataDir);
+    if (own || folder === null || isAbsolute(path) || path.startsWith('-')) return own;
+    return locate(`${folder}/${path}`, dataDir);
+  };
+  for (const step of stepsOf(text)) {
+    for (const segment of step) {
+      const part = segment.replace(/\u0003(\d+)\u0003/g, (_all, index) => bodies[Number(index)]);
+      const moved = CHANGES_FOLDER.exec(part)?.[2];
+      if (moved !== undefined) {
+        const target = stripQuotes(moved);
+        folder = isAbsolute(target) || folder === null ? target : `${folder}/${target}`;
+        continue;
+      }
+      const inner = depth < 3 ? innerCommands(part) : [];
+      decisions.push(decideStep(inner.length > 0 ? withoutInner(part) : part, find));
+      decisions.push(...inner.map((command) => decideFiles(command, dataDir, depth + 1)));
+    }
+  }
+  return strongest(decisions);
+}
+
+const OPENS_APP = /(^|[\s;&|(])(start|open|xdg-open|explorer|start-process|chrome|msedge|firefox)(\.exe)?\s/i;
+
+function decideTerminal(command, dataDir) {
+  const { text, bodies } = takeHeredocs(withoutMessages(command));
+  const steps = stepsOf(text);
+  const all = steps.flat();
+  const calls = steps
+    .flatMap((step) =>
+      step.filter((part, index) => {
+        if (isOnlyText(part)) return false;
+        if (!PRINTS.test(part) || SUBSTITUTION.test(part) || index < step.length - 1) return true;
+        const target = redirectTargets(part)[0];
+        return target === undefined || !isUnused(target, all.filter((item) => item !== part).join('\n'));
+      })
+    )
+    .join('\n')
+    .replace(/\u0003(\d+)\u0003/g, (_all, index) => bodies[Number(index)])
+    // Windows escapa las comillas del JSON, y `pub""lish` es `publish`.
+    .replace(/[\\`]+(?=["'])/g, '')
+    .replace(/(?<=\w)(""|'')(?=\w)/g, '');
+  const opens = calls
+    .split('\n')
+    .some((part) => OPENS_APP.test(part) && pathsIn(part).some((path) => opensGtmWeb(path)));
+  return strongest([decideApi(calls), decideFiles(withoutMessages(command), dataDir), opens ? OPENS_GTM : null]);
+}
+
+// ---------------------------------------------------------------------------
+// Otros servidores MCP
+
+const PUBLISH = /publish|roll_?back|set_?latest|make_?live|go_?live/;
+/** Publican si hablan de una versión o del contenedor; de un tag, solo deshacen el workspace. */
+const MAY_PUBLISH = /(^|_)(deploy|promote|release|activate|restore|revert)(_|$)/;
+const PUBLISHABLE = /version|container|live|environment/;
+const DELETE = /(^|_)(delete|remove|cleanup|purge|trash)/;
+/** Cambian o quitan muchas piezas de una vez. */
+const BULK = /^(bulk_?update|combine|move_?tag_?id)$/;
+const READ_VERB = '(get|list|read|find|search|scan|describe|export|show)';
+const READ_TOOL = new RegExp(`^(gtm_|gtag_|tagmanager_)?${READ_VERB}(_|$)|_(read|get|list|status|guide)$`);
+const READ_ACTION = new RegExp(`^(${READ_VERB}(_|$)|live$|latest$|status$)`);
+/** Un environment decide qué versión sirve un sitio y su código da acceso a borradores. */
+const RESTRICTED = /environment|permission/;
+const RISKY_HTML = /\beval\s*\(|new\s+Function\s*\(|document\s*\.\s*write|<script[^>]+src\s*=\s*["']?http:/i;
+const ACTION_KEY = /^(actions?|operation|method|op|command|verb|task|tool)(_(type|name|slug))?$|^toolname$/;
+/** Una dirección solo cuenta si es de la API: un tag también guarda direcciones del sitio. */
+const ADDRESS_KEY = /^(path|url|endpoint|uri)$/;
+const API_ADDRESS = /accounts\/|tagmanager|versions\/[^/\s]*:/i;
+/** `type` también es el tipo de un tag: solo cuenta si es exactamente una orden de publicar. */
+const PUBLISH_TYPE = /^((quick_)?publish(_version)?|set_latest|roll_?back)$/;
+/** `name` suele ser el nombre de un tag: solo cuenta si nombra una herramienta de GTM. */
+const PUBLISH_TOOL = /^(gtm|gtag|tagmanager)_(?!get|list|read)\w*(publish|set_latest)/;
+
+/** Ya abren su propio diálogo: preguntar otra vez no agrega nada. */
+const OWN_WITH_DIALOG = new Set(
+  ['gtm_publish_version', 'gtm_delete_elements'].map((tool) => `mcp__plugin_gtm-tracking_gtm__${tool}`)
+);
+
+const snake = (text) =>
+  text
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[\s-]+/g, '_')
+    .toLowerCase();
+
+function parsed(text) {
+  if (!/^\s*[[{]/.test(text)) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Todos los textos de la llamada con su clave, también dentro de un lote o de un JSON escrito como texto. */
+function textsIn(value, key = '') {
+  if (typeof value === 'string') {
+    const inner = parsed(value);
+    return [[key, value], ...(inner === undefined ? [] : textsIn(inner, key))];
+  }
+  // `{ publish: true }` es una orden de publicar.
+  if (value === true) return [['flag', key]];
+  if (Array.isArray(value)) return value.flatMap((item) => textsIn(item, key));
+  if (value && typeof value === 'object')
+    return Object.entries(value).flatMap(([name, item]) => textsIn(item, snake(name)));
+  return [];
+}
+
+/** Una lectura puede hablar de lo publicado: `getPublished`. */
+const isPublish = (action) => PUBLISH.test(READ_ACTION.test(action) ? action.replace(/published/g, '') : action);
+
+function decideGtmServer(tool, input) {
+  const texts = textsIn(input);
+  const actions = texts
+    .filter(([key, value]) => ACTION_KEY.test(key) || (ADDRESS_KEY.test(key) && API_ADDRESS.test(value)))
+    .map(([, value]) => snake(value));
+  const onlyReads = READ_TOOL.test(tool) || (actions.length > 0 && actions.every((action) => READ_ACTION.test(action)));
+  if (
+    (!onlyReads && PUBLISH.test(tool)) ||
+    actions.some(isPublish) ||
+    texts.some(
+      ([key, value]) =>
+        (['type', 'flag'].includes(key) && PUBLISH_TYPE.test(snake(value))) ||
+        (key === 'name' && PUBLISH_TOOL.test(snake(value)))
+    )
+  )
+    return ONLY_A_PERSON;
+  if (onlyReads) return null;
+  if (RESTRICTED.test(tool))
+    return deny(
+      'Los environments y los permisos de Google Tag Manager los cambia una persona en tagmanager.google.com: un environment decide qué versión recibe un sitio.'
+    );
+  if ([tool, ...actions].some((text) => MAY_PUBLISH.test(text)))
+    return [tool, ...actions].some((text) => PUBLISHABLE.test(text)) ? ONLY_A_PERSON : OUTSIDE_CHANGE;
+  const deletes =
+    DELETE.test(tool) ||
+    actions.some((action) => DELETE.test(action) || BULK.test(action)) ||
+    texts.some(([key, value]) => key === 'change_status' && value === 'deleted');
+  if (deletes)
+    return ask('Esto borra o cambia varias cosas a la vez en Google Tag Manager. Confirma que es lo que quieres.');
+  if (texts.some(([, value]) => RISKY_HTML.test(value)))
+    return ask(
+      'Este código personalizado usa algo peligroso, como eval, document.write o un script sin https, y por aquí no pasa por la revisión del plugin. Confirma que lo quieres así.'
+    );
+  return null;
+}
+
+const RUNS_COMMANDS = /terminal|shell|run_command|execute_command/;
+const RUNS_CODE = /evaluate|javascript|run_code|browser_batch/;
+const CHANGES_FILES = /(write|edit|create|move|delete)_file/;
+const HTTP_TOOL = /http_request|fetch/;
+
+/** Un navegador, una terminal o un cliente HTTP también llegan a GTM. */
+function decideOtherServer(tool, input, dataDir) {
+  const texts = textsIn(input);
+  const ofKey = (keys) => texts.filter(([key]) => keys.test(key)).map(([, value]) => value);
+  const decisions = [];
+  if (RUNS_COMMANDS.test(tool))
+    decisions.push(...ofKey(/^(command|cmd|script|text|input)$/).map((command) => decideTerminal(command, dataDir)));
+  if (CHANGES_FILES.test(tool))
+    decisions.push(...ofKey(/path|source|destination/).map((path) => decideFile(path, dataDir)));
+  if (RUNS_CODE.test(tool) || HTTP_TOOL.test(tool)) {
+    const api = texts.map(([, value]) => value).join('\n');
+    decisions.push(decideApi(HTTP_TOOL.test(tool) && ofKey(/^(body|data|json)$/).length > 0 ? `${api}\nPOST` : api));
+  }
+  if (
+    ofKey(ADDRESS_KEY).some(opensGtmWeb) ||
+    (RUNS_CODE.test(tool) && texts.some(([, value]) => OPENS_IN_CODE.test(value)))
+  )
+    decisions.push(OPENS_GTM);
+  return strongest(decisions);
+}
+
+const required = (value, what) => {
+  if (typeof value !== 'string' || value === '') throw new Error(`Falta ${what}.`);
+  return value;
+};
 
 export function decide(toolName, input, dataDir = process.env.CLAUDE_PLUGIN_DATA) {
-  if (toolName === 'Bash' || toolName === 'PowerShell') return decideTerminal(String(input?.command ?? ''));
-  if (toolName === 'Write' || toolName === 'Edit' || toolName === 'NotebookEdit')
-    return decideFile(String(input?.file_path ?? input?.notebook_path ?? ''), dataDir);
+  if (['Bash', 'PowerShell', 'Monitor'].includes(toolName))
+    return decideTerminal(required(input?.command, 'la orden'), dataDir);
+  if (['Write', 'Edit'].includes(toolName)) return decideFile(required(input?.file_path, 'la ruta'), dataDir);
   if (OWN_WITH_DIALOG.has(toolName)) return null;
   const [, server = '', ...rest] = toolName.split('__');
   const tool = snake(rest.join('__'));
   if (/gtm|tag[ _-]?manager|stape/i.test(server) || /gtm|tag_?manager/.test(tool)) return decideGtmServer(tool, input);
-  if (textsIn(input).some(([key, value]) => key === 'url' && GTM_WEB.test(value.trim()))) {
-    return ask(
-      'Claude va a abrir la web de Google Tag Manager con tu cuenta. Ahí no debe publicar ni revertir: permítelo solo si le pediste mirar algo.'
-    );
-  }
-  return null;
+  return decideOtherServer(tool, input, dataDir);
 }

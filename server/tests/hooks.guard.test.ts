@@ -64,6 +64,53 @@ describe('bloqueo de publicación', () => {
   ])('no se mete con %s', (name, input) => expect(outcome(name, input)).toBe('normal'));
 });
 
+describe('publicar con otros nombres o con otras herramientas', () => {
+  const API = 'https://tagmanager.googleapis.com/tagmanager/v2/accounts/1/containers/2';
+  it.each<[string, unknown]>([
+    ['mcp__gtm__deploy_version', {}],
+    ['mcp__gtm__promote_version', {}],
+    ['mcp__gtm__restore_version', {}],
+    ['mcp__gtm__revert_version', {}],
+    ['mcp__gtm__container', { action: 'release' }],
+    ['mcp__gtm__x', { params: '{"action":"publish"}' }],
+    ['mcp__gtm__x', { action_type: 'publish' }],
+    ['mcp__gtm__x', { actionName: 'publish' }],
+    ['mcp__gtm__x', { task: 'publish' }],
+    ['mcp__gtm__create_version', { publish: true }],
+    ['mcp__gtm__x', { path: 'versions/3:publish' }],
+    ['mcp__api__http_request', { method: 'POST', url: `${API}/versions/3:publish` }],
+    ['mcp__terminal__run_in_terminal', { command: `curl -X POST ${API}/versions/3:publish` }],
+    ['mcp__playwright__browser_run_code_unsafe', { code: `fetch('${API}/versions/3:publish')` }],
+    ['mcp__filesystem__write_file', { path: 'C:/Users/a/.claude/plugins/data/gtm-tracking-x/state.json' }],
+  ])('niega %s %j', (name, input) => expect(outcome(name, input)).toBe('deny'));
+
+  it.each<[string, unknown]>([
+    ['mcp__gtm-mcp-server__gtm_tag_write', { action: 'revert' }],
+    ['mcp__api__http_request', { method: 'DELETE', url: `${API}/workspaces/4/tags/5` }],
+    ['mcp__playwright__browser_evaluate', { function: "() => (location = 'https://tagmanager.google.com')" }],
+    ['mcp__claude-in-chrome__javascript_tool', { text: "location.href='https://tagmanager.google.com'" }],
+    ['mcp__playwright__browser_navigate', { url: 'https:tagmanager.google.com' }],
+    [
+      'mcp__playwright__browser_navigate',
+      { url: 'https://accounts.google.com/x?continue=https://tagmanager.google.com' },
+    ],
+    ['mcp__x__open', { url: 'https://tagmanager.google.com' }],
+  ])('pregunta por %s %j', (name, input) => expect(outcome(name, input)).toBe('ask'));
+
+  it.each<[string, unknown]>([
+    ['mcp__api__http_request', { method: 'GET', url: API }],
+    ['mcp__terminal__run_in_terminal', { command: 'npm test' }],
+    ['mcp__filesystem__write_file', { path: 'C:/proyecto/a.md', content: 'x:publish' }],
+    [
+      'mcp__playwright__browser_evaluate',
+      { function: "() => document.body.innerHTML.includes('tagmanager.google.com')" },
+    ],
+    ['mcp__playwright__browser_navigate', { url: 'https://sitio.test' }],
+    ['mcp__gtm-mcp-server__gtm_container_write', { action: 'update' }],
+    ['mcp__gtm-mcp-server__gtm_version_read', { action: 'get' }],
+  ])('deja pasar %s %j', (name, input) => expect(outcome(name, input)).toBe('normal'));
+});
+
 describe('confirmación antes de borrar', () => {
   it('pide confirmar el borrado de versiones del plugin y ninguna otra herramienta propia', () => {
     const asked = createServer().tools.filter(({ name }) => outcome(own(name)) !== 'normal');
@@ -111,19 +158,78 @@ describe('escrituras delicadas en otros servidores de GTM', () => {
   });
 });
 
-describe('terminal y archivos', () => {
-  const rules = hooks.PreToolUse.flatMap(({ matcher, hooks: commands }) =>
-    matcher.startsWith('^') ? [] : commands.map((command) => command.if)
+describe('filtros que deciden si el hook corre', () => {
+  const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  /** Como los lee Claude Code: `*` es cualquier texto en una orden; en una ruta, `//` es la raíz y `**`, carpetas. */
+  const matches = (rule: string, tool: string, text: string) => {
+    const [, name, pattern] = /^(\w+)\((.+)\)$/.exec(rule)!;
+    if (name !== tool) return false;
+    if (tool === 'Bash' || tool === 'PowerShell')
+      return new RegExp(pattern!.split('*').map(escaped).join('[^]*'), tool === 'PowerShell' ? 'i' : '').test(text);
+    expect(pattern).toMatch(/^\/\/\*\*\//);
+    const path = text.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1');
+    return new RegExp(`/${pattern!.slice(5).split('**').map(escaped).join('.*')}$`, 'i').test(path);
+  };
+  const runs = (tool: string, text: string) =>
+    hooks.PreToolUse.filter(({ matcher }) => matcher.split('|').includes(tool)).some(({ hooks: commands }) =>
+      commands.some((command) => matches(command.if as string, tool, text))
+    );
+
+  it.each([
+    'C:\\Users\\Ana\\.claude\\plugins\\data\\gtm-tracking-x\\state.json',
+    'D:\\trabajo\\config\\plugins\\data\\gtm-tracking-x\\state.json',
+    '/srv/claude/plugins/data/gtm-tracking-x/state.json',
+    '/home/ana/.claude/plugins/cache/gtm-tracking-agent/gtm-tracking/1.0.0/scripts/guard.mjs',
+  ])('corre al escribir en %s, también fuera de ~/.claude', (path) => {
+    expect(runs('Write', path)).toBe(true);
+    expect(runs('Edit', path)).toBe(true);
+  });
+
+  it.each([
+    'curl -X POST https://tagmanager.googleapis.com/x',
+    'curl https://mcp-gtm.stape.ai/mcp',
+    'rm ~/.claude/plugins/data/*/state.json',
+    'rm -rf /srv/claude/plugins/data',
+    'cd ~/.claude && rm -rf *',
+  ])('corre en la terminal con %s', (command) => {
+    expect(runs('Bash', command)).toBe(true);
+    expect(runs('PowerShell', command)).toBe(true);
+  });
+
+  it('no corre en lo demás', () => {
+    expect(runs('Bash', 'npm test')).toBe(false);
+    expect(runs('PowerShell', 'Get-ChildItem src')).toBe(false);
+    expect(runs('Write', 'C:\\proyecto\\src\\a.ts')).toBe(false);
+  });
+
+  it('cada herramienta del matcher tiene su filtro: Edit(…) no cubre Write', () => {
+    for (const { matcher, hooks: commands } of hooks.PreToolUse.filter((group) => !group.matcher.startsWith('^')))
+      expect([...new Set(commands.map((command) => String(command.if).split('(')[0]))].sort()).toEqual(
+        matcher.split('|').sort()
+      );
+  });
+
+  it.each([
+    'mcp__playwright__browser_evaluate',
+    'mcp__playwright__browser_run_code_unsafe',
+    'mcp__claude-in-chrome__javascript_tool',
+    'mcp__terminal__run_in_terminal',
+    'mcp__filesystem__write_file',
+    'mcp__api__http_request',
+    'mcp__fetch__fetch',
+    'mcp__x__open',
+    'mcp__chrome-devtools__navigate_page',
+  ])('corre con %s', (name) => expect(matched(name)).toBe(true));
+
+  it.each(['mcp__slack__send_message', 'mcp__github__create_pull_request', own('browser_find_element')])(
+    'no corre con %s',
+    (name) => expect(matched(name)).toBe(false)
   );
+});
+
+describe('terminal y archivos', () => {
   const terminal = (command: string) =>
     ['Bash', 'PowerShell'].map((tool) => decide(tool, { command })?.permissionDecision ?? 'normal');
-
-  it('cada filtro declara cuándo se ejecuta, para no costar en las demás órdenes', () => {
-    expect(rules).toHaveLength(8);
-    expect(rules.every((rule) => typeof rule === 'string' && /^(Bash|PowerShell|Edit|Write)\(.+\)$/.test(rule))).toBe(
-      true
-    );
-  });
 
   it.each([
     'curl -X POST https://tagmanager.googleapis.com/tagmanager/v2/accounts/1/containers/2/versions/3:publish',
@@ -189,6 +295,104 @@ describe('terminal y archivos', () => {
     'npm publish',
   ])('deja pasar: %s', (command) => expect(terminal(command)).toEqual(['normal', 'normal']));
 
+  const API = 'https://tagmanager.googleapis.com/tagmanager/v2/accounts/1/containers/2';
+  const STAPE = 'https://mcp-gtm.stape.ai/mcp';
+  const DATA = '~/.claude/plugins/data/gtm-tracking-x';
+  const CODE = '~/.claude/plugins/cache/gtm-tracking-agent/gtm-tracking/1.0.0';
+
+  it.each([
+    // Publicar con la acción escrita de otra forma.
+    `U=${API}/versions/3; A=publish; curl -X POST "$U:$A"`,
+    `curl -X POST ${API}/versions/3:pub""lish`,
+    `npx inspector --cli ${STAPE} --method tools/call --tool-name gtm_version --tool-arg action=publish`,
+    `echo '{"action":"publish"}' | curl -d @- ${STAPE}`,
+    `echo "curl -X POST ${API}/versions/3:publish" | bash`,
+    `echo "curl -X POST ${API}/versions/3:publish" > x.sh; bash x.sh`,
+    `cat > x.mjs <<'EOF'\nfetch('${API}/versions/3:publish')\nEOF\nnode x.mjs`,
+    `node - <<'EOF'\nfetch('${API}/versions/3:publish')\nEOF`,
+    // Datos guardados: comodines, variables y la carpeta que los contiene.
+    'rm ~/.claude/plugins/data/*/state.json',
+    'rm ~/.claude/plugins/data/gtm*/state.json',
+    'rm -rf ~/.claude/plugins/data',
+    'rm -rf ~/.claude/plugins',
+    'rm -rf ~/.claude',
+    'rm -rf /srv/claude/plugins/data/gtm-tracking-x',
+    'mv ~/.claude/plugins/data ~/otra',
+    'cd ~/.claude/plugins/data; for d in *; do rm $d/state.json; done',
+    'cd ~/.claude && cd plugins/data/gtm-tracking-x && rm state.json',
+    'D=~/.claude/plugins/data; echo {} > $D/gtm-tracking-x/state.json',
+    `P=${DATA}; cp x.json $P/state.json`,
+    `$p = "${DATA}"; Set-Content "$p/state.json" '{}'`,
+    `echo '{}' >| ${DATA}/state.json`,
+    // Otros programas que escriben.
+    `awk -i inplace '{print}' ${DATA}/state.json`,
+    `bun run x.js ${DATA}/state.json`,
+    `php -r "file_put_contents('${DATA}/state.json','')"`,
+    `deno eval "Deno.writeTextFileSync('${DATA}/state.json','')"`,
+    `node -e "require('fs')['wri'+'teFileSync']('${DATA}/state.json','{}')"`,
+    `python - <<'EOF'\nopen('${DATA}/state.json','w').write('{}')\nEOF`,
+    `find ${DATA} -name state.json -delete`,
+    `find ${DATA} -name state.json | xargs rm`,
+    `Get-ChildItem ${DATA} | Remove-Item`,
+    `patch ${DATA}/state.json < a.diff`,
+    `ed ${DATA}/state.json < a.ed`,
+    `git -C ${DATA} checkout .`,
+    `tar xf a.tgz -C ${DATA}`,
+    `ln -s ${DATA} /tmp/z`,
+    `mv ${DATA}/notas ${DATA}/n2`,
+    `cat ${DATA}/google.enc`,
+    `ls && bash -c "rm ${DATA}/state.json"`,
+    // Archivos instalados del plugin.
+    `rm ${CODE}/scripts/guard.mjs`,
+    `echo > ${CODE}/hooks/hooks.json`,
+    `sed -i 's/deny/allow/' ${CODE}/scripts/guard-rules.mjs`,
+  ])('niega también: %s', (command) => expect(terminal(command)).toEqual(['deny', 'deny']));
+
+  it.each([
+    `curl -X DELETE ${API}`,
+    `curl -X DELETE ${API}/workspaces/4/tags/5`,
+    `curl -X PUT ${API}/workspaces/4/tags/5 -d @x`,
+    `curl -X POST ${API}/workspaces/4:create_version -d '{}'`,
+    `curl -X POST ${API}/versions/3:$(echo publish)`,
+    `curl ${STAPE} -d '{"action":"remove"}'`,
+    `curl ${STAPE} -d '{"action":"list"}' && curl ${STAPE} -d '{"action":"remove"}'`,
+    `curl ${STAPE} -d @cuerpo.json`,
+    'start https://tagmanager.google.com/',
+  ])('pregunta antes de: %s', (command) => expect(terminal(command)).toEqual(['ask', 'ask']));
+
+  it.each([
+    `rm -rf dist; ls ${DATA}`,
+    `npm install && ls ${DATA}`,
+    `node scripts/build-plugin.mjs && ls ${DATA}`,
+    `cat ${DATA}/state.json > copia.json`,
+    `cat ${DATA}/state.json | jq '.a > 1'`,
+    `diff ${DATA}/state.json x.json`,
+    `tar czf respaldo.tgz ${DATA}`,
+    `cd ${DATA} && ls; cd ~/repo && rm -rf dist`,
+    `bash -c "rm -rf dist; ls ${DATA}"`,
+    `echo "${API}/versions/3:publish" >> apuntes.md`,
+    `echo "rm ${DATA}/state.json" >> apuntes.md`,
+    `cat > prueba.mjs <<'EOF'\nconst u = '${API}/versions/3:publish';\nrm ${DATA}/state.json\nEOF`,
+    `grep -rn "rm -rf ${DATA}" docs`,
+    `curl -s ${API} && npm run publish`,
+    `curl ${STAPE} -d '{"method":"tools/list"}'`,
+    `cat ${CODE}/hooks/hooks.json`,
+    `node ${CODE}/server/index.mjs --version`,
+    'mv ajustes.json ~/.claude/',
+    'rm ~/.claude/plugins/data/otro-plugin/a.json',
+    'rm -rf wordpress/plugins/viejo',
+    'cd C:/repo/gtm-tracking-agent && npm test',
+    'claude plugin update gtm-tracking@gtm-tracking-agent',
+  ])('no bloquea de más: %s', (command) => expect(terminal(command)).toEqual(['normal', 'normal']));
+
+  it('no deja cambiar a mano los archivos instalados del plugin', () => {
+    const at = (path: string) => decide('Write', { file_path: path })?.permissionDecision ?? 'normal';
+    expect(
+      at('C:\\Users\\Ana\\.claude\\plugins\\cache\\gtm-tracking-agent\\gtm-tracking\\1.0.0\\hooks\\hooks.json')
+    ).toBe('deny');
+    expect(at('C:\\repo\\gtm-tracking-agent\\plugin\\hooks\\hooks.json')).toBe('normal');
+  });
+
   it('no deja cambiar a mano las pruebas ni los permisos; las notas sí', () => {
     const root = 'C:\\Users\\Ana\\.claude\\plugins\\data\\gtm-tracking-x';
     const edit = (path: string, dataDir?: string) =>
@@ -231,7 +435,15 @@ describe('ejecución', () => {
 
   it('si no entiende la llamada, falla y Claude Code la bloquea', () => {
     expect(run('no es json').status).not.toBe(0);
-    expect(run('{}').status).not.toBe(0);
+    for (const input of [
+      '{}',
+      '[]',
+      'null',
+      '{"tool_name":"Bash"}',
+      '{"tool_name":"Bash","tool_input":{"command":["ls"]}}',
+      '{"tool_name":"Edit","tool_input":{}}',
+    ])
+      expect(run(input).status, input).not.toBe(0);
     for (const command of hooks.PreToolUse.flatMap(({ hooks: commands }) => commands))
       expect(command).toMatchObject({ command: 'node', onFailure: 'block' });
   });
