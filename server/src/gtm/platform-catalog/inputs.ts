@@ -60,8 +60,8 @@ export const PLATFORM_INPUTS: Record<PlatformId, PlatformInput[]> = {
   ],
   floodlight: [
     { key: 'advertiserId', label: 'Advertiser ID', hint: '1234567', required: true },
-    { key: 'activityGroupTag', label: 'Activity group tag', hint: 'Ej: AGHK-123-456', required: true, forEvents: true },
-    { key: 'activityTag', label: 'Activity tag', hint: 'Ej: ATHK-123-456', required: true, forEvents: true },
+    { key: 'activityGroupTag', label: 'Activity group tag', hint: 'ventas0', required: true, forEvents: true },
+    { key: 'activityTag', label: 'Activity tag', hint: 'compr0', required: true, forEvents: true },
   ],
   meta: [{ key: 'pixelId', label: 'Pixel ID', hint: '123456789012345', required: true }],
   tiktok: [{ key: 'pixelId', label: 'Pixel ID', hint: 'CXXXXXXXXXXXXXXXXXXX', required: true }],
