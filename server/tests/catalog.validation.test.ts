@@ -286,7 +286,7 @@ describe('salud', () => {
   it('sin datos no es correcto', () => {
     expect(health({})).toBe('no_data');
     expect(health({ validation: validation('unavailable') })).toBe('no_data');
-    expect(health({ ga4: { health: 'no_data', dataUntil: '2026-09-13' } })).toBe('no_data');
+    expect(health({ ga4: { health: 'no_data', dataUntil: '2026-09-13', timezone: 'UTC' } })).toBe('no_data');
   });
 
   it('una prueba de otra configuración no cuenta', () => {
@@ -294,13 +294,15 @@ describe('salud', () => {
     expect(
       health({
         validation: validation('failed', { configFingerprint: 'b' }),
-        ga4: { health: 'ok', dataUntil: '2026-09-13' },
+        ga4: { health: 'ok', dataUntil: '2026-09-13', timezone: 'UTC' },
       })
     ).toBe('ok');
   });
 
   it('un fallo en el sitio manda sobre GA4; una caída manda sobre una prueba anterior', () => {
-    expect(health({ validation: validation('failed'), ga4: { health: 'ok', dataUntil: '2026-09-13' } })).toBe('failed');
+    expect(
+      health({ validation: validation('failed'), ga4: { health: 'ok', dataUntil: '2026-09-13', timezone: 'UTC' } })
+    ).toBe('failed');
     expect(health({ validation: validation('passed'), ga4: { health: 'failed', dataUntil: '2026-09-15' } })).toBe(
       'failed'
     );
@@ -308,10 +310,10 @@ describe('salud', () => {
       resolveEventHealth({
         ...base,
         validation: validation('passed'),
-        ga4: { health: 'failed', dataUntil: '2026-09-13' },
+        ga4: { health: 'failed', dataUntil: '2026-09-13', timezone: 'UTC' },
       })
     ).toEqual({ health: 'ok', possibleFalseAlarm: true });
-    expect(health({ ga4: { health: 'degraded', dataUntil: '2026-09-13' } })).toBe('degraded');
+    expect(health({ ga4: { health: 'degraded', dataUntil: '2026-09-13', timezone: 'UTC' } })).toBe('degraded');
   });
 
   it('la corrección se cierra solo si cambió este evento y se volvió a probar', () => {

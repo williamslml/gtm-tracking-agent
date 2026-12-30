@@ -14,6 +14,9 @@ export const PROCESSING_DAYS = 2;
 
 const toDay = (date: Date) => format(date, 'yyyy-MM-dd');
 
+/** El día en que ocurrió algo, en la zona de la propiedad: así se compara con los días de GA4. */
+export const dayIn = (timezone: string, instant: string): string => toDay(TZDate.tz(timezone, Date.parse(instant)));
+
 export function lastCompleteDay(now: Date, timezone: string): string {
   const local = TZDate.tz(timezone, now.getTime());
   if (Number.isNaN(local.getTime()))

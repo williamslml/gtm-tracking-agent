@@ -180,7 +180,11 @@ export function evaluateSeries(
 const HEALTH_ORDER: EventHealth[] = ['failed', 'degraded', 'no_data', 'ok'];
 
 /** Junta lo que llega a GA4 con la última prueba en el sitio. Con varios tags manda el peor. */
-function healthOf(rows: CatalogRow[], evaluated: { health: EventHealth; count: number }, dataUntil: string) {
+function healthOf(
+  rows: CatalogRow[],
+  evaluated: { health: EventHealth; count: number },
+  { dataUntil, timezone }: { dataUntil: string; timezone: string }
+) {
   const resolved = rows.map((row) => {
     const { validations, corrections } = propertyState(row.propertyAlias);
     const validation = validations[row.tagId];
@@ -188,7 +192,7 @@ function healthOf(rows: CatalogRow[], evaluated: { health: EventHealth; count: n
       ...resolveEventHealth({
         configFingerprint: row.configFingerprint,
         validation,
-        ga4: { health: evaluated.health, dataUntil },
+        ga4: { health: evaluated.health, dataUntil, timezone },
       }),
       correcting: isCorrectionOpen({
         configFingerprint: row.configFingerprint,
@@ -267,7 +271,7 @@ export async function monitorProperty(
         status: rows[0]!.status,
         statusText: EVENT_STATE_LABEL[rows[0]!.status],
         ...evaluated,
-        ...healthOf(rows, evaluated, lastDay),
+        ...healthOf(rows, evaluated, { dataUntil: lastDay, timezone: link.timezone }),
         tags: rows.map((row) => ({ tagId: row.tagId, tagName: row.tagName, managed: row.managed })),
         earlySignal: silentYesterday
           ? 'Ayer no llegó, aunque otros eventos sí. GA4 aún procesa ese día: conviene revisarlo mañana o probarlo ahora.'

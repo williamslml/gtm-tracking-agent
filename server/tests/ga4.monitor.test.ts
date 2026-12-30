@@ -508,6 +508,21 @@ describe('estado que junta GA4, la prueba en el sitio y las correcciones', () =>
     expect((await statusNow()).health).not.toBe('ok');
   });
 
+  it('una prueba hecha de noche en América cuenta en el día de la propiedad, no en el de Londres', async () => {
+    const at = (validatedAt: string) => {
+      validated('passed');
+      updatePropertyState('sitio', (state) => void (state.validations.compra!.validatedAt = validatedAt));
+      answer(caida);
+      return monitorProperty({ ...link, timezone: 'America/Lima' }, [row('compra')], { now });
+    };
+    // El 13 a las 21:00 en Lima: el mismo día de la caída, así que no la desmiente.
+    expect((await at('2026-09-14T02:00:00.000Z')).events[0]).toMatchObject({
+      health: 'failed',
+      possibleFalseAlarm: false,
+    });
+    expect((await at('2026-09-14T05:00:00.000Z')).events[0]).toMatchObject({ health: 'ok', possibleFalseAlarm: true });
+  });
+
   it('una corrección abierta se marca aparte y no cambia la salud', async () => {
     updatePropertyState(
       'sitio',
