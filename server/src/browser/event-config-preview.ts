@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { type Browser, type Page } from 'playwright';
 import { buildDataLayerMatcher, readDataLayer, waitForDataLayerEvent } from './datalayer.js';
 import { describeEventConfigProblem } from './event-config.js';
+import { isolatePreview } from './preview-isolation.js';
 import type { EventConfigPreviewConfig, NetworkCall, QASuiteResult } from './types.js';
 import { childLogger } from '../lib/logger.js';
 import { bundledSdkSource } from './bundled-sdk.js';
@@ -21,7 +22,7 @@ async function readSdkTrace(page: Page): Promise<NonNullable<QASuiteResult['sdkT
   return page
     .evaluate(() => {
       const tracker = (globalThis as unknown as { tracker?: { getTrace?: () => Array<{ id: string; reason: string; detail: unknown }> } }).tracker;
-      return (tracker?.getTrace?.() ?? []).slice(-30).map(({ id, reason, detail }) => ({ id: String(id).slice(0, 80), reason: String(reason).slice(0, 40), detail: typeof detail === 'number' ? detail : null }));
+      return (tracker?.getTrace?.() ?? []).map(({ id, reason, detail }) => ({ id: String(id).slice(0, 200), reason: String(reason).slice(0, 40), detail: typeof detail === 'number' ? detail : null }));
     })
     .catch(() => []);
 }
@@ -32,7 +33,7 @@ async function readSdkTrace(page: Page): Promise<NonNullable<QASuiteResult['sdkT
  * `window.tracker.registerEvent(eventConfig)` y usa la misma interacción y espera que `runQaSuite`
  * (`performInteraction`, `waitForDataLayerEvent`, `readDataLayer`). A propósito NUNCA llama a
  * `installGtmPreview`: confirma que el selector y los parámetros funcionan ANTES de
- * gastar un ciclo de versión y environment de GTM.
+ * gastar un ciclo de versión y environment de GTM. Solo cuenta lo que produce ese registro (`preview-isolation.ts`).
  */
 export async function runEventConfigPreview(
   config: EventConfigPreviewConfig,
@@ -69,6 +70,8 @@ export async function runEventConfigPreview(
     };
   }
 
+  const isolation = isolatePreview(config.eventConfig, config.expectedEvent);
+
   const result = await (async (): Promise<QASuiteResult> => {
     let browser: Browser | undefined;
     try {
@@ -86,7 +89,7 @@ export async function runEventConfigPreview(
       // mediría con esa, que puede no conocer lo que se quiere probar. Se deja pasar solo la del plugin.
       await context.route(/\/tracking-sdk(\.min)?\.js(\?.*)?$/, (route) => route.abort());
 
-      sessions.set(sessionId, { browser, context, page, networkCalls, lastUsedAt: Date.now(), inUse: true });
+      sessions.set(sessionId, { browser, context, page, networkCalls, lastUsedAt: Date.now(), inUse: true, isolation });
       pendingBrowsers.delete(browser);
 
       try {
@@ -106,9 +109,9 @@ export async function runEventConfigPreview(
             (globalThis as unknown as { tracker: { registerEvent: (c: unknown) => void } }).tracker.registerEvent(
               eventConfig
             );
-          }, config.eventConfig);
+          }, isolation.eventConfig);
           // Y recién ahí se confirma que ESE registro quedó hecho.
-          await waitForTrackerRegistration(page, config.eventConfig, defaultTimeoutMs);
+          await waitForTrackerRegistration(page, isolation.eventConfig, defaultTimeoutMs);
         };
 
         await gotoPublicUrl(page, config.baseUrl);
@@ -123,7 +126,7 @@ export async function runEventConfigPreview(
         await leaveLastField(page, config.interactions);
         await waitForDataLayerEvent(
           page,
-          buildDataLayerMatcher(config.expectedEvent, config.eventConfig),
+          buildDataLayerMatcher(isolation.expectedEvent, isolation.eventConfig),
           defaultTimeoutMs
         );
 
@@ -133,17 +136,23 @@ export async function runEventConfigPreview(
           sessionId,
           passed: true,
           expectedEvent: config.expectedEvent,
-          observedDataLayer: await readDataLayer(page),
+          observedDataLayer: isolation.dataLayer(await readDataLayer(page)),
         };
       } catch (error) {
+        const observed = await readDataLayer(page).catch(() => []);
+        const trace = ((await readSdkTrace(page)) ?? []).filter(({ id }) => isolation.owns(id)).slice(-30);
+        const message = error instanceof Error ? error.message : 'error desconocido durante el preview';
+        const siteNote = observed.some(isolation.isFromSite)
+          ? ' Ojo: el sitio ya envía un evento con ese nombre por su cuenta; no cuenta para esta prueba.'
+          : '';
         return {
           itemId: 'event-config-preview',
           sessionId,
           passed: false,
           expectedEvent: config.expectedEvent,
-          observedDataLayer: await readDataLayer(page).catch(() => []),
-          sdkTrace: await readSdkTrace(page),
-          error: error instanceof Error ? error.message : 'error desconocido durante el preview',
+          observedDataLayer: isolation.dataLayer(observed),
+          sdkTrace: isolation.restore(trace),
+          error: `${isolation.restore(message)}${siteNote}`,
         };
       }
     } catch (error) {

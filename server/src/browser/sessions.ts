@@ -3,6 +3,7 @@
  */
 import type { Browser, BrowserContext, Page } from 'playwright';
 import type { NetworkCall } from './types.js';
+import type { PreviewIsolation } from './preview-isolation.js';
 import { AppError } from '../lib/errors.js';
 
 export type BrowserLauncher = () => Promise<Browser>;
@@ -63,6 +64,8 @@ interface QaSession {
   inUse?: boolean;
   // Foto (base64) que toma findElement() cuando resuelve un exactMatch.
   discoveryScreenshot?: string;
+  /** La prueba previa registra con nombres propios: lo que se lea después se entrega sin ellos. */
+  isolation?: PreviewIsolation;
 }
 
 export const sessions = new Map<string, QaSession>();

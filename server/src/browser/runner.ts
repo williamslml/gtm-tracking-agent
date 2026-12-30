@@ -225,13 +225,16 @@ export async function runLiveCheck(
 }
 
 export async function getSessionDataLayer(sessionId: string) {
-  return readDataLayer(getSession(sessionId).page);
+  const { page, isolation } = getSession(sessionId);
+  const entries = await readDataLayer(page);
+  return isolation ? isolation.dataLayer(entries) : entries;
 }
 
 export function getSessionNetworkCalls(sessionId: string, filter: string): NetworkCall[] {
-  const { networkCalls } = getSession(sessionId);
-  if (!filter) return networkCalls;
-  return networkCalls.filter((call) => call.url.includes(filter));
+  const { networkCalls, isolation } = getSession(sessionId);
+  const calls = isolation ? isolation.network(networkCalls) : networkCalls;
+  if (!filter) return calls;
+  return calls.filter((call) => call.url.includes(filter));
 }
 
 /**

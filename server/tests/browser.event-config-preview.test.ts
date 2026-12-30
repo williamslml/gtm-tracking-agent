@@ -75,13 +75,18 @@ describe('runEventConfigPreview', () => {
     expect(page.goto).toHaveBeenCalledWith('https://ejemplo.com/');
     expect(page.evaluate).toHaveBeenCalledWith('window.__sdkInyectado = true;');
     expect(page.addScriptTag).not.toHaveBeenCalled();
-    expect(page.evaluate).toHaveBeenCalledWith(expect.any(Function), eventConfig);
+    // Se registra con un id y un nombre propios, para que no cuente lo que envíe el sitio.
+    expect(page.evaluate).toHaveBeenCalledWith(expect.any(Function), {
+      ...eventConfig,
+      id: expect.stringMatching(/^evt-1_qp[0-9a-f]{8}$/),
+      name: expect.stringMatching(/^test click_qp[0-9a-f]{8}$/),
+    });
     expect(page.click).toHaveBeenCalledWith('#btn-demo');
     // El matcher sale del EventConfig (mismo par que empuja dispatch(): tipo
     // genérico + event_name en snake_case), no del expectedEvent crudo.
     expect(waitForDataLayerEvent).toHaveBeenCalledWith(
       page,
-      { event: 'custom.track', eventName: 'test_click' },
+      { event: 'custom.track', eventName: expect.stringMatching(/^test_click_qp[0-9a-f]{8}$/) },
       expect.any(Number)
     );
     // La única ruta es la guarda de tráfico real: nunca liga un entorno de GTM
