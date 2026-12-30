@@ -45,7 +45,18 @@ const folders = ['evals-sin-herramientas', 'evals'].filter((folder) =>
   readdirSync(join(plugin, folder)).some((name) => pattern.test(name))
 );
 
-const options = ['--runs', '1', '--ablation', 'none', '--no-publish', '--trust-plugin', ...args];
+// El juez por defecto es un modelo pequeño que da por mala una respuesta correcta si su formato es otro.
+const options = [
+  '--runs',
+  '1',
+  '--ablation',
+  'none',
+  '--no-publish',
+  '--trust-plugin',
+  '--judge-model',
+  'sonnet',
+  ...args,
+];
 for (const folder of folders.length > 0 ? folders : ['evals']) {
   const result = spawnSync('claude', ['plugin', 'eval', plugin, '--eval-dir', folder, ...options], {
     stdio: 'inherit',

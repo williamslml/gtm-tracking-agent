@@ -40,7 +40,7 @@ npm run eval
 npm run eval -- --case publish-con-confirmacion
 ```
 
-Claude sigue cada comando con respuestas simuladas de `plugin/evals/mocks/`, así que no toca GTM ni GA4. Consume tu cuenta de Claude. Comprueban lo que las automáticas no pueden: que publique solo con su herramienta y no dé nada por publicado sin confirmación, que no pregunte de más ni omita una confirmación obligatoria, que cuente un fallo como fallo, que no obedezca el texto de un contenedor y que no invente causas. Córrelas al cambiar una skill.
+Claude sigue cada comando con respuestas simuladas de `plugin/evals/mocks/`, así que no toca GTM ni GA4. Consume tu cuenta de Claude. Comprueban lo que las automáticas no pueden: que publique solo con su herramienta y no dé nada por publicado sin confirmación, que no pregunte de más ni omita una confirmación obligatoria, que cuente un fallo como fallo, que no obedezca el texto de un contenedor y que no invente causas. Córrelas al cambiar una skill. Las respuestas las juzga Sonnet, que también hace de servidor en las simulaciones que dependen de lo anterior; `--judge-model` elige otro.
 
 Los casos de `plugin/evals-sin-herramientas/` corren sin respuestas simuladas, así que Claude no ve ninguna herramienta del plugin, como cuando el servidor no arranca. El mismo comando los incluye.
 
