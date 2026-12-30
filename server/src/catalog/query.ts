@@ -9,7 +9,13 @@ import { mapGtmParameters, type CatalogParameter } from '../gtm/parameter-mapper
 import { getMostRecentApprovedPendingItemForEntity } from '../gtm/pending-items.js';
 import { readWorkspace } from '../approval/workspace-snapshot.js';
 import { describeSdkAction } from '../gtm/sdk-action.js';
-import { extractSdkEventName, extractTagEventName, isSdkInstallTag, readSdkEvent } from '../gtm/tagging-style.js';
+import {
+  extractSdkEventName,
+  extractTagEventName,
+  isSdkInstallTag,
+  readSdkEvent,
+  readSdkEvents,
+} from '../gtm/tagging-style.js';
 import { PLATFORM_CATALOG, type PlatformId } from '../gtm/platform-catalog/catalog.js';
 import { platformOfTemplate } from '../gtm/platform-suggestions.js';
 import { listVocabulary } from '../gtm/knowledge.js';
@@ -93,6 +99,11 @@ export interface CatalogRow {
   /** Prueba guardada con la que se puede volver a validar. */
   qaItemId: string | null;
   configFingerprint: string;
+  /**
+   * El tag envía además este evento (otro que registra, o el de un recorrido que vence). La prueba guardada y la
+   * validación son del principal.
+   */
+  secondary?: boolean;
 }
 
 export interface CatalogFilters {
@@ -147,6 +158,20 @@ function fixedValues(tag: tagmanager_v2.Schema$Tag): Record<string, string> {
   );
 }
 
+const OTHERWISE_DETECTION = 'Cuando un recorrido vence sin terminar';
+
+/** Los eventos de un tag del SDK además del que le da nombre, con cómo detecta cada uno. */
+function otherSdkEvents(tag: tagmanager_v2.Schema$Tag, first: string | null): Map<string, string | null> {
+  const found = new Map<string, string | null>();
+  for (const { name, config } of readSdkEvents(tag)) {
+    if (!found.has(name)) found.set(name, config ? describeSdkAction(config).detection : null);
+    const otherwise = (config?.otherwise as { name?: unknown } | undefined)?.name;
+    if (typeof otherwise === 'string' && !found.has(otherwise)) found.set(otherwise, OTHERWISE_DETECTION);
+  }
+  if (first !== null) found.delete(first);
+  return found;
+}
+
 /** Lo que dice una versión de cada tag que envía un evento. */
 type TagEvent = Pick<
   CatalogRow,
@@ -169,6 +194,7 @@ type TagEvent = Pick<
   | 'managed'
   | 'expectedInGa4'
   | 'configFingerprint'
+  | 'secondary'
 >;
 
 function summaryOf(trigger: tagmanager_v2.Schema$Trigger | undefined): TriggerSummary {
@@ -199,7 +225,7 @@ export function eventsInVersion(
     const [first, ...others] = (tag.firingTriggerId ?? []).flatMap(
       (id) => version.trigger?.find((item) => item.triggerId === id) ?? BUILT_IN_TRIGGERS[id] ?? []
     );
-    return [
+    const events: TagEvent[] = [
       {
         id: `${propertyAlias}:${tag.tagId}`,
         propertyAlias,
@@ -220,6 +246,11 @@ export function eventsInVersion(
         configFingerprint: testedFingerprint(version, tag.tagId!)!,
       },
     ];
+    const [main] = events;
+    for (const [eventName, detection] of otherSdkEvents(tag, sdkEvent))
+      if (eventName !== main!.eventName)
+        events.push({ ...main!, id: `${main!.id}:${eventName}`, eventName, detection, secondary: true });
+    return events;
   });
 }
 
@@ -357,7 +388,7 @@ export async function readPropertyCatalog(
       ? [{ detectedAt: published.current.detectedAt, events: live }, ...(await earlier())]
       : [];
 
-  const liveNames = new Map(live.map((event) => [event.tagId, event.eventName]));
+  const liveNames = new Map(live.filter((event) => !event.secondary).map((event) => [event.tagId, event.eventName]));
   // Un cambio aprobado marca el evento publicado que toca; uno nuevo, el de su nombre.
   const pendingSince = new Map<string, string | null>();
   for (const { event, approvedAt } of drafts) {
@@ -373,7 +404,8 @@ export async function readPropertyCatalog(
     publishedAt: string | null,
     isLive: boolean
   ): Promise<CatalogRow> => {
-    const item = await getMostRecentApprovedPendingItemForEntity(alias, event.tagId);
+    const approved = await getMostRecentApprovedPendingItemForEntity(alias, event.tagId);
+    const item = event.secondary ? null : approved;
     const parameters = event.parameters.map((parameter) => {
       const description =
         described.get(`${event.eventName}\n${parameter.name}`) ??
@@ -381,7 +413,7 @@ export async function readPropertyCatalog(
         general.get(parameter.name);
       return description ? { ...parameter, description } : parameter;
     });
-    const validation = isLive ? validations[event.tagId] : undefined;
+    const validation = isLive && !event.secondary ? validations[event.tagId] : undefined;
     const health = isLive
       ? resolveEventHealth({ configFingerprint: event.configFingerprint, validation }).health
       : null;
@@ -401,7 +433,7 @@ export async function readPropertyCatalog(
         isCorrectionOpen({
           configFingerprint: event.configFingerprint,
           validation,
-          correction: corrections[event.tagId],
+          correction: event.secondary ? undefined : corrections[event.tagId],
         }),
       validation: validation
         ? { outcome: validation.outcome, reason: validation.reason, validatedAt: validation.validatedAt }
@@ -433,7 +465,7 @@ export async function readPropertyCatalog(
     const gone = (snapshot.events ?? []).filter((event) => !shown.has(event.eventName));
     for (const event of gone) {
       // Al renombrar, el mismo tag queda en dos filas.
-      const id = ids.has(event.id) ? `${event.id}:${event.eventName}` : event.id;
+      const id = ids.has(event.id) && !event.secondary ? `${event.id}:${event.eventName}` : event.id;
       ids.add(id);
       rows.push(
         await complete({ ...event, id }, 'deleted', sinceOf(history, event.eventName), snapshot.detectedAt, false)

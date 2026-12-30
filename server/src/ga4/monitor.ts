@@ -187,7 +187,8 @@ function healthOf(
 ) {
   const resolved = rows.map((row) => {
     const { validations, corrections } = propertyState(row.propertyAlias);
-    const validation = validations[row.tagId];
+    // La prueba y la corrección guardadas por tag son de su evento principal.
+    const validation = row.secondary ? undefined : validations[row.tagId];
     return {
       ...resolveEventHealth({
         configFingerprint: row.configFingerprint,
@@ -197,7 +198,7 @@ function healthOf(
       correcting: isCorrectionOpen({
         configFingerprint: row.configFingerprint,
         validation,
-        correction: corrections[row.tagId],
+        correction: row.secondary ? undefined : corrections[row.tagId],
       }),
     };
   });

@@ -90,7 +90,7 @@ function approvedItems(row: CatalogRow): PendingItem[] {
         item.qaStatus === 'approved' &&
         !item.rejectedAt
     )
-    .filter((item) => row.status !== 'deleted' || item.qaSpec?.expectedEvent === row.eventName)
+    .filter((item) => (row.status !== 'deleted' && !row.secondary) || item.qaSpec?.expectedEvent === row.eventName)
     .reverse();
 }
 

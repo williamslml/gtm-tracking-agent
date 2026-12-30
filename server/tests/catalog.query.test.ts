@@ -8,6 +8,7 @@ import { readDescriptions, saveDescription } from '../src/catalog/descriptions.j
 import { syncPublished } from '../src/catalog/published.js';
 import { recordAgentEntity } from '../src/gtm/attribution.js';
 import { queryFilteredCatalog } from '../src/catalog/query.js';
+import { validateCatalogEvents } from '../src/catalog/validation/service.js';
 import { updatePropertyState } from '../src/store/state.js';
 import { clientPath, notesRoot } from '../src/store/notes.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
@@ -40,6 +41,40 @@ describe('eventos publicados', () => {
         publishedAt: null,
       },
     ]);
+  });
+
+  it('un tag del SDK muestra cada evento que envía, también el de un recorrido que vence', async () => {
+    const { tagId, itemId } = await addEvent(container, 'compra', { qa: true });
+    Object.assign(tag(tagId), {
+      type: 'html',
+      parameter: [
+        {
+          type: 'template',
+          key: 'html',
+          value:
+            "<script>window.tracker.registerEvent({ name: 'compra', otherwise: { name: 'pago_sin_confirmar' } }); window.tracker.registerEvent({ name: 'abrir' });</script>",
+        },
+      ],
+    });
+    container.publishWorkspace();
+    const rows = await queryFilteredCatalog({ propertyAlias: ALIAS });
+    expect(rows.map((row) => [row.eventName, row.tagId, row.isLive, row.qaItemId === itemId])).toEqual([
+      ['compra', tagId, true, true],
+      ['pago_sin_confirmar', tagId, true, false],
+      ['abrir', tagId, true, false],
+    ]);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(3);
+    // La prueba guardada es del primero: volver a validar no pisa su resultado con los otros.
+    const runner = vi.fn(async () => ({
+      itemId,
+      sessionId: 's',
+      passed: true,
+      expectedEvent: 'compra',
+      observedDataLayer: [],
+    }));
+    const { results, withoutTest } = await validateCatalogEvents(ALIAS, [tagId], {}, runner);
+    expect(results.map((result) => result.eventName)).toEqual(['compra']);
+    expect(withoutTest).toEqual([]);
   });
 
   it('muestra lo publicado, no lo que está en el workspace', async () => {

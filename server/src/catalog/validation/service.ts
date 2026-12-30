@@ -20,7 +20,8 @@ export interface ValidatedEvent extends CatalogValidation {
 }
 
 function select(rows: CatalogRow[], tagIds: readonly string[] | undefined): CatalogRow[] {
-  const active = rows.filter((row) => row.isLive);
+  // Un evento secundario no tiene prueba propia, y su resultado pisaría el del principal del mismo tag.
+  const active = rows.filter((row) => row.isLive && !row.secondary);
   if (!tagIds) return active;
   const missing = tagIds.filter((id) => !active.some((row) => row.tagId === id));
   if (missing.length > 0)
