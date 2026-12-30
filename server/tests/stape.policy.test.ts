@@ -1,6 +1,7 @@
 /** El límite de la conexión: ninguna combinación publica ni cambia lo que no corresponde. */
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
+import { AppError } from '../src/lib/errors.js';
 import { createGateway, type Transport } from '../src/stape/gateway.js';
 import { assertAllowed, type StapePath } from '../src/stape/policy.js';
 import { createStapeTagmanager } from '../src/stape/tagmanager-facade.js';
@@ -154,8 +155,8 @@ describe('lista permitida', () => {
     const callAll = async (group: object): Promise<void> => {
       for (const item of Object.values(group)) {
         if (typeof item === 'function')
-          await item({ path: target, parent: target, requestBody: {} }).catch((error: { code?: string }) => {
-            if (error.code === 'GTM_PERMISSION_DENIED') throw error;
+          await item({ path: target, parent: target, requestBody: {} }).catch((error: unknown) => {
+            if (error instanceof AppError && error.code === 'GTM_PERMISSION_DENIED') throw error;
           });
         else await callAll(item as object);
       }

@@ -58,8 +58,8 @@ function connectionsAs(
   opened.push(connections);
   return connections;
 }
-afterEach(() => {
-  for (const connections of opened.splice(0)) connections.closeAll();
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((connections) => connections.closeAll()));
 });
 
 async function start(connections: Connections, server: 'gtm' | 'ga4' = 'gtm') {
@@ -203,7 +203,7 @@ describe('intentos de conexión', () => {
     const connections = connectionsAs();
     const { state, callback, completed } = await start(connections);
     const rejected = expect(completed).rejects.toThrow(/canceló/);
-    connections.cancel('gtm');
+    await connections.cancel('gtm');
     await rejected;
     await expect(fetch(callback({ state, code: 'codigo' }))).rejects.toThrow();
   });
