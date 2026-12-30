@@ -62,6 +62,16 @@ describe('hooks de JS', () => {
     }
   );
 
+  it('repetir `window.uetq = window.uetq || []`, como hace cada tag de Bing, no vuelve a envolver la cola', () => {
+    const page = createContext({});
+    runInContext('window = globalThis;', page);
+    runInContext(`(${installQaJsHooks.toString()})()`, page);
+    const tag = 'window.uetq = window.uetq || [];';
+    runInContext(`${tag} uetq.push('uno'); ${tag} ${tag} uetq.push('dos');`, page);
+    const pushed = JSON.parse(runInContext('JSON.stringify(__qaHooks.map((call) => call.args))', page) as string);
+    expect(pushed).toEqual([['uno'], ['dos']]);
+  });
+
   it('Meta: `init` deja el pixel y los `track` sacan el evento con sus parámetros', () => {
     const hits = analyzeJsCalls([
       llamada('fbq', ['init', '900000000000001']),

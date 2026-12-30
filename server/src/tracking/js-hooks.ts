@@ -145,8 +145,9 @@ export function installQaJsHooks(): void {
   };
 
   const engancharCola = (nombre: string, cola: unknown[], sufijo: string): void => {
+    // La marca se mira antes del `bind`, que no la conserva.
+    if ((cola.push as unknown as Record<string, unknown>)[MARCAS]) return;
     const originalPush = cola.push.bind(cola);
-    if ((originalPush as unknown as Record<string, unknown>)[MARCAS]) return;
     (cola as unknown as Record<string, unknown>).push = Object.assign(
       function (this: unknown, ...items: unknown[]) {
         registrar(nombre, 'push' + sufijo, items);
