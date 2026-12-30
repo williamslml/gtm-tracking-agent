@@ -159,14 +159,27 @@ export function assertClientName(name: string): string {
   return clean;
 }
 
+/** Una carpeta que la persona puso junto a las de los clientes, con un nombre que no puede ser uno. */
+function isClientName(name: string): boolean {
+  try {
+    return assertClientName(name) === name;
+  } catch {
+    return false;
+  }
+}
+
 export function listClients(): string[] {
   const root = notesRoot();
   if (!existsSync(root)) return [];
-  return readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !/^[._]/.test(entry.name))
-    .map((entry) => entry.name)
+  return subfolders(root)
+    .map((path) => basename(path))
+    .filter((name) => !/^[._]/.test(name) && isClientName(name))
     .sort((a, b) => a.localeCompare(b, 'es'));
 }
+
+/** Carpetas que no se leen porque su nombre no puede ser el de un cliente, para avisarlas. */
+export const ignoredClientFolders = (): string[] =>
+  subfolders(notesRoot()).filter((path) => !/^[._]/.test(basename(path)) && !isClientName(basename(path)));
 
 export const clientPath = (client: string, ...parts: string[]) => join(notesRoot(), assertClientName(client), ...parts);
 

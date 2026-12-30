@@ -1,5 +1,5 @@
 /** Notas `.md`: se conserva lo que escribió la persona y nunca se sale de la carpeta. */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getProperty, registerProperty } from '../src/gtm/client.js';
@@ -20,6 +20,7 @@ import {
   findConflictCopies,
   findNotesFolders,
   glossaryPath,
+  ignoredClientFolders,
   listClients,
   notesRoot,
   reportsFolder,
@@ -171,6 +172,20 @@ describe('notas de contenedores', () => {
     await register();
     write(containersFile('Otro'), readFileSync(containersFile(), 'utf8'));
     expect(() => listPropertyNotes()).toThrow(/dos veces/);
+  });
+
+  it('una carpeta que no puede ser un cliente no impide leer los demás, y un enlace a otra carpeta cuenta', async () => {
+    await register();
+    mkdirSync(join(notesRoot(), 'x'.repeat(90)));
+    const shared = dataPath('compartida', 'Acme');
+    write(
+      join(shared, 'containers.md'),
+      readFileSync(containersFile(), 'utf8').replace('## sitio', '## acme').replace('| 20 |', '| 21 |')
+    );
+    symlinkSync(shared, join(notesRoot(), 'Acme'), 'junction');
+    expect(listClients()).toEqual(['Acme', 'Cliente']);
+    expect(ignoredClientFolders().map((path) => basename(path))).toEqual(['x'.repeat(90)]);
+    expect(listPropertyNotes().map((note) => note.alias)).toEqual(['acme', 'sitio']);
   });
 
   it('una nota que no cambia no se reescribe, y la fecha se actualiza si cambia', () => {
