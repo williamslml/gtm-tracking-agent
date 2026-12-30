@@ -428,6 +428,18 @@ describe('contenido', () => {
     expect(missing).toEqual([]);
   });
 
+  it('docs/ARCHITECTURE.md nombra los comandos que cargan standard.md y qué valores se devuelven', () => {
+    const architecture = readDoc('docs/ARCHITECTURE.md');
+    const line = architecture.split('\n').find((item) => item.includes('references/standard.md`, que cargan'))!;
+    const loading = skills
+      .filter((skill) => skill.dir !== MAIN && skill.text.includes('`standard.md`'))
+      .map((skill) => skill.dir);
+    const named = [...line.split('que cargan')[1]!.matchAll(/`([\w-]+)`/g)].map((match) => match[1]);
+    expect(named.sort()).toEqual(loading.sort());
+    for (const doc of [architecture, readDoc('docs/API.md')])
+      expect(doc).toMatch(/valor,? solo de los campos que dicen el resultado/);
+  });
+
   it('publicar y revertir sin más datos llegan al diálogo sin una pregunta de más', () => {
     const text = (dir: string) => skills.find((skill) => skill.dir === dir)!.text;
     expect(text('publish')).toMatch(/el comando sin texto, pide publicar/);
