@@ -868,6 +868,17 @@
     else work();
   }
 
+  /** ¿Alguna fuente de la configuración cumple `test`? Mira también alternativas, condiciones y memoria. */
+  function someSource(node, test, depth) {
+    if (!node || typeof node !== 'object' || depth > 10) return false;
+    if (typeof node.source === 'string' && test(node)) return true;
+    for (var key in node) {
+      // Lo que empieza con «_» lo agrega el motor: no es configuración.
+      if (key.charAt(0) !== '_' && someSource(node[key], test, (depth || 0) + 1)) return true;
+    }
+    return false;
+  }
+
   /** El sitio puede pedir `/api/x` y el filtro traer la dirección completa. */
   function urlContains(url, filter) {
     if (url.indexOf(filter) !== -1) return true;
@@ -2524,12 +2535,12 @@
             includes(NETWORK_TRIGGERS, config.trigger) && this._matchesXhrConfig(config, url, method, status);
           if (isTrigger && config.xhrConfig && config.xhrConfig.captureResponse) return true;
 
-          var parameters = config.parameters || [];
-          for (var i = 0; i < parameters.length; i++) {
-            if (parameters[i].source !== 'httpResponseData') continue;
-            var filter = parameters[i].httpUrlFilter;
-            if (filter ? urlContains(url, filter) : isTrigger) return true;
-          }
+          var reads = function (param) {
+            if (param.source !== 'httpResponseData') return false;
+            return param.httpUrlFilter ? urlContains(url, param.httpUrlFilter) : isTrigger;
+          };
+          if (someSource(config, reads) || (config._flowOf && someSource(this._flows[config._flowOf], reads)))
+            return true;
         }
         return false;
       },

@@ -238,4 +238,35 @@ describe('SDK - detección', () => {
     expect((await site.events())[2]).toEqual({ name: 'clic', corto: 50, completo: 50 });
     await site.close();
   });
+
+  it('la respuesta de red se lee en alternativas, condiciones y pasos de un flujo', async () => {
+    const network = { eventType: 'custom', trigger: 'http-request', xhrConfig: { endpoint: '/api/pedido' } };
+    const total = { source: 'httpResponseData', value: 'total' };
+    const site = await open({
+      api: { '/api/pedido': { body: '{"total":50}' } },
+      events: [
+        {
+          ...network,
+          id: 'a',
+          name: 'alternativa',
+          parameters: [param('total', 'urlParam', { value: 'no', fallbacks: [total] })],
+        },
+        { ...network, id: 'c', name: 'condicion', when: [{ value: total, atLeast: 50 }] },
+        {
+          id: 'f',
+          name: 'flujo',
+          eventType: 'custom',
+          steps: [{ trigger: 'http-request', xhrConfig: network.xhrConfig, remember: [{ as: 'total', ...total }] }],
+          parameters: [param('total', 'remembered', { value: 'total' })],
+        },
+      ],
+    });
+    await site.page.evaluate(() => fetch('/api/pedido'));
+    expect((await site.events()).sort((x, y) => x.name.localeCompare(y.name))).toEqual([
+      { name: 'alternativa', total: 50 },
+      { name: 'condicion' },
+      { name: 'flujo', total: 50 },
+    ]);
+    await site.close();
+  });
 });
