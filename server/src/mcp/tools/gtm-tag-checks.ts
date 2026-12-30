@@ -27,6 +27,17 @@ import { toSnakeCase } from '../../browser/datalayer.js';
  */
 const LOADS_SDK = /tracking-sdk[^"'\s]*(\.js|@)|__trackingSdkDispatcher/i;
 
+/** El código del parámetro. Repetido, se revisaría uno y GTM podría usar el otro. */
+function codeOf(
+  entity: { parameter?: ReadonlyArray<{ key?: string | null; value?: string | null }> | null },
+  key: string
+): string {
+  const found = entity.parameter?.filter((item) => item.key?.trim().toLowerCase() === key) ?? [];
+  if (found.length > 1 || (found[0] && found[0].key !== key))
+    throw new AppError('VALIDATION_ERROR', `El código va una sola vez, en el parámetro «${key}».`);
+  return found[0]?.value ?? '';
+}
+
 export function assertCustomHtmlIsSafe(
   tag: {
     type?: string | null;
@@ -35,7 +46,7 @@ export function assertCustomHtmlIsSafe(
   options: { es5?: boolean } = {}
 ): void {
   if (tag.type !== 'html') return;
-  const html = tag.parameter?.find((p) => p.key === 'html')?.value ?? '';
+  const html = codeOf(tag, 'html');
   if (LOADS_SDK.test(html)) {
     throw new AppError(
       'VALIDATION_ERROR',
@@ -67,7 +78,7 @@ export function assertCustomJavaScriptIsSafe(variable: {
   parameter?: ReadonlyArray<{ key?: string | null; value?: string | null }> | null;
 }): void {
   if (variable.type !== 'jsm') return;
-  const result = validateCustomJavaScript(variable.parameter?.find((item) => item.key === 'javascript')?.value ?? '');
+  const result = validateCustomJavaScript(codeOf(variable, 'javascript'));
   if (!result.valid) {
     throw new AppError(
       'VALIDATION_ERROR',

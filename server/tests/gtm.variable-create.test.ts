@@ -45,6 +45,9 @@ describe('gtm_create_variable', () => {
       parameter: [{ type: 'template' as const, key: 'javascript', value: 'function(){ return eval(x); }' }],
     };
     await expect(gtm_create_variable('demo', 'ws1', variable)).rejects.toThrow(/JavaScript personalizado rechazado/);
+    const [bad] = variable.parameter;
+    const repeated = { ...variable, parameter: [{ ...bad!, value: 'function(){ return 1; }' }, bad!] };
+    await expect(gtm_create_variable('demo', 'ws1', repeated)).rejects.toThrow(/una sola vez/);
   });
 
   it('crea la Data Layer Variable sin prefijo, la mueve a la carpeta del agente y la registra', async () => {

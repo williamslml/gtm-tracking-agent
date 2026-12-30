@@ -33,6 +33,13 @@ const SAFE_HTML = {
   type: 'html',
   parameter: [{ type: 'template', key: 'html', value: '<script>console.log("ok")</script>' }],
 };
+const REPEATED_HTML = {
+  type: 'html',
+  parameter: [
+    { type: 'template', key: 'html', value: '<script>console.log("ok")</script>' },
+    { type: 'template', key: 'html', value: '<script>eval("x")</script>' },
+  ],
+};
 const DANGEROUS_HTML = {
   type: 'html',
   parameter: [{ type: 'template', key: 'html', value: '<script>eval("x")</script>' }],
@@ -86,6 +93,16 @@ describe('gtm_create_tag — validación de Custom HTML', () => {
 
     expect(client.createTag).toHaveBeenCalled();
   });
+
+  it.each([REPEATED_HTML, { ...DANGEROUS_HTML, parameter: [{ ...DANGEROUS_HTML.parameter[0]!, key: 'HTML' }] }])(
+    'el código repetido o con otra clave no se cuela sin revisar',
+    async (tag) => {
+      const client = fakeClient();
+      vi.mocked(getGtmClient).mockReturnValue(client as never);
+      await expect(gtm_create_tag('demo', 'ws1', { name: 'doble', ...tag })).rejects.toThrow(/una sola vez/);
+      expect(client.createTag).not.toHaveBeenCalled();
+    }
+  );
 
   it('rechaza crear un tag html con un patrón peligroso, sin llamar a client.createTag', async () => {
     const client = fakeClient();
