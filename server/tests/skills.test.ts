@@ -297,6 +297,11 @@ describe('herramientas nombradas', () => {
     expect(lines.find((line) => line.startsWith('6. **Aprende su estilo**'))).toContain('sin repetir');
   });
 
+  it('manage abre el requerimiento antes de construir', () => {
+    const lines = skills.find((skill) => skill.dir === 'manage')!.text.split('\n');
+    expect(lines.find((line) => line.startsWith('6. **Construcción.**'))).toContain('`gtm_open_requirement`');
+  });
+
   it('usa parámetros que están en la firma', () => {
     const used: Array<[string, string]> = [
       ['gtm_audit_container', 'checkSite'],
