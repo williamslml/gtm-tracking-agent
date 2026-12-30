@@ -17,7 +17,7 @@
 
 - `sdk`: los eventos salen del SDK, instalado por el plugin o por la persona. Sirve para acciones complejas, ecommerce y respuestas del servidor.
 - `native`: solo triggers y tags de GTM, sin código propio. Sirve para clics, formularios y vistas simples, y donde no se admite código.
-- Con un solo estilo, úsalo sin preguntar. Con los dos, sigue el que ya usan los eventos parecidos. Si no hay antecedentes, elige `native` cuando baste y `sdk` cuando haga falta más, y dilo en el plan.
+- Con un solo estilo, úsalo sin preguntar. Con los dos, sigue el que ya usan los eventos parecidos. Si no hay antecedentes, elige `native` cuando baste y `sdk` cuando haga falta más, y dilo al final en una línea.
 - El SDK del plugin es opcional. Si un evento lo necesita y todavía no hay uno cargado, pregunta antes de instalarlo si la persona ya tiene uno propio en GTM o en el código de su sitio, si quiere el del plugin o si prefiere tags nativos. Una vez que hay uno en uso, no vuelvas a preguntar.
 - `gtm_detect_tagging_style` muestra cómo está hecho lo publicado. Cambiar los estilos admitidos lo decide la persona, con `gtm_update_property`.
 - No conviertas eventos de un estilo a otro si no te lo pidieron.
