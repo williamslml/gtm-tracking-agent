@@ -80,6 +80,11 @@ describe('pruneQaVersions', () => {
       new Set(['9'])
     );
     expect(ids()).toHaveLength(5);
+
+    // Con la cuota recuperada.
+    fakeGtm['failures'].length = 0;
+    expect((await pruneQaVersions(ALIAS)).deleted.sort()).toEqual(['7', '8', '9']);
+    expect(ids()).toEqual(['10', '11']);
   });
 
   it('si una falla por otro motivo sigue con las demás; repetirla sin nada que borrar no hace nada', async () => {
