@@ -220,10 +220,10 @@ describe('aprobar a mano varias pruebas', () => {
     const { call, questions } = await connect(note);
     const { data } = await approve(call, [events[0]!.itemId, events[1]!.itemId, pending.itemId, 'no-existe']);
     expect(questions).toHaveLength(1);
-    expect(questions[0]).toMatch(/^¿Aprobar 2 pruebas que el sitio bloqueó\?/);
+    expect(questions[0]).toMatch(/^¿Aprobar 2 pruebas que no se pudieron comprobar\?/);
     expect(questions[0]).toContain('«compra»');
     expect(questions[0]).toContain('«registro»');
-    expect(questions[0]).toMatch(/Quedan fuera:[\s\S]*«contacto»[\s\S]*bloqueó/);
+    expect(questions[0]).toMatch(/Quedan fuera:[\s\S]*«contacto»: Solo se aprueba a mano un evento que el QA no pudo comprobar/);
     expect(data.approved.map((item: { itemId: string }) => item.itemId)).toEqual([
       events[0]!.itemId,
       events[1]!.itemId,

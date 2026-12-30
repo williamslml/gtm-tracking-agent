@@ -101,7 +101,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 | --- | --- | --- | --- | --- | --- | --- |
 | Propiedades y cambios a incluir | Armar la versión | El pedido, los pendientes | No se pregunta: lo del requerimiento en curso o, si no hay o pide todo, todo lo que pasó la prueba | No se pregunta | La versión preparada | Se prepara lo aprobado |
 | Permiso para pruebas con efectos | No causar efectos reales | El pedido, las decisiones del cliente | Si hay una prueba con efectos | Después de correr las que no tienen efectos y antes de preparar la versión, en un mensaje con lo de todas las propiedades, la página y los datos propuestos | No hace falta guardarlo | Esas quedan sin probar y fuera de la versión |
-| Lo que vio en la vista previa | Aprobar una prueba bloqueada | La respuesta de la persona | Si el sitio bloqueó la prueba | Los pasos, todos juntos; después, un diálogo | El registro de la prueba | Queda en espera |
+| Lo que vio en la vista previa | Aprobar una prueba bloqueada | La respuesta de la persona | Si la prueba no se pudo comprobar | Los pasos, todos juntos; después, un diálogo | El registro de la prueba | Queda en espera |
 | Cuál versión de un conflicto conservar | No perder un cambio | El conflicto | Si hay conflictos | Las dos opciones de cada uno en palabras, todos juntos | El workspace | No se prepara esa versión |
 | Permiso para apagar al solo preparar | No dejar de medir | El pedido | Si no pidió publicar ni apagar; al publicar lo lista el diálogo | Qué dejaría de medirse | No hace falta guardarlo | Se prepara sin apagarlo, o no se prepara |
 

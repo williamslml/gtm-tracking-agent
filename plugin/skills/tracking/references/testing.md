@@ -45,12 +45,12 @@ Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada u
 
 `gtm_run_qa` crea una versión de prueba, la abre en un navegador y repite la acción. Reintenta solo si la prueba no envió nada real al sitio. Los envíos a las plataformas se leen y se detienen, así que no ensucian los informes.
 
-| Resultado         | Qué hacer                                                |
-| ----------------- | -------------------------------------------------------- |
-| `approved`        | Está listo para una versión                              |
-| `in_review`       | Falló. Lee el motivo, corrige la causa y vuelve a correr |
-| `manual_required` | El sitio bloqueó la prueba. Sigue abajo                  |
-| `paused`          | No se prueba mientras el tag esté pausado                |
+| Resultado         | Qué hacer                                                                   |
+| ----------------- | --------------------------------------------------------------------------- |
+| `approved`        | Está listo para una versión                                                 |
+| `in_review`       | Falló. Lee el motivo, corrige la causa y vuelve a correr                    |
+| `manual_required` | No se pudo comprobar: el sitio la bloqueó o no se vio el envío. Sigue abajo |
+| `paused`          | No se prueba mientras el tag esté pausado                                   |
 
 - Corrige según el motivo. Repetir sin cambiar nada no lo resuelve.
 - Si el selector ya no aparece, búscalo otra vez en el sitio. Si falta un dato, revisa su fuente. Si el evento llega y la plataforma no lo recibe, revisa el trigger, las variables y la base.
@@ -78,4 +78,4 @@ No insistas, no cambies de navegador ni intentes evitar el bloqueo. Tampoco resu
 
 La vista previa sí envía datos a las plataformas. Avísalo antes si la acción es una compra o un registro.
 
-Cuando la persona diga que lo vio funcionar, llama a `gtm_approve_blocked_qa` con todos los que comprobó de esa propiedad en `itemIds`. Se abre un solo diálogo, con cada prueba, donde ella escribe qué comprobó. No llames a esa herramienta por tu cuenta ni la uses para una prueba que falló: es solo para lo que el sitio no dejó probar.
+Cuando la persona diga que lo vio funcionar, llama a `gtm_approve_blocked_qa` con todos los que comprobó de esa propiedad en `itemIds`. Se abre un solo diálogo, con cada prueba, donde ella escribe qué comprobó. No llames a esa herramienta por tu cuenta ni la uses para una prueba que falló: es solo para lo que no se pudo comprobar.

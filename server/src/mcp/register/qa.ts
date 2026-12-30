@@ -35,7 +35,7 @@ const STATUS: Record<PendingItem['qaStatus'], string> = {
   approved: 'Aprobado',
   in_review: 'Con un problema por revisar',
   paused: 'Pausado',
-  manual_required: 'El sitio bloqueó la prueba',
+  manual_required: 'No se pudo comprobar',
 };
 
 const summary = (item: PendingItem) => ({
@@ -201,7 +201,7 @@ export function registerQaTools(tool: Registrar): void {
       const isOne = ready.length === 1;
       const { note } = await ask({
         message: [
-          isOne ? '¿Aprobar 1 prueba que el sitio bloqueó?' : `¿Aprobar ${ready.length} pruebas que el sitio bloqueó?`,
+          isOne ? '¿Aprobar 1 prueba que no se pudo comprobar?' : `¿Aprobar ${ready.length} pruebas que no se pudieron comprobar?`,
           `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})`,
           ...ready.map((item) => `«${dialogText(item.entityName)}»\n${item.summary}`),
           ...(reasons.length > 0 ? [`Quedan fuera:\n${reasons.join('\n')}`] : []),

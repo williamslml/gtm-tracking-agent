@@ -112,7 +112,7 @@ La persona confirma en un diálogo:
 - olvidar una propiedad;
 - cambiar el nombre de la carpeta de notas anterior a `workspace-gtm-tracking`;
 - abrir con el navegador un sitio que no es de ninguna propiedad;
-- la aprobación de las pruebas que el sitio bloqueó, cada una descrita, con una nota.
+- la aprobación de las pruebas que no se pudieron comprobar, cada una descrita, con una nota.
 
 Lo que una misma llamada necesita confirmar del mismo tipo va en un solo diálogo. La confirmación de escritura vale para esa cuenta de Google y ese contenedor: si algo cambia, se pide otra vez.
 

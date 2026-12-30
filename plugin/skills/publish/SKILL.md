@@ -24,7 +24,7 @@ Si pide volver a una versión anterior, o publicar una más antigua que la actua
 3. Corre `gtm_run_qa` con las demás. Si separaste algunas o el pedido es solo una parte, como un requerimiento (mira «Qué entra»), pasa en `itemIds` únicamente las que corresponden: sin ellos probaría todo lo pendiente. Si no queda ninguna, no la corras. Si una propiedad falla, sigue con las otras. Después pregunta por las separadas en un solo mensaje, con lo de todas las propiedades, la página y los datos ficticios que propones. Con la respuesta, córrelas y sigue: no prepares la versión antes, para publicar con un solo diálogo. Si no las autoriza o no responde, quedan sin probar y fuera de la versión.
 4. Cuenta el resultado al final: primero lo que falló o quedó bloqueado, con su causa en palabras, y después lo que pasó. Un resultado bloqueado o sin correr no es un aprobado.
 5. Lo que falló no detiene lo demás.
-6. Si el sitio bloqueó la prueba, da los pasos de la vista previa al final, juntos. Cuando la persona confirme lo que vio, usa `gtm_approve_blocked_qa` una sola vez, con todos los que comprobó en `itemIds`: abre un solo diálogo.
+6. Si la prueba no se pudo comprobar, da los pasos de la vista previa al final, juntos. Cuando la persona confirme lo que vio, usa `gtm_approve_blocked_qa` una sola vez, con todos los que comprobó en `itemIds`: abre un solo diálogo.
 
 Si solo pidió probar, termina aquí.
 
