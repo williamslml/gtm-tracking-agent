@@ -162,3 +162,11 @@ Los eventos de ecommerce de GA4 y sus parámetros obligatorios no se pueden camb
 Al quitar la única instalación del plugin, Claude Code **borra la carpeta de datos**, salvo que uses `--keep-data`. Se pierden el acceso, los pendientes, las aprobaciones, los consentimientos, las evidencias y `notas/`. No cambian la carpeta de notas que elegiste ni GTM.
 
 Al reinstalar sin esos datos, elige la misma carpeta de notas para recuperar las propiedades. Hay que volver a conectar, confirmar los roles, aceptar las plantillas y repetir el QA de lo que no se publicó.
+
+## Requerimientos (en construcción)
+
+`<Cliente>/work/AAAA-MM-DD_descripcion/` (o `AAAA-MM-DD_TICKET_descripcion/`): un `.md` con el nombre de la carpeta y las capturas en `img/`, lo único que no es `.md`. Descripción de tres a cinco palabras, sin tildes y con guiones; si existe, `-2`. No se renombra.
+
+El `.md` lleva título, fecha, quién lo pidió, rutas y estado del pedido y, por evento, nombre, momento, endpoint (sin datos), plataforma, fecha, parámetros con valores posibles y `![evento](img/archivo.png)`. Se completa hasta publicar y después no cambia.
+
+`catalog.md` suma las columnas `Valores posibles | Fecha de cambio | Salud | Requerimiento`, muestra publicados y aprobados en borrador y se actualiza solo al aprobar la prueba y después de publicar. Sin capturas. Los valores que no se saben van como `sin confirmar` y los incompletos con `ejemplos`.

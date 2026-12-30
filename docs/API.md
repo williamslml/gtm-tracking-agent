@@ -295,3 +295,41 @@ Una propiedad sin eventos propios recibe lo común con `inherited`. `previousRul
 Sin eventos elegidos, `gtm_monitor_events` no revisa nada y pide elegirlos: nunca recorre todo el catálogo. Para revisarlo entero está la auditoría con `all`. Con `monitored`, la auditoría muestra los hallazgos de esos eventos: sus tags, triggers, variables y tags base, y lo que afecta a todo el contenedor.
 
 `days` admite 7 (por defecto), 14 o 28. GA4 se consulta en el momento: no se guarda nada.
+
+## En construcción
+
+Firmas fijadas para el trabajo en curso. Pasan a las tablas de arriba al registrarse. Cada área exporta la función y solo el coordinador la registra en `mcp/register`.
+
+```text
+browser_inventory_routes(propertyAlias, routes?, offset?, limit?, restart?)            L
+  server/src/browser/route-inventory.ts
+  Recorre rutas de una propiedad registrada dentro de su alcance, con tope, avance y reanudación.
+  Devuelve { routes: [{ path, template, sameAs?, viewports, consent, elements, endpoints, notPressed }],
+             skipped: [{ path, reason }], needsSession, total, nextOffset }.
+
+browser_observe_page(baseUrl, interactions?, viewport?, consent?, simulate?)           L
+browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent, simulate?)  L
+  server/src/browser/response-simulator.ts · server/src/browser/endpoint-shape.ts
+  viewport 'desktop' | 'mobile'; consent 'accept' | 'reject'.
+  simulate: hasta 10 { path, method?, outcome, status?, body? } con outcome
+  'success' | 'error' | 'rejected' | 'slow' | 'offline' | 'empty' | 'custom'. Nada llega al servidor.
+  Los pedidos observados traen ruta, método, estado y la forma de lo enviado y recibido (clave y tipo),
+  más el valor solo de los campos de resultado.
+  En qaSpec, `simulate` vale lo mismo y `viewport` elige el tamaño.
+
+gtm_open_requirement(client, description, ticket?, requestedBy?, routes?, requirementId?)  P
+  server/src/requirements/
+  Abre <Cliente>/work/AAAA-MM-DD[_TICKET]_descripcion/ o retoma `requirementId`. Devuelve { requirementId, folder }.
+gtm_get_requirement(client, requirementId?)                                            L
+  Sin id, la lista. Con id: eventos, estado, qué creó, qué cambió y cómo revertirlo.
+gtm_register_pending_item(..., requirementId?, parameterValues?)
+  parameterValues: { <parámetro>: { values: string[], coverage: 'all' | 'examples' | 'unconfirmed' } }
+
+gtm_save_site_audit(propertyAlias, summary, coverage, rows, nextStep)                   P
+  server/src/audit/site-report.ts
+  rows: { route, action, when, platform, parameters, status, severity, fix } con status
+  'ok' | 'failing' | 'duplicated' | 'missing' | 'gone' | 'not_reviewed'.
+  Guarda reports/audit_<propiedad>_<fecha>.md. No toca catalog.md.
+```
+
+Estados (`catalog/states.ts`): `gtm_query_catalog` y `gtm_export_catalog` filtran por `status` `active`, `paused`, `deleted` o `pending`; la salud es `ok`, `degraded`, `failed` o `no_data`. La evidencia de una prueba es `qa/evidence-types.ts`.
