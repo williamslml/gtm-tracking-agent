@@ -7,6 +7,7 @@ import { requirePublishedSdk, sdkRelease } from '../config/sdk-release.js';
 import { listProperties } from '../gtm/client.js';
 import { dataDir } from '../lib/data-dir.js';
 import { AppError } from '../lib/errors.js';
+import { nodeProblem } from '../lib/node-version.js';
 import { sameAccount } from '../stape/account.js';
 import { connections } from '../stape/connection.js';
 import {
@@ -17,8 +18,6 @@ import {
   PREVIOUS_NOTES_FOLDER_NAME,
 } from '../store/notes.js';
 import { readState } from '../store/state.js';
-
-const MIN_NODE = 22;
 
 interface Check {
   name: string;
@@ -70,11 +69,10 @@ function checkDataFolder(): string {
 
 export async function diagnose(): Promise<{ pluginVersion: string; ok: boolean; checks: Check[] }> {
   const checks = await Promise.all([
-    check('Node', () =>
-      Number(process.versions.node.split('.')[0]) >= MIN_NODE
-        ? process.versions.node
-        : fail(`Tienes Node ${process.versions.node}. Instala la versión ${MIN_NODE} o una posterior.`)
-    ),
+    check('Node', () => {
+      const problem = nodeProblem(process.versions.node);
+      return problem ? fail(problem) : process.versions.node;
+    }),
     check('Navegador', async () => {
       const browser = await openBrowser(defaultLauncher);
       try {

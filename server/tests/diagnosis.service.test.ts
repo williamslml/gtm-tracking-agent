@@ -33,6 +33,16 @@ it('un equipo listo y sin conectar dice qué falta', async () => {
   expect((await diagnose()).ok).toBe(false);
 });
 
+it('un Node que el servidor no admite sale como problema, con la misma versión mínima que al arrancar', async () => {
+  const versions = process.versions;
+  Object.defineProperty(process, 'versions', { value: { ...versions, node: '22.0.0' }, configurable: true });
+  try {
+    expect((await byName()).Node).toMatchObject({ ok: false, detail: expect.stringContaining('Node 22.1') });
+  } finally {
+    Object.defineProperty(process, 'versions', { value: versions, configurable: true });
+  }
+});
+
 it('no espera a un navegador que tarda en cerrarse', async () => {
   launch.mockResolvedValue({ version: () => '1.2', contexts: () => [], close: () => new Promise(() => {}) } as never);
   expect((await byName()).Navegador!.ok).toBe(true);
