@@ -1,9 +1,11 @@
 /** Lo que dicen el catálogo y los requerimientos sobre un evento, en palabras simples. */
+import { templatePath } from '../browser/endpoint-shape.js';
 import type { SimulationRule } from '../browser/simulation-types.js';
 import { isPersonalName } from '../gtm/personal-data.js';
 import { isInstructionLike } from '../gtm/style.js';
 import { canonicalTriggerType } from '../gtm/tagging-style.js';
 import { cleanForReport } from '../lib/redact.js';
+import { cleanAddress, cleanValue } from '../qa/clean-value.js';
 import type { ParameterValues } from '../store/state.js';
 
 const OPERATORS: Record<string, string> = {
@@ -100,7 +102,16 @@ export function momentOf(trigger: {
   return rest.length > 0 ? `${moment}, si ${rest.join(' y ')}` : moment;
 }
 
-/** Una ruta sin lo que identifica a alguien: sin consulta ni fragmento, y con los identificadores ocultos. */
+/** Lo codificado (`ana%40example.com`) se juzga por lo que dice. */
+function decoded(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+/** Una ruta sin lo que identifica a alguien: sin consulta, fragmento ni parámetros, y con los identificadores ocultos. */
 export function cleanRoute(route: string): string {
   let path = route;
   try {
@@ -108,10 +119,11 @@ export function cleanRoute(route: string): string {
   } catch {
     path = route.split(/[?#]/)[0]!;
   }
-  return cleanForReport(path)
-    .split('/')
-    .map((segment) => (/^\d{3,}$|^[0-9a-f-]{16,}$|^\[correo\]$/i.test(segment) ? ':id' : segment))
-    .join('/');
+  const plain = decoded(path)
+    .split(/[?#]/)[0]!
+    .replace(/;[^/]*/g, '')
+    .replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ');
+  return templatePath(cleanForReport(plain).replaceAll('[correo]', ':id'));
 }
 
 const OUTCOMES: Record<SimulationRule['outcome'], string> = {
@@ -130,9 +142,21 @@ export const endpointOf = ({ method, path }: SimulationRule): string =>
 export const responseOf = (rule: SimulationRule): string =>
   `${endpointOf(rule)} ${OUTCOMES[rule.outcome]}${rule.status ? ` (estado ${rule.status})` : ''}`;
 
+const MAX_VALUE = 200;
+
+/** Una dirección con la ruta limpia. Si su consulta lleva algo oculto, sin ella. */
+function safeAddress(url: string): string {
+  const query = /\?.*$/s.exec(cleanAddress(url))?.[0] ?? '';
+  const origin = /^https?:\/\/[^/?#]*/i.exec(url)![0].replace(/\/\/.*@/, '//');
+  return `${origin}${cleanRoute(url)}${query.includes('[') ? '' : query}`;
+}
+
 /** Lo que se puede escribir de un valor: sin credenciales, correos ni textos que parezcan órdenes. */
-function safeValue(value: string): string | null {
-  const clean = cleanForReport(value).replace(/\s+/g, ' ').trim();
+function safeValue(name: string, value: string): string | null {
+  const clean = String(/^https?:\/\//i.test(value.trim()) ? safeAddress(value.trim()) : cleanValue(name, decoded(value)))
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_VALUE);
   return clean && !/\[(correo|oculto)\]/.test(clean) && !isInstructionLike(clean) ? clean : null;
 }
 
@@ -143,7 +167,7 @@ export const PERSONAL_VALUES = 'dato personal, no se anota';
 
 export function valuesText(name: string, { values, coverage }: ParameterValues): string {
   if (isPersonalName(name)) return PERSONAL_VALUES;
-  const list = [...new Set(values.flatMap((value) => safeValue(String(value)) ?? []))].join(', ');
+  const list = [...new Set(values.flatMap((value) => safeValue(name, String(value)) ?? []))].join(', ');
   if (!list) return UNCONFIRMED;
   if (coverage === 'all') return list;
   return coverage === 'examples' ? `ejemplos: ${list}` : `${UNCONFIRMED}: ${list}`;

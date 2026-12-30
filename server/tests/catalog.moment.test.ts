@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { eventsInVersion } from '../src/catalog/query.js';
-import { momentOf } from '../src/catalog/wording.js';
+import { cleanRoute, momentOf, UNCONFIRMED, valuesText } from '../src/catalog/wording.js';
 
 const sdkTag = (config: object) => ({
   tagId: '1',
@@ -20,6 +20,30 @@ const version = (config: object) => ({
   trigger: [{ triggerId: '9', name: 'Todas las páginas', type: 'pageview' }],
 });
 const moment = (config: object) => momentOf(eventsInVersion('sitio', version(config), new Set(['1']))[0]!);
+
+describe('lo que se escribe en el catálogo compartido', () => {
+  it.each([
+    ['/usuario/ana%40example.com/perfil', '/usuario/:id/perfil'],
+    ['/dni/45678901A', '/dni/:id'],
+    ['/tel/+51999888777', '/tel/:id'],
+    ['/reset/abcDEF123456xyz', '/reset/:id'],
+    ['https://s.test/a;jsessionid=ABC12345DEF/b?x=1#y', '/a/b'],
+    ['/a%3Fcorreo%3Dana%40example.com', '/a'],
+    ['/blog/caf%C3%A9-del-mes', '/blog/café-del-mes'],
+    ['/contacto', '/contacto'],
+    ['/', '/'],
+  ])('la ruta %s queda como %s', (route, clean) => expect(cleanRoute(route)).toBe(clean));
+
+  const values = (name: string, value: string) => valuesText(name, { values: [value], coverage: 'all' });
+  it('un valor de ejemplo no lleva correos, credenciales ni identificadores', () => {
+    expect(values('enlace', 'https://x.test/p?email=ana%40example.com')).toBe('https://x.test/p');
+    expect(values('enlace', 'https://x.test/dni/45678901?plan=oro')).toBe('https://x.test/dni/:id?plan=oro');
+    expect(values('enlace', 'https://ana:clave@x.test/p')).toBe('https://x.test/p');
+    expect(values('dato', 'ana%40example.com')).toBe(UNCONFIRMED);
+    expect(values('plan', 'oro')).toBe('oro');
+    expect(values('descuento', '10%')).toBe('10%');
+  });
+});
 
 describe('cuándo se activa un evento del SDK', () => {
   it('dice la acción de su configuración y no el trigger que lo registra', () => {
