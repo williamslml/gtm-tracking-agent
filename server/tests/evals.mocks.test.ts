@@ -54,6 +54,17 @@ interface Output {
 }
 const outputs = new Map<string, Output>();
 let checker: ts.TypeChecker;
+/** Las APIs de Google que importa el servidor y si se encontró su tipo. */
+const googleTypes = new Map<string, boolean>();
+
+/** La entrada de `googleapis` trae cientos de APIs y tarda: se cambia por otra con las que importa el servidor. */
+function googleEntry(): string {
+  const used = readdirSync(join(server, 'src'), { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.ts'))
+    .flatMap((name) => [...read(join(server, 'src', name)).matchAll(/import type \{([^}]+)\} from 'googleapis'/g)])
+    .flatMap((match) => match[1]!.split(',').map((name) => name.trim()));
+  return [...new Set(used)].map((name) => `export { ${name} } from './apis/${name.replace('_', '/')}.js';`).join('\n');
+}
 
 function loadOutputs() {
   const config = ts.getParsedCommandLineOfConfigFile(
@@ -63,8 +74,19 @@ function loadOutputs() {
   );
   const folder = `${server}src/mcp/register`;
   const files = readdirSync(folder).map((name) => `${folder}/${name}`);
-  const program = ts.createProgram(files, config?.options ?? {});
+  const options = config?.options ?? {};
+  const host = ts.createCompilerHost(options);
+  let entry: ts.SourceFile | undefined;
+  const readSource = host.getSourceFile.bind(host);
+  host.getSourceFile = (name, ...rest) => {
+    if (!name.endsWith('/node_modules/googleapis/build/src/index.d.ts')) return readSource(name, ...rest);
+    return (entry = ts.createSourceFile(name, googleEntry(), ts.ScriptTarget.Latest, true));
+  };
+  const program = ts.createProgram(files, options, host);
   checker = program.getTypeChecker();
+  const google = entry && checker.getSymbolAtLocation(entry);
+  for (const item of google ? checker.getExportsOfModule(google) : [])
+    googleTypes.set(item.name, Boolean(checker.getAliasedSymbol(item).flags & ts.SymbolFlags.Namespace));
   for (const file of files) {
     const source = program.getSourceFile(file)!;
     const visit = (node: ts.Node): void => {
@@ -104,7 +126,7 @@ function differences(value: unknown, type: ts.Type, at: string, node: ts.Node): 
   // Un dato que el simulador copia de la llamada: su valor no se conoce aquí.
   if (typeof value === 'string' && value.includes('{{input.')) return [];
   if (type.isStringLiteral() || type.isNumberLiteral()) return value === type.value ? [] : wrong;
-  if (type.flags & TypeFlags.BooleanLiteral) return String(value) === typeText(type) ? [] : wrong;
+  if (type.flags & TypeFlags.BooleanLiteral) return JSON.stringify(value) === typeText(type) ? [] : wrong;
   if (type.flags & TypeFlags.StringLike) return typeof value === 'string' ? [] : wrong;
   if (type.flags & TypeFlags.NumberLike) return typeof value === 'number' ? [] : wrong;
   if (type.flags & TypeFlags.BooleanLike) return typeof value === 'boolean' ? [] : wrong;
@@ -162,6 +184,9 @@ describe('evals: herramientas simuladas', () => {
       .map((name) => read(join(server, 'src/mcp/register', name)))
       .flatMap((text) => [...text.matchAll(/^ {2}tool\('(\w+)'/gm)].map((match) => match[1]!));
     expect(registered.length).toBeGreaterThan(100);
+    // Con un tipo sin encontrar valdría cualquier respuesta.
+    expect(googleTypes.get('tagmanager_v2')).toBe(true);
+    expect([...googleTypes.values()]).not.toContain(false);
     expect([...outputs.keys()].sort()).toEqual(registered.sort());
   });
 
