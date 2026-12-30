@@ -1,4 +1,4 @@
-/** Duplicados que llegan tarde. Con navegador real. */
+/** Duplicados que llegan tarde y receptores que solo envían a una plataforma. Con navegador real. */
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 const HOSTS = vi.hoisted(() => new Set(['public.test', 'www.googletagmanager.com', 'analytics.tiktok.com']));
@@ -78,4 +78,14 @@ it('tampoco en un evento que usa dos propiedades', async () => {
   const [emitter] = await pair({ interactions: tap('#cta'), expectHits: 1 }, {});
   expect(emitter.passed).toBe(false);
   expect(emitter.error).toContain('llegaron 2');
+});
+
+it('el que recibe y solo envía a una plataforma se aprueba por su envío', async () => {
+  const [, good] = await pair({}, contact);
+  expect(good.error).toBeUndefined();
+  expect(good.passed).toBe(true);
+  const [, wrong] = await pair({}, { ...contact, platformExpectations: [{ platform: 'tiktok', event: 'Lead' }] });
+  expect(wrong.passed).toBe(false);
+  const [, nothing] = await pair({}, { expectedEvent: '' });
+  expect(nothing.error).toMatch(/^La prueba no tiene nada que validar/);
 });

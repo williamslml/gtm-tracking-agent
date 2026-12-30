@@ -22,7 +22,13 @@ import {
   type BrowserLauncher,
   defaultLauncher,
 } from './sessions.js';
-import { describePageProblems, describePayloadProblem, PAGE_PROBLEMS_SEPARATOR } from './qa-checks.js';
+import {
+  describePageProblems,
+  describePayloadProblem,
+  hasNetworkContract,
+  NOTHING_TO_VALIDATE,
+  PAGE_PROBLEMS_SEPARATOR,
+} from './qa-checks.js';
 import { runNetworkSmoke } from './qa-network-smoke.js';
 import { runInteractionsWithSdkReady, waitForLateHits } from './qa-interactions.js';
 import { installSdkWatch } from './sdk-watch.js';
@@ -177,11 +183,10 @@ async function runPairedSession(
 
   let receiverResult: QASuiteResult;
   try {
-    await waitForDataLayerEvent(
-      page,
-      buildDataLayerMatcher(config.receiver.expectedEvent, config.receiver.eventConfig),
-      defaultTimeoutMs
-    );
+    const receiverMatcher = buildDataLayerMatcher(config.receiver.expectedEvent, config.receiver.eventConfig);
+    // Un tag que solo envía a una plataforma no espera un evento propio: lo decide su envío, más abajo.
+    if (receiverMatcher) await waitForDataLayerEvent(page, receiverMatcher, defaultTimeoutMs);
+    else if (!hasNetworkContract(config.receiver)) throw new Error(NOTHING_TO_VALIDATE);
     // El receptor reacciona al envío del emisor, ya atribuido; solo un evento distinto es suyo.
     const matcherOf = (item: QaSuiteItem) =>
       JSON.stringify(buildDataLayerMatcher(item.expectedEvent, item.eventConfig));

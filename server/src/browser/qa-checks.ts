@@ -23,6 +23,13 @@ function hitTexts(call: NetworkCall): string[][] {
   });
 }
 
+export const NOTHING_TO_VALIDATE =
+  'La prueba no tiene nada que validar: indica `expectedEvent`, `platformExpectations`, `networkMatch` o `networkMatchAll`.';
+
+/** Si la prueba espera un envío. Sin eso ni un evento, pasaría siempre. */
+export const hasNetworkContract = (item: QaSuiteItem): boolean =>
+  [item.platformExpectations, item.networkMatch, item.networkMatchAll].some((list) => (list?.length ?? 0) > 0);
+
 /** Cuántos envíos llevan todos los fragmentos, o alguno. Cada uno cuenta una vez, viaje como viaje. */
 export function countHits(
   networkCalls: readonly NetworkCall[],

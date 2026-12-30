@@ -32,7 +32,7 @@ import {
   type BrowserLauncher,
   defaultLauncher,
 } from './sessions.js';
-import { describePageProblems, describePayloadProblem } from './qa-checks.js';
+import { describePageProblems, describePayloadProblem, hasNetworkContract, NOTHING_TO_VALIDATE } from './qa-checks.js';
 import { runInteractionsWithSdkReady, waitForLateHits } from './qa-interactions.js';
 import { installSdkWatch } from './sdk-watch.js';
 import { attributionProblem } from './attribution.js';
@@ -140,17 +140,7 @@ export async function runQaSuite(
         });
       }
 
-      if (!item.expectedEvent) {
-        // Falla cerrado: un item sin evento esperado NI fragmentos de red NI contrato por plataforma no tiene
-        // nada que validar, y un `expectedEvent` vacío coincide con cualquier entrada del dataLayer.
-        // `platformExpectations` también cuenta: es la forma preferida de verificar una plataforma.
-        const sinContrato = (item.platformExpectations ?? []).length === 0;
-        if (sinContrato) {
-          throw new Error(
-            'La prueba no tiene nada que validar: indica `expectedEvent`, `platformExpectations`, `networkMatch` o `networkMatchAll`.'
-          );
-        }
-      }
+      if (!item.expectedEvent && !hasNetworkContract(item)) throw new Error(NOTHING_TO_VALIDATE);
       await runInteractionsWithSdkReady(page, item, item.interactions, defaultTimeoutMs, beforeInteraction);
       // Un item que solo declara `platformExpectations` no espera un evento en el dataLayer: sin esta guarda el
       // matcher queda `undefined` y la espera falla.
