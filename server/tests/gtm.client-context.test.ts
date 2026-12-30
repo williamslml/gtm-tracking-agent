@@ -475,6 +475,107 @@ describe('lo que la persona escribió en una nota no se pierde', () => {
     expect(decisions).not.toContain('CAPTCHA');
     expect(readFileSync(file('limitations.md'), 'utf8').match(/Usa CAPTCHA\. \| seguridad · Ana/g)).toHaveLength(1);
   });
+
+  it('volver a aprender conserva las columnas que la persona agregó, cada celda con su fila', async () => {
+    publishClientEvents();
+    await saveConventions('Cliente', [{ text: 'Regla propia' }]);
+    const add = (text: string, row: string, cell: string) => text.replace(row, (line) => `${line} ${cell} |`);
+    let text = readFileSync(file('conventions.md'), 'utf8');
+    text = add(text, '| Evento | Parámetros | Plataformas | Se activa con |', 'Dueño');
+    text = add(text, /^\| `verPlan` .*\|$/m.exec(text)![0], 'Ana');
+    text = add(text, /^\| Estilo .*\|$/m.exec(text)![0], 'revisado');
+    text = add(text, '| Dato | Valor |', 'Nota');
+    writeFileSync(file('conventions.md'), text);
+    container.addTag(ga4Event('nuevoEvento'));
+    container.publishWorkspace();
+    await saveConventions('Cliente');
+    const next = readFileSync(file('conventions.md'), 'utf8');
+    expect(next).toContain('| Evento | Parámetros | Plataformas | Se activa con | Dueño |');
+    expect(next).toMatch(/^\| `verPlan` \|.*\| Ana \|$/m);
+    expect(next).toMatch(/^\| `nuevoEvento` \|.*\| {2}\|$/m);
+    expect(next).toMatch(/^\| Estilo \|.*\| revisado \|$/m);
+    expect(next).toContain('| Dato | Valor | Nota |');
+    const { conventions } = await getClientContext(ALIAS);
+    expect(conventions!.events.map((event) => event.name)).toEqual(
+      expect.arrayContaining(['verPlan', 'compraOk', 'nuevoEvento'])
+    );
+    expect(conventions!.summary).toContainEqual({ aspect: 'Regla 1', value: 'Regla propia' });
+  });
+
+  it('una tabla suya antes de la del plugin no se lee como convenciones, y al renombrar cambia la del plugin', async () => {
+    publishClientEvents();
+    await saveConventions('Cliente');
+    const own = '| Reunión | Quién |\n|---|---|\n| lunes | Ana |\n';
+    const text = readFileSync(file('conventions.md'), 'utf8')
+      .replace(`## ${ALIAS}\n`, (title) => `${title}\n${own}`)
+      .replace(`## ${ALIAS} · eventos\n`, (title) => `${title}\n${own}`)
+      .replace('## Análisis · cliente\n', (title) => `${title}\n${own}`);
+    writeFileSync(file('conventions.md'), text);
+    const { conventions, stale } = await getClientContext(ALIAS);
+    expect(stale).toBeNull();
+    expect(conventions!.events).toHaveLength(3);
+    expect(JSON.stringify(conventions)).not.toContain('lunes');
+    retagClientNotes('Cliente', ALIAS, 'nuevo');
+    const renamed = readFileSync(file('conventions.md'), 'utf8');
+    expect(renamed).toContain('| Propiedades | nuevo |');
+    expect(renamed.split(own)).toHaveLength(4);
+  });
+
+  it('si ya no hay nada común, quita su tabla y deja lo que la persona escribió en esa sección', async () => {
+    publishClientEvents();
+    const table = '| Aspecto | Lo que usa |\n|---|---|\n| Eventos en todas | `verPlan` |\n';
+    write(
+      'conventions.md',
+      `## Común · cliente\n\nLo revisa Ana.\n\n${table}\n## Conflictos · cliente\n\n| Qué | Detalle |\n|---|---|\n| x | y |\n`
+    );
+    await saveConventions('Cliente');
+    const text = readFileSync(file('conventions.md'), 'utf8');
+    expect(text).toContain('## Común · cliente\n\nLo revisa Ana.\n');
+    expect(text).not.toContain('Eventos en todas');
+    expect(text).not.toContain('Conflictos · cliente');
+    expect((await getClientContext(ALIAS)).common).toBeNull();
+  });
+
+  it('una tabla suya antes de la de decisiones no se toma por decisiones', async () => {
+    const own = '| Reunión | Tema |\n|---|---|\n| lunes | Presupuesto |\n';
+    write(
+      'decisions.md',
+      `## ${ALIAS}\n\n${own}\n| Fecha | Detalle | Motivo |\n|---|---|---|\n| 2026-12-01 | Solo estilo nativo. | |\n`
+    );
+    expect((await getClientContext(ALIAS)).records.map((item) => item.text)).toEqual(['Solo estilo nativo.']);
+    await recordClientNote(ALIAS, 'decision', 'Se publica los martes.');
+    expect(readFileSync(file('decisions.md'), 'utf8')).toContain(own);
+    expect((await getClientContext(ALIAS)).records.map((item) => item.text)).toEqual([
+      'Solo estilo nativo.',
+      'Se publica los martes.',
+    ]);
+  });
+
+  it('y una nota anterior con «Tipo» se separa igual con otra tabla antes', async () => {
+    const own = '| Reunión | Tema |\n|---|---|\n| lunes | Presupuesto |\n';
+    write(
+      'decisions.md',
+      `## ${ALIAS}\n\n${own}\n| Fecha | Tipo | Detalle | Motivo |\n|---|---|---|---|\n| 2026-12-01 | Limitación | Usa CAPTCHA. | |\n| 2026-12-03 | Decisión | Solo nativo. | |\n`
+    );
+    expect((await getClientContext(ALIAS)).records.map((item) => [item.kind, item.text])).toEqual([
+      ['limitation', 'Usa CAPTCHA.'],
+      ['decision', 'Solo nativo.'],
+    ]);
+    await recordClientNote(ALIAS, 'decision', 'Se publica los martes.');
+    const decisions = readFileSync(file('decisions.md'), 'utf8');
+    expect(decisions).toContain(own);
+    expect(decisions).toContain('| Fecha | Detalle | Motivo |');
+    expect(decisions).not.toContain('CAPTCHA');
+    expect(readFileSync(file('limitations.md'), 'utf8')).toContain('Usa CAPTCHA.');
+  });
+
+  it('una columna «Tipo» que agregó la persona al final no convierte la nota en una anterior', async () => {
+    write(
+      'decisions.md',
+      `## ${ALIAS}\n\n| Fecha | Detalle | Motivo | Tipo |\n|---|---|---|---|\n| 2026-12-01 | Solo nativo. | | técnica |\n`
+    );
+    expect((await getClientContext(ALIAS)).records.map((item) => item.text)).toEqual(['Solo nativo.']);
+  });
 });
 
 describe('datos que no van a una nota compartida', () => {

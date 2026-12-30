@@ -9,7 +9,13 @@ import type { Operation } from '../lib/operation.js';
 import { hideEmails } from '../lib/email.js';
 import { redactSecrets } from '../lib/redact.js';
 import { googleSync } from '../stape/sync.js';
-import { parseTable, readSection, removeSection, writeSectionTable } from '../store/markdown.js';
+import {
+  readSectionTable,
+  removeSectionTable,
+  writeSectionTable,
+  writtenSectionTable,
+  type MarkdownTable,
+} from '../store/markdown.js';
 import { clientNotePath, noteHeader, noteName, readNote, updateNote } from '../store/notes.js';
 import { propertyState } from '../store/state.js';
 import { localDay } from '../store/today.js';
@@ -28,13 +34,17 @@ import { getProperty, listProperties, type GtmPropertyRecord } from './client.js
 import {
   ALL_PROPERTIES,
   ANALYSIS,
+  ANALYSIS_HEADERS,
+  ASPECT_HEADERS,
   COMMON,
+  CONFLICT_HEADERS,
   CONFLICTS,
   conventionsFile,
   conventionsTemplate,
   CORRECTION_HEADERS,
   CORRECTIONS,
   editTable,
+  EVENT_HEADERS,
   eventsHeading,
   fingerprint,
   installedValue,
@@ -51,6 +61,7 @@ import {
   SKIPPED,
   stampOf,
   tableOf,
+  writeGenerated,
   type Correction,
   type ScopeChoices,
 } from './client-notes.js';
@@ -176,7 +187,7 @@ const HIDDEN_WARNING =
 const RULE = /^Regla \d+$/;
 const ruleRows = (rules: readonly string[]) => rules.map((rule, index) => [`Regla ${index + 1}`, rule]);
 const savedRules = (text: string | null, heading: string) =>
-  tableOf(text, heading).flatMap(([aspect = '', value = '']) =>
+  tableOf(text, heading, ASPECT_HEADERS).flatMap(([aspect = '', value = '']) =>
     RULE.test(aspect.trim()) && value.trim() ? [value.trim()] : []
   );
 
@@ -265,7 +276,7 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
   // Sin versión publicada puede ser que ya no haya acceso: si antes tenía eventos, cuenta como no leído.
   const isMissing = (property: PropertyStyle) =>
     !property.read ||
-    (!property.containerVersionId && tableOf(saved, eventsHeading(property.propertyAlias)).length > 0);
+    (!property.containerVersionId && tableOf(saved, eventsHeading(property.propertyAlias), EVENT_HEADERS).length > 0);
   const read = analysis.properties.filter((property) => !isMissing(property));
   const isComplete = read.length === analysis.properties.length;
   const only = (read.find((property) => property.events.length > 0 && property.environment !== 'test') ?? read[0])
@@ -273,7 +284,7 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
   // Con un contenedor sin leer no se sabe si hay algo común: si ya lo había, las reglas de todos siguen ahí.
   const isShared = isComplete
     ? analysis.common !== null
-    : analysis.common !== null || tableOf(saved, COMMON).length > 0;
+    : analysis.common !== null || tableOf(saved, COMMON, ASPECT_HEADERS).length > 0;
   const rulesFor = (alias: string | null) =>
     clean.filter((rule) => (rule.propertyAlias ?? (isShared ? null : only)) === alias).map((rule) => rule.text);
   // También los que no son de ninguna propiedad: así solo se avisa de los que aparezcan después. Sin leer alguna GA4, los de antes siguen.
@@ -318,30 +329,30 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
           const alias = property.propertyAlias;
           const before = savedRules(text, alias);
           const next = rulesFor(alias);
-          const isOld = before.length > 0 && !tableOf(text, alias).some(([aspect]) => aspect === 'Analizado el');
+          const isOld =
+            before.length > 0 && !tableOf(text, alias, ASPECT_HEADERS).some(([aspect]) => aspect === 'Analizado el');
           // Una nota anterior no separaba lo que dictó la persona: sus reglas pasan a Correcciones para no perderlas.
           if (isOld)
             moved.push(
               ...before.filter((rule) => !next.includes(rule)).map((rule) => [analysis.analyzedAt, alias, rule])
             );
-          text = writeSectionTable(text, alias, {
-            headers: ['Aspecto', 'Lo que usa'],
-            rows: [
-              ...summaryRows(property, analysis, tableOf(text, alias)),
-              ...ruleRows(next.length > 0 || isOld ? next : before),
-            ],
-          });
-          text = writeSectionTable(text, eventsHeading(alias), {
-            headers: ['Evento', 'Parámetros', 'Plataformas', 'Se activa con'],
-            rows: property.events
+          text = writeGenerated(text, alias, ASPECT_HEADERS, [
+            ...summaryRows(property, analysis, tableOf(text, alias, ASPECT_HEADERS)),
+            ...ruleRows(next.length > 0 || isOld ? next : before),
+          ]);
+          text = writeGenerated(
+            text,
+            eventsHeading(alias),
+            EVENT_HEADERS,
+            property.events
               .slice(0, MAX_EVENTS)
               .map((event) => [
                 `\`${event.name}\``,
                 event.parameters.map((name) => `\`${name}\``).join(', '),
                 event.platforms.join(', '),
                 event.triggers.join(', '),
-              ]),
-          });
+              ])
+          );
         }
         // Con un contenedor sin leer no se sabe qué es común: se deja lo anterior.
         if (isComplete) {
@@ -349,26 +360,25 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
           const commonRules = rulesFor(null);
           const kept = commonRules.length > 0 ? commonRules : savedRules(text, COMMON);
           text = common
-            ? writeSectionTable(text, COMMON, {
-                headers: ['Aspecto', 'Lo que usa'],
-                rows: [
-                  ['Propiedades', common.properties.join(', ')],
-                  ...(common.eventNaming ? [['Nombres de eventos', common.eventNaming]] : []),
-                  ...(common.parameterNaming ? [['Nombres de parámetros', common.parameterNaming]] : []),
-                  ...(common.style ? [['Estilo', common.style]] : []),
-                  ...(common.tagSeparator
-                    ? [['Separador en los nombres de tags', separatorLabel(common.tagSeparator)]]
-                    : []),
-                  ['Eventos en todas', common.events.map((name) => `\`${name}\``).join(', ')],
-                  ['Parámetros en todas', common.parameters.map((name) => `\`${name}\``).join(', ')],
-                  ...ruleRows(kept),
-                ],
-              })
-            : removeSection(text, COMMON);
+            ? writeGenerated(text, COMMON, ASPECT_HEADERS, [
+                ['Propiedades', common.properties.join(', ')],
+                ...(common.eventNaming ? [['Nombres de eventos', common.eventNaming]] : []),
+                ...(common.parameterNaming ? [['Nombres de parámetros', common.parameterNaming]] : []),
+                ...(common.style ? [['Estilo', common.style]] : []),
+                ...(common.tagSeparator
+                  ? [['Separador en los nombres de tags', separatorLabel(common.tagSeparator)]]
+                  : []),
+                ['Eventos en todas', common.events.map((name) => `\`${name}\``).join(', ')],
+                ['Parámetros en todas', common.parameters.map((name) => `\`${name}\``).join(', ')],
+                ...ruleRows(kept),
+              ])
+            : removeSectionTable(text, COMMON, ASPECT_HEADERS);
           text = conflicts.length
-            ? writeSectionTable(text, CONFLICTS, {
-                headers: ['Qué', 'Detalle'],
-                rows: conflicts
+            ? writeGenerated(
+                text,
+                CONFLICTS,
+                CONFLICT_HEADERS,
+                conflicts
                   .slice(0, MAX_CONFLICTS)
                   .map((conflict) => [
                     `\`${conflict.concept}\``,
@@ -378,37 +388,34 @@ export async function saveConventions(client: string, rules: readonly Rule[] = [
                           `${item.propertyAlias}: ${item.name}${conflict.kind === 'parameters' ? ` (${item.parameters.join(', ') || 'sin datos'})` : ''}`
                       )
                       .join(' · '),
-                  ]),
-              })
-            : removeSection(text, CONFLICTS);
+                  ])
+              )
+            : removeSectionTable(text, CONFLICTS, CONFLICT_HEADERS);
         } else if (rulesFor(null).length > 0) {
-          const rows = tableOf(text, COMMON).filter(([aspect = '']) => !RULE.test(aspect.trim()));
-          text = writeSectionTable(text, COMMON, {
-            headers: ['Aspecto', 'Lo que usa'],
-            rows: [...rows, ...ruleRows(rulesFor(null))],
-          });
+          const rows = tableOf(text, COMMON, ASPECT_HEADERS).filter(([aspect = '']) => !RULE.test(aspect.trim()));
+          text = writeGenerated(text, COMMON, ASPECT_HEADERS, [
+            ...rows.map((row) => row.slice(0, ASPECT_HEADERS.length)),
+            ...ruleRows(rulesFor(null)),
+          ]);
         }
         if (moved.length > 0) text = editTable(text, OLD_RULES, OLD_RULE_HEADERS, (rows) => [...rows, ...moved]);
-        return writeSectionTable(text, ANALYSIS, {
-          headers: ['Dato', 'Valor'],
-          rows: [
-            ['Analizado el', analysis.analyzedAt],
-            ['Período', `${PERIOD.startDate} a ${PERIOD.endDate}`],
-            [
-              'Propiedades',
-              analysis.properties
-                .filter((property) => property.read)
-                .map((property) => property.propertyAlias)
-                .join(' · '),
-            ],
-            ['Hosts', hosts.join(' · ')],
-            [
-              'Contenedores sin registrar',
-              analysis.unregistered.containers.map((item) => fingerprint(item.containerId)).join(' · '),
-            ],
-            ...(skipped.length > 0 ? [[SKIPPED, skipped.join(' · ')]] : []),
+        return writeGenerated(text, ANALYSIS, ANALYSIS_HEADERS, [
+          ['Analizado el', analysis.analyzedAt],
+          ['Período', `${PERIOD.startDate} a ${PERIOD.endDate}`],
+          [
+            'Propiedades',
+            analysis.properties
+              .filter((property) => property.read)
+              .map((property) => property.propertyAlias)
+              .join(' · '),
           ],
-        });
+          ['Hosts', hosts.join(' · ')],
+          [
+            'Contenedores sin registrar',
+            analysis.unregistered.containers.map((item) => fingerprint(item.containerId)).join(' · '),
+          ],
+          ...(skipped.length > 0 ? [[SKIPPED, skipped.join(' · ')]] : []),
+        ]);
       },
       { isVerified: true }
     );
@@ -541,15 +548,20 @@ const shownRecords = (records: ClientRecord[]) =>
     reason: shownRule(item.reason),
   }));
 
-const isMixed = (table: ReturnType<typeof parseTable>) => table?.headers[1]?.trim().toLowerCase() === 'tipo';
+/** La tabla de una nota anterior, con las dos cosas mezcladas: su segunda columna es «Tipo». */
+function mixedTable(text: string | null, alias: string): MarkdownTable | null {
+  const table = writtenSectionTable(text ?? '', alias, RECORD_HEADERS);
+  return table?.headers[1]?.trim().toLowerCase() === 'tipo' ? table : null;
+}
 
 /**
  * Filas de una de las dos notas. Una nota anterior traía una columna «Tipo» y mezclaba las dos
  * cosas: se sigue leyendo, y cada fila va a donde corresponde.
  */
 function recordsOf(text: string | null, alias: string, kind: RecordKind): ClientRecord[] {
-  const table = parseTable(readSection(text ?? '', alias) ?? '');
-  const hasKind = isMixed(table);
+  const mixed = mixedTable(text, alias);
+  const hasKind = mixed !== null;
+  const table = mixed ?? readSectionTable(text ?? '', alias, RECORD_HEADERS);
   return (table?.rows ?? []).flatMap((cells) => {
     const [date = '', second = '', third = '', fourth = ''] = cells;
     const rowKind: RecordKind = hasKind ? (/^limitaci/i.test(second.trim()) ? 'limitation' : 'decision') : kind;
@@ -563,7 +575,7 @@ const readRecords = (client: string, alias: string): ClientRecord[] =>
   (['limitation', 'decision'] as const).flatMap((kind) => recordsOf(readNote(recordsFile(client, kind)), alias, kind));
 
 function conventionsOf(text: string | null, heading: string, events: Conventions['events']): Conventions | null {
-  const summary = tableOf(text, heading).map(([aspect = '', value = '']) => ({
+  const summary = tableOf(text, heading, ASPECT_HEADERS).map(([aspect = '', value = '']) => ({
     aspect: shownRule(aspect),
     value: RULE.test(aspect.trim()) ? shownRule(value) : shownList(value),
   }));
@@ -571,7 +583,7 @@ function conventionsOf(text: string | null, heading: string, events: Conventions
 }
 
 const eventsOf = (text: string | null, alias: string): Conventions['events'] =>
-  tableOf(text, eventsHeading(alias)).flatMap(([name = '', parameters = '']) =>
+  tableOf(text, eventsHeading(alias), EVENT_HEADERS).flatMap(([name = '', parameters = '']) =>
     isShownName(bare(name))
       ? [{ name: bare(name), parameters: parameters.split(',').map(bare).filter(isShownName) }]
       : []
@@ -581,7 +593,7 @@ const eventsOf = (text: string | null, alias: string): Conventions['events'] =>
 export function readClientContext({ alias, client }: Property): Omit<ClientContext, 'stale' | 'learned'> {
   const text = readConventions(client);
   const own = conventionsOf(text, alias, eventsOf(text, alias));
-  const cell = (aspect: string) => tableOf(text, COMMON).find(([name]) => name === aspect)?.[1] ?? '';
+  const cell = (aspect: string) => tableOf(text, COMMON, ASPECT_HEADERS).find(([name]) => name === aspect)?.[1] ?? '';
   const known = cell('Propiedades')
     .split(',')
     .flatMap((member) => eventsOf(text, member.trim()));
@@ -598,10 +610,10 @@ export function readClientContext({ alias, client }: Property): Omit<ClientConte
     conventions: own && own.events.length > 0 ? own : common ? { ...common, inherited: true } : own,
     common,
     corrections: shownCorrections(text).filter((item) => item.propertyAlias === null || item.propertyAlias === alias),
-    previousRules: tableOf(text, OLD_RULES).flatMap(([date = '', property = '', rule = '']) =>
+    previousRules: tableOf(text, OLD_RULES, OLD_RULE_HEADERS).flatMap(([date = '', property = '', rule = '']) =>
       property.trim() === alias && rule.trim() ? [{ date: shownRule(date.trim()), text: shownRule(rule.trim()) }] : []
     ),
-    conflicts: tableOf(text, CONFLICTS).map(([concept = '', detail = '']) => ({
+    conflicts: tableOf(text, CONFLICTS, CONFLICT_HEADERS).map(([concept = '', detail = '']) => ({
       concept: shownList(bare(concept)),
       detail: shownList(detail),
     })),
@@ -700,8 +712,8 @@ const updateRecords = (client: string, alias: string, kind: RecordKind, edit: (r
  */
 function splitMixedRecords(client: string, alias: string): void {
   for (const kind of ['limitation', 'decision'] as const) {
-    const table = parseTable(readSection(readNote(recordsFile(client, kind)) ?? '', alias) ?? '');
-    if (!table || !isMixed(table)) continue;
+    const table = mixedTable(readNote(recordsFile(client, kind)), alias);
+    if (!table) continue;
     const other = kind === 'decision' ? 'limitation' : 'decision';
     const belongsToOther = (type: string) => (other === 'limitation' ? /^limitaci/i : /^decisi/i).test(type.trim());
     const leaving = table.rows

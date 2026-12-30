@@ -4,14 +4,7 @@
  * de propiedad puede usar.
  */
 import { createHash } from 'node:crypto';
-import {
-  inertText,
-  listSections,
-  parseTable,
-  readSection,
-  readSectionTable,
-  writeSectionTable,
-} from '../store/markdown.js';
+import { inertText, keepAdditions, listSections, readSectionTable, writeSectionTable } from '../store/markdown.js';
 import {
   clientNotePath,
   listRequirementIds,
@@ -33,6 +26,10 @@ export const ANALYSIS = 'Análisis · cliente';
 export const eventsHeading = (alias: string) => `${alias} · eventos`;
 export const ALL_PROPERTIES = 'todas';
 
+export const ASPECT_HEADERS = ['Aspecto', 'Lo que usa'];
+export const EVENT_HEADERS = ['Evento', 'Parámetros', 'Plataformas', 'Se activa con'];
+export const CONFLICT_HEADERS = ['Qué', 'Detalle'];
+export const ANALYSIS_HEADERS = ['Dato', 'Valor'];
 export const CORRECTION_HEADERS = ['Fecha', 'Propiedad', 'Corrección', 'Motivo'];
 export const SCOPE_HEADERS = ['Tipo', 'Valor'];
 
@@ -43,9 +40,16 @@ export const conventionsTemplate = () =>
     'Cómo etiqueta este cliente: nombres, estilo y de dónde salen los datos. Lo arma `/gtm-tracking:client-context` con lo publicado en GTM y lo que llega a GA4, y el plugin lo sigue al crear eventos nuevos. Las tablas se reescriben al volver a aprender. Lo que anotes en «Correcciones» no se toca y vale por encima de lo demás.'
   );
 
-export function tableOf(text: string | null, heading: string): string[][] {
-  return parseTable(readSection(text ?? '', heading) ?? '')?.rows ?? [];
-}
+export const tableOf = (text: string | null, heading: string, headers: readonly string[]): string[][] =>
+  readSectionTable(text ?? '', heading, headers)?.rows ?? [];
+
+/** Reescribe una tabla generada: sus filas son del plugin y una columna que agregó la persona sigue con la suya. */
+export const writeGenerated = (text: string, heading: string, headers: string[], rows: string[][]): string =>
+  writeSectionTable(
+    text,
+    heading,
+    keepAdditions(readSectionTable(text, heading, headers), { headers, rows }, () => true)
+  );
 
 /**
  * Agrega o cambia filas de una tabla sin perder lo que la persona escribió en ella: sus títulos, sus
@@ -174,7 +178,7 @@ const list = (value: string) =>
     .filter(Boolean);
 
 export function stampOf(text: string | null): AnalysisStamp | null {
-  const rows = new Map(tableOf(text, ANALYSIS).map(([key = '', value = '']) => [key.trim(), value]));
+  const rows = new Map(tableOf(text, ANALYSIS, ANALYSIS_HEADERS).map(([key = '', value = '']) => [key.trim(), value]));
   const date = rows.get('Analizado el')?.trim();
   if (!date) return null;
   return {
@@ -237,16 +241,16 @@ export function retagClientNotes(client: string, from: string, to: string | null
     updateNote(file, '', (current) => {
       let text = retitle(current);
       const sections = new Set(listSections(text));
-      const rewrite = (heading: string, change: (row: string[]) => string[]) => {
+      const rewrite = (heading: string, headers: readonly string[], change: (row: string[]) => string[]) => {
         if (!sections.has(heading)) return;
-        const table = parseTable(readSection(text, heading) ?? '');
+        const table = readSectionTable(text, heading, headers);
         if (table) text = writeSectionTable(text, heading, { headers: table.headers, rows: table.rows.map(change) });
       };
       const column = (index: number) => (row: string[]) =>
         row.map((cell, i) => (i === index && cell.trim() === from ? next : cell));
-      rewrite(CORRECTIONS, column(1));
-      rewrite(OLD_RULES, column(1));
-      rewrite(SCOPE, ([type = '', value = '', ...rest]) => {
+      rewrite(CORRECTIONS, CORRECTION_HEADERS, column(1));
+      rewrite(OLD_RULES, OLD_RULE_HEADERS, column(1));
+      rewrite(SCOPE, SCOPE_HEADERS, ([type = '', value = '', ...rest]) => {
         if (type.trim() !== SCOPE_LABELS.installed) return [type, value.trim() === from ? next : value, ...rest];
         const prefix = installedValue(from, '');
         return [type, value.startsWith(prefix) ? installedValue(next, value.slice(prefix.length)) : value, ...rest];
@@ -260,8 +264,8 @@ export function retagClientNotes(client: string, from: string, to: string | null
           .flatMap((item) => (item === from ? (to ? [to] : []) : item || []));
         return [key, names.join(separator), ...rest];
       };
-      rewrite(COMMON, members);
-      rewrite(ANALYSIS, members);
+      rewrite(COMMON, ASPECT_HEADERS, members);
+      rewrite(ANALYSIS, ANALYSIS_HEADERS, members);
       return text;
     });
   }
