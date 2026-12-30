@@ -432,6 +432,26 @@ describe('SDK - detección', () => {
     await site.close();
   });
 
+  it.each(['and', 'sequence'])(
+    'dos activadores sobre el mismo elemento se cumplen con un solo clic (%s)',
+    async (mode) => {
+      const site = await open({
+        events: [
+          {
+            ...{ id: 'c', name: 'completo', eventType: 'custom', trigger: 'focusin', multiTriggerMode: mode },
+            triggers: [
+              { id: 'a', trigger: 'focusin', selector: '#go' },
+              { id: 'b', trigger: 'click', selector: '#go' },
+            ],
+          },
+        ],
+      });
+      await site.page.click('#go');
+      expect(await site.names()).toEqual(['completo']);
+      await site.close();
+    }
+  );
+
   it('lo que se registra en el <head> ve la página que llega después, y también un <body> que el sitio cambia entero', async () => {
     const site = await open({ pages: { '*': '<button id="go">Ir</button><p class="aviso">Uno</p>' } });
     await site.page.addInitScript(() => {

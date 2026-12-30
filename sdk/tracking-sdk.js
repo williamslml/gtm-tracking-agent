@@ -1828,7 +1828,9 @@
       _isRecentDuplicate: function (config, el) {
         var text = this._normalize(el.textContent || '').slice(0, 60);
         var href = this._normalize(this._getHref(el));
-        var key = 'tracker_click\x00' + config.id + '\x00' + (config.selector || '') + '\x00' + text + '\x00' + href;
+        // En una combinación, cada activador cuenta aparte: pulsar y soltar son dos señales del mismo clic.
+        var part = config._isMultiTrigger ? config._multiTriggerIndex : '';
+        var key = ['tracker_click', config.id, part, config.selector || '', text, href].join('\x00');
         var now = Date.now();
 
         // El mismo elemento, o uno igual que reemplazó al que el sitio acaba de redibujar. Dos campos o
