@@ -91,6 +91,32 @@ describe('classifyFailure', () => {
     expect(classifyFailure(r, 1)).toMatchObject({ action: 'in_review', category: 'empty_parameter' });
   });
 
+  it.each([
+    ['unexpected_count', 'Se esperaban 1 evento(s) "button_click" en el dataLayer y llegaron 2: revisa si el tag dispara de más (duplicados) o de menos.'],
+    ['unexpected_count', 'Se esperaban 1 hit(s) y llegaron 2: revisa si el tag dispara de más (duplicados) o de menos.'],
+    ['unexpected_count', 'Contrato por plataforma: se esperaban 1 envío(s) y salieron 2: revisa si el tag dispara de más o de menos'],
+    ['unexpected_count', 'Contrato por plataforma: se esperaban 1 evento(s) "button_click" y llegaron 2'],
+    ['intermittent', 'El item es INTERMITENTE: 1 de 2 corridas pasaron (ok, falló). Un resultado que no se repite no sirve como QA: revisa los timeouts, el selector o si algo de la página carga a veces.'],
+    ['wrong_event_name', 'El evento llegó con event_name "a" y el EventConfig espera "b" (snake_case del nombre).'],
+    ['invalid_test', 'El item no tiene nada que validar: define `expectedEvent` (dataLayer).'],
+    ['emitter_failed', 'El emisor nunca disparó el evento esperado. Revisa el resultado del tag emisor para ver el detalle.'],
+  ])('un fallo propio (%s) dice su causa y no se reintenta: %s', (category, error) => {
+    expect(classifyFailure(result({ error }), 1)).toEqual({ action: 'in_review', category, reason: error });
+  });
+
+  it('la causa no arrastra el detalle de la página', () => {
+    const error = 'Se esperaban 1 hit(s) y llegaron 2: revisa si el tag dispara de más (duplicados) o de menos.';
+    expect(classifyFailure(result({ error: `${error} Además: errores de JS en la página: x.` }), 1).reason).toBe(error);
+  });
+
+  it.each([
+    'No se vio ningún request a facebook.com/tr en 10000 ms: el tag base no disparó.',
+    'Timeout: el SDK de la página no registró el evento "evt-1" en 5 segundos. Revisa que el tag del evento dispare en esa página.',
+  ])('si el tag todavía no disparó, se reintenta y después queda la causa: %s', (error) => {
+    expect(classifyFailure(result({ error }), 1)).toEqual({ action: 'retry', category: 'misconfigured_trigger_or_dynamic_render', reason: `${error} Se vuelve a intentar.` });
+    expect(classifyFailure(result({ error }), MAX_RETRIES_PER_ITEM)).toEqual({ action: 'in_review', category: 'misconfigured_trigger_or_dynamic_render', reason: error });
+  });
+
   it('clasifica cualquier otro error como unknown -> needs_review', () => {
     const r = result({ error: 'Network error: ECONNRESET' });
     expect(classifyFailure(r, 1)).toMatchObject({ action: 'in_review', category: 'unknown' });

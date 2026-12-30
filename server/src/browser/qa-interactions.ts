@@ -64,7 +64,7 @@ export async function waitForTrackerRegistration(
 ): Promise<void> {
   const id = eventConfig?.id;
   if (typeof id !== 'string' || id === '') return;
-  await page.waitForFunction(
+  const registration = page.waitForFunction(
     (eventId: string) => {
       type Registry = Record<string, unknown>;
       const tracker = (globalThis as unknown as { tracker?: { registerEvent?: unknown; _events?: Registry; _flows?: Registry; _multiTriggerState?: Registry } })
@@ -75,6 +75,12 @@ export async function waitForTrackerRegistration(
     id,
     { timeout: timeoutMs, polling: 100 }
   );
+  try {
+    await registration;
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== 'TimeoutError') throw error;
+    throw new Error(`Timeout: el SDK de la página no registró el evento "${id}" en ${timeoutMs / 1000} segundos. Revisa que el tag del evento dispare en esa página.`, { cause: error });
+  }
 }
 
 /**
