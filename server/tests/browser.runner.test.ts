@@ -417,7 +417,10 @@ describe('runQaSuite', () => {
     }
   });
 
-  it('runs: no repite una prueba que hizo un envío real al sitio', async () => {
+  it.each([
+    ['con evento', { expectedEvent: 'generate_lead' }],
+    ['solo por red', { expectedEvent: '', networkMatch: ['google-analytics.com'] }],
+  ])('runs: no repite una prueba que hizo un envío real al sitio: %s', async (_name, check) => {
     const page = fakePage();
     const { launcher, context } = fakeLauncher(page);
     page.click = vi.fn(async () => {
@@ -435,6 +438,7 @@ describe('runQaSuite', () => {
             }),
             fallback: pass,
           });
+      page.emitRequest('https://www.google-analytics.com/g/collect?v=2&en=lead');
     }) as unknown as typeof page.click;
     const [result] = await runQaSuite(
       {
@@ -445,7 +449,7 @@ describe('runQaSuite', () => {
           {
             itemId: 'x',
             interactions: [{ type: 'click', selector: '#pagar' }],
-            expectedEvent: 'generate_lead',
+            ...check,
             taggingStyle: 'native',
             runs: 3,
           },
