@@ -452,6 +452,27 @@ describe('SDK - detección', () => {
     }
   );
 
+  it('una dirección que cambia mientras carga la página cuenta una sola vista, con su contenido', async () => {
+    const site = await open({
+      pages: { '*': '<script>history.replaceState({}, "", "/inicio")</script><h1>Hola</h1>' },
+    });
+    await site.page.addInitScript(() =>
+      (window as any).tracker.registerEvent({
+        ...{ id: 'v', name: 'vista', eventType: 'custom', trigger: 'page-view' },
+        filters: { pageFilter: { enabled: false, spa: true } },
+        parameters: [
+          { key: 'p', source: 'pagePath' },
+          { key: 't', source: 'innerText', targetSelector: 'h1' },
+        ],
+      })
+    );
+    await site.go('/otra');
+    expect(await site.events()).toEqual([{ name: 'vista', p: '/inicio', t: 'hola' }]);
+    await site.push('/planes');
+    expect(await site.events()).toHaveLength(2);
+    await site.close();
+  });
+
   it('lo que se registra en el <head> ve la página que llega después, y también un <body> que el sitio cambia entero', async () => {
     const site = await open({ pages: { '*': '<button id="go">Ir</button><p class="aviso">Uno</p>' } });
     await site.page.addInitScript(() => {

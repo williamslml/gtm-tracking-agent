@@ -2098,7 +2098,10 @@
           if ((needsDom || readsContent(config, HEAD_SOURCES)) && document.readyState === 'loading')
             document.addEventListener('DOMContentLoaded', fireInitialOnce);
           else self._fireInitial(fireInitialOnce);
-          self._patchHistoryPushState(handlePageView, config.id);
+          self._patchHistoryPushState(function () {
+            // Si la dirección cambia antes de la vista inicial, esa vista ya sale con la nueva.
+            if (initialFired) handlePageView();
+          }, config.id);
         } else if (!needsDom) {
           if (document.readyState !== 'loading') {
             self._fireInitial(fireInitialOnce);
