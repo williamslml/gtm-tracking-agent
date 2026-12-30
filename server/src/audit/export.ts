@@ -2,7 +2,7 @@
 import { getProperty } from '../gtm/client.js';
 import { cleanForReport } from '../lib/redact.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
-import { renderTable } from '../store/markdown.js';
+import { inertLine, inertText, renderTable } from '../store/markdown.js';
 import { reportPath } from '../store/reports.js';
 import type { Finding } from './rules.js';
 import type { AuditReport } from './service.js';
@@ -16,7 +16,7 @@ const rowOf = (item: Finding) =>
     item.evidence,
     item.impact,
     item.fix,
-  ].map(cleanForReport);
+  ].map((text) => inertText(cleanForReport(text)));
 
 export function renderAudit(report: AuditReport): string {
   const section = (title: string, findings: Finding[], empty: string) =>
@@ -41,7 +41,7 @@ export function renderAudit(report: AuditReport): string {
           ),
         ]
       : []),
-    `## Sin revisar\n\n${report.notReviewed.length > 0 ? report.notReviewed.map((item) => `- ${cleanForReport(item)}`).join('\n') : 'Nada quedó sin revisar.'}\n`,
+    `## Sin revisar\n\n${report.notReviewed.length > 0 ? report.notReviewed.map((item) => `- ${inertLine(cleanForReport(item))}`).join('\n') : 'Nada quedó sin revisar.'}\n`,
     'Los puntos «por revisar» necesitan que una persona los confirme. Esta auditoría no certifica el cumplimiento de ninguna ley.\n',
   ].join('\n');
 }

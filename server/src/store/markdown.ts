@@ -19,8 +19,16 @@ export const inertText = (text: string): string =>
     .replace(/\]\(/g, '] (')
     .trim();
 
+/** Lo mismo para una línea suelta: ni agrega renglones ni empieza un título, una lista o un bloque. */
+export const inertLine = (text: string): string =>
+  inertText(text.replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ')).replace(/^(?=[#`~=*+_[-])/, '\\');
+
 const escapeCell = (value: string) =>
-  value.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>').trim();
+  value
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/\r\n|[\r\n\v\f\x85\u2028\u2029]/g, '<br>')
+    .trim();
 
 function splitRow(line: string): string[] {
   const cells: string[] = [];

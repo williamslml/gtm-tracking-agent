@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { getProperty, registerProperty } from '../src/gtm/client.js';
 import { dataPath } from '../src/lib/data-dir.js';
 import {
+  inertLine,
   listSections,
   parseTable,
   readSection,
@@ -50,6 +51,22 @@ describe('tablas', () => {
       ['', 'solo', ''],
     ];
     expect(parseTable(renderTable({ headers: ['1', '2', '3'], rows }))).toEqual({ headers: ['1', '2', '3'], rows });
+  });
+
+  it.each(['\r', '\r\n', '\v', '\f', '\x85', '\u2028', '\u2029'])(
+    'el salto %j dentro de una celda no parte la fila',
+    (jump) => {
+      const text = renderTable({ headers: ['a'], rows: [[`x${jump}## Falsa${jump}| y`]] });
+      expect(text.split(/[\r\n\v\f\x85\u2028\u2029]/)).toHaveLength(3);
+      expect(parseTable(text)!.rows).toEqual([['x\n## Falsa\n| y']]);
+    }
+  );
+
+  it('una línea ajena queda en un renglón y no abre nada', () => {
+    expect(inertLine('# T\n\n## Falsa <img src=x> [v](javascript:x)')).toBe('\\# T ## Falsa ‹img src=x› [v] (javascript:x)');
+    for (const start of ['- a', '* a', '+ a', '```', '~~~', '===', '[x]: http://m.test'])
+      expect(inertLine(start)).toBe(`\\${start}`);
+    expect(inertLine('Página /a-b: 3 * 2')).toBe('Página /a-b: 3 * 2');
   });
 
   it('una celda no puede agregar secciones ni filas', () => {

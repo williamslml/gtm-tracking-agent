@@ -334,4 +334,24 @@ describe('exportaciones', () => {
     expect(text).toContain('- Sitio: respondió [correo]');
     expect(text).toContain('no certifica');
   });
+
+  it('un nombre de GTM o un aviso no dejan HTML, enlaces, imágenes ni secciones', async () => {
+    const hostile = '<img src=x onerror=alert(1)> [v](javascript:x) ![p](https://malo.test/a.png)\n\n## Falsa';
+    const base = report();
+    const [finding] = base.published!.findings;
+    const text = readFileSync(
+      await exportAudit({
+        ...base,
+        published: {
+          ...base.published!,
+          findings: [{ ...finding!, entity: { ...finding!.entity, name: hostile }, evidence: hostile }],
+        },
+        workspace: { workspaceId: '3', newFindings: [{ ...finding!, fix: hostile }], resolved: 0 },
+        notReviewed: [hostile],
+      }),
+      'utf8'
+    );
+    expect(text).not.toMatch(/<(?!br>)|\]\(/);
+    expect(text.match(/^## .+$/gm)).toEqual(['## Publicado', '## Cambios sin publicar', '## Sin revisar']);
+  });
 });

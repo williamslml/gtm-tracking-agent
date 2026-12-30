@@ -3,7 +3,7 @@ import { templatePath } from '../browser/endpoint-shape.js';
 import { getProperty } from '../gtm/client.js';
 import { cleanForReport } from '../lib/redact.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
-import { inertText, renderTable } from '../store/markdown.js';
+import { inertLine, inertText, renderTable } from '../store/markdown.js';
 import { reportPath } from '../store/reports.js';
 import type { Severity } from './rules.js';
 
@@ -76,8 +76,7 @@ const clean = (text: string): string =>
     )
   );
 
-/** Fuera de una tabla, el primer carácter no puede convertir el texto en un título o un bloque. */
-const paragraph = (text: string): string => clean(text).replace(/^(?=[#`~=*+_[-])/, '\\');
+const paragraph = (text: string): string => inertLine(clean(text));
 
 function renderSiteAudit(
   { propertyAlias, summary, coverage, rows, nextStep }: SiteAuditInput,

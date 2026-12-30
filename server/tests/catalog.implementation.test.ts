@@ -41,6 +41,15 @@ describe('resumen de una implementación', () => {
     expect(readFileSync(file, 'utf8')).toContain('https://ejemplo.com/p?plan=oro#precios');
   });
 
+  it('lo escrito en el archivo no abre enlaces, imágenes ni HTML', async () => {
+    const hostile = '<img src=x onerror=alert(1)> [v](javascript:x) ![p](https://malo.test/a.png)\n## Falsa';
+    const { file } = await saveImplementationReport(ALIAS, hostile, [
+      { row: hostile, event: hostile, status: 'created', detail: hostile, note: hostile },
+    ]);
+    const text = readFileSync(file, 'utf8');
+    expect(text).not.toMatch(/<(?!br>)|\]\(|^##/m);
+  });
+
   it('no reemplaza el resumen anterior del mismo día', async () => {
     const first = await saveImplementationReport(ALIAS, 'eventos.xlsx', rows);
     const second = await saveImplementationReport(ALIAS, 'eventos.xlsx', rows);

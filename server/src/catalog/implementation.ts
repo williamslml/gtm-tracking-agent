@@ -2,7 +2,7 @@
 import { getProperty } from '../gtm/client.js';
 import { redactSecrets } from '../lib/redact.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
-import { renderTable } from '../store/markdown.js';
+import { inertLine, inertText, renderTable } from '../store/markdown.js';
 import { reportPath } from '../store/reports.js';
 
 export const IMPLEMENTATION_STATUSES = {
@@ -22,7 +22,8 @@ export interface ImplementationRow {
   note?: string;
 }
 
-const oneLine = (text: string) => redactSecrets(text).replace(/\s+/g, ' ').trim();
+const oneLine = (text: string) => inertLine(redactSecrets(text));
+const cell = (text = '') => inertText(redactSecrets(text));
 
 export function renderImplementation(
   propertyAlias: string,
@@ -37,12 +38,12 @@ export function renderImplementation(
   const table = renderTable({
     headers: ['Fila', 'Evento', 'Resultado', 'Detalle', 'Probado', 'Nota'],
     rows: rows.map((item) => [
-      redactSecrets(item.row),
-      redactSecrets(item.event),
+      cell(item.row),
+      cell(item.event),
       IMPLEMENTATION_STATUSES[item.status],
-      redactSecrets(item.detail ?? ''),
+      cell(item.detail),
       item.tested === undefined ? '' : item.tested ? 'sí' : 'no',
-      redactSecrets(item.note ?? ''),
+      cell(item.note),
     ]),
   });
   return [
