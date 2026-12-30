@@ -815,6 +815,7 @@
     'paste',
   ];
   var NETWORK_TRIGGERS = ['http-request', 'xhr', 'fetch'];
+  var SHARED_SIGNALS = ['page-view', 'history-change', 'postmessage', 'storage-change'];
   // Señales que el motor vigila por su cuenta: no son eventos del DOM y no se enlazan a un elemento.
   var SELF_OBSERVED_TRIGGERS = [
     'page-view',
@@ -1489,28 +1490,28 @@
           sequenceStep: 0,
         };
 
-        for (var index = 0; index < triggers.length; index++) {
-          (function (triggerConfig, idx) {
-            if (!triggerConfig || !triggerConfig.trigger) return;
-            var wrappedConfig = {};
-            for (var k in config) {
-              if (Object.prototype.hasOwnProperty.call(config, k)) wrappedConfig[k] = config[k];
-            }
-            wrappedConfig.trigger = triggerConfig.trigger;
-            wrappedConfig.selector = triggerConfig.selector || config.selector;
-            wrappedConfig.selectorText = triggerConfig.selectorText || undefined;
-            copySignalConfigs(wrappedConfig, triggerConfig);
-            wrappedConfig._multiTriggerIndex = idx;
-            wrappedConfig._multiTriggerMode = multiTriggerMode;
-            wrappedConfig._triggerCount = triggers.length;
-            wrappedConfig._sequenceConfig = sequenceConfig;
-            wrappedConfig._isMultiTrigger = true;
-            wrappedConfig._currentTriggerId = triggerConfig.id;
+        var register = function (triggerConfig, idx) {
+          if (!triggerConfig || !triggerConfig.trigger) return;
+          var wrappedConfig = {};
+          for (var k in config) {
+            if (Object.prototype.hasOwnProperty.call(config, k)) wrappedConfig[k] = config[k];
+          }
+          wrappedConfig.trigger = triggerConfig.trigger;
+          wrappedConfig.selector = triggerConfig.selector || config.selector;
+          wrappedConfig.selectorText = triggerConfig.selectorText || undefined;
+          copySignalConfigs(wrappedConfig, triggerConfig);
+          wrappedConfig._multiTriggerIndex = idx;
+          wrappedConfig._multiTriggerMode = multiTriggerMode;
+          wrappedConfig._triggerCount = triggers.length;
+          wrappedConfig._sequenceConfig = sequenceConfig;
+          wrappedConfig._isMultiTrigger = true;
+          wrappedConfig._currentTriggerId = triggerConfig.id;
 
-            self._events[config.id + '_' + idx] = wrappedConfig;
-            self._setupMultiTriggerListener(wrappedConfig);
-          })(triggers[index], index);
-        }
+          self._events[config.id + '_' + idx] = wrappedConfig;
+          self._setupMultiTriggerListener(wrappedConfig);
+        };
+        if (multiTriggerMode === 'sequence') registerInOrder(triggers, register);
+        else for (var index = 0; index < triggers.length; index++) register(triggers[index], index);
       },
 
       _setupMultiTriggerListener: function (config) {
@@ -2896,8 +2897,8 @@
 
       _registerFlow: function (config) {
         this._flows[config.id] = config;
-        for (var i = 0; i < config.steps.length; i++) {
-          var step = config.steps[i];
+        var self = this;
+        registerInOrder(config.steps, function (step, i) {
           var own = {
             id: config.id + '__step' + i,
             trigger: step.trigger,
@@ -2910,9 +2911,8 @@
             _flowOf: config.id,
             _flowStep: i,
           };
-          this._registerSingleTrigger(copySignalConfigs(own, step));
-        }
-        var self = this;
+          self._registerSingleTrigger(copySignalConfigs(own, step));
+        });
         // Un recorrido vencido envía su aviso: también espera a que la persona abra la página.
         whenActivated(function () {
           self._sweepFlows();
@@ -3628,6 +3628,21 @@
         })
         .catch(function () {});
     } catch (e) {}
+  }
+
+  /**
+   * Una misma señal llega a todos los pasos que la esperan, en el orden en que se registraron: del último
+   * al primero no cumple dos seguidos. Lo que se vigila por elemento o por tiempo son señales distintas,
+   * que pueden llegar juntas y valen en su orden.
+   */
+  function registerInOrder(steps, register) {
+    var shared = DELEGATABLE_TRIGGERS.concat(NETWORK_TRIGGERS, SHARED_SIGNALS);
+    var separate = [];
+    for (var i = steps.length - 1; i >= 0; i--) {
+      if (steps[i] && includes(shared, steps[i].trigger)) register(steps[i], i);
+      else separate.unshift(i);
+    }
+    for (var j = 0; j < separate.length; j++) register(steps[separate[j]], separate[j]);
   }
 
   function visibilityKey(config) {

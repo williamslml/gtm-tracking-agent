@@ -897,4 +897,31 @@ describe('SDK - detección', () => {
     expect(await site.events()).toEqual([{ name: 'lista', content_ids: ['A1', 'B2'] }]);
     await site.close();
   });
+
+  it('un solo clic o una sola vista no cumple dos pasos seguidos, y dos elementos a la vista juntos sí', async () => {
+    const go = { trigger: 'click', selector: '#go' };
+    const custom = { eventType: 'custom' };
+    const site = await open({
+      pages: { '*': '<button id="go">Ir</button><p id="a">a</p><p id="b">b</p>' },
+      events: [
+        { ...custom, id: 's', name: 'secuencia', multiTriggerMode: 'sequence', triggers: [go, go] },
+        { ...custom, id: 'f', name: 'flujo', steps: [go, go] },
+        { ...custom, id: 'p', name: 'vistas', steps: [{ trigger: 'page-view' }, { trigger: 'page-view' }] },
+        {
+          ...custom,
+          id: 'v',
+          name: 'juntos',
+          steps: ['#a', '#b'].map((selector) => ({ trigger: 'element-visible', selector })),
+        },
+      ],
+    });
+    await site.page.click('#go');
+    expect(await site.names()).toEqual(['juntos']);
+    await site.page.waitForTimeout(600);
+    await site.page.click('#go');
+    expect((await site.names()).sort()).toEqual(['flujo', 'juntos', 'secuencia']);
+    await site.go('/otra');
+    expect(await site.names()).toContain('vistas');
+    await site.close();
+  });
 });
