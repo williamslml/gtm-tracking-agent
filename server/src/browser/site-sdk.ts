@@ -1,5 +1,6 @@
 /** Mira si el sitio ya trae un SDK por su cuenta: en su código o desde un contenedor que el plugin no lee. */
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
+import type { Page } from 'playwright';
 import { pageError } from './external-block.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
@@ -21,14 +22,13 @@ export async function detectSiteSdk(
   { launchBrowser = defaultLauncher, signal }: { launchBrowser?: BrowserLauncher; signal?: AbortSignal } = {}
 ): Promise<SiteSdk> {
   const browser = await openBrowser(launchBrowser);
+  let opened: Page | undefined;
   try {
     signal?.throwIfAborted();
     const context = await newGuardedContext(browser);
     await installLiveTrafficGuard(context, []);
-    const page = await context.newPage();
-    await gotoPublicUrl(page, baseUrl).catch((error: unknown) => {
-      throw pageError(error);
-    });
+    const page = (opened = await context.newPage());
+    await gotoPublicUrl(page, baseUrl);
     await page
       .waitForFunction(
         () => Boolean((globalThis as { __trackingSdkDispatcher?: unknown }).__trackingSdkDispatcher),
@@ -61,6 +61,8 @@ export async function detectSiteSdk(
         .slice(0, MAX_EVENTS)
         .map((event) => event.slice(0, 100)),
     };
+  } catch (error) {
+    throw pageError(error, opened);
   } finally {
     pendingBrowsers.delete(browser);
     await closeBrowser(browser);

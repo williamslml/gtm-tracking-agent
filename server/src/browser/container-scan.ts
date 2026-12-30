@@ -11,6 +11,7 @@
 import type { Page } from 'playwright';
 import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
 import { pageError } from './external-block.js';
+import { hasStopped, PAGE_STOPPED } from './responsiveness.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
@@ -89,6 +90,7 @@ async function scanPage(
       Array.from(document.querySelectorAll('a[href]')).map((anchor) => (anchor as HTMLAnchorElement).href)
     )
     .catch(() => [])) as string[];
+  if (hasStopped(page)) throw new Error(PAGE_STOPPED);
   return { ids, links: links ?? [], platforms: platformIdsFromRequests(requests, new URL(url).hostname) };
 }
 
@@ -147,7 +149,7 @@ export async function scanGtmContainers(
         }
       } catch (raw) {
         signal?.throwIfAborted();
-        const error = pageError(raw);
+        const error = pageError(raw, page);
         results.push({
           url,
           path: new URL(url).pathname || '/',

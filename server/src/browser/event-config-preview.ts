@@ -174,7 +174,7 @@ export async function runEventConfigPreview(
       } catch (error) {
         const observed = await readDataLayer(page).catch(() => []);
         const trace = ((await readSdkTrace(page)) ?? []).filter(({ id }) => isolation.owns(id)).slice(-30);
-        const cause = pageError(error);
+        const cause = pageError(error, page);
         const message = cause instanceof Error ? cause.message : 'error desconocido durante el preview';
         const siteNote = observed.some(isolation.isFromSite)
           ? ' Ojo: el sitio ya envía un evento con ese nombre por su cuenta; no cuenta para esta prueba.'

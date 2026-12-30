@@ -231,7 +231,7 @@ export async function findElement(
         blocked: { reason: BLOCKED_REASON },
       };
     }
-    throw pageError(error);
+    throw pageError(error, page);
   } finally {
     releaseSession(sessionId);
   }

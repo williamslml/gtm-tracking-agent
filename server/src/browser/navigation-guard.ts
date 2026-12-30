@@ -14,6 +14,7 @@ import type { Browser, BrowserContext, BrowserContextOptions, Page, Request } fr
 import { assertPublicHttpUrl, resolvePublicAddresses } from '../lib/ssrf-guard.js';
 import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
+import { watchResponsiveness } from './responsiveness.js';
 
 const log = childLogger('browser.navigation-guard');
 
@@ -137,12 +138,14 @@ export async function newGuardedContext(
   browser: Browser,
   options: BrowserContextOptions = {}
 ): Promise<BrowserContext> {
-  return browser.newContext({
+  const context = await browser.newContext({
     ...options,
     proxy: { server: await getEgressProxyUrl(), bypass: '<-loopback>' },
     // Un service worker podría reenviar pedidos por fuera de la guarda de tráfico.
     serviceWorkers: 'block',
   });
+  context.on('page', (page) => void watchResponsiveness(page));
+  return context;
 }
 
 /** Único modo de llamar a `page.goto` con una URL que decide el modelo. */

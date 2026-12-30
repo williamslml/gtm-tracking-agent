@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { installGtmPreview } from './route-interceptor.js';
 import { matchesDataLayerEntry, buildDataLayerMatcher, readDataLayer, waitForDataLayerEvent } from './datalayer.js';
 import type { BrowserRunQaSuiteConfig, Interaction, NetworkCall, QaSuiteItem, QASuiteResult } from './types.js';
+import { hasStopped, PAGE_STOPPED } from './responsiveness.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard, withoutGuardFailures } from './live-traffic-guard.js';
 import { contextOptionsFor } from './page-conditions.js';
@@ -109,6 +110,7 @@ export async function runQaSuite(
         pageErrors: withoutGuardFailures(finalized.pageErrors),
         failedRequests: withoutGuardFailures(finalized.failedRequests),
         sentToSite: liveTraffic.sentToSite,
+        ...(hasStopped(page) ? { passed: false, error: PAGE_STOPPED } : {}),
         liveTraffic: {
           blockedPlatformHits: [...liveTraffic.blockedPlatformHits],
           blockedSiteRequests: [...liveTraffic.blockedSiteRequests],

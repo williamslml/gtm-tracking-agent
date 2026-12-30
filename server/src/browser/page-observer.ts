@@ -9,6 +9,7 @@
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
 import { readDataLayer } from './datalayer.js';
 import { installLiveTrafficGuard, installWriteHold } from './live-traffic-guard.js';
+import type { Page } from 'playwright';
 import { pageError } from './external-block.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { performInteraction } from './qa-interactions.js';
@@ -256,6 +257,7 @@ export async function observePage(
   await assertPublicHttpUrl(baseUrl);
   assertSimulationRules(simulate);
   const browser = await openBrowser(launchBrowser);
+  let opened: Page | undefined;
   try {
     signal?.throwIfAborted();
     const context = await newGuardedContext(browser, contextOptionsFor(viewport));
@@ -263,7 +265,7 @@ export async function observePage(
     await installLiveTrafficGuard(context, [], { blockSiteWrites: false });
     const writes = await installWriteHold(context);
     await context.addInitScript(installRecorders);
-    const page = await context.newPage();
+    const page = (opened = await context.newPage());
     let phase: 'al cargar' | 'tras las acciones' = 'al cargar';
     const simulation = await applyResponseSimulation(page, simulate);
     const endpoints = recordEndpoints(page, (request) => {
@@ -275,9 +277,7 @@ export async function observePage(
       };
     });
 
-    await gotoPublicUrl(page, baseUrl).catch((error: unknown) => {
-      throw pageError(error);
-    });
+    await gotoPublicUrl(page, baseUrl);
     await page.waitForTimeout(SETTLE_MS);
     const notes: string[] = [];
     if (consent) {
@@ -398,6 +398,8 @@ export async function observePage(
         })),
       notes,
     };
+  } catch (error) {
+    throw pageError(error, opened);
   } finally {
     pendingBrowsers.delete(browser);
     await closeBrowser(browser);

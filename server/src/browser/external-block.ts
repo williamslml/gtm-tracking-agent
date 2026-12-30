@@ -5,7 +5,9 @@
  *
  * Es por texto porque Playwright no da un código para esto. Ante la duda, no es un bloqueo.
  */
+import type { Page } from 'playwright';
 import { AppError } from '../lib/errors.js';
+import { hasStopped, PAGE_STOPPED } from './responsiveness.js';
 
 const BLOCK_WORDS =
   /captcha|are you (a )?human|verify you are (a )?human|unusual traffic|automated queries|access denied|forbidden|checking your browser|cloudflare/i;
@@ -40,6 +42,7 @@ export interface UnreachablePage {
 }
 
 const UNREACHABLE: ReadonlyArray<[RegExp, UnreachablePage]> = [
+  [/^La página dejó de responder/, { reason: PAGE_STOPPED, isTransient: true }],
   [
     /No se pudo resolver el dominio|ERR_NAME_NOT_RESOLVED/,
     {
@@ -94,8 +97,9 @@ export function describeUnreachable(message: string): UnreachablePage | null {
 export const NO_ANSWER_REASON =
   'La página no respondió: puede estar caída o rechazar la revisión automática. Ábrela en tu navegador y, si carga bien, compruébalo ahí.';
 
-/** El mismo error, con la causa y la salida en palabras si la página no abrió. */
-export function pageError(error: unknown): unknown {
+/** El mismo error, con la causa y la salida en palabras si la página no abrió o dejó de responder. */
+export function pageError(error: unknown, page?: Page): unknown {
+  if (page && hasStopped(page)) return new AppError('EXTERNAL_SERVICE_ERROR', PAGE_STOPPED, { cause: error });
   const message = error instanceof Error ? error.message : '';
   const reason = didNotAnswer(message) ? NO_ANSWER_REASON : describeUnreachable(message)?.reason;
   return reason ? new AppError('EXTERNAL_SERVICE_ERROR', reason, { cause: error }) : error;

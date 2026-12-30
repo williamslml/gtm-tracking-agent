@@ -7,6 +7,7 @@ import { buildDataLayerMatcher, matchesDataLayerEntry, readDataLayer, waitForDat
 import type { DataLayerEvent, NetworkCall, PairedQaSuiteConfig, QaSuiteItem, QASuiteResult } from './types.js';
 import { childLogger } from '../lib/logger.js';
 import { describeUnreachable, looksLikeExternalBlock } from './external-block.js';
+import { hasStopped, PAGE_STOPPED } from './responsiveness.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { contextOptionsFor } from './page-conditions.js';
@@ -91,7 +92,11 @@ async function runPairedSession(
   sessions.set(sessionId, { browser, context, page, networkCalls, lastUsedAt: Date.now(), inUse: true });
   pendingBrowsers.delete(browser);
 
-  const withSent = (result: QASuiteResult): QASuiteResult => ({ ...result, sentToSite: liveTraffic.sentToSite });
+  const withSent = (result: QASuiteResult): QASuiteResult => ({
+    ...result,
+    sentToSite: liveTraffic.sentToSite,
+    ...(hasStopped(page) ? { passed: false, error: PAGE_STOPPED } : {}),
+  });
 
   function failBoth(reason: string, observedDataLayer: DataLayerEvent[] = []): [QASuiteResult, QASuiteResult] {
     return [

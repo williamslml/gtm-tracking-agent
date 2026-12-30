@@ -1,6 +1,7 @@
 /** Comprueba en el navegador que el SDK cargue desde jsDelivr, con integridad y una sola vez. */
 import { installGtmPreview } from './route-interceptor.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
+import type { Page } from 'playwright';
 import { pageError } from './external-block.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
@@ -27,6 +28,7 @@ export async function checkSdkInBrowser(
 ): Promise<SdkBrowserCheck> {
   const { expected } = config;
   const browser = await openBrowser(launchBrowser);
+  let opened: Page | undefined;
   try {
     // Si se canceló mientras abría, nadie lo cerró todavía.
     signal?.throwIfAborted();
@@ -40,12 +42,10 @@ export async function checkSdkInBrowser(
       Object.defineProperty(globalThis, '__sdkCheckBlocked', { value: blocked });
       document.addEventListener('securitypolicyviolation', (event) => blocked.push(event.blockedURI));
     });
-    const page = await context.newPage();
+    const page = (opened = await context.newPage());
     const messages: string[] = [];
     page.on('console', (message) => messages.push(message.text()));
-    await gotoPublicUrl(page, config.baseUrl).catch((error: unknown) => {
-      throw pageError(error);
-    });
+    await gotoPublicUrl(page, config.baseUrl);
     await page
       .waitForFunction(
         () => Boolean((globalThis as { __trackingSdkVersion?: string }).__trackingSdkVersion),
@@ -103,6 +103,8 @@ export async function checkSdkInBrowser(
     if (seen.version !== expected.version)
       return result('version', `Está activa la versión ${seen.version} y se esperaba la ${expected.version}.`);
     return result(null, `SDK ${seen.version} cargado una sola vez y con integridad.`);
+  } catch (error) {
+    throw pageError(error, opened);
   } finally {
     pendingBrowsers.delete(browser);
     await closeBrowser(browser);
