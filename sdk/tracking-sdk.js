@@ -2463,11 +2463,13 @@
         var originalXHRSend = global.XMLHttpRequest.prototype.send;
         global.XMLHttpRequest.prototype.send = function (body) {
           var xhr = this;
-          var method = String(this._trackerMethod || 'GET').toUpperCase();
-          // `open` también acepta un objeto URL: siempre se compara un texto.
-          var url = String(this._trackerUrl);
+          this._trackerBody = body;
+          // Los escuchas se agregan una vez por objeto, aunque se use para varios envíos.
+          if (this._trackerBound) return originalXHRSend.apply(this, arguments);
+          this._trackerBound = true;
 
-          this.addEventListener('load', function () {
+          var loaded;
+          var readLoaded = function () {
             var responseHeaders = {};
             try {
               var headersText = xhr.getAllResponseHeaders();
@@ -2479,10 +2481,11 @@
             } catch (e) {}
 
             var httpData = {
-              url: url,
-              method: method,
+              // `open` también acepta un objeto URL: siempre se compara un texto.
+              url: String(xhr._trackerUrl),
+              method: String(xhr._trackerMethod || 'GET').toUpperCase(),
               status: xhr.status,
-              requestPayload: body,
+              requestPayload: xhr._trackerBody,
               responseHeaders: responseHeaders,
             };
 
@@ -2490,7 +2493,7 @@
             // tipo lanza InvalidStateError); con 'json' el cuerpo ya viene en `response`.
             var responseType = xhr.responseType || '';
             if (
-              self._needsResponseBody(url, method, xhr.status) &&
+              self._needsResponseBody(httpData.url, httpData.method, xhr.status) &&
               (responseType === '' || responseType === 'text' || responseType === 'json')
             ) {
               var withBody = {};
@@ -2500,12 +2503,20 @@
               } else {
                 withBody.responseBody = parseBody(xhr.responseText);
               }
-              addToHistory(withBody);
-            } else {
-              addToHistory(httpData);
+              return withBody;
             }
-
-            self._checkNetworkMatch('xhr', url, httpData);
+            return httpData;
+          };
+          // Se lee antes que el sitio, que puede reusar el objeto en su propio `load`, y se mide después,
+          // cuando la página ya mostró la respuesta.
+          this.addEventListener('readystatechange', function () {
+            if (xhr.readyState === 4) loaded = readLoaded();
+          });
+          this.addEventListener('load', function () {
+            var data = loaded || readLoaded();
+            loaded = null;
+            addToHistory(data);
+            self._checkNetworkMatch('xhr', data.url, data);
           });
 
           return originalXHRSend.apply(this, arguments);

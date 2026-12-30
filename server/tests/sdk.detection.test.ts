@@ -269,4 +269,49 @@ describe('SDK - detección', () => {
     ]);
     await site.close();
   });
+
+  it('un XMLHttpRequest reutilizado cuenta cada envío una vez, con sus propios datos', async () => {
+    const site = await open({
+      api: { '/api/1': { body: '{"n":"uno"}' }, '/api/2': { body: '{"n":"dos"}' }, '/api/3': { body: '{"n":"tres"}' } },
+      events: [
+        {
+          id: 'x',
+          name: 'pedido',
+          eventType: 'custom',
+          trigger: 'xhr',
+          xhrConfig: { endpoint: '/api/', statusCodes: [200] },
+          parameters: [
+            param('n', 'httpResponseData', { value: 'n' }),
+            param('enviado', 'httpRequestPayload'),
+            // Lo que el sitio dibuja al recibir la respuesta ya está en la página.
+            param('visto', 'innerText', { targetSelector: '#go' }),
+          ],
+        },
+      ],
+    });
+    await site.page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const xhr = new XMLHttpRequest();
+          let turn = 1;
+          const send = () => {
+            xhr.open('POST', `/api/${turn}`);
+            xhr.send(`envio ${'abc'[turn - 1]}`);
+          };
+          // El sitio vuelve a usar el mismo objeto dentro de su propia respuesta.
+          xhr.onload = () => {
+            document.querySelector('#go')!.textContent = JSON.parse(xhr.responseText).n;
+            if (turn++ < 3) send();
+            else resolve();
+          };
+          send();
+        })
+    );
+    expect(await site.events()).toEqual([
+      { name: 'pedido', n: 'uno', enviado: 'envio a', visto: 'uno' },
+      { name: 'pedido', n: 'dos', enviado: 'envio b', visto: 'dos' },
+      { name: 'pedido', n: 'tres', enviado: 'envio c', visto: 'tres' },
+    ]);
+    await site.close();
+  });
 });
