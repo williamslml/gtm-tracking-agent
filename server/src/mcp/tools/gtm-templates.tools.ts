@@ -103,6 +103,36 @@ export async function gtm_ensure_template_installed(
   return result;
 }
 
+interface TemplateParameter {
+  type?: string;
+  name?: string;
+  subParams?: TemplateParameter[];
+  radioItems?: TemplateParameter[];
+}
+
+/** Los grupos y los rótulos no guardan un valor; las columnas de una tabla van dentro de su campo. */
+const declaredNames = (parameters: TemplateParameter[]): string[] =>
+  parameters.flatMap((item) => [
+    ...(item.name && item.type !== 'GROUP' && item.type !== 'LABEL' ? [item.name] : []),
+    ...declaredNames([...(item.subParams ?? []), ...(item.radioItems ?? [])]),
+  ]);
+
+/**
+ * Nombres de los campos, sin ejecutar nada: los de la sección de parámetros y, si no se puede leer, los que el
+ * código toma de `data` menos las respuestas a GTM (`gtmOnSuccess`, `gtmOnFailure`).
+ */
+function templateFields(templateData: string): string[] {
+  const section = /^___TEMPLATE_PARAMETERS___\s*$([\s\S]*?)(?=^___[A-Z_]+___\s*$|(?![\s\S]))/m.exec(templateData);
+  if (section) {
+    try {
+      return declaredNames(JSON.parse(section[1]!) as TemplateParameter[]);
+    } catch {
+      // Sección que no es JSON: se lee el código.
+    }
+  }
+  return [...templateData.matchAll(/\bdata\.(?!gtmOn)([A-Za-z_$][\w$]*)/g)].map((match) => match[1]!);
+}
+
 /**
  * Detalle de una plantilla instalada, con su `templateData`: la definición real de sus campos (`fields`),
  * lo único que dice cómo se llama cada campo al crear un tag de esa plantilla. Solo lectura.
@@ -117,11 +147,7 @@ export async function gtm_get_template(
   const template = await client.getTemplate(property, workspaceId, templateId);
   const info = toContainerTemplateInfo(template);
 
-  // `templateData` es el JS de la plantilla (sandbox): lo único que extraemos
-  // son los NOMBRES de sus campos declarados (`data.foo`), que es lo que hace
-  // falta para armar el tag. Nunca se evalúa ni se ejecuta nada de acá.
-  const templateData = template.templateData ?? '';
-  const fields = Array.from(new Set([...templateData.matchAll(/\bdata\.([A-Za-z_$][\w$]*)/g)].map((m) => m[1]))).sort();
+  const fields = [...new Set(templateFields(template.templateData ?? ''))].sort();
 
   return { templateId: info.templateId || templateId, name: info.name, gallery: info, fields };
 }
