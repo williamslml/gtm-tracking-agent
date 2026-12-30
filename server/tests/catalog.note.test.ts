@@ -84,6 +84,27 @@ describe('columnas', () => {
   });
 });
 
+it('una columna que agregó la persona sigue con su evento al regenerar', async () => {
+  container.addTag(ga4Event('compra'));
+  container.addTag(ga4Event('alta'));
+  container.publishWorkspace();
+  await saveCatalog();
+  writeFileSync(
+    file(),
+    text()
+      .replace('| Requerimiento |', '| Requerimiento | Revisado por |')
+      .replace(/^(\| compra \|.*)$/m, '$1 Rosa |')
+  );
+  container.addTag(ga4Event('baja'));
+  container.publishWorkspace();
+  await saveCatalog();
+  expect(rows().map((item) => [item.Evento, item['Revisado por']])).toEqual([
+    ['alta', ''],
+    ['baja', ''],
+    ['compra', 'Rosa'],
+  ]);
+});
+
 describe('constructor y distribuidor', () => {
   it('es una sola fila con todas las plataformas', async () => {
     const other = await registerTestProperty('medicion', { client: 'Cliente' });

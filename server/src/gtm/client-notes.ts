@@ -4,7 +4,7 @@
  * de propiedad puede usar.
  */
 import { createHash } from 'node:crypto';
-import { listSections, parseTable, readSection, writeSectionTable } from '../store/markdown.js';
+import { listSections, parseTable, readSection, readSectionTable, writeSectionTable } from '../store/markdown.js';
 import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes.js';
 import { isOrderInList, isOrderInRule } from './style.js';
 
@@ -43,7 +43,7 @@ export function editTable(
   headers: readonly string[],
   edit: (rows: string[][]) => string[][]
 ): string {
-  const table = parseTable(readSection(text, heading) ?? '');
+  const table = readSectionTable(text, heading, headers);
   const own = table?.headers ?? [];
   const all = [...own, ...headers.slice(own.length)];
   const fill = (row: string[]) => all.map((_, index) => row[index] ?? '');

@@ -13,7 +13,9 @@ import {
   keepAdditions,
   listSections,
   parseTable,
+  readOwnTable,
   readSection,
+  readSectionTable,
   renderTable,
   withoutTable,
   writeSection,
@@ -73,9 +75,8 @@ export const headingOf = (propertyAlias: string, event: string) =>
 
 const lines = (cell = '') => cell.split('\n').filter(Boolean);
 
-function fieldsOf(text: string): Map<string, string> {
-  return new Map((parseTable(text)?.rows ?? []).map(([name = '', value = '']) => [name, value]));
-}
+const fieldsOf = (table: MarkdownTable | null): Map<string, string> =>
+  new Map((table?.rows ?? []).map(([name = '', value = '']) => [name, value]));
 
 const fieldTable = (header: string, fields: Array<[string, string]>): MarkdownTable => ({
   headers: [header, 'Valor'],
@@ -94,7 +95,7 @@ export interface Request {
 export const titleOf = (text: string) => /^# (.+)$/m.exec(text)?.[1]?.trim() ?? '';
 
 export function readRequest(text: string): Request {
-  const fields = fieldsOf(readSection(text, REQUEST) ?? '');
+  const fields = fieldsOf(readSectionTable(text, REQUEST, ['Campo', 'Valor']));
   return {
     title: titleOf(text),
     date: fields.get('Fecha') ?? '',
@@ -108,8 +109,7 @@ export function readRequest(text: string): Request {
 /** Los campos del plugin, con las filas que la persona agregó a la tabla anterior. */
 function withAdditions(previous: string | null, header: string, fields: Array<[string, string]>): MarkdownTable {
   const own = new Set(fields.map(([name]) => name));
-  const table = parseTable(previous ?? '');
-  return keepAdditions(table?.headers[0] === header ? table : null, fieldTable(header, fields), (name) =>
+  return keepAdditions(readOwnTable(previous ?? '', [header, 'Valor']), fieldTable(header, fields), (name) =>
     own.has(name)
   );
 }
@@ -131,7 +131,7 @@ export function readEvent(text: string, heading: string): EventSection | null {
   const body = readSection(text, heading);
   if (body === null) return null;
   const separator = heading.indexOf(' · ');
-  const fields = fieldsOf(body);
+  const fields = fieldsOf(readOwnTable(body, ['Dato', 'Valor']));
   const start = body.indexOf('| Parámetro |');
   const parameters = start < 0 ? null : parseTable(body.slice(start));
   if (start >= 0 && !parameters)

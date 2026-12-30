@@ -7,7 +7,13 @@ import { listVocabulary } from '../gtm/knowledge.js';
 import { AppError } from '../lib/errors.js';
 import { readState } from '../store/state.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
-import { parseTable, readSection, renderTable, writeSectionTable, type MarkdownTable } from '../store/markdown.js';
+import {
+  keepAdditions,
+  readSectionTable,
+  renderTable,
+  writeSectionTable,
+  type MarkdownTable,
+} from '../store/markdown.js';
 import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes.js';
 import { listPropertyNotes } from '../store/properties.js';
 import { reportPath } from '../store/reports.js';
@@ -149,7 +155,7 @@ async function tablesOf(
     group.flatMap(({ live }) => (live?.tag ?? []).map((tag) => written(stripAgentPrefix(tag.name ?? ''))))
   );
   const hasPending = aliases.some((alias) =>
-    noteRows(parseTable(readSection(note, alias) ?? '')).some((row) => row.Estado === EVENT_STATE_LABEL.pending)
+    noteRows(readSectionTable(note, alias, HEADERS)).some((row) => row.Estado === EVENT_STATE_LABEL.pending)
   );
   const drafts = hasPending
     ? await Promise.all(group.map(async ({ property, live }) => draftFinder(live, await readDrafts(property))))
@@ -168,7 +174,7 @@ async function tablesOf(
   const today = localDay();
 
   return (text) => {
-    const old = new Map(aliases.map((alias) => [alias, noteRows(parseTable(readSection(text, alias) ?? ''))]));
+    const old = new Map(aliases.map((alias) => [alias, noteRows(readSectionTable(text, alias, HEADERS))]));
     const fresh = [...byKey.values()];
     const everywhere = [...old.values()].flat();
     const names = new Set(fresh.map((line) => line.eventName));
@@ -179,7 +185,9 @@ async function tablesOf(
         (row) => here.some((line) => line.eventName === row.Evento) || !names.has(row.Evento)
       );
       const table = mergeTable(here, everywhere, own, current, today);
-      return [alias, { headers: table.headers, rows: table.rows.map((row) => row.map(writtenCell)) }];
+      const written = { headers: table.headers, rows: table.rows.map((row) => row.map(writtenCell)) };
+      // Las filas son del plugin; una columna que agregó la persona sigue con su evento.
+      return [alias, keepAdditions(readSectionTable(text, alias, HEADERS), written, () => true)];
     });
   };
 }

@@ -5,7 +5,7 @@
  * las notas. Los eventos del estándar de ecommerce no se cambian desde el plugin.
  */
 import { AppError } from '../lib/errors.js';
-import { parseTable, readSection, writeSectionTable } from '../store/markdown.js';
+import { readSectionTable, writeSectionTable } from '../store/markdown.js';
 import { glossaryPath, noteHeader, readNote, updateNote } from '../store/notes.js';
 import { editTable, shownRule } from './client-notes.js';
 import { isInstructionLike } from './style.js';
@@ -152,8 +152,8 @@ function parse(text: string): Knowledge {
   const warnings: string[] = [];
   const events: KnowledgeEventEntry[] = [];
   const parameters: KnowledgeParameterEntry[] = [];
-  const parameterTable = parseTable(readSection(text, 'Parámetros') ?? '');
-  const eventTable = parseTable(readSection(text, 'Eventos') ?? '');
+  const parameterTable = readSectionTable(text, PARAMETERS.heading, PARAMETERS.headers);
+  const eventTable = readSectionTable(text, EVENTS.heading, EVENTS.headers);
   if (!eventTable) warnings.push('Falta la tabla «Eventos» en glossary.md.');
   if (!parameterTable) warnings.push('Falta la tabla «Parámetros» en glossary.md.');
 

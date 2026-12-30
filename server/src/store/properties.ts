@@ -1,6 +1,6 @@
 /** Contenedores de cada cliente, en `<Cliente>/containers.md`: una sección por propiedad. */
 import { AppError } from '../lib/errors.js';
-import { keepAdditions, listSections, parseTable, readSection, removeSection, writeSectionTable } from './markdown.js';
+import { keepAdditions, listSections, readSectionTable, removeSection, writeSectionTable } from './markdown.js';
 import { clientNotePath, listClients, noteHeader, readNote, updateNote } from './notes.js';
 
 export interface PropertyNote {
@@ -70,6 +70,7 @@ function decode<K extends string>(names: Record<K, string>, value: string, label
   return key;
 }
 
+const HEADERS = ['Concepto', 'Valor'];
 const OWN_ROWS = new Set(Object.values(LABELS).map(normal));
 const isOwnRow = (name: string) => OWN_ROWS.has(normal(name));
 
@@ -99,8 +100,8 @@ function toRows(note: PropertyNote): string[][] {
     .map((key) => [LABELS[key], values[key]]);
 }
 
-function fromSection(client: string, alias: string, section: string): PropertyNote | null {
-  const table = parseTable(section);
+function fromSection(client: string, alias: string, text: string): PropertyNote | null {
+  const table = readSectionTable(text, alias, HEADERS);
   if (!table) return null;
   const cells = new Map(table.rows.map((row) => [normal(row[0] ?? ''), row[1] ?? '']));
   const get = (key: keyof typeof LABELS) => cells.get(normal(LABELS[key]))?.trim() ?? '';
@@ -148,7 +149,7 @@ export function listPropertyNotes(): PropertyNote[] {
     const text = readNote(fileFor(client));
     if (text === null) continue;
     for (const alias of listSections(text)) {
-      const note = fromSection(client, alias, readSection(text, alias)!);
+      const note = fromSection(client, alias, text);
       if (!note) continue;
       const repeated = notes.find((other) => other.alias === alias);
       if (repeated) {
@@ -190,11 +191,7 @@ export function savePropertyNote(note: PropertyNote): void {
     writeSectionTable(
       text,
       note.alias,
-      keepAdditions(
-        parseTable(readSection(text, note.alias) ?? ''),
-        { headers: ['Concepto', 'Valor'], rows: toRows(note) },
-        isOwnRow
-      )
+      keepAdditions(readSectionTable(text, note.alias, HEADERS), { headers: HEADERS, rows: toRows(note) }, isOwnRow)
     )
   );
 }

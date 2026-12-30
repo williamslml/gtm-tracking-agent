@@ -222,10 +222,10 @@ export function cellsOf(line: Line): string[] {
 
 export type NoteRow = Record<(typeof HEADERS)[number], string>;
 
+/** Las filas de una tabla leída con `readSectionTable`. */
 export function noteRows(table: MarkdownTable | null): NoteRow[] {
   return (table?.rows ?? []).map(
-    (cells) =>
-      Object.fromEntries(HEADERS.map((header) => [header, cells[table!.headers.indexOf(header)] ?? ''])) as NoteRow
+    (cells) => Object.fromEntries(HEADERS.map((header, i) => [header, cells[i] ?? ''])) as NoteRow
   );
 }
 

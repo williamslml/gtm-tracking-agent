@@ -77,22 +77,91 @@ export function parseTable(text: string): MarkdownTable | null {
   const lines = text.split(/\r?\n/);
   const range = tableRange(lines);
   if (!range) return null;
-  const headers = splitRow(lines[range[0]]!);
-  const rows: string[][] = [];
-  for (const line of lines.slice(range[0] + 2, range[1])) {
-    const cells = splitRow(line);
-    if (cells.some(Boolean)) rows.push(headers.map((_, i) => cells[i] ?? ''));
-  }
-  return { headers, rows };
+  return tableFrom(lines, range[0], range[0] + 2, range[1]);
 }
+
+/** Una fila más larga que el encabezado abre una columna sin título: esas celdas son de la persona. */
+function tableFrom(lines: string[], header: number, from: number, to: number): MarkdownTable {
+  const titles = splitRow(lines[header]!);
+  const rows = lines
+    .slice(from, to)
+    .map(splitRow)
+    .filter((cells) => cells.some(Boolean));
+  const width = Math.max(titles.length, ...rows.map((cells) => cells.findLastIndex(Boolean) + 1));
+  const fill = (cells: string[]) => Array.from({ length: width }, (_, i) => cells[i] ?? '');
+  return { headers: fill(titles), rows: rows.map(fill) };
+}
+
+const plainTitle = (title: string) =>
+  title
+    .normalize('NFD')
+    .replace(/[\p{M}`*_]/gu, '')
+    .trim()
+    .toLowerCase();
+
+interface OwnRange {
+  start: number;
+  /** Su primera fila. */
+  from: number;
+  end: number;
+}
+
+/**
+ * Dónde está la tabla del plugin en una sección, por sus títulos: la persona pudo poner otra antes. Se
+ * reconoce también si se borró la línea de guiones, con todos sus títulos en orden.
+ */
+function ownTableRange(lines: string[], headers: readonly string[]): OwnRange | null {
+  const fenced = fencedLines(lines);
+  const wanted = headers.map(plainTitle);
+  let best: (OwnRange & { score: number }) | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    if (fenced[i] || !lines[i]!.includes('|')) continue;
+    const titles = splitRow(lines[i]!).map(plainTitle);
+    const score = wanted.filter((title) => titles.includes(title)).length;
+    const hasSeparator = isSeparator(lines[i + 1] ?? '');
+    const isWhole = score === wanted.length && wanted.every((title, k) => titles[k] === title);
+    if (!hasSeparator && !isWhole) continue;
+    const from = i + (hasSeparator ? 2 : 1);
+    const isOpen = !lines[i]!.trim().startsWith('|');
+    let end = from;
+    while (lines[end]?.trim().startsWith('|') || (isOpen && lines[end]?.includes('|'))) end++;
+    if ((titles[0] === wanted[0] || score * 2 >= wanted.length) && score > (best?.score ?? 0))
+      best = { start: i, from, end, score };
+    i = end - 1;
+  }
+  return best;
+}
+
+/**
+ * La tabla del plugin dentro de un texto, con sus columnas primero y en su orden, y después las que agregó
+ * la persona. Una columna con otro título en el lugar de una del plugin es la misma.
+ */
+export function readOwnTable(text: string, headers: readonly string[]): MarkdownTable | null {
+  const lines = text.split(/\r?\n/);
+  const range = ownTableRange(lines, headers);
+  if (!range) return null;
+  const table = tableFrom(lines, range.start, range.from, range.end);
+  const titles = table.headers.map(plainTitle);
+  const named = headers.map((header) => titles.indexOf(plainTitle(header)));
+  const own = named.map((column, i) => (column < 0 && i < titles.length && !named.includes(i) ? i : column));
+  const order = [...own, ...titles.map((_, i) => i).filter((i) => !own.includes(i))];
+  return {
+    headers: order.map((column, i) => table.headers[column] ?? headers[i]!),
+    rows: table.rows.map((row) => order.map((column) => row[column] ?? '')),
+  };
+}
+
+export const readSectionTable = (text: string, heading: string, headers: readonly string[]): MarkdownTable | null =>
+  readOwnTable(readSection(text, heading) ?? '', headers);
 
 function sectionRange(lines: string[], heading: string): [number, number] | null {
   const fenced = fencedLines(lines);
   let start = -1;
   for (const [i, line] of lines.entries()) {
-    if (fenced[i] || !/^##\s/.test(line)) continue;
+    if (fenced[i] || !/^##?\s/.test(line)) continue;
+    // Un título de primer nivel también la cierra: lo que sigue ya es otra parte de la nota.
     if (start >= 0) return [start, i];
-    if (line.replace(/^##\s+/, '').trim() === heading) start = i;
+    if (line.startsWith('##') && line.replace(/^##\s+/, '').trim() === heading) start = i;
   }
   return start < 0 ? null : [start, lines.length];
 }
@@ -114,26 +183,26 @@ export function readSection(text: string, heading: string): string | null {
     : null;
 }
 
-/** Cambia solo la tabla de la sección; conserva el texto que la persona escribió alrededor. */
+/** Cambia solo la tabla del plugin en la sección; conserva el texto y las tablas que la persona puso alrededor. */
 export function writeSectionTable(text: string, heading: string, table: MarkdownTable, intro = ''): string {
   const lines = text.replace(/\s+$/, '').split(/\r?\n/);
   const range = sectionRange(lines, heading);
   const rendered = renderTable(table).split('\n');
   if (!range) return [...lines, '', `## ${heading}`, '', ...(intro ? [intro, ''] : []), ...rendered, ''].join('\n');
   const body = lines.slice(range[0] + 1, range[1]);
-  const previous = tableRange(body);
+  const previous = ownTableRange(body, table.headers);
   let next: string[];
   if (!previous) next = ['', ...body.filter((line, i) => line.trim() || i > 0), '', ...rendered, ''];
   else {
-    next = [...body.slice(0, previous[0]), ...rendered, ...body.slice(previous[1])];
+    next = [...body.slice(0, previous.start), ...rendered, ...body.slice(previous.end)];
     if (next.at(-1)?.trim()) next.push('');
   }
   return [...lines.slice(0, range[0] + 1), ...next, ...lines.slice(range[1])].join('\n').replace(/\s+$/, '') + '\n';
 }
 
 /**
- * La tabla nueva con lo que la persona agregó a la anterior: sus filas y sus columnas. `isOwn` dice qué filas
- * escribe el plugin; esas se reemplazan o desaparecen.
+ * La tabla nueva con lo que la persona agregó a la anterior (de `readOwnTable`): sus filas y sus columnas.
+ * `isOwn` dice qué filas escribe el plugin; esas se reemplazan o desaparecen.
  */
 export function keepAdditions(
   previous: MarkdownTable | null,
@@ -142,11 +211,14 @@ export function keepAdditions(
 ): MarkdownTable {
   if (!previous) return next;
   const extra = previous.headers.slice(next.headers.length);
-  const before = new Map(previous.rows.map((row) => [row[0]!, row]));
+  const keyOf = (row: string[]) => row[0]!.replace(/`/g, '').trim();
+  const before = (row: string[]) =>
+    previous.rows.find((old) => keyOf(old) === keyOf(row)) ??
+    previous.rows.find((old) => keyOf(old).toLowerCase() === keyOf(row).toLowerCase());
   return {
     headers: [...next.headers, ...extra],
     rows: [
-      ...next.rows.map((row) => [...row, ...extra.map((_, i) => before.get(row[0]!)?.[next.headers.length + i] ?? '')]),
+      ...next.rows.map((row) => [...row, ...extra.map((_, i) => before(row)?.[next.headers.length + i] ?? '')]),
       ...previous.rows.filter((row) => !isOwn(row[0]!)),
     ],
   };
