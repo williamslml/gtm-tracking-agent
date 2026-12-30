@@ -170,6 +170,29 @@ describe('duplicados', () => {
     expect(of(two(base, { ...code(''), parameter: html('<script src="https://www.googletagmanager.com/gtag/js?id=G-ABC1234"></script>') }), 'destino-duplicado')).toHaveLength(1);
   });
 
+  const event = (config: object, triggerId = '10'): Tag => ({ type: 'html', firingTriggerId: [triggerId], parameter: html(`<script>window.tracker.registerEvent(${JSON.stringify(config)});</script>`) });
+  const cta = { id: 'a', name: 'cta_click', trigger: 'click', selector: '#cta', filters: { pageFilter: { matchType: 'exact', paths: ['/'] } }, parameters: [{ key: 'section', source: 'fixed', value: 'hero' }] };
+
+  it('dos tags del SDK que registran lo mismo, con otro id, son un evento duplicado', () => {
+    const again = { ...cta, id: 'b', parameters: [{ value: 'hero', source: 'fixed', key: 'section' }] };
+    expect(of(two(event(cta), event(again)), 'evento-duplicado')).toMatchObject([{ severity: 'alta', confidence: 'comprobado', tagIds: ['1', '2'], evidence: expect.stringContaining('«cta_click»') }]);
+    expect(of(two(event(cta), event(again, '11')), 'evento-duplicado')).toMatchObject([{ severity: 'media', confidence: 'por revisar' }]);
+  });
+
+  it.each([
+    ['el nombre', { name: 'otro' }],
+    ['el selector', { selector: '#otro' }],
+    ['la ruta', { filters: { pageFilter: { matchType: 'exact', paths: ['/otra'] } } }],
+    ['un valor fijo', { parameters: [{ key: 'section', source: 'fixed', value: 'footer' }] }],
+  ])('no es duplicado si cambia %s', (_what, change) => {
+    expect(of(two(event(cta), event({ ...cta, id: 'b', ...change })), 'evento-duplicado')).toEqual([]);
+  });
+
+  it('no afirma nada de una configuración que no se puede leer entera', () => {
+    const code: Tag = { type: 'html', firingTriggerId: ['10'], parameter: html("<script>window.tracker.registerEvent({ name: 'cta_click', trigger: 'click', selector: cual });</script>") };
+    expect(of(two(code, code), 'evento-duplicado')).toEqual([]);
+  });
+
   it('un tag en pausa no cuenta', () => {
     const base: Tag = { type: 'googtag', firingTriggerId: ['10'], parameter: [template('tagId', 'G-ABC1234')] };
     expect(of(two(base, { ...base, paused: true }), 'destino-duplicado')).toEqual([]);

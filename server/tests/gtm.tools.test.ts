@@ -134,6 +134,25 @@ describe('gtm_create_tag / gtm_update_tag — datos personales como valor fijo',
   });
 });
 
+describe('gtm_create_tag — evento del SDK repetido', () => {
+  const eventTag = (id: string, selector: string) => ({ type: 'html', parameter: [{ type: 'template', key: 'html', value: `<script>window.tracker.registerEvent({ id: '${id}', name: 'cta_click', trigger: 'click', selector: '${selector}' });</script>` }] });
+  const create = async (selector: string) => {
+    const client = fakeClient({ listTags: vi.fn().mockResolvedValue([{ tagId: '7', name: 'CTA', ...eventTag('a', '#cta') }]), listTriggers: vi.fn().mockResolvedValue([{ triggerId: 'trg-page', type: 'pageview' }]) });
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+    const created = await gtm_create_tag('demo', 'ws1', { name: 'CTA 2', ...eventTag('b', selector), firingTriggerId: ['trg-page'] });
+    expect(client.createTag).toHaveBeenCalled();
+    return created.warnings ?? [];
+  };
+
+  it('lo crea y avisa con el nombre del otro tag', async () => {
+    expect(await create('#cta')).toEqual([expect.stringContaining('«CTA»')]);
+  });
+
+  it('no avisa con otro selector', async () => {
+    expect(await create('#otro')).toEqual([]);
+  });
+});
+
 describe('gtm_create_tag — type de plantilla de galería', () => {
   // `cvt_<id>` solo lo conoce GTM: el modelo manda `gallery` + `platform` y se resuelve aquí.
   const GALLERY_ALIAS = `demo-gallery-${Math.random()}`;

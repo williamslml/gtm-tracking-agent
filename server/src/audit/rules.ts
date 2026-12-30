@@ -14,7 +14,7 @@ import { canonicalTriggerType, extractSdkEventName, extractTagEventName, isSdkIn
 import { stripAgentPrefix } from '../gtm/attribution.js';
 import { firesBeforeSdk } from '../gtm/event-tag-trigger.js';
 import { isEventTagHtml } from '../gtm/mappers.js';
-import { plain as plainText } from '../gtm/sdk-action.js';
+import { plain as plainText, sdkEventKeys } from '../gtm/sdk-action.js';
 import { levenshteinDistance } from '../lib/similarity.js';
 import { validateCustomHTML } from '../security/validator.js';
 
@@ -155,6 +155,10 @@ function duplicateDestinations({ version }: AuditContent): Finding[] {
     if (together.length > 1) {
       report('evento-duplicado', together, `El evento «${extractTagEventName(together[0]!)}» se envía ${together.length} veces al mismo destino`, 'Ese evento se cuenta más de una vez.');
     }
+  }
+  const sdkTags = tags.filter((tag) => !isSdkInstallTag(tag));
+  for (const [, group] of groupBy(sdkTags, sdkEventKeys)) {
+    if (group.length > 1) report('evento-duplicado', group, `El evento «${extractSdkEventName(group[0]!)}» se registra ${group.length} veces sobre el mismo elemento y ruta`, 'Ese evento se cuenta más de una vez.');
   }
   return findings;
 }
