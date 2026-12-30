@@ -172,7 +172,7 @@ function mockProblems(mock: Mock): string[] {
   const output = outputs.get(mock.tool);
   if (!output || mock.isError) return [];
   if (mock.isAgent) {
-    const answers = mock.body.split('\n').filter((line) => line.startsWith('{'));
+    const answers = mock.body.split('\n').filter((line) => /^[[{]/.test(line));
     if (answers.length === 0) return ['no trae ninguna respuesta de ejemplo en JSON'];
     return answers.flatMap((body) => mockProblems({ ...mock, isAgent: false, body }));
   }

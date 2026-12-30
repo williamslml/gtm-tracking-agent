@@ -3,4 +3,4 @@ type: fixed
 error: true
 ---
 
-Esos eventos ya no están en el catálogo. Vuelve a consultarlo.
+No hay eventos publicados con estos tags: {{input.tagIds.0}}.

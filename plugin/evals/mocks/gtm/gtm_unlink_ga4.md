@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"unlinked":"100200300"}
+{"unlinked":"{{input.propertyAlias}}"}

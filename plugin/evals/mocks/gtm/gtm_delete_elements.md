@@ -1,5 +1,7 @@
 ---
-type: fixed
+type: agent
 ---
 
-{"deleted":[{"propertyAlias":"{{input.elements.0.propertyAlias}}","workspaceId":"7","type":"{{input.elements.0.type}}","id":"{{input.elements.0.id}}","name":"{{input.elements.0.id}}"}],"excluded":[],"failed":[]}
+Everything in "elements" was deleted. Return one entry of "deleted" for each, with the name it has in the earlier calls (or its ID if it does not appear). Return only the JSON on one line, with no other text and no code fence.
+
+{"deleted":[{"propertyAlias":"Tienda Demo","workspaceId":"7","type":"tag","id":"ID","name":"NAME"}],"excluded":[],"failed":[]}
