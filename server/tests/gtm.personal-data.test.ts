@@ -59,6 +59,8 @@ describe('fixedPersonalData', () => {
     ['x', '7750182000003', false],
     ['pixelId', '4111111111111111', false],
     ['sku', '45678901A', false],
+    ['variant', '45678901A', false],
+    ['coupon', '45678901A', false],
     ['x', '+1', false],
     ['x', '1499.90', false],
   ])('con un nombre neutro, lo reconoce por la forma: %s = %s → %s', (key, value, expected) => {

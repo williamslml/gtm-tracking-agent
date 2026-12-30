@@ -83,7 +83,7 @@ function kindOf(name: string): Kind | undefined {
 
 /** Un código de producto o de pedido puede tener la forma de una tarjeta o de un documento. */
 const CODE =
-  /^(sku|gtin|ean|upc|item|items|product|producto|productos|codigo|code|order|pedido|transaction|pixel|tag|conversion)$/;
+  /^(sku|gtin|ean|upc|item|items|product|producto|productos|variante?|coupon|cupon|promotion|promocion|codigo|code|order|pedido|transaction|pixel|tag|conversion)$/;
 
 function isCard(value: string): boolean {
   if (!/^\d(?:[ -]?\d){12,18}$/.test(value)) return false;
