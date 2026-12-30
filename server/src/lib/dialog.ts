@@ -10,6 +10,9 @@ export function dialogText(text: string, max = 60): string {
 }
 
 export function nameList(names: readonly string[], max = 5): string {
-  const shown = names.slice(0, max).map((name) => dialogText(name)).join(', ');
+  const shown = names
+    .slice(0, max)
+    .map((name) => dialogText(name))
+    .join(', ');
   return names.length > max ? `${shown} y ${names.length - max} más` : shown;
 }

@@ -42,12 +42,23 @@ const BLOCKED = 'page.goto: net::ERR_CONNECTION_RESET';
 /** Cada llamada usa la siguiente respuesta; la última se repite. */
 function answer(...errors: Array<string | undefined>): void {
   let call = 0;
-  suite.mockImplementation(async (config) => config.items.map((item) => result(item.itemId, errors[Math.min(call++, errors.length - 1)])));
+  suite.mockImplementation(async (config) =>
+    config.items.map((item) => result(item.itemId, errors[Math.min(call++, errors.length - 1)]))
+  );
 }
 
-async function addEvent(alias: string, container: FakeContainer, name: string): Promise<{ itemId: string; tagId: string }> {
+async function addEvent(
+  alias: string,
+  container: FakeContainer,
+  name: string
+): Promise<{ itemId: string; tagId: string }> {
   const trigger = container.addTrigger({ name: `${name} (trigger)`, type: 'customEvent' });
-  const tag = container.addTag({ name, type: 'html', firingTriggerId: [trigger.triggerId!], parameter: [{ type: 'template', key: 'html', value: name }] });
+  const tag = container.addTag({
+    name,
+    type: 'html',
+    firingTriggerId: [trigger.triggerId!],
+    parameter: [{ type: 'template', key: 'html', value: name }],
+  });
   const { id } = await registerPendingItem(
     alias,
     container.workspace().workspaceId,
@@ -72,8 +83,12 @@ describe('lote', () => {
     const changed = await addEvent('sitio', container, 'Uno');
     const same = await addEvent('sitio', container, 'Dos');
     const first = await runQa('sitio');
-    expect(first.items[0]!.evidence).toEqual([expect.objectContaining({ status: 'passed', fingerprint: expect.any(String) })]);
-    container.workspace((await getPendingItem(changed.itemId)).workspaceId).tag.find((tag) => tag.tagId === changed.tagId)!.parameter = [{ type: 'template', key: 'html', value: 'otro' }];
+    expect(first.items[0]!.evidence).toEqual([
+      expect.objectContaining({ status: 'passed', fingerprint: expect.any(String) }),
+    ]);
+    container
+      .workspace((await getPendingItem(changed.itemId)).workspaceId)
+      .tag.find((tag) => tag.tagId === changed.tagId)!.parameter = [{ type: 'template', key: 'html', value: 'otro' }];
     const report = await runQa('sitio');
     expect(report.items.map((item) => item.itemId)).toEqual([changed.itemId]);
     expect(report.items.map((item) => item.itemId)).not.toContain(same.itemId);
@@ -93,17 +108,30 @@ describe('lote', () => {
 
     const tested = [first, second].map((event) => event.itemId);
     expect(report.items.map((item) => item.itemId).sort()).toEqual([...tested].sort());
-    expect(report.items.map((item) => [item.status, item.attempts])).toEqual([['approved', 1], ['in_review', 1]]);
+    expect(report.items.map((item) => [item.status, item.attempts])).toEqual([
+      ['approved', 1],
+      ['in_review', 1],
+    ]);
     expect(suite).toHaveBeenCalledTimes(2);
-    expect(suite.mock.calls[0]![0]).toMatchObject({ baseUrl: 'https://sitio.test', environmentId: '2', authorizationCode: 'codigo-de-prueba' });
+    expect(suite.mock.calls[0]![0]).toMatchObject({
+      baseUrl: 'https://sitio.test',
+      environmentId: '2',
+      authorizationCode: 'codigo-de-prueba',
+    });
 
     expect(container.versions).toHaveLength(1);
-    expect(container.versions[0]).toMatchObject({ containerVersionId: report.containerVersionId, name: expect.stringMatching(/^agent-qa-/) });
+    expect(container.versions[0]).toMatchObject({
+      containerVersionId: report.containerVersionId,
+      name: expect.stringMatching(/^agent-qa-/),
+    });
     expect(container.liveVersionId).toBeNull();
     expect(fakeGtm.writes().filter((call) => /publish|setLatest/i.test(call))).toEqual([]);
 
     // Lo que ya estaba resuelto no cambia.
-    expect(await getPendingItem(approved.itemId)).toMatchObject({ qaStatus: 'approved', approvedFingerprint: 'huella' });
+    expect(await getPendingItem(approved.itemId)).toMatchObject({
+      qaStatus: 'approved',
+      approvedFingerprint: 'huella',
+    });
     expect((await getPendingItem(paused.itemId)).qaStatus).toBe('paused');
     expect(progress).toHaveBeenNthCalledWith(1, 0, 2, 'Creando la versión de prueba');
     expect(progress).toHaveBeenLastCalledWith(2, 2, 'QA terminado');
@@ -153,7 +181,12 @@ describe('lote', () => {
     await expect(runQa('sitio', { itemIds: [foreign.itemId] })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
 
     const old = await addEvent('sitio', container, 'Uno');
-    await registerPendingItem('sitio', container.workspace().workspaceId, { entityType: 'tag', entityId: old.tagId, entityName: 'Uno' }, { baseUrl: 'https://sitio.test', interactions: [], expectedEvent: 'evento' });
+    await registerPendingItem(
+      'sitio',
+      container.workspace().workspaceId,
+      { entityType: 'tag', entityId: old.tagId, entityName: 'Uno' },
+      { baseUrl: 'https://sitio.test', interactions: [], expectedEvent: 'evento' }
+    );
     await expect(runQa('sitio', { itemIds: [old.itemId] })).rejects.toThrow(/reemplazados.*Uno/);
     expect(container.versions).toEqual([]);
   });
@@ -189,7 +222,10 @@ describe('reintentos', () => {
     answer(NOT_FOUND);
     const report = await runQa('sitio');
     expect(suite).toHaveBeenCalledTimes(MAX_RETRIES_PER_ITEM * 2);
-    expect(report.items.map((item) => [item.status, item.attempts])).toEqual([['in_review', 3], ['in_review', 3]]);
+    expect(report.items.map((item) => [item.status, item.attempts])).toEqual([
+      ['in_review', 3],
+      ['in_review', 3],
+    ]);
     expect(report.items[0]!.reason).toMatch(/después de 3 intentos/);
   });
 
@@ -213,7 +249,9 @@ describe('cancelación', () => {
       controller.abort(new Error('cancelado'));
       return config.items.map((item) => result(item.itemId, error));
     });
-    await expect(runQa('sitio', { itemIds: [itemId, second.itemId] }, { signal: controller.signal })).rejects.toThrow('cancelado');
+    await expect(runQa('sitio', { itemIds: [itemId, second.itemId] }, { signal: controller.signal })).rejects.toThrow(
+      'cancelado'
+    );
     expect(closeAllQaSessions).toHaveBeenCalled();
     expect(suite).toHaveBeenCalledTimes(1);
     expect(await getPendingItem(itemId)).toMatchObject({ qaStatus: 'pending', lastQaResult: null });
@@ -237,7 +275,9 @@ describe('cancelación', () => {
 
   it('cancelada antes de empezar no crea ninguna versión', async () => {
     await addEvent('sitio', container, 'Uno');
-    await expect(runQa('sitio', {}, { signal: AbortSignal.abort(new Error('cancelado')) })).rejects.toThrow('cancelado');
+    await expect(runQa('sitio', {}, { signal: AbortSignal.abort(new Error('cancelado')) })).rejects.toThrow(
+      'cancelado'
+    );
     expect(container.versions).toEqual([]);
   });
 
@@ -262,25 +302,35 @@ describe('prueba cruzada entre contenedores', () => {
       mechanism: 'dataLayer',
     });
 
-  it.each(['emisor', 'receptor'])('pedida desde el %s, crea una versión en cada contenedor y resuelve los dos lados', async (side) => {
-    const other = await registerTestProperty('otro');
-    const emitter = await addEvent('sitio', container, 'Emite');
-    const receiver = await addEvent('otro', other, 'Recibe');
-    await contract(['sitio', emitter.itemId], ['otro', receiver.itemId]);
-    paired.mockImplementation(async (config) => [result(config.emitter.itemId), result(config.receiver.itemId)]);
+  it.each(['emisor', 'receptor'])(
+    'pedida desde el %s, crea una versión en cada contenedor y resuelve los dos lados',
+    async (side) => {
+      const other = await registerTestProperty('otro');
+      const emitter = await addEvent('sitio', container, 'Emite');
+      const receiver = await addEvent('otro', other, 'Recibe');
+      await contract(['sitio', emitter.itemId], ['otro', receiver.itemId]);
+      paired.mockImplementation(async (config) => [result(config.emitter.itemId), result(config.receiver.itemId)]);
 
-    const report = await runQa(side === 'emisor' ? 'sitio' : 'otro');
+      const report = await runQa(side === 'emisor' ? 'sitio' : 'otro');
 
-    const sides = [{ itemId: emitter.itemId, propertyAlias: 'sitio', status: 'approved' }, { itemId: receiver.itemId, propertyAlias: 'otro', status: 'approved' }];
-    expect(report.items).toMatchObject(side === 'emisor' ? sides : [...sides].reverse());
-    expect(suite).not.toHaveBeenCalled();
-    expect(paired).toHaveBeenCalledTimes(1);
-    const config = paired.mock.calls[0]![0];
-    expect([config.emitter.itemId, config.receiver.itemId]).toEqual([emitter.itemId, receiver.itemId]);
-    expect(Object.keys(config.containerConfigs).sort()).toEqual([container.publicId, other.publicId].sort());
-    expect([container.versions.length, other.versions.length]).toEqual([1, 1]);
-    for (const { itemId } of [emitter, receiver]) expect(await getPendingItem(itemId)).toMatchObject({ qaStatus: 'approved', approvedFingerprint: expect.any(String) });
-  });
+      const sides = [
+        { itemId: emitter.itemId, propertyAlias: 'sitio', status: 'approved' },
+        { itemId: receiver.itemId, propertyAlias: 'otro', status: 'approved' },
+      ];
+      expect(report.items).toMatchObject(side === 'emisor' ? sides : [...sides].reverse());
+      expect(suite).not.toHaveBeenCalled();
+      expect(paired).toHaveBeenCalledTimes(1);
+      const config = paired.mock.calls[0]![0];
+      expect([config.emitter.itemId, config.receiver.itemId]).toEqual([emitter.itemId, receiver.itemId]);
+      expect(Object.keys(config.containerConfigs).sort()).toEqual([container.publicId, other.publicId].sort());
+      expect([container.versions.length, other.versions.length]).toEqual([1, 1]);
+      for (const { itemId } of [emitter, receiver])
+        expect(await getPendingItem(itemId)).toMatchObject({
+          qaStatus: 'approved',
+          approvedFingerprint: expect.any(String),
+        });
+    }
+  );
 
   async function crossed() {
     const other = await registerTestProperty('otro');
@@ -293,29 +343,55 @@ describe('prueba cruzada entre contenedores', () => {
   it('un fallo pasajero solo en la pareja repite la prueba de los dos', async () => {
     const { emitter, receiver } = await crossed();
     paired
-      .mockImplementationOnce(async (config) => [result(config.emitter.itemId), result(config.receiver.itemId, NOT_FOUND)])
+      .mockImplementationOnce(async (config) => [
+        result(config.emitter.itemId),
+        result(config.receiver.itemId, NOT_FOUND),
+      ])
       .mockImplementation(async (config) => [result(config.emitter.itemId), result(config.receiver.itemId)]);
     const { items } = await runQa('sitio');
     expect(paired).toHaveBeenCalledTimes(2);
-    expect(items).toMatchObject([{ itemId: emitter.itemId, status: 'approved', attempts: 2 }, { itemId: receiver.itemId, status: 'approved', attempts: 2 }]);
+    expect(items).toMatchObject([
+      { itemId: emitter.itemId, status: 'approved', attempts: 2 },
+      { itemId: receiver.itemId, status: 'approved', attempts: 2 },
+    ]);
   });
 
   it('si la pareja no se recupera, sale en el reporte con su motivo y nunca queda sin resultado', async () => {
     const { receiver } = await crossed();
-    paired.mockImplementation(async (config) => [result(config.emitter.itemId), result(config.receiver.itemId, NOT_FOUND)]);
+    paired.mockImplementation(async (config) => [
+      result(config.emitter.itemId),
+      result(config.receiver.itemId, NOT_FOUND),
+    ]);
     const { items } = await runQa('sitio');
     expect(paired).toHaveBeenCalledTimes(MAX_RETRIES_PER_ITEM);
-    expect(items).toMatchObject([{ status: 'approved' }, { itemId: receiver.itemId, propertyAlias: 'otro', status: 'in_review', reason: expect.stringMatching(/después de 3 intentos/) }]);
+    expect(items).toMatchObject([
+      { status: 'approved' },
+      {
+        itemId: receiver.itemId,
+        propertyAlias: 'otro',
+        status: 'in_review',
+        reason: expect.stringMatching(/después de 3 intentos/),
+      },
+    ]);
     expect((await getPendingItem(receiver.itemId)).qaStatus).toBe('in_review');
   });
 
   it('cada lado muestra el resultado del último intento, no uno anterior', async () => {
     const { emitter } = await crossed();
     paired
-      .mockImplementationOnce(async (config) => [result(config.emitter.itemId), result(config.receiver.itemId, NOT_FOUND)])
-      .mockImplementation(async (config) => [result(config.emitter.itemId, 'Un parámetro llegó sin valor'), result(config.receiver.itemId)]);
+      .mockImplementationOnce(async (config) => [
+        result(config.emitter.itemId),
+        result(config.receiver.itemId, NOT_FOUND),
+      ])
+      .mockImplementation(async (config) => [
+        result(config.emitter.itemId, 'Un parámetro llegó sin valor'),
+        result(config.receiver.itemId),
+      ]);
     const { items } = await runQa('sitio');
-    expect(items).toMatchObject([{ itemId: emitter.itemId, status: 'in_review', reason: expect.stringMatching(/vacío/) }, { status: 'approved' }]);
+    expect(items).toMatchObject([
+      { itemId: emitter.itemId, status: 'in_review', reason: expect.stringMatching(/vacío/) },
+      { status: 'approved' },
+    ]);
     expect((await getPendingItem(emitter.itemId)).approvedFingerprint).toBeNull();
   });
 
@@ -341,7 +417,8 @@ describe('prueba cruzada entre contenedores', () => {
       return [result(config.emitter.itemId, BLOCKED), result(config.receiver.itemId, BLOCKED)];
     });
     await expect(runQa('sitio', {}, { signal: controller.signal })).rejects.toThrow('cancelado');
-    for (const { itemId } of [emitter, receiver]) expect(await getPendingItem(itemId)).toMatchObject({ qaStatus: 'pending', lastQaResult: null });
+    for (const { itemId } of [emitter, receiver])
+      expect(await getPendingItem(itemId)).toMatchObject({ qaStatus: 'pending', lastQaResult: null });
   });
 });
 
@@ -370,7 +447,9 @@ describe('aprobación a mano', () => {
     const tag = container.workspace().tag.find((item) => item.tagId === tagId)!;
     expect((await describeBlockedItem('sitio', itemId)).summary).toMatch(/Evento: .*Tipo de tag: .*Página: /s);
     tag.parameter = [{ type: 'template', key: 'eventName', value: 'otro_evento' }];
-    await expect(approveBlockedItem('sitio', itemId, 'Comprobado', 'persona@ejemplo.com')).rejects.toThrow(/cambió después de la prueba/);
+    await expect(approveBlockedItem('sitio', itemId, 'Comprobado', 'persona@ejemplo.com')).rejects.toThrow(
+      /cambió después de la prueba/
+    );
     expect((await getPendingItem(itemId)).qaStatus).toBe('manual_required');
   });
 
@@ -378,7 +457,11 @@ describe('aprobación a mano', () => {
     const { itemId } = await blocked();
     await approveBlockedItem('sitio', itemId, 'Comprobado', 'persona@ejemplo.com');
     await runQa('sitio', { itemIds: [itemId] });
-    expect(await getPendingItem(itemId)).toMatchObject({ qaStatus: 'manual_required', manualApprovalNote: null, manualApprovedBy: null });
+    expect(await getPendingItem(itemId)).toMatchObject({
+      qaStatus: 'manual_required',
+      manualApprovalNote: null,
+      manualApprovedBy: null,
+    });
   });
 
   it('no acepta un evento que falló, uno sin probar, uno ajeno ni una nota vacía', async () => {
@@ -388,16 +471,22 @@ describe('aprobación a mano', () => {
     await expect(approveBlockedItem('otro', itemId, 'nota', 'persona@ejemplo.com')).rejects.toThrow(/no pertenece/);
 
     const untested = await addEvent('sitio', container, 'Sin probar');
-    await expect(approveBlockedItem('sitio', untested.itemId, 'nota', 'persona@ejemplo.com')).rejects.toThrow(/Solo se aprueba a mano/);
+    await expect(approveBlockedItem('sitio', untested.itemId, 'nota', 'persona@ejemplo.com')).rejects.toThrow(
+      /Solo se aprueba a mano/
+    );
     await updatePendingItemQaResult(untested.itemId, 'in_review', null);
-    await expect(approveBlockedItem('sitio', untested.itemId, 'nota', 'persona@ejemplo.com')).rejects.toThrow(/Solo se aprueba a mano/);
+    await expect(approveBlockedItem('sitio', untested.itemId, 'nota', 'persona@ejemplo.com')).rejects.toThrow(
+      /Solo se aprueba a mano/
+    );
     expect((await getPendingItem(itemId)).qaStatus).toBe('manual_required');
   });
 
   it('no aprueba un tag que ya no existe', async () => {
     const { itemId } = await blocked();
     container.workspace().tag = [];
-    await expect(approveBlockedItem('sitio', itemId, 'nota', 'persona@ejemplo.com')).rejects.toMatchObject({ code: 'GTM_NOT_FOUND' });
+    await expect(approveBlockedItem('sitio', itemId, 'nota', 'persona@ejemplo.com')).rejects.toMatchObject({
+      code: 'GTM_NOT_FOUND',
+    });
     expect((await getPendingItem(itemId)).qaStatus).toBe('manual_required');
   });
 });
@@ -419,8 +508,12 @@ describe('distribuidor de un evento que el constructor todavía no publicó', ()
 
     const { items } = await runQa('otro');
 
-    expect(Object.keys(suite.mock.calls[0]![0].containerConfigs!).sort()).toEqual([container.publicId, other.publicId].sort());
-    expect(items).toMatchObject([{ itemId: receiver.itemId, status: 'approved', reason: expect.stringMatching(/«sitio»/) }]);
+    expect(Object.keys(suite.mock.calls[0]![0].containerConfigs!).sort()).toEqual(
+      [container.publicId, other.publicId].sort()
+    );
+    expect(items).toMatchObject([
+      { itemId: receiver.itemId, status: 'approved', reason: expect.stringMatching(/«sitio»/) },
+    ]);
     expect([container.versions.length, other.versions.length]).toEqual([2, 1]);
     expect((await getPendingItem(builder.itemId)).qaStatus).toBe('approved');
     expect(container.liveVersionId).toBeNull();
@@ -436,7 +529,9 @@ describe('distribuidor de un evento que el constructor todavía no publicó', ()
 
     expect(Object.keys(suite.mock.calls[0]![0].containerConfigs!)).toEqual([other.publicId]);
     expect(suite).toHaveBeenCalledTimes(1);
-    expect(items).toMatchObject([{ status: 'in_review', reason: expect.stringMatching(/prueba primero/i), evidence: [{ status: 'not_run' }] }]);
+    expect(items).toMatchObject([
+      { status: 'in_review', reason: expect.stringMatching(/prueba primero/i), evidence: [{ status: 'not_run' }] },
+    ]);
     expect(container.versions).toHaveLength(0);
   });
 

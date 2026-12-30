@@ -110,7 +110,9 @@ export function findInstalledTemplate(
 /** Con una revisión fijada en el catálogo, solo se usa ese código: es el que se revisó. */
 export function assertPinnedRevision(template: ContainerTemplateInfo, sha: string | undefined): void {
   if (!sha || (template.gallerySha === sha && !template.modified)) return;
-  const found = template.modified ? 'con cambios hechos a mano' : `con otra revisión (${template.gallerySha ?? 'desconocida'})`;
+  const found = template.modified
+    ? 'con cambios hechos a mano'
+    : `con otra revisión (${template.gallerySha ?? 'desconocida'})`;
   throw new AppError(
     'VALIDATION_ERROR',
     `La plantilla "${template.name}" ya está en el contenedor ${found} y el plugin solo usa la revisión ${sha}, así que no se usó. Si ningún tag depende de ella, la persona puede borrarla en Google Tag Manager; al repetir la instalación se agrega la correcta.`

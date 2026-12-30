@@ -39,30 +39,22 @@ export async function setTagPlacementPolicy(
     const seen = new Set<string>();
     for (const [index, pair] of pairs.entries()) {
       if (!pair.customHtmlProperty || !pair.listenerProperty) {
-        throw new AppError(
-          'VALIDATION_ERROR',
-          `Al par ${index + 1} le falta una de sus dos propiedades.`
-        );
+        throw new AppError('VALIDATION_ERROR', `Al par ${index + 1} le falta una de sus dos propiedades.`);
       }
       if (pair.customHtmlProperty === pair.listenerProperty) {
-        throw new AppError(
-          'VALIDATION_ERROR',
-          `En el par ${index + 1}, las dos propiedades tienen que ser distintas.`
-        );
+        throw new AppError('VALIDATION_ERROR', `En el par ${index + 1}, las dos propiedades tienen que ser distintas.`);
       }
       for (const alias of [pair.customHtmlProperty, pair.listenerProperty]) {
         if (seen.has(alias)) {
-          throw new AppError(
-            'VALIDATION_ERROR',
-            'Una propiedad no puede repetirse entre pares.'
-          );
+          throw new AppError('VALIDATION_ERROR', 'Una propiedad no puede repetirse entre pares.');
         }
         seen.add(alias);
       }
     }
   }
 
-  for (const alias of pairs.flatMap((pair) => [pair.customHtmlProperty, pair.listenerProperty])) await getContainerRole(alias);
+  for (const alias of pairs.flatMap((pair) => [pair.customHtmlProperty, pair.listenerProperty]))
+    await getContainerRole(alias);
   updateState((state) => {
     state.tagPlacement = { mode: input.mode, pairs };
   });

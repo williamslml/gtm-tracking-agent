@@ -21,7 +21,8 @@ let head = '';
 
 beforeAll(async () => {
   site = await localServer((request, response) => {
-    if (request.url === '/js/tracking-sdk.js') return void response.writeHead(200, { 'content-type': 'application/javascript' }).end(sdk);
+    if (request.url === '/js/tracking-sdk.js')
+      return void response.writeHead(200, { 'content-type': 'application/javascript' }).end(sdk);
     response.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><head>${head}</head><body></body>`);
   });
 });
@@ -36,16 +37,28 @@ const detect = (html: string) => {
 };
 
 it('reconoce el mismo SDK como archivo del sitio o dentro de su propio código', async () => {
-  expect(await detect('<script src="/js/tracking-sdk.js"></script>')).toMatchObject({ state: 'same-sdk', version, url: `http://public.test:${site.port}/js/tracking-sdk.js` });
-  expect(await detect(`<script>${sdk.replaceAll('</script', '<\\/script')}</script>`)).toMatchObject({ state: 'same-sdk', version, url: null });
+  expect(await detect('<script src="/js/tracking-sdk.js"></script>')).toMatchObject({
+    state: 'same-sdk',
+    version,
+    url: `http://public.test:${site.port}/js/tracking-sdk.js`,
+  });
+  expect(await detect(`<script>${sdk.replaceAll('</script', '<\\/script')}</script>`)).toMatchObject({
+    state: 'same-sdk',
+    version,
+    url: null,
+  });
   expect(shared.openLaunches()).toBe(0);
 });
 
 it('avisa si otra herramienta ya usa window.tracker', async () => {
-  expect(await detect('<script>window.tracker={send(){}}</script>')).toMatchObject({ state: 'name-taken', version: null });
+  expect(await detect('<script>window.tracker={send(){}}</script>')).toMatchObject({
+    state: 'name-taken',
+    version: null,
+  });
 });
 
 it('sin este SDK muestra los eventos que el sitio envía solo, sin los de GTM ni repetidos', async () => {
-  const layer = "<script>window.dataLayer=[{event:'gtm.js'},{event:'login_ok'},{event:'login_ok'},{user:1},null,{event:3}]</script>";
+  const layer =
+    "<script>window.dataLayer=[{event:'gtm.js'},{event:'login_ok'},{event:'login_ok'},{user:1},null,{event:3}]</script>";
   expect(await detect(layer)).toEqual({ state: 'none', version: null, url: null, dataLayerEvents: ['login_ok'] });
 });

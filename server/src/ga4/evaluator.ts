@@ -17,7 +17,10 @@ export interface EventBaseline {
 export const baselineOf = (counts: number[]): EventBaseline | null =>
   counts.length === 0 ? null : { median: median(counts), mad: medianAbsoluteDeviation(counts), n: counts.length };
 
-export function evaluateEventHealth(count: number, baseline: EventBaseline | null): { status: EventHealth; anomalousRise: boolean } {
+export function evaluateEventHealth(
+  count: number,
+  baseline: EventBaseline | null
+): { status: EventHealth; anomalousRise: boolean } {
   if (!baseline || baseline.n < BASELINE_PERIODS) return { status: 'no_data', anomalousRise: false };
   const madFloor = Math.max(baseline.mad, baseline.median * MIN_MAD_FLOOR_RATIO, 0.01);
   const degradedThreshold = baseline.median - DEGRADED_MAD_MULTIPLIER * madFloor;

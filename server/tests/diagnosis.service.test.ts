@@ -1,7 +1,10 @@
 /** Diagnóstico: cada problema dice qué hacer y ninguno impide ver los demás. */
 import { beforeEach, expect, it, vi } from 'vitest';
 
-vi.mock('../src/browser/sessions.js', async (original) => ({ ...(await original<object>()), defaultLauncher: vi.fn() }));
+vi.mock('../src/browser/sessions.js', async (original) => ({
+  ...(await original<object>()),
+  defaultLauncher: vi.fn(),
+}));
 
 import { defaultLauncher } from '../src/browser/sessions.js';
 import { diagnose } from '../src/diagnosis/service.js';
@@ -12,14 +15,17 @@ const launch = vi.mocked(defaultLauncher);
 const byName = async () => Object.fromEntries((await diagnose()).checks.map((item) => [item.name, item]));
 
 beforeEach(() => {
-  launch.mockReset().mockResolvedValue({ version: () => '1.2', contexts: () => [], close: async () => undefined } as never);
+  launch
+    .mockReset()
+    .mockResolvedValue({ version: () => '1.2', contexts: () => [], close: async () => undefined } as never);
 });
 
 it('un equipo listo y sin conectar dice qué falta', async () => {
   const checks = await byName();
   expect(checks.Navegador).toMatchObject({ ok: true, detail: 'Disponible (1.2)' });
   expect(checks['Carpeta de datos']!.ok).toBe(true);
-  for (const name of ['Tag Manager', 'Analytics']) expect(checks[name]).toMatchObject({ ok: false, detail: expect.stringContaining('gtm_connect') });
+  for (const name of ['Tag Manager', 'Analytics'])
+    expect(checks[name]).toMatchObject({ ok: false, detail: expect.stringContaining('gtm_connect') });
   expect((await diagnose()).ok).toBe(false);
 });
 

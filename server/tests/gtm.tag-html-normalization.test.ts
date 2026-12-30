@@ -1,7 +1,12 @@
 /** El JavaScript sin envoltorio quedaría como texto inerte en GTM: se envuelve en `<script>` sin cambiar el contenido. */
 import { describe, it, expect } from 'vitest';
 
-import { tagConfigToPayload, mergeTagPatch, ensureScriptWrappedHtml, TRACKING_SDK_INSTALL_MARKER } from '../src/gtm/mappers.js';
+import {
+  tagConfigToPayload,
+  mergeTagPatch,
+  ensureScriptWrappedHtml,
+  TRACKING_SDK_INSTALL_MARKER,
+} from '../src/gtm/mappers.js';
 
 const EVENT_JS = "(function() {\n  window.tracker.registerEvent({ id: 'x' });\n})();";
 
@@ -100,7 +105,9 @@ describe('mergeTagPatch', () => {
 
   it('envuelve el html cuando el patch reemplaza los parámetros', () => {
     const merged = mergeTagPatch(current, {
-      parameter: [{ type: 'template', key: 'html', value: "(function() { window.tracker.registerEvent({ id: 'x' }); })();" }],
+      parameter: [
+        { type: 'template', key: 'html', value: "(function() { window.tracker.registerEvent({ id: 'x' }); })();" },
+      ],
     });
     expectWrappedEventTag(merged.parameter?.[0].value);
   });

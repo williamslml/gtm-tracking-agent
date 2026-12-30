@@ -27,17 +27,28 @@ beforeEach(() => {
       return {
         rowCount: rows.length,
         dimensionHeaders: dimensions.map((name) => ({ name })),
-        rows: rows.map(([host, name, count]) => ({ dimensionValues: [{ value: host }, { value: name }], metricValues: [{ value: String(count) }] })),
+        rows: rows.map(([host, name, count]) => ({
+          dimensionValues: [{ value: host }, { value: name }],
+          metricValues: [{ value: String(count) }],
+        })),
       };
     },
   });
   const snapshot = async () => ({
     syncedAt: '2026-12-28T00:00:00.000Z',
-    gtm: [{ accountId: '100', name: 'Agencia', containers: fakeGtm.containers.map(({ containerId, publicId, name }) => ({ containerId, publicId, name })) }],
+    gtm: [
+      {
+        accountId: '100',
+        name: 'Agencia',
+        containers: fakeGtm.containers.map(({ containerId, publicId, name }) => ({ containerId, publicId, name })),
+      },
+    ],
     ga4: [{ accountId: '9', name: 'Analytics', properties: [{ propertyId: '300000001', name: 'Tienda GA4' }] }],
   });
   vi.spyOn(googleSync, 'snapshot').mockImplementation(snapshot);
-  vi.spyOn(googleSync, 'sync').mockImplementation(async () => ({ snapshot: await snapshot() }) as Awaited<ReturnType<typeof googleSync.sync>>);
+  vi.spyOn(googleSync, 'sync').mockImplementation(
+    async () => ({ snapshot: await snapshot() }) as Awaited<ReturnType<typeof googleSync.sync>>
+  );
 });
 afterEach(() => {
   setGa4ApiForTests(null);
@@ -50,23 +61,40 @@ function unregistered(options: { host?: string; measurementId?: string } = {}): 
   const trigger = container.addTrigger({
     name: 'En su web',
     type: 'pageview',
-    ...(options.host ? { filter: [{ type: 'equals', parameter: [{ key: 'arg0', value: '{{Page Hostname}}' }, { key: 'arg1', value: options.host }] }] } : {}),
+    ...(options.host
+      ? {
+          filter: [
+            {
+              type: 'equals',
+              parameter: [
+                { key: 'arg0', value: '{{Page Hostname}}' },
+                { key: 'arg1', value: options.host },
+              ],
+            },
+          ],
+        }
+      : {}),
   });
   const tag = ga4Event('a_b');
-  if (options.measurementId) tag.parameter!.push({ type: 'template', key: 'measurementIdOverride', value: options.measurementId });
+  if (options.measurementId)
+    tag.parameter!.push({ type: 'template', key: 'measurementIdOverride', value: options.measurementId });
   container.addTag({ ...tag, name: 'GA4 - a_b', firingTriggerId: [trigger.triggerId!] });
   container.publishWorkspace();
   return container;
 }
 const ref = (container: FakeContainer) => ({ accountId: container.accountId, containerId: container.containerId });
-const readContainers = () => [...new Set(fakeGtm.calls.filter((call) => call.tool === 'gtm_version_read').map((call) => call.args.containerId))];
+const readContainers = () => [
+  ...new Set(fakeGtm.calls.filter((call) => call.tool === 'gtm_version_read').map((call) => call.args.containerId)),
+];
 
 describe('las webs de contenedores sin registrar', () => {
   it('primero lo que muestra el contenedor; lee solo los indicados y no registra nada', async () => {
     const mine = unregistered({ host: 'tienda.com' });
     unregistered({ host: 'ajena.com' });
     const found = await findContainerSites('Cliente', [ref(mine)]);
-    expect(found.containers).toMatchObject([{ containerId: mine.containerId, source: 'container', hosts: ['tienda.com'] }]);
+    expect(found.containers).toMatchObject([
+      { containerId: mine.containerId, source: 'container', hosts: ['tienda.com'] },
+    ]);
     expect(readContainers()).toEqual([mine.containerId]);
     expect(reports).toEqual([]);
     expect(await listProperties()).toEqual([]);
@@ -75,10 +103,19 @@ describe('las webs de contenedores sin registrar', () => {
 
   it('si el contenedor no lo dice, los hosts de producción de la única GA4 indicada', async () => {
     const mine = unregistered({ measurementId: 'G-ABC1234' });
-    ga4Rows['300000001'] = [['tienda.com', 'a_b', 9], ['staging.tienda.com', 'a_b', 50], ['localhost', 'a_b', 3], ['ayuda.tienda.com', 'a_b', 1]];
+    ga4Rows['300000001'] = [
+      ['tienda.com', 'a_b', 9],
+      ['staging.tienda.com', 'a_b', 50],
+      ['localhost', 'a_b', 3],
+      ['ayuda.tienda.com', 'a_b', 1],
+    ];
     const found = await findContainerSites('Cliente', [ref(mine)], ['300000001']);
-    expect(found.containers).toMatchObject([{ source: 'ga4', hosts: ['tienda.com', 'ayuda.tienda.com'], measurementIds: ['G-ABC1234'] }]);
-    expect(found.ga4).toEqual([{ propertyId: '300000001', name: 'Tienda GA4', hosts: ['tienda.com', 'ayuda.tienda.com'] }]);
+    expect(found.containers).toMatchObject([
+      { source: 'ga4', hosts: ['tienda.com', 'ayuda.tienda.com'], measurementIds: ['G-ABC1234'] },
+    ]);
+    expect(found.ga4).toEqual([
+      { propertyId: '300000001', name: 'Tienda GA4', hosts: ['tienda.com', 'ayuda.tienda.com'] },
+    ]);
   });
 
   it('con ID de medición distintos no reparte los hosts de GA4: quedan aparte', async () => {
@@ -86,7 +123,10 @@ describe('las webs de contenedores sin registrar', () => {
     const two = unregistered({ measurementId: 'G-XYZ9876' });
     ga4Rows['300000001'] = [['tienda.com', 'a_b', 9]];
     const found = await findContainerSites('Cliente', [ref(one), ref(two)], ['300000001']);
-    expect(found.containers.map((item) => [item.source, item.hosts])).toEqual([['missing', []], ['missing', []]]);
+    expect(found.containers.map((item) => [item.source, item.hosts])).toEqual([
+      ['missing', []],
+      ['missing', []],
+    ]);
     expect(found.ga4[0]!.hosts).toEqual(['tienda.com']);
   });
 

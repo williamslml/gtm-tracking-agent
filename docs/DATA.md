@@ -3,7 +3,7 @@
 No hay base de datos. Cada dato vive en un solo lugar.
 
 | Dato | Dónde | Por qué ahí |
-|---|---|---|
+| --- | --- | --- |
 | Lo publicado, versiones y catálogo | GTM, leído en cada consulta | Una copia se desactualiza cuando alguien cambia algo en GTM. `catalog.md` es para leer: el plugin nunca decide con él. |
 | Métricas | GA4, leído en cada consulta | GA4 corrige sus datos hasta 48 horas después. |
 | Propiedades, roles, Knowledge, catálogo, eventos vigilados e informes | Notas `.md` en la carpeta elegida | Se leen, se editan y se comparten sin el plugin. |
@@ -15,7 +15,7 @@ No hay base de datos. Cada dato vive en un solo lugar.
 Claude Code la asigna: `%USERPROFILE%\.claude\plugins\data\gtm-tracking-gtm-tracking-agent`. El servidor la recibe en `GTM_AGENT_DATA_DIR`.
 
 | Archivo | Contenido |
-|---|---|
+| --- | --- |
 | `state.json` | Estado local (abajo). |
 | `google.enc` | Tokens de Stape y lista de cuentas, cifrados con AES-256-GCM. |
 | `credentials.key` | Llave de ese cifrado, protegida por Windows (DPAPI) para tu usuario. No sirve en otro equipo ni con otro usuario. |
@@ -28,7 +28,7 @@ Claude Code la asigna: `%USERPROFILE%\.claude\plugins\data\gtm-tracking-gtm-trac
 Se escribe completo y de una vez, con turno entre procesos.
 
 | Campo | Contenido |
-|---|---|
+| --- | --- |
 | `version` | `1`. |
 | `notesFolder` | Carpeta de notas elegida. |
 | `clientAccounts` | Con qué cuenta de Google se trabaja cada cliente en este equipo. Se anota al registrar sus propiedades, al ver sus contenedores con la cuenta conectada y al confirmar la primera escritura. Nunca va a las notas. |
@@ -99,7 +99,7 @@ Una sección por propiedad:
 | Zona horaria | America/Lima |
 ```
 
-También admite Descripción, Rutas, Recibe eventos de, ID de medición y Otras propiedades de GA4 (cada una como `300000001 G-XXXXXXXXXX`). Las listas se separan con ` · `. El nombre de la propiedad es único entre todos los clientes, tiene hasta 60 caracteres y no lleva `#`, `|`, `·`, `,` ni `;`.
+También admite Descripción, Rutas, Recibe eventos de, ID de medición y Otras propiedades de GA4 (cada una como `300000001 G-XXXXXXXXXX`). Las listas se separan con `·`. El nombre de la propiedad es único entre todos los clientes, tiene hasta 60 caracteres y no lleva `#`, `|`, `·`, `,` ni `;`.
 
 Puedes editarlo a mano. Si cambias el contenedor o los roles, el plugin vuelve a pedir la confirmación antes de escribir en GTM.
 
@@ -122,7 +122,7 @@ Cómo etiqueta el cliente. La escribe `gtm_save_conventions` y el plugin la sigu
 Las secciones del cliente terminan en `· cliente`, que ningún nombre de propiedad puede usar:
 
 | Sección | Columnas | Quién la escribe |
-|---|---|---|
+| --- | --- | --- |
 | `Común · cliente` | `Aspecto \| Lo que usa` | Generada. Se quita si ya no hay nada común. |
 | `Conflictos · cliente` | `Qué \| Detalle` | Generada. |
 | `Análisis · cliente` | `Dato \| Valor`: fecha, período, propiedades leídas, hosts y contenedores sin registrar | Generada. Con ella se avisa que conviene volver a aprender. |

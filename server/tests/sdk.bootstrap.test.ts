@@ -112,7 +112,9 @@ describe('SDK - bootstrap agnostico de instalacion', () => {
     await page.click('#go');
 
     const eventNames = await page.evaluate(() =>
-      (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_name)
+      (window as any).dataLayer
+        .filter((entry: any) => entry.event === 'custom.track')
+        .map((entry: any) => entry.event_name)
     );
 
     expect(eventNames).toEqual(['click_hero']);
@@ -161,7 +163,9 @@ describe('SDK - bootstrap agnostico de instalacion', () => {
     await page.click('#go');
 
     const eventNames = await page.evaluate(() =>
-      (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_name)
+      (window as any).dataLayer
+        .filter((entry: any) => entry.event === 'custom.track')
+        .map((entry: any) => entry.event_name)
     );
 
     expect(eventNames).toEqual(['click_go']);
@@ -179,7 +183,10 @@ describe('SDK - bootstrap agnostico de instalacion', () => {
       (url) => url.pathname !== PAGE_PATH,
       async (route) => {
         pedidos.push(route.request().url());
-        await route.fulfill({ contentType: 'application/javascript; charset=utf-8', body: readFileSync(SDK_PATH, 'utf8') });
+        await route.fulfill({
+          contentType: 'application/javascript; charset=utf-8',
+          body: readFileSync(SDK_PATH, 'utf8'),
+        });
       }
     );
 
@@ -210,8 +217,7 @@ describe('SDK - bootstrap agnostico de instalacion', () => {
       w.tracker = w.tracker || {
         registerEvent: (cfg: unknown) => w.trackerQueue.push(['register', cfg]),
         track: (name: string, data: unknown) => w.trackerQueue.push(['track', name, data]),
-        ecommerce: (name: string, data: unknown, eco: unknown) =>
-          w.trackerQueue.push(['ecommerce', name, data, eco]),
+        ecommerce: (name: string, data: unknown, eco: unknown) => w.trackerQueue.push(['ecommerce', name, data, eco]),
       };
 
       w.__stubWasInPlace = typeof w.tracker.registerEvent === 'function';
@@ -255,7 +261,9 @@ describe('SDK - bootstrap agnostico de instalacion', () => {
 
     await page.click('#go');
     const eventNames = await page.evaluate(() =>
-      (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_name)
+      (window as any).dataLayer
+        .filter((entry: any) => entry.event === 'custom.track')
+        .map((entry: any) => entry.event_name)
     );
     expect(eventNames).toEqual(['vista_inicial', 'click_de_la_cola']);
 
@@ -274,7 +282,9 @@ describe('SDK - bootstrap agnostico de instalacion', () => {
     expect(postBoot).toEqual({ registerEvent: 'function', track: 'function', ecommerce: 'function' });
 
     const postBootNames = await page.evaluate(() =>
-      (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_name)
+      (window as any).dataLayer
+        .filter((entry: any) => entry.event === 'custom.track')
+        .map((entry: any) => entry.event_name)
     );
     expect(postBootNames).toEqual(['vista_inicial', 'click_de_la_cola', 'post_arranque']);
 

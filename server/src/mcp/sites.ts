@@ -16,9 +16,10 @@ async function ownHosts(): Promise<string[]> {
   const properties = await listProperties();
   const aliases = new Set(properties.map((property) => property.alias));
   const scopes = (await listContainerRoles()).filter((record) => aliases.has(record.propertyAlias));
-  return [...properties.map((property) => normalizeHost(property.baseUrl)), ...scopes.map((record) => record.scope.host?.replace(/^\*\./, ''))].filter(
-    (host): host is string => Boolean(host)
-  );
+  return [
+    ...properties.map((property) => normalizeHost(property.baseUrl)),
+    ...scopes.map((record) => record.scope.host?.replace(/^\*\./, '')),
+  ].filter((host): host is string => Boolean(host));
 }
 
 /** Sin punto no hay subdominios: «com» no puede volver propio todo lo que termine así. */
@@ -29,7 +30,10 @@ export async function isOwnHost(host: string): Promise<boolean> {
 }
 
 /** Un `goto` se lee sin base, como lo hace el navegador: con ella, `https:otro.sitio` parecería propio. */
-export function visitedUrls(baseUrl: string, interactions: ReadonlyArray<{ type: string; url?: string }> = []): string[] {
+export function visitedUrls(
+  baseUrl: string,
+  interactions: ReadonlyArray<{ type: string; url?: string }> = []
+): string[] {
   return [baseUrl, ...interactions.flatMap((step) => (step.type === 'goto' && step.url ? [step.url] : []))];
 }
 
@@ -40,7 +44,8 @@ export async function confirmSites({ server, ask }: ToolContext, urls: readonly 
   for (const url of urls) {
     // Lo que no es una dirección lo rechaza después el navegador.
     const parsed = URL.parse(url);
-    if (parsed?.username || parsed?.password) throw new AppError('VALIDATION_ERROR', 'Una dirección con usuario o contraseña no se abre.');
+    if (parsed?.username || parsed?.password)
+      throw new AppError('VALIDATION_ERROR', 'Una dirección con usuario o contraseña no se abre.');
     const host = normalizeHost(parsed?.hostname);
     if (!parsed || !host || session.has(host) || own.some((known) => covers(known, host))) continue;
     if (!unknown.has(host)) unknown.set(host, parsed.href);
@@ -49,7 +54,9 @@ export async function confirmSites({ server, ask }: ToolContext, urls: readonly 
   const isOne = unknown.size === 1;
   await ask({
     message: [
-      isOne ? '¿Abrir un sitio que no es de tus propiedades?' : `¿Abrir ${unknown.size} sitios que no son de tus propiedades?`,
+      isOne
+        ? '¿Abrir un sitio que no es de tus propiedades?'
+        : `¿Abrir ${unknown.size} sitios que no son de tus propiedades?`,
       [...unknown].map(([host, url]) => `${host}: ${dialogText(url, 300)}`).join('\n'),
       'El navegador del plugin lo abrirá, y lo que va en la dirección le llega a ese sitio.',
     ].join('\n\n'),

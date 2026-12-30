@@ -79,10 +79,7 @@ export function matchPath(paths: readonly string[], pathname: string): string | 
 }
 
 /** Parámetros presentes que cumplen su regla (forma del valor). */
-export function matchParams(
-  params: Record<string, string>,
-  rules: Record<string, RegExp>
-): string[] {
+export function matchParams(params: Record<string, string>, rules: Record<string, RegExp>): string[] {
   const matched: string[] = [];
   for (const [key, rule] of Object.entries(rules)) {
     const value = params[key];

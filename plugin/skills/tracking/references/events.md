@@ -9,6 +9,7 @@
    4. La convención por defecto del plugin, en `defaults` de `gtm_get_knowledge` y en [generated/default-events.md](generated/default-events.md). Un clic en un botón es `button_click` con `section`, `sub_section` y `option`, no un nombre nuevo por botón.
 
    Crea un nombre nuevo solo si nada encaja. Sigue el estilo del cliente si tiene uno, y si no, el de la convención por defecto. Dilo al final y guárdalo con `gtm_save_knowledge_event` para que se reutilice.
+
 2. Sin convención del cliente, nombra en snake_case, en presente y por la acción: `plan_select`, no `clic_boton_azul`.
 3. Un evento describe una acción y los parámetros la detallan. Para saber qué producto se compró, usa un `purchase` con `item_id`, nunca un evento por producto.
 4. Si el pedido describe una secuencia («cuando intenta registrarse y cuando lo logra»), son dos eventos. No los mezcles.
@@ -65,6 +66,7 @@ El sitio carga el SDK una vez. Cada evento es un tag de Custom HTML que solo reg
    ```
 
    No agregues escuchas, esperas ni `dataLayer.push`. Lo que no se pueda expresar en la configuración es una limitación que se explica.
+
 4. Activa ese tag en Page View, en todas las páginas del alcance. Nunca en Initialization, que es donde se carga el SDK.
 5. Regístralo para el QA con `gtm_register_pending_item` ([testing.md](testing.md)).
 6. Crea o reutiliza el tag que envía el evento a su plataforma, y regístralo también. Un evento que nadie recibe no está terminado, salvo que la persona haya pedido solo eso.
@@ -73,9 +75,9 @@ El sitio carga el SDK una vez. Cada evento es un tag de Custom HTML que solo reg
 
 GA4 usa tags globales, no uno por evento. Hay como máximo dos por propiedad:
 
-| Tag | Trigger | Condición de `customEventFilter` |
-|---|---|---|
-| `GA4 - Custom - Global` | `Global - custom.track` | `{ variable: '_event', equalsValue: 'custom.track' }` |
+| Tag                        | Trigger                    | Condición de `customEventFilter`                         |
+| -------------------------- | -------------------------- | -------------------------------------------------------- |
+| `GA4 - Custom - Global`    | `Global - custom.track`    | `{ variable: '_event', equalsValue: 'custom.track' }`    |
 | `GA4 - Ecommerce - Global` | `Global - ecommerce.track` | `{ variable: '_event', equalsValue: 'ecommerce.track' }` |
 
 - Busca primero si existen. Si están, agrega solo la variable y el parámetro que falten.

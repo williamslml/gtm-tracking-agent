@@ -22,9 +22,7 @@ type Entry = { fingerprint: string; version: Record<string, unknown> };
 export function createVersionCache(persist: boolean): VersionCache {
   const memory = new Map<string, Entry>();
   const fileFor = (key: string): string | null =>
-    persist
-      ? dataPath('gtm-versions', `${createHash('sha256').update(key).digest('hex')}.json`)
-      : null;
+    persist ? dataPath('gtm-versions', `${createHash('sha256').update(key).digest('hex')}.json`) : null;
 
   return {
     async read(key, fingerprint) {

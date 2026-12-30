@@ -89,10 +89,7 @@ export async function resolvePublicAddresses(hostname: string): Promise<Array<{ 
   }
 
   if (addresses.length === 0 || addresses.some((entry) => isBlockedIp(entry.address, entry.family))) {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      `El dominio "${hostname}" resuelve a una dirección privada. No se admite.`
-    );
+    throw new AppError('VALIDATION_ERROR', `El dominio "${hostname}" resuelve a una dirección privada. No se admite.`);
   }
   return addresses;
 }
@@ -117,8 +114,7 @@ export async function assertPublicHttpUrl(rawUrl: string): Promise<void> {
 
   // `URL.hostname` devuelve un host IPv6 CON corchetes (`[::1]`) — `net.isIP`
   // espera la forma sin corchetes, hay que sacarlos antes de chequear.
-  const hostname = url.hostname.startsWith('[') && url.hostname.endsWith(']')
-    ? url.hostname.slice(1, -1)
-    : url.hostname;
+  const hostname =
+    url.hostname.startsWith('[') && url.hostname.endsWith(']') ? url.hostname.slice(1, -1) : url.hostname;
   await resolvePublicAddresses(hostname);
 }

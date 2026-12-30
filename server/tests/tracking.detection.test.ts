@@ -144,7 +144,9 @@ describe('providers (match + parse)', () => {
   });
 
   it('Meta: exige Pixel ID numérico y saca los parámetros custom (`cd[...]`)', () => {
-    const request = req({ url: 'https://www.facebook.com/tr?id=111222333444555&ev=Purchase&cd[value]=10&cd[currency]=USD' });
+    const request = req({
+      url: 'https://www.facebook.com/tr?id=111222333444555&ev=Purchase&cd[value]=10&cd[currency]=USD',
+    });
     const payload = parsePayload(request);
     const parsed = metaPixelProvider.parse(request, payload);
 
@@ -187,9 +189,17 @@ describe('providers (match + parse)', () => {
     const casos: Array<[string, string, string]> = [
       ['https://px.ads.linkedin.com/collect?pid=1234567&conversionId=9876543', 'linkedin', '9876543'],
       ['https://bat.bing.com/action/0?ti=123456789&ea=RegistroExitoso&ec=lead', 'bing_uet', 'RegistroExitoso'],
-      ['https://www.googleadservices.com/pagead/conversion/123456789/?label=AbCdEfGhIj&value=10&currency_code=USD', 'google_ads', 'AbCdEfGhIj'],
+      [
+        'https://www.googleadservices.com/pagead/conversion/123456789/?label=AbCdEfGhIj&value=10&currency_code=USD',
+        'google_ads',
+        'AbCdEfGhIj',
+      ],
       ['https://fls.doubleclick.net/activityi;src=1234567;type=conv;cat=lead;ord=9', 'floodlight', 'lead'],
-      ['https://analytics.twitter.com/i/adsct?txn_id=o1234&p_id=TwitterPurchase&tw_sale_amount=25', 'x_ads', 'TwitterPurchase'],
+      [
+        'https://analytics.twitter.com/i/adsct?txn_id=o1234&p_id=TwitterPurchase&tw_sale_amount=25',
+        'x_ads',
+        'TwitterPurchase',
+      ],
       ['https://www.clarity.ms/tag/abcdef1234', 'clarity', 'Library Load'],
     ];
 
@@ -274,9 +284,10 @@ describe('checkPlatformExpectations', () => {
     }) as TrackingHit;
 
   it('pasa cuando el hit coincide en plataforma, cuenta, evento y parámetros', () => {
-    const problems = checkPlatformExpectations([hit({})], [
-      { platform: 'ga4', accountId: 'G-PRUEBA0001', event: 'button_click', params: { section: 'home' } },
-    ]);
+    const problems = checkPlatformExpectations(
+      [hit({})],
+      [{ platform: 'ga4', accountId: 'G-PRUEBA0001', event: 'button_click', params: { section: 'home' } }]
+    );
 
     expect(problems).toEqual([]);
   });
@@ -286,20 +297,25 @@ describe('checkPlatformExpectations', () => {
   });
 
   it('avisa cuando el ID no coincide', () => {
-    const problems = checkPlatformExpectations([hit({ accountId: 'G-OTRO123456' })], [
-      { platform: 'ga4', accountId: 'G-PRUEBA0001' },
-    ]);
+    const problems = checkPlatformExpectations(
+      [hit({ accountId: 'G-OTRO123456' })],
+      [{ platform: 'ga4', accountId: 'G-PRUEBA0001' }]
+    );
 
     expect(problems[0]).toMatch(/con otro ID/);
   });
 
   it('distingue "el cuerpo quedó abortado" de "el evento no coincide"', () => {
-    const abortado = checkPlatformExpectations([hit({ bodyReadable: false, event: null, params: {} })], [
-      { platform: 'ga4', accountId: 'G-PRUEBA0001', event: 'button_click' },
-    ]);
+    const abortado = checkPlatformExpectations(
+      [hit({ bodyReadable: false, event: null, params: {} })],
+      [{ platform: 'ga4', accountId: 'G-PRUEBA0001', event: 'button_click' }]
+    );
     expect(abortado[0]).toMatch(/cuerpo quedó ILEGIBLE/);
 
-    const otroEvento = checkPlatformExpectations([hit({ event: 'otro_evento' })], [{ platform: 'ga4', event: 'button_click' }]);
+    const otroEvento = checkPlatformExpectations(
+      [hit({ event: 'otro_evento' })],
+      [{ platform: 'ga4', event: 'button_click' }]
+    );
     expect(otroEvento[0]).toMatch(/llegó con otro evento/);
   });
 });

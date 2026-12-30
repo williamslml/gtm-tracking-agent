@@ -146,7 +146,10 @@ describe('SDK - smartParse: conversión numérica sin asumir locale', () => {
     await page.click('#go');
 
     const eventData = await page.evaluate(
-      () => (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_data)[0]
+      () =>
+        (window as any).dataLayer
+          .filter((entry: any) => entry.event === 'custom.track')
+          .map((entry: any) => entry.event_data)[0]
     );
     await context.close();
     return eventData ?? {};

@@ -13,10 +13,22 @@ const google: StapeCall = async (_path, _server, tool, args = {}) => {
   if (tool === 'gtm_account_read') return { account: [{ accountId: '10', name: 'Cuenta' }] };
   if (tool === 'gtm_container_read') {
     return args.page === 1
-      ? { data: [{ containerId: '1', publicId: 'GTM-AAA', name: 'Web', usageContext: ['web'] }], pagination: { hasNextPage: true } }
-      : { data: [{ containerId: '2', publicId: 'GTM-BBB', name: 'Servidor', usageContext: ['server'] }], pagination: { hasNextPage: false } };
+      ? {
+          data: [{ containerId: '1', publicId: 'GTM-AAA', name: 'Web', usageContext: ['web'] }],
+          pagination: { hasNextPage: true },
+        }
+      : {
+          data: [{ containerId: '2', publicId: 'GTM-BBB', name: 'Servidor', usageContext: ['server'] }],
+          pagination: { hasNextPage: false },
+        };
   }
-  return [{ account: 'accounts/20', display_name: 'Analítica', property_summaries: [{ property: 'properties/30', display_name: 'Sitio' }] }];
+  return [
+    {
+      account: 'accounts/20',
+      display_name: 'Analítica',
+      property_summaries: [{ property: 'properties/30', display_name: 'Sitio' }],
+    },
+  ];
 };
 const clock = () => new Date('2026-12-05T10:00:00Z');
 
@@ -40,7 +52,9 @@ describe('Sincronizar', () => {
     await connect('gtm', 'ga4');
     await createSync(google, clock).sync();
     const gtmDown = createGateway(async (server) =>
-      server === 'gtm' ? { isError: true, content: [{ type: 'text', text: '500' }] } : { content: [{ type: 'text', text: JSON.stringify({ result: [] }) }] }
+      server === 'gtm'
+        ? { isError: true, content: [{ type: 'text', text: '500' }] }
+        : { content: [{ type: 'text', text: JSON.stringify({ result: [] }) }] }
     );
     const { snapshot, failed } = await createSync(gtmDown, clock).sync();
     expect(failed.map((item) => item.server)).toEqual(['gtm']);
@@ -50,9 +64,13 @@ describe('Sincronizar', () => {
 
   it('si Stape cambió sus herramientas, lo explica en vez de fallar', async () => {
     await connect('gtm');
-    const renamed = createGateway(async (_server, tool) => Promise.reject(new McpError(ErrorCode.InvalidParams, `Tool ${tool} not found`)));
+    const renamed = createGateway(async (_server, tool) =>
+      Promise.reject(new McpError(ErrorCode.InvalidParams, `Tool ${tool} not found`))
+    );
     const { failed } = await createSync(renamed, clock).sync();
-    expect(failed).toEqual([{ server: 'gtm', message: expect.stringMatching(/ya no ofrece la herramienta "gtm_account_read"/) }]);
+    expect(failed).toEqual([
+      { server: 'gtm', message: expect.stringMatching(/ya no ofrece la herramienta "gtm_account_read"/) },
+    ]);
   });
 
   it('si no se pudo leer nada, no cambia la fecha de la última sincronización', async () => {

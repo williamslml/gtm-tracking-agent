@@ -13,7 +13,8 @@ const { decide } = (await import(new URL('scripts/guard.mjs', plugin).href)) as 
   decide(name: string, input: unknown, dataDir?: string): { permissionDecision: string } | null;
 };
 const matched = (name: string) => hooks.PreToolUse.some(({ matcher }) => new RegExp(matcher).test(name));
-const outcome = (name: string, input: unknown = {}) => (matched(name) ? (decide(name, input)?.permissionDecision ?? 'normal') : 'normal');
+const outcome = (name: string, input: unknown = {}) =>
+  matched(name) ? (decide(name, input)?.permissionDecision ?? 'normal') : 'normal';
 const own = (name: string) => `mcp__plugin_gtm-tracking_gtm__${name}`;
 
 describe('bloqueo de publicación', () => {
@@ -29,7 +30,10 @@ describe('bloqueo de publicación', () => {
     ['mcp__otro__gtm_publish_container', {}],
     ['mcp__TAG_MANAGER__publish', {}],
     ['mcp__STAPE__versions', { action: 'PUBLISH' }],
-    ['mcp__gtm-mcp-server__gtm_environment_write', { action: 'update', createOrUpdateConfig: { type: 'live', containerVersionId: '3' } }],
+    [
+      'mcp__gtm-mcp-server__gtm_environment_write',
+      { action: 'update', createOrUpdateConfig: { type: 'live', containerVersionId: '3' } },
+    ],
     ['mcp__gtm-mcp-server__gtm_version_write', { op: 'publish' }],
     ['mcp__gtm__call', { name: 'gtm_publish_version', arguments: {} }],
     ['mcp__gtm__call', { toolName: 'versions', verb: 'publish' }],
@@ -42,7 +46,10 @@ describe('bloqueo de publicación', () => {
     ['mcp__gtm-mcp-server__gtm_version_read', { action: 'live' }],
     ['mcp__gtm-mcp-server__gtm_tag_read', { action: 'list' }],
     ['mcp__gtm-mcp-server__gtm_tag_write', { action: 'create', createOrUpdateConfig: { name: 'publish_article' } }],
-    ['mcp__gtm-mcp-server__gtm_tag_write', { action: 'create', createOrUpdateConfig: { url: 'https://sitio.test/publish-ad' } }],
+    [
+      'mcp__gtm-mcp-server__gtm_tag_write',
+      { action: 'create', createOrUpdateConfig: { url: 'https://sitio.test/publish-ad' } },
+    ],
     ['mcp__gtm-mcp-server__gtm_version_header_read', { action: 'latest' }],
     ['mcp__gtm-mcp-server__gtm_environment_read', { action: 'list' }],
     ['mcp__otro__gtm_list_published_versions', {}],
@@ -62,9 +69,12 @@ describe('confirmación antes de borrar', () => {
     expect(asked.every(({ name }) => outcome(own(name)) === 'ask')).toBe(true);
   });
 
-  it.each(['gtm_publish_version', 'gtm_delete_elements'])('%s no se niega ni se pregunta: ya abre su diálogo', (name) => {
-    expect(outcome(own(name), { versions: [{ propertyAlias: 'sitio', containerVersionId: '3' }] })).toBe('normal');
-  });
+  it.each(['gtm_publish_version', 'gtm_delete_elements'])(
+    '%s no se niega ni se pregunta: ya abre su diálogo',
+    (name) => {
+      expect(outcome(own(name), { versions: [{ propertyAlias: 'sitio', containerVersionId: '3' }] })).toBe('normal');
+    }
+  );
 
   it.each(['remove', 'delete'])('pide confirmar «%s» en otro servidor de GTM', (action) => {
     expect(outcome('mcp__gtm-mcp-server__gtm_tag_write', { action })).toBe('ask');
@@ -76,24 +86,41 @@ describe('escrituras delicadas en otros servidores de GTM', () => {
     ['gtm_workspace_write', { action: 'bulkUpdate', entities: [{ changeStatus: 'deleted' }] }],
     ['gtm_container_write', { action: 'combine' }],
     ['gtm_container_write', { action: 'moveTagId' }],
-    ['gtm_tag_write', { action: 'create', createOrUpdateConfig: { type: 'html', parameter: [{ key: 'html', value: '<script>eval(x)</script>' }] } }],
+    [
+      'gtm_tag_write',
+      {
+        action: 'create',
+        createOrUpdateConfig: { type: 'html', parameter: [{ key: 'html', value: '<script>eval(x)</script>' }] },
+      },
+    ],
     ['gtm_tag_write', { action: 'update', html: '<script async src="http://x.test/a.js"></script>' }],
   ])('pide confirmar %s %j', (tool, input) => expect(outcome(`mcp__gtm-mcp-server__${tool}`, input)).toBe('ask'));
 
   it('abrir la web de GTM con el navegador lo decide la persona', () => {
     expect(outcome('mcp__claude-in-chrome__navigate', { url: 'https://tagmanager.google.com/#/home' })).toBe('ask');
-    expect(outcome('mcp__playwright__browser_tabs', { action: 'new', url: 'https://tagmanager.google.com' })).toBe('ask');
-    expect(outcome('mcp__Claude_Browser__browser_batch', { actions: [{ name: 'navigate', input: { url: 'tagmanager.google.com' } }] })).toBe('ask');
+    expect(outcome('mcp__playwright__browser_tabs', { action: 'new', url: 'https://tagmanager.google.com' })).toBe(
+      'ask'
+    );
+    expect(
+      outcome('mcp__Claude_Browser__browser_batch', {
+        actions: [{ name: 'navigate', input: { url: 'tagmanager.google.com' } }],
+      })
+    ).toBe('ask');
   });
 });
 
 describe('terminal y archivos', () => {
-  const rules = hooks.PreToolUse.flatMap(({ matcher, hooks: commands }) => (matcher.startsWith('^') ? [] : commands.map((command) => command.if)));
-  const terminal = (command: string) => ['Bash', 'PowerShell'].map((tool) => decide(tool, { command })?.permissionDecision ?? 'normal');
+  const rules = hooks.PreToolUse.flatMap(({ matcher, hooks: commands }) =>
+    matcher.startsWith('^') ? [] : commands.map((command) => command.if)
+  );
+  const terminal = (command: string) =>
+    ['Bash', 'PowerShell'].map((tool) => decide(tool, { command })?.permissionDecision ?? 'normal');
 
   it('cada filtro declara cuándo se ejecuta, para no costar en las demás órdenes', () => {
     expect(rules).toHaveLength(8);
-    expect(rules.every((rule) => typeof rule === 'string' && /^(Bash|PowerShell|Edit|Write)\(.+\)$/.test(rule))).toBe(true);
+    expect(rules.every((rule) => typeof rule === 'string' && /^(Bash|PowerShell|Edit|Write)\(.+\)$/.test(rule))).toBe(
+      true
+    );
   });
 
   it.each([
@@ -103,8 +130,8 @@ describe('terminal y archivos', () => {
     "python -c \"build('tagmanager','v2').accounts().containers().versions().publish(path=p)\"",
     'curl -d "" https://tagmanager.googleapis.com/tagmanager/v2/accounts/1/user_permissions',
     'Invoke-RestMethod -Method Put https://tagmanager.googleapis.com/tagmanager/v2/accounts/1/containers/2/environments/5',
-    "python -c \"requests.put('https://tagmanager.googleapis.com/tagmanager/v2/accounts/1/containers/2/environments/5')\"",
-    "node -e \"google.tagmanager('v2').accounts.containers.versions.publish({path})\"",
+    'python -c "requests.put(\'https://tagmanager.googleapis.com/tagmanager/v2/accounts/1/containers/2/environments/5\')"',
+    'node -e "google.tagmanager(\'v2\').accounts.containers.versions.publish({path})"',
     "python -c \"build(serviceName='tagmanager', version='v2').accounts().containers().versions().publish(path=p)\"",
     'git log && curl -X POST https://tagmanager.googleapis.com/tagmanager/v2/x:publish',
     'git commit -m "$(curl -X POST https://tagmanager.googleapis.com/tagmanager/v2/x:publish)"',
@@ -134,7 +161,9 @@ describe('terminal y archivos', () => {
     'rm ~/.claude/plugins/data/gtm-tracking-x/google.enc',
   ])('niega en la terminal: %s', (command) => expect(terminal(command)).toEqual(['deny', 'deny']));
 
-  it.each(['curl https://tagmanager.googleapis.com/tagmanager/v2/accounts', 'git commit -m "publish tagmanager notes"',
+  it.each([
+    'curl https://tagmanager.googleapis.com/tagmanager/v2/accounts',
+    'git commit -m "publish tagmanager notes"',
     'git commit -m "explica tagmanager.googleapis.com y publish"',
     'git commit -m "Explica el bloqueo\n\nNiega tagmanager.googleapis.com/x:publish; y nada más"',
     'git commit -m "$(cat <<\'EOF\'\nNiega tagmanager.googleapis.com/x:publish\nEOF\n)"',
@@ -154,14 +183,14 @@ describe('terminal y archivos', () => {
     'cat C:\\Users\\a\\.claude\\plugins\\data\\gtm-tracking-x\\state.json',
     'ls ~/.claude/plugins/data/gtm-tracking-x 2>/dev/null',
     'cp a.md ~/.claude/plugins/data/gtm-tracking-x/notas/a.md',
-    'ls ~/.claude/plugins/data/gtm-tracking-x/evidence', 'npm publish'])(
-    'deja pasar: %s',
-    (command) => expect(terminal(command)).toEqual(['normal', 'normal'])
-  );
+    'ls ~/.claude/plugins/data/gtm-tracking-x/evidence',
+    'npm publish',
+  ])('deja pasar: %s', (command) => expect(terminal(command)).toEqual(['normal', 'normal']));
 
   it('no deja cambiar a mano las pruebas ni los permisos; las notas sí', () => {
     const root = 'C:\\Users\\Ana\\.claude\\plugins\\data\\gtm-tracking-x';
-    const edit = (path: string, dataDir?: string) => decide('Edit', { file_path: path }, dataDir)?.permissionDecision ?? 'normal';
+    const edit = (path: string, dataDir?: string) =>
+      decide('Edit', { file_path: path }, dataDir)?.permissionDecision ?? 'normal';
     expect(edit(`${root}\\state.json`)).toBe('deny');
     expect(edit(`${root.toUpperCase()}\\STATE.JSON`, root)).toBe('deny');
     expect(edit('D:/datos/google.enc', 'D:\\datos')).toBe('deny');
@@ -177,12 +206,16 @@ describe('ejecución', () => {
   it('responde con el formato de Claude Code', () => {
     const { status, stdout } = run(JSON.stringify({ tool_name: 'mcp__gtm__publish', tool_input: {} }));
     expect(status).toBe(0);
-    expect(JSON.parse(stdout).hookSpecificOutput).toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'deny' });
+    expect(JSON.parse(stdout).hookSpecificOutput).toMatchObject({
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+    });
   });
 
   it('si no entiende la llamada, falla y Claude Code la bloquea', () => {
     expect(run('no es json').status).not.toBe(0);
     expect(run('{}').status).not.toBe(0);
-    for (const command of hooks.PreToolUse.flatMap(({ hooks: commands }) => commands)) expect(command).toMatchObject({ command: 'node', onFailure: 'block' });
+    for (const command of hooks.PreToolUse.flatMap(({ hooks: commands }) => commands))
+      expect(command).toMatchObject({ command: 'node', onFailure: 'block' });
   });
 });

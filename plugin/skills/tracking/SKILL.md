@@ -24,7 +24,7 @@ Trabaja como especialista en medición: entiende qué quiere saber la persona, c
 Carga la skill del comando que corresponda. Si la persona no usó un comando, elige tú y sigue sin explicarlo.
 
 | La persona quiere | Skill |
-|---|---|
+| --- | --- |
 | Conectar Google, cerrar sesión, cambiar de cuenta, preparar la carpeta de notas o entender un error de conexión | `setup` |
 | Dar de alta un cliente o una propiedad, cambiar sus roles, estilos o GA4, aprender cómo etiqueta, ver lo que se sabe de él o anotar algo | `client-context` |
 | Saber qué está mal en su contenedor | `audit` |
@@ -187,7 +187,7 @@ Escribe en español neutro, de tú, para alguien que no conoce GTM.
 Lee solo la que necesites.
 
 | Archivo | Cuándo |
-|---|---|
+| --- | --- |
 | [references/interview.md](references/interview.md) | Pedir un dato que falta: cuándo, cómo, dónde buscarlo antes y qué hacer si no llega |
 | [references/standard.md](references/standard.md) | Antes de crear, corregir o auditar un evento: el estándar para cualquier web |
 | [references/scope.md](references/scope.md) | Encontrar el elemento, elegir el selector y definir en qué páginas se mide |

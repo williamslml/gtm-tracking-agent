@@ -60,10 +60,18 @@ export async function installGtmPreview(
     missing: () => missingOf(expected),
     check: (result, ids = expected) => {
       const missing = missingOf(ids);
-      if (missing.length === 0 || (!result.passed && looksLikeExternalBlock((result.error ?? '').split(PAGE_PROBLEMS_SEPARATOR)[0]!))) return result;
+      if (
+        missing.length === 0 ||
+        (!result.passed && looksLikeExternalBlock((result.error ?? '').split(PAGE_PROBLEMS_SEPARATOR)[0]!))
+      )
+        return result;
       const names = missing.map((id) => (id === ANY ? 'el contenedor' : id)).join(' ni ');
       const reason = `${PREVIEW_NOT_SERVED}: la página no cargó ${names} desde www.googletagmanager.com, así que no se probó la versión nueva.`;
-      return { ...result, passed: false, error: result.passed || !result.error ? reason : `${reason} | ${result.error}` };
+      return {
+        ...result,
+        passed: false,
+        error: result.passed || !result.error ? reason : `${reason} | ${result.error}`,
+      };
     },
   };
 }

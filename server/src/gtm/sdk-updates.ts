@@ -39,7 +39,9 @@ async function isReadyInWorkspace(propertyAlias: string): Promise<boolean> {
   const property = await getProperty(propertyAlias);
   if (!property.activeWorkspaceId) return false;
   // El workspace es un detalle: si ya no existe o no se puede leer, el aviso sigue siendo válido.
-  const tags = await getGtmClient().listTags(property, property.activeWorkspaceId).catch(() => []);
+  const tags = await getGtmClient()
+    .listTags(property, property.activeWorkspaceId)
+    .catch(() => []);
   return readSdkInstallation(tags).state === 'current';
 }
 
@@ -48,7 +50,14 @@ export async function listSdkUpdates(propertyAlias: string | undefined, operatio
   const { commit, version: available } = sdkRelease();
   const aliases = propertyAlias ? [propertyAlias] : (await listProperties()).map(({ alias }) => alias);
   const latest = latestSdkVersion();
-  const result: SdkUpdates = { available: commit ? available : null, pluginOutdated: null, updates: [], upToDate: [], notUsed: [], notChecked: [] };
+  const result: SdkUpdates = {
+    available: commit ? available : null,
+    pluginOutdated: null,
+    updates: [],
+    upToDate: [],
+    notUsed: [],
+    notChecked: [],
+  };
 
   for (const [index, alias] of aliases.entries()) {
     operation.signal?.throwIfAborted();
@@ -56,21 +65,38 @@ export async function listSdkUpdates(propertyAlias: string | undefined, operatio
     try {
       const { state, version } = readSdkInstallation((await readLiveVersion(alias))?.tag ?? []);
       if (state === 'duplicated') {
-        result.notChecked.push({ propertyAlias: alias, reason: 'Tiene más de un tag que carga el SDK. Hay que dejar uno solo.' });
+        result.notChecked.push({
+          propertyAlias: alias,
+          reason: 'Tiene más de un tag que carga el SDK. Hay que dejar uno solo.',
+        });
       } else if (state === 'missing' || state === 'other-origin' || !version) {
         result.notUsed.push(alias);
       } else if (!commit || compareVersions(version, available) >= 0) {
         result.upToDate.push(alias);
       } else {
-        const [blocked, readyInWorkspace] = await Promise.all([getSdkRoleBlockReason(alias), isReadyInWorkspace(alias)]);
+        const [blocked, readyInWorkspace] = await Promise.all([
+          getSdkRoleBlockReason(alias),
+          isReadyInWorkspace(alias),
+        ]);
         const news = newsBetween(version, available);
         const announce = !propertyAlias || news.level === 'recommended' || propertyState(alias).sdkNotice !== available;
         if (propertyAlias) updatePropertyState(alias, (property) => void (property.sdkNotice = available));
-        result.updates.push({ propertyAlias: alias, published: version, available, ...news, readyInWorkspace, announce, blocked: blocked && TRACKING_SDK_ROLE_MESSAGES[blocked] });
+        result.updates.push({
+          propertyAlias: alias,
+          published: version,
+          available,
+          ...news,
+          readyInWorkspace,
+          announce,
+          blocked: blocked && TRACKING_SDK_ROLE_MESSAGES[blocked],
+        });
       }
     } catch (error) {
       operation.signal?.throwIfAborted();
-      result.notChecked.push({ propertyAlias: alias, reason: error instanceof AppError ? error.message : 'Ocurrió un error inesperado.' });
+      result.notChecked.push({
+        propertyAlias: alias,
+        reason: error instanceof AppError ? error.message : 'Ocurrió un error inesperado.',
+      });
     }
   }
 

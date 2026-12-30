@@ -22,4 +22,5 @@ export function addDays(day: string, amount: number): string {
 }
 
 /** Los `count` días que terminan en `last`, del más antiguo al más reciente. */
-export const daysEndingAt = (last: string, count: number) => Array.from({ length: count }, (_, i) => addDays(last, i - count + 1));
+export const daysEndingAt = (last: string, count: number) =>
+  Array.from({ length: count }, (_, i) => addDays(last, i - count + 1));

@@ -18,7 +18,11 @@ export async function checkTrackingSdk(
   { signal, progress }: Operation = {}
 ): Promise<SdkBrowserCheck> {
   const property = await getProperty(propertyAlias);
-  if (!property.baseUrl) throw new AppError('VALIDATION_ERROR', `"${propertyAlias}" no tiene la dirección del sitio. Agrégala antes de comprobar el SDK.`);
+  if (!property.baseUrl)
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `"${propertyAlias}" no tiene la dirección del sitio. Agrégala antes de comprobar el SDK.`
+    );
   const baseUrl = property.baseUrl;
   const expected = await requirePublishedSdk();
   if (target === 'published') {
@@ -32,11 +36,22 @@ export async function checkTrackingSdk(
     signal?.throwIfAborted();
     progress?.(0, 2, 'Creando la versión de prueba');
     const client = getGtmClient();
-    const { containerVersionId } = await gtm_create_version(propertyAlias, target.workspaceId, `${QA_VERSION_PREFIX}${Date.now()}`);
+    const { containerVersionId } = await gtm_create_version(
+      propertyAlias,
+      target.workspaceId,
+      `${QA_VERSION_PREFIX}${Date.now()}`
+    );
     const version = await client.getVersion(property, containerVersionId);
     const { tagId, state } = readSdkInstallation(version.tag ?? []);
-    if (!tagId || state !== 'current') throw new AppError('VALIDATION_ERROR', 'El workspace no tiene activa la versión actual del SDK. Instálalo o actualízalo antes de comprobarlo.');
-    const environment = { ...(await bindQaEnvironment(client, property, containerVersionId)), containerPublicId: await resolveContainerPublicId(propertyAlias) };
+    if (!tagId || state !== 'current')
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'El workspace no tiene activa la versión actual del SDK. Instálalo o actualízalo antes de comprobarlo.'
+      );
+    const environment = {
+      ...(await bindQaEnvironment(client, property, containerVersionId)),
+      containerPublicId: await resolveContainerPublicId(propertyAlias),
+    };
     const result = await withCancellableBrowser('qa', signal, () => {
       progress?.(1, 2, 'Comprobando el SDK en el sitio');
       return checkSdkInBrowser({ baseUrl, expected, environment }, { signal });

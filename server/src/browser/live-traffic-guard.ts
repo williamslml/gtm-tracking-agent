@@ -50,7 +50,8 @@ const GOOGLE_HIT_PATHS = ['/ccm/', '/pagead/', '/measurement/', '/rmkt/', '/ads/
 const LIBRARY_RESOURCE_TYPES = new Set(['script', 'stylesheet', 'font']);
 
 /** Envíos que algunas plataformas hacen con una etiqueta `<script>` (por ejemplo, Google Ads con `fmt=4`). */
-const SCRIPT_HIT_PATH = /\/pagead\/(1p-|viewthrough)?conversion\/|\/i\/adsct|\/collect$|^\/tr\/?$|^\/action\/|^\/activityi?;|^\/api\/v\d+\//;
+const SCRIPT_HIT_PATH =
+  /\/pagead\/(1p-|viewthrough)?conversion\/|\/i\/adsct|\/collect$|^\/tr\/?$|^\/action\/|^\/activityi?;|^\/api\/v\d+\//;
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -66,7 +67,8 @@ export function isPlatformHitRequest(url: string, resourceType: string): boolean
   const hostname = hostnameOf(url);
   if (!hostname) return false;
   const path = pathnameOf(url);
-  if (LIBRARY_RESOURCE_TYPES.has(resourceType) && !(resourceType === 'script' && SCRIPT_HIT_PATH.test(path))) return false;
+  if (LIBRARY_RESOURCE_TYPES.has(resourceType) && !(resourceType === 'script' && SCRIPT_HIT_PATH.test(path)))
+    return false;
   if (/\/(g|j|mp)\/collect$/.test(path)) return true;
   if (hostMatches(hostname, 'google.com') || /^(www\.)?google\.[a-z.]+$/.test(hostname)) {
     return GOOGLE_HIT_PATHS.some((prefix) => path.startsWith(prefix));
@@ -105,7 +107,13 @@ function routeBeaconsThroughFetch(): void {
   if (typeof nav.sendBeacon !== 'function') return;
   nav.sendBeacon = (url: string, data?: BodyInit | null) => {
     try {
-      void fetch(url, { method: 'POST', body: data ?? null, keepalive: true, mode: 'no-cors', credentials: 'include' }).catch(() => {});
+      void fetch(url, {
+        method: 'POST',
+        body: data ?? null,
+        keepalive: true,
+        mode: 'no-cors',
+        credentials: 'include',
+      }).catch(() => {});
     } catch {
       // Igual se informa como enviado: la página no debe cambiar de comportamiento.
     }
@@ -137,7 +145,8 @@ export async function installLiveTrafficGuard(
       // viajan el evento y los parámetros de GA4, TikTok, etc.
       const body = request.postData() ?? undefined;
       const recent = networkCalls.filter((call) => call.url === url && Date.now() - call.timestamp < 2000);
-      const existing = recent.find((call) => body !== undefined && call.body === body) ?? recent.find((call) => !call.body);
+      const existing =
+        recent.find((call) => body !== undefined && call.body === body) ?? recent.find((call) => !call.body);
       if (existing) {
         existing.body ??= body;
         existing.resourceType ??= resourceType;
@@ -181,7 +190,12 @@ export async function installWriteHold(context: BrowserContext) {
   const hold = { isHolding: false, held: new WeakSet<Request>(), heldMessages: 0 };
   await context.route('**/*', async (route: Route) => {
     const request = route.request();
-    if (!hold.isHolding || !isSideEffectRequest(request.method()) || isPlatformHitRequest(request.url(), request.resourceType())) return route.fallback();
+    if (
+      !hold.isHolding ||
+      !isSideEffectRequest(request.method()) ||
+      isPlatformHitRequest(request.url(), request.resourceType())
+    )
+      return route.fallback();
     hold.held.add(request);
     // Abortar así una navegación deja la página como estaba.
     await route.abort(request.isNavigationRequest() ? 'aborted' : 'blockedbyclient');

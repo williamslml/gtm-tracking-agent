@@ -30,7 +30,8 @@ export function withFileTurn<T>(name: string, run: () => T): T {
       if (codeOf(error) !== 'EEXIST' && codeOf(error) !== 'EPERM') throw error;
       const age = Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
       if (age > STALE_MS) rmSync(lock, { recursive: true, force: true });
-      else if (Date.now() > deadline) throw new AppError('BUSY', 'Otra sesión de Claude está guardando datos. Inténtalo nuevamente.');
+      else if (Date.now() > deadline)
+        throw new AppError('BUSY', 'Otra sesión de Claude está guardando datos. Inténtalo nuevamente.');
       else Atomics.wait(pause, 0, 0, 15);
     }
   }

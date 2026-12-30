@@ -21,7 +21,7 @@ Si pide medir un sitio, una sección, un recorrido o unas rutas sin decir qué a
 2. **Alcance.** Se deduce del pedido; no preguntes de qué forma lo quiere.
 
    | El pedido | Qué se revisa |
-   |---|---|
+   | --- | --- |
    | No habla de rutas | Las que descubra el inventario |
    | Nombra rutas | Solo esas. Lo que veas fuera se sugiere en una línea al final |
    | Describe una sección o un recorrido | Las rutas que deduzcas del sitio, de las notas y de lo publicado, que van arriba en la propuesta |

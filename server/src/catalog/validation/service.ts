@@ -23,7 +23,8 @@ function select(rows: CatalogRow[], tagIds: readonly string[] | undefined): Cata
   const active = rows.filter((row) => row.isLive);
   if (!tagIds) return active;
   const missing = tagIds.filter((id) => !active.some((row) => row.tagId === id));
-  if (missing.length > 0) throw new AppError('VALIDATION_ERROR', `No hay eventos publicados con estos tags: ${missing.join(', ')}.`);
+  if (missing.length > 0)
+    throw new AppError('VALIDATION_ERROR', `No hay eventos publicados con estos tags: ${missing.join(', ')}.`);
   return active.filter((row) => tagIds.includes(row.tagId));
 }
 
@@ -44,11 +45,16 @@ export async function validateCatalogEvents(
     operation.progress?.(index, events.length, `Probando ${row.eventName}`);
     if (index > 0) await pause(BETWEEN_EVENTS_MS, operation.signal);
     const check = await withCancellableBrowser('validation', operation.signal, () => runLiveValidation(row, runner));
-    const validation: CatalogValidation = { ...check, validatedAt: new Date().toISOString(), configFingerprint: row.configFingerprint };
+    const validation: CatalogValidation = {
+      ...check,
+      validatedAt: new Date().toISOString(),
+      configFingerprint: row.configFingerprint,
+    };
     updatePropertyState(propertyAlias, (state) => {
       state.validations[row.tagId] = validation;
       const correction = state.corrections[row.tagId];
-      if (correction && !isCorrectionOpen({ correction, validation, configFingerprint: row.configFingerprint })) delete state.corrections[row.tagId];
+      if (correction && !isCorrectionOpen({ correction, validation, configFingerprint: row.configFingerprint }))
+        delete state.corrections[row.tagId];
     });
     results.push({ ...validation, tagId: row.tagId, eventName: row.eventName });
   }
@@ -85,7 +91,11 @@ export async function startCorrection(propertyAlias: string, tagIds: readonly st
     }))
   );
   updatePropertyState(propertyAlias, (state) => {
-    for (const event of events) state.corrections[event.tagId] = { startedAt: new Date().toISOString(), configFingerprint: event.configFingerprint };
+    for (const event of events)
+      state.corrections[event.tagId] = {
+        startedAt: new Date().toISOString(),
+        configFingerprint: event.configFingerprint,
+      };
   });
   return { context: buildCorrectionMessage(contexts) };
 }

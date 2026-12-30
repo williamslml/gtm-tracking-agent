@@ -1,6 +1,13 @@
 /** Qué queda activo y qué en espera al preparar una versión. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyPublishSplit, assertSplitIsSafe, AUTO_PAUSE_REASON, computePublishSplit, isApprovedForPublish, isSdkApproved } from '../src/approval/publish-split.js';
+import {
+  applyPublishSplit,
+  assertSplitIsSafe,
+  AUTO_PAUSE_REASON,
+  computePublishSplit,
+  isApprovedForPublish,
+  isSdkApproved,
+} from '../src/approval/publish-split.js';
 import { sdkRelease } from '../src/config/sdk-release.js';
 import { getPauseReasons, recordAgentEntity } from '../src/gtm/attribution.js';
 import { setSdkCheck } from '../src/gtm/client.js';
@@ -18,8 +25,10 @@ beforeEach(async () => {
 });
 
 const workspaceId = () => container.workspace().workspaceId;
-const split = (selected?: string[]) => computePublishSplit(ALIAS, workspaceId(), selected && { selectedTagIds: new Set(selected) });
-const held = async (selected?: string[]) => Object.fromEntries((await split(selected)).toPause.map((entry) => [entry.tagId, entry.reason]));
+const split = (selected?: string[]) =>
+  computePublishSplit(ALIAS, workspaceId(), selected && { selectedTagIds: new Set(selected) });
+const held = async (selected?: string[]) =>
+  Object.fromEntries((await split(selected)).toPause.map((entry) => [entry.tagId, entry.reason]));
 const ids = (entries: Array<{ tagId: string }>) => entries.map((entry) => entry.tagId).sort();
 const tag = (tagId: string) => container.workspace().tag.find((item) => item.tagId === tagId)!;
 
@@ -30,8 +39,12 @@ describe('isApprovedForPublish', () => {
     expect(isApprovedForPublish(item, 'b')).toBe(false);
     expect(isApprovedForPublish(item, null)).toBe(false);
     expect(isApprovedForPublish(null, 'a')).toBe(false);
-    expect(isApprovedForPublish({ qaStatus: 'approved', rejectedAt: null, approvedFingerprint: null } as never, null)).toBe(false);
-    expect(isApprovedForPublish({ qaStatus: 'approved', rejectedAt: '2026-01-01', approvedFingerprint: 'a' } as never, 'a')).toBe(false);
+    expect(
+      isApprovedForPublish({ qaStatus: 'approved', rejectedAt: null, approvedFingerprint: null } as never, null)
+    ).toBe(false);
+    expect(
+      isApprovedForPublish({ qaStatus: 'approved', rejectedAt: '2026-01-01', approvedFingerprint: 'a' } as never, 'a')
+    ).toBe(false);
     for (const qaStatus of ['pending', 'in_review', 'paused', 'manual_required']) {
       expect(isApprovedForPublish({ qaStatus, rejectedAt: null, approvedFingerprint: 'a' } as never, 'a')).toBe(false);
     }
@@ -48,7 +61,11 @@ describe('separación', () => {
     await recordAgentEntity(ALIAS, 'tag', untested.tagId!);
     const result = await split();
     expect(ids(result.toPublish)).toEqual([ok.tagId]);
-    expect(await held()).toEqual({ [pending.tagId]: 'qa-pending', [rejected.tagId]: 'rejected', [untested.tagId!]: 'never-tested' });
+    expect(await held()).toEqual({
+      [pending.tagId]: 'qa-pending',
+      [rejected.tagId]: 'rejected',
+      [untested.tagId!]: 'never-tested',
+    });
   });
 
   it('un pendiente nuevo sobre un tag aprobado lo deja en espera', async () => {
@@ -62,7 +79,12 @@ describe('separación', () => {
     const { registerPendingItem, updatePendingItemQaResult } = await import('../src/gtm/pending-items.js');
     const untested = container.addTag({ name: 'GA4 otro', type: 'gaawe' });
     await recordAgentEntity(ALIAS, 'tag', untested.tagId!);
-    const { id } = await registerPendingItem(ALIAS, workspaceId(), { entityType: 'trigger', entityId: untested.tagId!, entityName: 'x' }, {} as never);
+    const { id } = await registerPendingItem(
+      ALIAS,
+      workspaceId(),
+      { entityType: 'trigger', entityId: untested.tagId!, entityName: 'x' },
+      {} as never
+    );
     await updatePendingItemQaResult(id, 'approved', {}, fingerprintOf(container, untested.tagId!));
     expect(await held()).toEqual({ [untested.tagId!]: 'never-tested' });
   });
@@ -80,9 +102,17 @@ describe('lo que cambió después de aprobarse vuelve a esperar', () => {
   let memberId: string;
   beforeEach(async () => {
     container.addVariable(constant('Moneda', 'PEN'));
-    container.addVariable({ name: 'Con "comillas"', type: 'v', parameter: [{ type: 'template', key: 'name', value: '{{Clave}}' }] });
+    container.addVariable({
+      name: 'Con "comillas"',
+      type: 'v',
+      parameter: [{ type: 'template', key: 'name', value: '{{Clave}}' }],
+    });
     container.addVariable(constant('Clave', 'total'));
-    const member = container.addTrigger({ name: 'Miembro', type: 'timer', interval: { type: 'template', value: '1000' } });
+    const member = container.addTrigger({
+      name: 'Miembro',
+      type: 'timer',
+      interval: { type: 'template', value: '1000' },
+    });
     memberId = member.triggerId!;
     const group = container.addTrigger({
       name: 'Grupo',
@@ -90,7 +120,9 @@ describe('lo que cambió después de aprobarse vuelve a esperar', () => {
       parameter: [{ type: 'list', key: 'triggerIds', list: [{ type: 'triggerReference', value: memberId }] }],
     });
     groupId = group.triggerId!;
-    event = await addEvent(container, 'compra', { parameters: { currency: '{{Moneda}}', value: '{{Con "comillas"}}' } });
+    event = await addEvent(container, 'compra', {
+      parameters: { currency: '{{Moneda}}', value: '{{Con "comillas"}}' },
+    });
     tag(event.tagId).blockingTriggerId = [groupId];
     await passQa(container, event.tagId);
     expect(await held()).toEqual({});
@@ -101,7 +133,10 @@ describe('lo que cambió después de aprobarse vuelve a esperar', () => {
   it.each<[string, () => void]>([
     ['un parámetro', () => void (tag(event.tagId).parameter![0]!.value = 'compra_2')],
     ['el trigger asignado', () => void (tag(event.tagId).firingTriggerId = ['2147479553'])],
-    ['una condición del trigger', () => void (trigger(event.triggerId).customEventFilter![0]!.parameter![1]!.value = 'otro')],
+    [
+      'una condición del trigger',
+      () => void (trigger(event.triggerId).customEventFilter![0]!.parameter![1]!.value = 'otro'),
+    ],
     ['el trigger se borró', () => void container.workspace().trigger.splice(0, 99)],
     ['un trigger dentro de un grupo', () => void (trigger(memberId).interval = { type: 'template', value: '1' })],
     ['una variable', () => void (variable('Moneda').parameter![0]!.value = 'USD')],
@@ -181,7 +216,10 @@ describe('selección', () => {
     const chosen = await addEvent(container, 'compra', { qa: true });
     const other = await addEvent(container, 'registro', { qa: true });
     const untested = await addEvent(container, 'contacto');
-    expect(await held([chosen.tagId, untested.tagId])).toEqual({ [other.tagId]: 'not-selected', [untested.tagId]: 'qa-pending' });
+    expect(await held([chosen.tagId, untested.tagId])).toEqual({
+      [other.tagId]: 'not-selected',
+      [untested.tagId]: 'qa-pending',
+    });
   });
 
   it('lo publicado sin cambios queda; lo publicado y cambiado, aunque sea solo el nombre, espera', async () => {
@@ -224,24 +262,29 @@ describe('pausas', () => {
     expect(tag(tagId).paused).toBeFalsy();
   });
 
-  it.each(['desde el plugin', 'en la web de GTM'])('no deshace la pausa que puso una persona %s, ni la presenta como lista', async (where) => {
-    const { tagId } = await addEvent(container, 'compra', { qa: true });
-    if (where === 'desde el plugin') await gtm_pause_tag(ALIAS, workspaceId(), tagId, 'La campaña terminó');
-    else tag(tagId).paused = true;
-    const result = await split();
-    expect(result.toPublish).toEqual([]);
-    expect(result.toPause).toMatchObject([{ tagId, reason: 'paused-by-person' }]);
-    expect(() => assertSplitIsSafe(result)).not.toThrow();
-    await applyPublishSplit(ALIAS, workspaceId(), result);
-    expect(tag(tagId).paused).toBe(true);
-  });
+  it.each(['desde el plugin', 'en la web de GTM'])(
+    'no deshace la pausa que puso una persona %s, ni la presenta como lista',
+    async (where) => {
+      const { tagId } = await addEvent(container, 'compra', { qa: true });
+      if (where === 'desde el plugin') await gtm_pause_tag(ALIAS, workspaceId(), tagId, 'La campaña terminó');
+      else tag(tagId).paused = true;
+      const result = await split();
+      expect(result.toPublish).toEqual([]);
+      expect(result.toPause).toMatchObject([{ tagId, reason: 'paused-by-person' }]);
+      expect(() => assertSplitIsSafe(result)).not.toThrow();
+      await applyPublishSplit(ALIAS, workspaceId(), result);
+      expect(tag(tagId).paused).toBe(true);
+    }
+  );
 
   it('si una pausa falla, se propaga el error', async () => {
     await addEvent(container, 'compra');
     await addEvent(container, 'registro');
     const result = await split();
     fakeGtm.fail('gtm_tag_write.update', '403 Forbidden');
-    await expect(applyPublishSplit(ALIAS, workspaceId(), result)).rejects.toMatchObject({ code: 'GTM_PERMISSION_DENIED' });
+    await expect(applyPublishSplit(ALIAS, workspaceId(), result)).rejects.toMatchObject({
+      code: 'GTM_PERMISSION_DENIED',
+    });
   });
 });
 
@@ -249,12 +292,24 @@ describe('tag del SDK', () => {
   const html = '<script>window.__trackingSdkDispatcher</script>';
   const add = async () => {
     const trigger = container.addTrigger({ name: 'Inicio', type: 'init' });
-    const sdk = container.addTag({ name: 'SDK de Tracking', type: 'html', parameter: [{ type: 'template', key: 'html', value: html }], firingTriggerId: [trigger.triggerId!] });
+    const sdk = container.addTag({
+      name: 'SDK de Tracking',
+      type: 'html',
+      parameter: [{ type: 'template', key: 'html', value: html }],
+      firingTriggerId: [trigger.triggerId!],
+    });
     await recordAgentEntity(ALIAS, 'tag', sdk.tagId!);
     return sdk.tagId!;
   };
   const check = (tagId: string, overrides = {}) =>
-    setSdkCheck(ALIAS, { passed: true, sdkVersion: sdkRelease().version, tagFingerprint: fingerprintOf(container, tagId), checkedAt: '', detail: '', ...overrides });
+    setSdkCheck(ALIAS, {
+      passed: true,
+      sdkVersion: sdkRelease().version,
+      tagFingerprint: fingerprintOf(container, tagId),
+      checkedAt: '',
+      detail: '',
+      ...overrides,
+    });
 
   it('no le sirve el QA de eventos: necesita su propia comprobación', async () => {
     const tagId = await add();
@@ -279,7 +334,18 @@ describe('tag del SDK', () => {
   it('elegir un evento del SDK lleva también el SDK, si está comprobado', async () => {
     const tagId = await add();
     const { trigger: first } = container.workspace();
-    const event = container.addTag({ name: 'Evento', type: 'html', parameter: [{ type: 'template', key: 'html', value: "<script>window.trackerQueue.push(function(){tracker.registerEvent({name:'cta'})})</script>" }], firingTriggerId: [first[0]!.triggerId!] });
+    const event = container.addTag({
+      name: 'Evento',
+      type: 'html',
+      parameter: [
+        {
+          type: 'template',
+          key: 'html',
+          value: "<script>window.trackerQueue.push(function(){tracker.registerEvent({name:'cta'})})</script>",
+        },
+      ],
+      firingTriggerId: [first[0]!.triggerId!],
+    });
     await recordAgentEntity(ALIAS, 'tag', event.tagId!);
     await passQa(container, event.tagId!);
     const native = await addEvent(container, 'compra', { qa: true });
@@ -291,7 +357,12 @@ describe('tag del SDK', () => {
 
   it('un tag cualquiera con ese nombre no se salta la prueba', async () => {
     const trigger = container.addTrigger(customEvent('x'));
-    const fake = container.addTag({ name: 'Evento SDK de Tracking', type: 'html', parameter: [{ type: 'template', key: 'html', value: '<script>x()</script>' }], firingTriggerId: [trigger.triggerId!] });
+    const fake = container.addTag({
+      name: 'Evento SDK de Tracking',
+      type: 'html',
+      parameter: [{ type: 'template', key: 'html', value: '<script>x()</script>' }],
+      firingTriggerId: [trigger.triggerId!],
+    });
     await recordAgentEntity(ALIAS, 'tag', fake.tagId!);
     expect(await held()).toEqual({ [fake.tagId!]: 'sdk-unchecked' });
   });

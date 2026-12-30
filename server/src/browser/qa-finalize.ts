@@ -77,9 +77,18 @@ export async function finalizeQaItem(run: QaItemRun, result: QASuiteResult): Pro
   if (expectations.length === 0) return enriched;
   const problems = checkPlatformExpectations(tracking.hits, expectations);
   // Sin un evento propio en la capa de datos, lo que se cuenta son los envíos.
-  if (problems.length === 0 && item.expectHits !== undefined && !item.expectedEvent && !item.networkMatchAll?.length && !item.networkMatch?.length) {
+  if (
+    problems.length === 0 &&
+    item.expectHits !== undefined &&
+    !item.expectedEvent &&
+    !item.networkMatchAll?.length &&
+    !item.networkMatch?.length
+  ) {
     enriched.hitCount = countMatchingHits(tracking.hits, expectations);
-    if (enriched.hitCount !== item.expectHits) problems.push(`se esperaban ${item.expectHits} envío(s) y salieron ${enriched.hitCount}: revisa si el tag dispara de más o de menos`);
+    if (enriched.hitCount !== item.expectHits)
+      problems.push(
+        `se esperaban ${item.expectHits} envío(s) y salieron ${enriched.hitCount}: revisa si el tag dispara de más o de menos`
+      );
   }
   if (problems.length === 0) return enriched;
   const detalle = `Contrato por plataforma: ${problems.join('; ')}`;

@@ -6,7 +6,12 @@ import { readState, updateState } from '../store/state.js';
 import { listChanges } from './changes.js';
 import { readWorkspace } from './workspace-snapshot.js';
 
-export async function recordRejection(input: { propertyAlias: string; workspaceId: string; rejectedBy: string; note?: string }): Promise<void> {
+export async function recordRejection(input: {
+  propertyAlias: string;
+  workspaceId: string;
+  rejectedBy: string;
+  note?: string;
+}): Promise<void> {
   updateState((state) => {
     state.rejections.push({ ...input, rejectedAt: new Date().toISOString(), note: input.note ?? null });
   });
@@ -25,7 +30,11 @@ async function changedEntityKeys(propertyAlias: string, workspaceId: string): Pr
     }),
     readWorkspace(getGtmClient(), property, workspaceId),
   ]);
-  const changes = listChanges(live, { tag: workspace.tags, trigger: workspace.triggers, variable: workspace.variables });
+  const changes = listChanges(live, {
+    tag: workspace.tags,
+    trigger: workspace.triggers,
+    variable: workspace.variables,
+  });
   return new Set(changes.map((item) => `${item.type}:${item.id}`));
 }
 
@@ -42,18 +51,24 @@ export async function markPendingItemsRejected(input: {
 }): Promise<void> {
   let ids = input.itemIds ?? [];
   if (ids.length === 0) {
-    const rows = readState().pendingItems.filter((row) => row.propertyAlias === input.propertyAlias && row.workspaceId === input.workspaceId);
+    const rows = readState().pendingItems.filter(
+      (row) => row.propertyAlias === input.propertyAlias && row.workspaceId === input.workspaceId
+    );
     if (rows.length === 0) return;
     // Un item sin QA aprobado nunca llega a publicarse activo, así que se marca sin consultar GTM.
     const approved = rows.filter((row) => row.qaStatus === 'approved');
-    const changed = approved.length > 0 ? await changedEntityKeys(input.propertyAlias, input.workspaceId) : new Set<string>();
-    ids = rows.filter((row) => row.qaStatus !== 'approved' || changed.has(`${row.entityType}:${row.entityId}`)).map((row) => row.id);
+    const changed =
+      approved.length > 0 ? await changedEntityKeys(input.propertyAlias, input.workspaceId) : new Set<string>();
+    ids = rows
+      .filter((row) => row.qaStatus !== 'approved' || changed.has(`${row.entityType}:${row.entityId}`))
+      .map((row) => row.id);
   }
   if (ids.length === 0) return;
   const selected = new Set(ids);
   updateState((state) => {
     for (const row of state.pendingItems) {
-      if (row.propertyAlias !== input.propertyAlias || row.workspaceId !== input.workspaceId || !selected.has(row.id)) continue;
+      if (row.propertyAlias !== input.propertyAlias || row.workspaceId !== input.workspaceId || !selected.has(row.id))
+        continue;
       row.rejectedAt = new Date().toISOString();
       row.rejectedNote = input.note ?? null;
     }

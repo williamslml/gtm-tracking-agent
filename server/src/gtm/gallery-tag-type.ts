@@ -104,16 +104,12 @@ export async function resolveGalleryTagType(
 
   // Idempotente: detecta (primero por galleryTemplateId guardado, si lo hay) y
   // solo importa si falta.
-  const installed = await installGalleryTemplate(
-    propertyAlias,
-    workspaceId,
-    {
-      owner,
-      repository,
-      sha: ref?.sha,
-      ...(storedGalleryTemplateId ? { galleryTemplateId: storedGalleryTemplateId } : {}),
-    }
-  );
+  const installed = await installGalleryTemplate(propertyAlias, workspaceId, {
+    owner,
+    repository,
+    sha: ref?.sha,
+    ...(storedGalleryTemplateId ? { galleryTemplateId: storedGalleryTemplateId } : {}),
+  });
   if (!installed.alreadyExisted) {
     // Mismo criterio que gtm_ensure_template_installed: una plantilla que
     // instalamos queda trazada como entidad gestionada por el agente.
@@ -146,7 +142,9 @@ export async function assertInstalledGalleryTagType(
   tagType: string
 ): Promise<void> {
   const templates = await listContainerTemplates(propertyAlias, workspaceId);
-  const installed = templates.find((template) => template.galleryTemplateId && galleryTemplateTagType(template.galleryTemplateId) === tagType);
+  const installed = templates.find(
+    (template) => template.galleryTemplateId && galleryTemplateTagType(template.galleryTemplateId) === tagType
+  );
   if (!installed) {
     throw new AppError(
       'VALIDATION_ERROR',
@@ -154,7 +152,10 @@ export async function assertInstalledGalleryTagType(
     );
   }
   const pinned = PLATFORM_CATALOG.flatMap((spec) => [spec.base?.gallery, spec.gallery]).find(
-    (ref) => ref?.sha && ref.owner.toLowerCase() === installed.galleryOwner?.toLowerCase() && ref.repository.toLowerCase() === installed.galleryRepository?.toLowerCase()
+    (ref) =>
+      ref?.sha &&
+      ref.owner.toLowerCase() === installed.galleryOwner?.toLowerCase() &&
+      ref.repository.toLowerCase() === installed.galleryRepository?.toLowerCase()
   );
   assertPinnedRevision(installed, pinned?.sha);
 }

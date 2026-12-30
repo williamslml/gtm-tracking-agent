@@ -231,21 +231,60 @@ describe('runQaCycleForItem', () => {
   });
 
   it('si aparece otra versión durante la prueba, el resultado no cuenta', async () => {
-    const { id } = await registerPendingItem('demo', 'ws-1', { entityType: 'tag', entityId: 'tag-1', entityName: 'Lead' }, qaSpec);
+    const { id } = await registerPendingItem(
+      'demo',
+      'ws-1',
+      { entityType: 'tag', entityId: 'tag-1', entityName: 'Lead' },
+      qaSpec
+    );
     vi.mocked(browser_run_qa_suite).mockImplementationOnce(async () => {
       listVersions.mockResolvedValueOnce([{ containerVersionId: '9' }]);
-      return [{ itemId: id, sessionId: 's1', passed: true, expectedEvent: 'generate_lead', observedDataLayer: [{ event: 'generate_lead' }] }];
+      return [
+        {
+          itemId: id,
+          sessionId: 's1',
+          passed: true,
+          expectedEvent: 'generate_lead',
+          observedDataLayer: [{ event: 'generate_lead' }],
+        },
+      ];
     });
-    await expect(runQaCycleForItem({ propertyAlias: 'demo', pendingItemId: id, containerVersionId: '8', attempt: 1 })).rejects.toThrow(/otra versión/);
+    await expect(
+      runQaCycleForItem({ propertyAlias: 'demo', pendingItemId: id, containerVersionId: '8', attempt: 1 })
+    ).rejects.toThrow(/otra versión/);
     expect((await getPendingItem(id)).qaStatus).toBe('pending');
   });
 
   it('un evento de dos propiedades no admite repeticiones: lo dice en vez de ignorarlas', async () => {
-    const own = await registerPendingItem('demo', 'ws-1', { entityType: 'tag', entityId: 'tag-1', entityName: 'A' }, { ...qaSpec, runs: 3 });
-    const other = await registerPendingItem('demo-2', 'ws-2', { entityType: 'tag', entityId: 'tag-2', entityName: 'B' }, qaSpec);
-    await recordEventContract({ eventName: 'generate_lead', emitterProperty: 'demo', emitterItemId: own.id, receiverProperty: 'demo-2', receiverItemId: other.id, parametersSchema: {}, mechanism: 'dataLayer' });
+    const own = await registerPendingItem(
+      'demo',
+      'ws-1',
+      { entityType: 'tag', entityId: 'tag-1', entityName: 'A' },
+      { ...qaSpec, runs: 3 }
+    );
+    const other = await registerPendingItem(
+      'demo-2',
+      'ws-2',
+      { entityType: 'tag', entityId: 'tag-2', entityName: 'B' },
+      qaSpec
+    );
+    await recordEventContract({
+      eventName: 'generate_lead',
+      emitterProperty: 'demo',
+      emitterItemId: own.id,
+      receiverProperty: 'demo-2',
+      receiverItemId: other.id,
+      parametersSchema: {},
+      mechanism: 'dataLayer',
+    });
     await expect(
-      runQaCycleForItem({ propertyAlias: 'demo', pendingItemId: own.id, containerVersionId: '1', attempt: 1, pairedItem: { propertyAlias: 'demo-2', pendingItemId: other.id, containerVersionId: '1' } })
+      runQaCycleForItem({
+        propertyAlias: 'demo',
+        pendingItemId: own.id,
+        containerVersionId: '1',
+        attempt: 1,
+        pairedItem: { propertyAlias: 'demo-2', pendingItemId: other.id, containerVersionId: '1' },
+      })
     ).rejects.toThrow(/no admite runs/);
     expect(runPairedQaSuite).not.toHaveBeenCalled();
   });
@@ -325,18 +364,50 @@ describe('runQaCycleForItem', () => {
     it.each([
       ['el mismo evento', 'button_click', true],
       ['otro evento', 'generate_lead', false],
-    ])('el receptor sin eventConfig busca el evento del SDK con la configuración del emisor solo si espera %s', async (_case, expectedEvent, inherits) => {
-      const eventConfig = { id: 'x', name: 'button_click', trigger: 'click' };
-      const emitter = await registerPendingItem('demo', 'ws-1', { entityType: 'tag', entityId: 'tag-1', entityName: 'Evento' }, { ...qaSpec, expectedEvent: 'button_click', eventConfig });
-      const receiver = await registerPendingItem('demo-2', 'ws-2', { entityType: 'tag', entityId: 'tag-2', entityName: 'GA4' }, { ...qaSpec, expectedEvent, eventConfig: undefined });
-      await recordEventContract({ eventName: 'button_click', emitterProperty: 'demo', emitterItemId: emitter.id, receiverProperty: 'demo-2', receiverItemId: receiver.id, parametersSchema: {}, mechanism: 'dataLayer' });
-      const passed = { sessionId: 's', passed: true, expectedEvent: 'button_click', observedDataLayer: [] };
-      vi.mocked(runPairedQaSuite).mockResolvedValueOnce([{ ...passed, itemId: emitter.id }, { ...passed, itemId: receiver.id }]);
+    ])(
+      'el receptor sin eventConfig busca el evento del SDK con la configuración del emisor solo si espera %s',
+      async (_case, expectedEvent, inherits) => {
+        const eventConfig = { id: 'x', name: 'button_click', trigger: 'click' };
+        const emitter = await registerPendingItem(
+          'demo',
+          'ws-1',
+          { entityType: 'tag', entityId: 'tag-1', entityName: 'Evento' },
+          { ...qaSpec, expectedEvent: 'button_click', eventConfig }
+        );
+        const receiver = await registerPendingItem(
+          'demo-2',
+          'ws-2',
+          { entityType: 'tag', entityId: 'tag-2', entityName: 'GA4' },
+          { ...qaSpec, expectedEvent, eventConfig: undefined }
+        );
+        await recordEventContract({
+          eventName: 'button_click',
+          emitterProperty: 'demo',
+          emitterItemId: emitter.id,
+          receiverProperty: 'demo-2',
+          receiverItemId: receiver.id,
+          parametersSchema: {},
+          mechanism: 'dataLayer',
+        });
+        const passed = { sessionId: 's', passed: true, expectedEvent: 'button_click', observedDataLayer: [] };
+        vi.mocked(runPairedQaSuite).mockResolvedValueOnce([
+          { ...passed, itemId: emitter.id },
+          { ...passed, itemId: receiver.id },
+        ]);
 
-      await runQaCycleForItem({ propertyAlias: 'demo', pendingItemId: emitter.id, containerVersionId: 'v-emitter', attempt: 1, pairedItem: { propertyAlias: 'demo-2', pendingItemId: receiver.id, containerVersionId: 'v-receiver' } });
+        await runQaCycleForItem({
+          propertyAlias: 'demo',
+          pendingItemId: emitter.id,
+          containerVersionId: 'v-emitter',
+          attempt: 1,
+          pairedItem: { propertyAlias: 'demo-2', pendingItemId: receiver.id, containerVersionId: 'v-receiver' },
+        });
 
-      expect(vi.mocked(runPairedQaSuite).mock.lastCall![0].receiver.eventConfig).toEqual(inherits ? eventConfig : undefined);
-    });
+        expect(vi.mocked(runPairedQaSuite).mock.lastCall![0].receiver.eventConfig).toEqual(
+          inherits ? eventConfig : undefined
+        );
+      }
+    );
 
     it('cuando el receptor dispara la corrida, igual identifica al emisor real del contrato y devuelve el resultado del receptor como primario', async () => {
       const emitter = await registerPendingItem(

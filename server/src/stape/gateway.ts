@@ -12,7 +12,16 @@ import { isConnected } from './account.js';
 import { NO_REDIRECT, StoredOAuthProvider } from './oauth-provider.js';
 import { assertAllowed, type StapePath } from './policy.js';
 import { ensureFresh } from './refresh.js';
-import { backoffDelay, DEFAULT_RETRY_POLICY, isReadOnly, isRetrySafe, parseRetryAfter, QuotaError, quotaGiveUpError, type RetryPolicy } from './retry.js';
+import {
+  backoffDelay,
+  DEFAULT_RETRY_POLICY,
+  isReadOnly,
+  isRetrySafe,
+  parseRetryAfter,
+  QuotaError,
+  quotaGiveUpError,
+  type RetryPolicy,
+} from './retry.js';
 import { createScheduler, type Scheduler } from './scheduler.js';
 import { stapeServerUrl, type StapeServer } from './servers.js';
 import { readRecord, updateRecord } from './store.js';
@@ -89,15 +98,22 @@ function toolError(server: StapeServer, text: string): AppError {
 }
 
 /** Stape puede cambiar el nombre de sus herramientas sin aviso. */
-const isMissingTool = (error: unknown) => error instanceof McpError && error.code === ErrorCode.InvalidParams && /tool .* not found/i.test(error.message);
+const isMissingTool = (error: unknown) =>
+  error instanceof McpError && error.code === ErrorCode.InvalidParams && /tool .* not found/i.test(error.message);
 
 function parse(server: StapeServer, result: ToolResult): unknown {
-  const text = (result.content ?? []).filter((part) => part.type === 'text').map((part) => part.text ?? '').join('');
+  const text = (result.content ?? [])
+    .filter((part) => part.type === 'text')
+    .map((part) => part.text ?? '')
+    .join('');
   if (result.isError) throw toolError(server, text);
   try {
     return JSON.parse(text);
   } catch {
-    throw new AppError(server === 'gtm' ? 'GTM_API_ERROR' : 'GA4_API_ERROR', 'Stape devolvió una respuesta que no se pudo leer.');
+    throw new AppError(
+      server === 'gtm' ? 'GTM_API_ERROR' : 'GA4_API_ERROR',
+      'Stape devolvió una respuesta que no se pudo leer.'
+    );
   }
 }
 
@@ -126,7 +142,12 @@ export function createGateway(transport: Transport = sendToStape, options: Gatew
   const random = options.random ?? Math.random;
   const reads = new Map<string, Promise<unknown>>();
 
-  async function attempt(path: StapePath, server: StapeServer, tool: string, args: Record<string, unknown>): Promise<unknown> {
+  async function attempt(
+    path: StapePath,
+    server: StapeServer,
+    tool: string,
+    args: Record<string, unknown>
+  ): Promise<unknown> {
     const retryable = isRetrySafe(server, args);
     let waited = 0;
     for (let tries = 1; ; tries++) {
@@ -144,16 +165,25 @@ export function createGateway(transport: Transport = sendToStape, options: Gatew
         });
       } catch (error) {
         if (isMissingTool(error)) {
-          throw new AppError(server === 'gtm' ? 'GTM_API_ERROR' : 'GA4_API_ERROR', `Stape ya no ofrece la herramienta "${tool}". Actualiza el plugin; si ya tienes la última versión, avisa a quien lo mantiene.`);
+          throw new AppError(
+            server === 'gtm' ? 'GTM_API_ERROR' : 'GA4_API_ERROR',
+            `Stape ya no ofrece la herramienta "${tool}". Actualiza el plugin; si ya tienes la última versión, avisa a quien lo mantiene.`
+          );
         }
         if (!(error instanceof QuotaError)) throw error;
         if (!retryable) throw quotaGiveUpError(server, error, false);
         const delay = backoffDelay(tries, error.retryAfterMs, policy, random);
         if (tries >= policy.maxAttempts || waited + delay > policy.maxTotalWaitMs) {
-          log.warn({ path, server, tool, action: args.action, tries, waited }, 'Cuota de Google: se agotaron los reintentos');
+          log.warn(
+            { path, server, tool, action: args.action, tries, waited },
+            'Cuota de Google: se agotaron los reintentos'
+          );
           throw quotaGiveUpError(server, error, true);
         }
-        log.warn({ path, server, tool, action: args.action, tries, delay }, 'Cuota de Google: se espera y se reintenta');
+        log.warn(
+          { path, server, tool, action: args.action, tries, delay },
+          'Cuota de Google: se espera y se reintenta'
+        );
         waited += delay;
         await sleep(delay);
       }

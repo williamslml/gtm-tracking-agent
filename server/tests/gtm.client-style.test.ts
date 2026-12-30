@@ -1,7 +1,15 @@
 /** Lógica pura del análisis por cliente: hosts, nombres, texto ajeno y conflictos. */
 import { describe, expect, it } from 'vitest';
 import { assignHost, classifyHost, productionHostOf } from '../src/gtm/hosts.js';
-import { commonOf, conceptKey, findConflicts, isInstructionLike, safeName, summarizeEntityNames, type StyleProfile } from '../src/gtm/style.js';
+import {
+  commonOf,
+  conceptKey,
+  findConflicts,
+  isInstructionLike,
+  safeName,
+  summarizeEntityNames,
+  type StyleProfile,
+} from '../src/gtm/style.js';
 
 describe('hosts', () => {
   it.each([
@@ -39,7 +47,10 @@ describe('hosts', () => {
     expect(assignHost([domain, help], 'blog.tienda.com', '/')).toEqual(['web']);
     expect(assignHost([domain, pay], 'tienda.com', '/pago/listo')).toEqual(['pago']);
     expect(assignHost([domain, pay], 'tienda.com', '/inicio')).toEqual(['web']);
-    expect(assignHost([domain, { alias: 'medios', scope: domain.scope }], 'www.tienda.com', '/')).toEqual(['web', 'medios']);
+    expect(assignHost([domain, { alias: 'medios', scope: domain.scope }], 'www.tienda.com', '/')).toEqual([
+      'web',
+      'medios',
+    ]);
     expect(assignHost([domain, help], 'otro.com', '/')).toEqual([]);
   });
 });
@@ -74,7 +85,10 @@ describe('estilo de tags, triggers y variables', () => {
     expect(summarizeEntityNames(['GA4 - Event - compra', 'GA4 - Event - registro', 'Ads - compra'])).toEqual({
       total: 3,
       separator: ' - ',
-      prefixes: [{ name: 'GA4', count: 2 }, { name: 'Ads', count: 1 }],
+      prefixes: [
+        { name: 'GA4', count: 2 },
+        { name: 'Ads', count: 1 },
+      ],
       examples: ['GA4 - Event - compra', 'GA4 - Event - registro', 'Ads - compra'],
     });
     expect(summarizeEntityNames([])).toEqual({ total: 0, separator: null, prefixes: [], examples: [] });
@@ -102,7 +116,12 @@ describe('lo común y los conflictos', () => {
       profile('tienda', { purchase: ['value'], add_to_cart: [] }),
       profile('blog', { purchase: ['value', 'seccion'] }, { eventNaming: 'camelCase' }),
     ]);
-    expect(common).toMatchObject({ eventNaming: null, parameterNaming: 'snake_case', events: ['purchase'], parameters: ['value'] });
+    expect(common).toMatchObject({
+      eventNaming: null,
+      parameterNaming: 'snake_case',
+      events: ['purchase'],
+      parameters: ['value'],
+    });
   });
 
   it('el mismo concepto con otro nombre y el mismo evento con otros datos', () => {
@@ -113,12 +132,31 @@ describe('lo común y los conflictos', () => {
       profile('blog', { agregarCarrito: [], purchase: ['monto'] }),
     ]);
     expect(conflicts).toEqual([
-      { kind: 'parameters', concept: 'purchase', variants: [{ propertyAlias: 'tienda', name: 'purchase', parameters: ['value'] }, { propertyAlias: 'blog', name: 'purchase', parameters: ['monto'] }] },
-      { kind: 'naming', concept: 'add_to_cart · agregarCarrito', variants: [{ propertyAlias: 'tienda', name: 'add_to_cart', parameters: ['value'] }, { propertyAlias: 'blog', name: 'agregarCarrito', parameters: [] }] },
+      {
+        kind: 'parameters',
+        concept: 'purchase',
+        variants: [
+          { propertyAlias: 'tienda', name: 'purchase', parameters: ['value'] },
+          { propertyAlias: 'blog', name: 'purchase', parameters: ['monto'] },
+        ],
+      },
+      {
+        kind: 'naming',
+        concept: 'add_to_cart · agregarCarrito',
+        variants: [
+          { propertyAlias: 'tienda', name: 'add_to_cart', parameters: ['value'] },
+          { propertyAlias: 'blog', name: 'agregarCarrito', parameters: [] },
+        ],
+      },
     ]);
   });
 
   it('el distribuidor que reenvía menos datos no es un conflicto', () => {
-    expect(findConflicts([profile('constructor', { purchase: ['a', 'b'] }), profile('medios', { purchase: ['a'] }, { receivesFrom: ['constructor'] })])).toEqual([]);
+    expect(
+      findConflicts([
+        profile('constructor', { purchase: ['a', 'b'] }),
+        profile('medios', { purchase: ['a'] }, { receivesFrom: ['constructor'] }),
+      ])
+    ).toEqual([]);
   });
 });

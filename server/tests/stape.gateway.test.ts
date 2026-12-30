@@ -21,7 +21,9 @@ describe('parseRetryAfter y backoffDelay', () => {
   it('lee segundos, milisegundos y fechas; ignora lo demás', () => {
     expect(parseRetryAfter('429 Too Many Requests. Retry-After: 12')).toBe(12_000);
     expect(parseRetryAfter('quota exceeded, retry after 1500 ms')).toBe(1500);
-    expect(parseRetryAfter('Retry-After: Wed, 21 Oct 2026 07:28:30 GMT', Date.parse('Wed, 21 Oct 2026 07:28:00 GMT'))).toBe(30_000);
+    expect(
+      parseRetryAfter('Retry-After: Wed, 21 Oct 2026 07:28:30 GMT', Date.parse('Wed, 21 Oct 2026 07:28:00 GMT'))
+    ).toBe(30_000);
     expect(parseRetryAfter('Retry-After: 99999')).toBe(300_000);
     expect(parseRetryAfter('429 quota exceeded')).toBeNull();
   });
@@ -39,11 +41,29 @@ describe('parseRetryAfter y backoffDelay', () => {
 
   it('solo se repite lo que es seguro repetir', () => {
     const safe = (args: Record<string, unknown>) => isRetrySafe('gtm', args);
-    for (const action of ['get', 'list', 'live', 'latest', 'getStatus', 'update', 'moveEntitiesToFolder', 'sync', 'quickPreview']) {
+    for (const action of [
+      'get',
+      'list',
+      'live',
+      'latest',
+      'getStatus',
+      'update',
+      'moveEntitiesToFolder',
+      'sync',
+      'quickPreview',
+    ]) {
       expect(safe({ action })).toBe(true);
     }
     expect(safe({})).toBe(true); // herramientas de solo lectura sin `action`
-    for (const action of ['create', 'remove', 'createVersion', 'publish', 'importFromGallery', 'resolveConflict', 'desconocida']) {
+    for (const action of [
+      'create',
+      'remove',
+      'createVersion',
+      'publish',
+      'importFromGallery',
+      'resolveConflict',
+      'desconocida',
+    ]) {
       expect(safe({ action })).toBe(false);
     }
   });
@@ -53,7 +73,10 @@ describe('cuota: espera y reintento', () => {
   it('reintenta una lectura con espera exponencial y devuelve el resultado', async () => {
     const sleeps: number[] = [];
     const transport = vi.fn<Transport>();
-    transport.mockResolvedValueOnce(fail('Error 429: quota exceeded')).mockResolvedValueOnce(fail('429')).mockResolvedValueOnce(ok({ data: 1 }));
+    transport
+      .mockResolvedValueOnce(fail('Error 429: quota exceeded'))
+      .mockResolvedValueOnce(fail('429'))
+      .mockResolvedValueOnce(ok({ data: 1 }));
     const call = createGateway(transport, { sleep: async (ms) => void sleeps.push(ms), random: () => 1 });
 
     await expect(call('agent', 'gtm', 'gtm_tag_read', { action: 'list' })).resolves.toEqual({ data: 1 });
@@ -94,7 +117,9 @@ describe('cuota: espera y reintento', () => {
     const sleep = vi.fn(async () => undefined);
     const call = createGateway(transport, { sleep, random: () => 0 });
 
-    await expect(call('agent', 'gtm', 'gtm_tag_read', { action: 'list' })).rejects.toMatchObject({ code: 'GTM_QUOTA_EXCEEDED' });
+    await expect(call('agent', 'gtm', 'gtm_tag_read', { action: 'list' })).rejects.toMatchObject({
+      code: 'GTM_QUOTA_EXCEEDED',
+    });
 
     // 40 s caben una vez (tope de 60 s); la segunda espera lo superaría.
     expect(sleep).toHaveBeenCalledTimes(1);
@@ -106,7 +131,11 @@ describe('cuota: espera y reintento', () => {
     const sleep = vi.fn(async () => undefined);
     const call = createGateway(transport, { sleep });
 
-    for (const [tool, action] of [['gtm_tag_write', 'create'], ['gtm_workspace_write', 'createVersion'], ['gtm_version_write', 'remove']] as const) {
+    for (const [tool, action] of [
+      ['gtm_tag_write', 'create'],
+      ['gtm_workspace_write', 'createVersion'],
+      ['gtm_version_write', 'remove'],
+    ] as const) {
       transport.mockClear();
       const error = await call('agent', 'gtm', tool, { action }).catch((e: unknown) => e);
       expect(transport).toHaveBeenCalledTimes(1);
@@ -120,7 +149,9 @@ describe('cuota: espera y reintento', () => {
     transport.mockResolvedValueOnce(fail('429')).mockResolvedValueOnce(ok({ updated: true }));
     const call = createGateway(transport, { sleep: async () => undefined });
 
-    await expect(call('agent', 'gtm', 'gtm_tag_write', { action: 'update', fingerprint: 'f' })).resolves.toEqual({ updated: true });
+    await expect(call('agent', 'gtm', 'gtm_tag_write', { action: 'update', fingerprint: 'f' })).resolves.toEqual({
+      updated: true,
+    });
     expect(transport).toHaveBeenCalledTimes(2);
   });
 
@@ -128,9 +159,13 @@ describe('cuota: espera y reintento', () => {
     const transport = vi.fn<Transport>(async () => fail('404 not found'));
     const call = createGateway(transport, { sleep: async () => undefined });
 
-    await expect(call('agent', 'gtm', 'gtm_tag_read', { action: 'get' })).rejects.toMatchObject({ code: 'GTM_NOT_FOUND' });
+    await expect(call('agent', 'gtm', 'gtm_tag_read', { action: 'get' })).rejects.toMatchObject({
+      code: 'GTM_NOT_FOUND',
+    });
     expect(transport).toHaveBeenCalledTimes(1);
-    await expect(call('agent', 'gtm', 'gtm_version_write', { action: 'publish' })).rejects.toMatchObject({ code: 'GTM_PERMISSION_DENIED' });
+    await expect(call('agent', 'gtm', 'gtm_version_write', { action: 'publish' })).rejects.toMatchObject({
+      code: 'GTM_PERMISSION_DENIED',
+    });
     expect(transport).toHaveBeenCalledTimes(1);
   });
 });
@@ -153,7 +188,11 @@ describe('concurrencia acotada', () => {
     const { transport, state } = slowTransport();
     const call = createGateway(transport, { scheduler: createScheduler({ max: 4 }) });
 
-    await Promise.all(Array.from({ length: 20 }, (_, index) => call('agent', 'gtm', 'gtm_tag_read', { action: 'get', tagId: String(index) })));
+    await Promise.all(
+      Array.from({ length: 20 }, (_, index) =>
+        call('agent', 'gtm', 'gtm_tag_read', { action: 'get', tagId: String(index) })
+      )
+    );
 
     expect(state.calls).toBe(20);
     expect(state.peak).toBe(4);
@@ -201,9 +240,16 @@ describe('concurrencia acotada', () => {
       }
       return ok({ ok: true });
     };
-    const call = createGateway(transport, { scheduler: createScheduler({ max: 4, recoverAfterMs: 60_000 }), sleep: async () => undefined });
+    const call = createGateway(transport, {
+      scheduler: createScheduler({ max: 4, recoverAfterMs: 60_000 }),
+      sleep: async () => undefined,
+    });
 
-    await Promise.all(Array.from({ length: 10 }, (_, index) => call('agent', 'gtm', 'gtm_tag_read', { action: 'get', tagId: String(index) })));
+    await Promise.all(
+      Array.from({ length: 10 }, (_, index) =>
+        call('agent', 'gtm', 'gtm_tag_read', { action: 'get', tagId: String(index) })
+      )
+    );
 
     expect(state.peakAfterQuota).toBe(1);
   });
@@ -290,7 +336,9 @@ describe('lectura de una versión completa', () => {
     expect(data.tag).toHaveLength(65);
     expect(data.trigger).toHaveLength(41);
     expect(data.variable).toHaveLength(3);
-    expect((data.tag ?? []).map((tag) => tag.tagId)).toEqual(Array.from({ length: 65 }, (_, index) => String(index + 1)));
+    expect((data.tag ?? []).map((tag) => tag.tagId)).toEqual(
+      Array.from({ length: 65 }, (_, index) => String(index + 1))
+    );
     // 4 páginas de tags + 3 de triggers + 1 de variables; no se repite ninguna.
     expect(state.calls).toBe(8);
     expect(state.peak).toBeGreaterThan(1);
@@ -310,8 +358,12 @@ describe('lectura de una versión completa', () => {
     };
     const bad = createStapeTagmanager('agent', createGateway(lying));
 
-    await expect(bad.accounts.containers.versions.get({ path: 'accounts/10/containers/20/versions/7' })).rejects.toThrow();
-    await expect(api.accounts.containers.versions.get({ path: 'accounts/10/containers/20/versions/7' })).resolves.toBeDefined();
+    await expect(
+      bad.accounts.containers.versions.get({ path: 'accounts/10/containers/20/versions/7' })
+    ).rejects.toThrow();
+    await expect(
+      api.accounts.containers.versions.get({ path: 'accounts/10/containers/20/versions/7' })
+    ).resolves.toBeDefined();
   });
 
   it('GtmClient.getLiveVersion sigue entregando la versión completa', async () => {

@@ -49,9 +49,23 @@ describe('SDK - interceptor unico para multi-trigger de red', () => {
     const patching = await page.evaluate(() => {
       const tracker = (window as any).tracker;
       const native = window.fetch;
-      tracker.registerEvent({ id: 'clic', name: 'Clic', eventType: 'custom', trigger: 'click', selector: '#go', parameters: [] });
+      tracker.registerEvent({
+        id: 'clic',
+        name: 'Clic',
+        eventType: 'custom',
+        trigger: 'click',
+        selector: '#go',
+        parameters: [],
+      });
       const sinUso = window.fetch === native;
-      tracker.registerEvent({ id: 'otro_http', name: 'Otro', eventType: 'custom', trigger: 'http-request', xhrConfig: { endpoint: '/api/nada' }, parameters: [] });
+      tracker.registerEvent({
+        id: 'otro_http',
+        name: 'Otro',
+        eventType: 'custom',
+        trigger: 'http-request',
+        xhrConfig: { endpoint: '/api/nada' },
+        parameters: [],
+      });
       const conUso = window.fetch !== native;
       const before = {
         fetch: window.fetch,

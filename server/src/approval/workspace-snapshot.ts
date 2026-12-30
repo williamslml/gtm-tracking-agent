@@ -12,7 +12,11 @@ export interface WorkspaceEntities {
 
 type Reader = Pick<GtmClient, 'listTags' | 'listTriggers' | 'listVariables' | 'listTemplates' | 'getTemplate'>;
 
-export async function readWorkspace(client: Reader, property: GtmPropertyRecord, workspaceId: string): Promise<WorkspaceEntities> {
+export async function readWorkspace(
+  client: Reader,
+  property: GtmPropertyRecord,
+  workspaceId: string
+): Promise<WorkspaceEntities> {
   const [tags, triggers, variables] = await Promise.all([
     client.listTags(property, workspaceId),
     client.listTriggers(property, workspaceId),
@@ -21,7 +25,9 @@ export async function readWorkspace(client: Reader, property: GtmPropertyRecord,
   if (!tags.some((tag) => tag.type?.startsWith('cvt_'))) return { tags, triggers, variables, templates: [] };
   const templates = await Promise.all(
     (await client.listTemplates(property, workspaceId)).map((template) =>
-      template.templateData || !template.templateId ? template : client.getTemplate(property, workspaceId, template.templateId)
+      template.templateData || !template.templateId
+        ? template
+        : client.getTemplate(property, workspaceId, template.templateId)
     )
   );
   return { tags, triggers, variables, templates };

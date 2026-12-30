@@ -51,13 +51,20 @@ const STYLES = { sdk: 'SDK', native: 'nativo' } as const;
 const ROLES = { builder: 'constructor', tracking: 'distribuidor' } as const;
 const SCOPES = { domain: 'dominio', subdomain: 'subdominio', routes: 'rutas' } as const;
 
-const list = (value: string) => value.split(/[·,\n]/).map((item) => item.trim()).filter(Boolean);
+const list = (value: string) =>
+  value
+    .split(/[·,\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 const normal = (value: string) => value.trim().toLowerCase();
 
 function decode<K extends string>(names: Record<K, string>, value: string, label: string, alias: string): K {
   const key = (Object.keys(names) as K[]).find((candidate) => normal(names[candidate]) === normal(value));
   if (!key) {
-    throw new AppError('VALIDATION_ERROR', `En las notas de "${alias}", ${label} dice "${value}". Usa: ${Object.values(names).join(', ')}.`);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `En las notas de "${alias}", ${label} dice "${value}". Usa: ${Object.values(names).join(', ')}.`
+    );
   }
   return key;
 }
@@ -83,7 +90,9 @@ function toRows(note: PropertyNote): string[][] {
     otherGa4: joined(note.otherGa4),
   };
   // La fila de otras GA4 solo aparece en quien las tiene.
-  return (Object.keys(LABELS) as Array<keyof typeof LABELS>).filter((key) => key !== 'otherGa4' || values[key]).map((key) => [LABELS[key], values[key]]);
+  return (Object.keys(LABELS) as Array<keyof typeof LABELS>)
+    .filter((key) => key !== 'otherGa4' || values[key])
+    .map((key) => [LABELS[key], values[key]]);
 }
 
 function fromSection(client: string, alias: string, section: string): PropertyNote | null {
@@ -133,7 +142,10 @@ export function listPropertyNotes(): PropertyNote[] {
       if (!note) continue;
       const repeated = notes.find((other) => other.alias === alias);
       if (repeated) {
-        throw new AppError('VALIDATION_ERROR', `"${alias}" está dos veces en las notas (${repeated.client} y ${client}). Cambia el nombre de una de las dos secciones.`);
+        throw new AppError(
+          'VALIDATION_ERROR',
+          `"${alias}" está dos veces en las notas (${repeated.client} y ${client}). Cambia el nombre de una de las dos secciones.`
+        );
       }
       notes.push(note);
     }
@@ -145,8 +157,17 @@ export const findPropertyNote = (alias: string) => listPropertyNotes().find((not
 
 export function assertAlias(alias: string): string {
   const clean = alias.trim();
-  if (!clean || clean.length > 60 || /[\r\n#|·,]|^container:/.test(clean) || clean in {} || clean.toLowerCase() === 'todas') {
-    throw new AppError('VALIDATION_ERROR', `"${alias}" no sirve como nombre de propiedad. No uses comas, barras verticales ni saltos de línea.`);
+  if (
+    !clean ||
+    clean.length > 60 ||
+    /[\r\n#|·,]|^container:/.test(clean) ||
+    clean in {} ||
+    clean.toLowerCase() === 'todas'
+  ) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `"${alias}" no sirve como nombre de propiedad. No uses comas, barras verticales ni saltos de línea.`
+    );
   }
   return clean;
 }

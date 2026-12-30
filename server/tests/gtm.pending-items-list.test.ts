@@ -13,7 +13,12 @@ const qaSpec = { baseUrl: 'https://ejemplo.com', interactions: [], expectedEvent
 describe('reassignPendingItemsWorkspace', () => {
   it('reapunta los items de una workspace borrada a la nueva que crea GTM al versionar', async () => {
     const alias = `reassign-${Math.random()}`;
-    await registerPendingItem(alias, 'ws-vieja', { entityType: 'tag', entityId: 't1', entityName: '[Agent] x' }, qaSpec);
+    await registerPendingItem(
+      alias,
+      'ws-vieja',
+      { entityType: 'tag', entityId: 't1', entityName: '[Agent] x' },
+      qaSpec
+    );
     await registerPendingItem(alias, 'ws-otra', { entityType: 'tag', entityId: 't2', entityName: '[Agent] y' }, qaSpec);
 
     const moved = await reassignPendingItemsWorkspace(alias, 'ws-vieja', 'ws-nueva');
@@ -58,8 +63,18 @@ describe('listPendingItemsForWorkspace', () => {
 
   it('permite acotar por propiedad cuando dos contenedores comparten el mismo workspace id', async () => {
     const workspaceId = `ws-compartido-${Math.random()}`;
-    await registerPendingItem('propiedad-a', workspaceId, { entityType: 'tag', entityId: 'a', entityName: 'A' }, qaSpec);
-    await registerPendingItem('propiedad-b', workspaceId, { entityType: 'tag', entityId: 'b', entityName: 'B' }, qaSpec);
+    await registerPendingItem(
+      'propiedad-a',
+      workspaceId,
+      { entityType: 'tag', entityId: 'a', entityName: 'A' },
+      qaSpec
+    );
+    await registerPendingItem(
+      'propiedad-b',
+      workspaceId,
+      { entityType: 'tag', entityId: 'b', entityName: 'B' },
+      qaSpec
+    );
 
     const items = await listPendingItemsForWorkspace('propiedad-a', workspaceId);
 
@@ -112,8 +127,18 @@ describe('getMostRecentPendingItemForEntity', () => {
 
   it('resuelve todos los tags pedidos en un solo resultado por entidad', async () => {
     const suffix = Math.random();
-    await registerPendingItem('demo', `ws-${suffix}`, { entityType: 'tag', entityId: `tag-a-${suffix}`, entityName: 'A' }, qaSpec);
-    await registerPendingItem('demo', `ws-${suffix}`, { entityType: 'tag', entityId: `tag-b-${suffix}`, entityName: 'B' }, qaSpec);
+    await registerPendingItem(
+      'demo',
+      `ws-${suffix}`,
+      { entityType: 'tag', entityId: `tag-a-${suffix}`, entityName: 'A' },
+      qaSpec
+    );
+    await registerPendingItem(
+      'demo',
+      `ws-${suffix}`,
+      { entityType: 'tag', entityId: `tag-b-${suffix}`, entityName: 'B' },
+      qaSpec
+    );
 
     const result = await listMostRecentPendingItemsForEntities('demo', [`tag-a-${suffix}`, `tag-b-${suffix}`]);
 

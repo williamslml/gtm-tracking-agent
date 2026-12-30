@@ -8,9 +8,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "timeout": 10,
             "onFailure": "block"
           }
@@ -22,9 +20,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "timeout": 10,
             "onFailure": "block"
           }
@@ -36,9 +32,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "timeout": 10,
             "onFailure": "block"
           }
@@ -50,9 +44,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "if": "Bash(*tagmanager*)",
             "timeout": 10,
             "onFailure": "block"
@@ -60,9 +52,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "if": "Bash(*stape*)",
             "timeout": 10,
             "onFailure": "block"
@@ -70,9 +60,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "if": "Bash(*gtm-tracking*)",
             "timeout": 10,
             "onFailure": "block"
@@ -85,9 +73,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "if": "PowerShell(*tagmanager*)",
             "timeout": 10,
             "onFailure": "block"
@@ -95,9 +81,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "if": "PowerShell(*stape*)",
             "timeout": 10,
             "onFailure": "block"
@@ -105,9 +89,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "if": "PowerShell(*gtm-tracking*)",
             "timeout": 10,
             "onFailure": "block"
@@ -120,9 +102,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "if": "Edit(~/.claude/plugins/data/**)",
             "timeout": 10,
             "onFailure": "block"
@@ -130,9 +110,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "if": "Write(~/.claude/plugins/data/**)",
             "timeout": 10,
             "onFailure": "block"

@@ -19,7 +19,14 @@ import { propertyState, readState, type CatalogValidation, type PendingItem } fr
 import { references, testedFingerprint, type ContainerContent } from './config-fingerprint.js';
 import { readDescriptions } from './descriptions.js';
 import { syncPublished, type PublishedState } from './published.js';
-import { EVENT_HEALTH_LABEL, EVENT_STATE_LABEL, toEventState, type EventHealth, type EventState, type FilterState } from './states.js';
+import {
+  EVENT_HEALTH_LABEL,
+  EVENT_STATE_LABEL,
+  toEventState,
+  type EventHealth,
+  type EventState,
+  type FilterState,
+} from './states.js';
 import { isCorrectionOpen, resolveEventHealth } from './validation/status.js';
 
 const log = childLogger('catalog.query');
@@ -81,9 +88,21 @@ export interface CatalogFilters {
   missingDescription?: boolean;
 }
 
-const PLATFORM_OF_TYPE: Partial<Record<string, PlatformId>> = { gaawe: 'ga4', googtag: 'ga4', awct: 'google_ads', sp: 'google_ads', flc: 'floodlight', fls: 'floodlight', baut: 'bing' };
+const PLATFORM_OF_TYPE: Partial<Record<string, PlatformId>> = {
+  gaawe: 'ga4',
+  googtag: 'ga4',
+  awct: 'google_ads',
+  sp: 'google_ads',
+  flc: 'floodlight',
+  fls: 'floodlight',
+  baut: 'bing',
+};
 
-export function platformLabel(tag: tagmanager_v2.Schema$Tag, templates: readonly tagmanager_v2.Schema$CustomTemplate[], usesSdk: boolean): string {
+export function platformLabel(
+  tag: tagmanager_v2.Schema$Tag,
+  templates: readonly tagmanager_v2.Schema$CustomTemplate[],
+  usesSdk: boolean
+): string {
   if (usesSdk) return 'SDK de Tracking';
   if (tag.type === 'html') return 'Código personalizado';
   const id = PLATFORM_OF_TYPE[tag.type ?? ''] ?? platformOfTemplate(tag.type ?? '', templates);
@@ -91,16 +110,23 @@ export function platformLabel(tag: tagmanager_v2.Schema$Tag, templates: readonly
 }
 
 function conditionsOf(trigger: tagmanager_v2.Schema$Trigger | undefined): string | null {
-  const groups = (['customEventFilter', 'filter', 'autoEventFilter'] as const).filter((key) => (trigger?.[key]?.length ?? 0) > 0);
+  const groups = (['customEventFilter', 'filter', 'autoEventFilter'] as const).filter(
+    (key) => (trigger?.[key]?.length ?? 0) > 0
+  );
   if (!trigger || groups.length === 0) return null;
-  return JSON.stringify(groups.length === 1 ? trigger[groups[0]!] : Object.fromEntries(groups.map((key) => [key, trigger[key]])));
+  return JSON.stringify(
+    groups.length === 1 ? trigger[groups[0]!] : Object.fromEntries(groups.map((key) => [key, trigger[key]]))
+  );
 }
 
 function fixedValues(tag: tagmanager_v2.Schema$Tag): Record<string, string> {
   const variables = new Set(references(tag.parameter));
   return Object.fromEntries(
     mapGtmParameters(tag.parameter)
-      .filter(({ source, type }) => source && type !== 'array' && type !== 'object' && !source.includes('{{') && !variables.has(source))
+      .filter(
+        ({ source, type }) =>
+          source && type !== 'array' && type !== 'object' && !source.includes('{{') && !variables.has(source)
+      )
       .map(({ name, source }) => [name, source])
   );
 }
@@ -108,8 +134,24 @@ function fixedValues(tag: tagmanager_v2.Schema$Tag): Record<string, string> {
 /** Lo que dice una versión de cada tag que envía un evento. */
 type TagEvent = Pick<
   CatalogRow,
-  | 'id' | 'propertyAlias' | 'tagId' | 'eventName' | 'tagName' | 'tagType' | 'platform' | 'triggerName' | 'triggerType'
-  | 'triggerConditionDetail' | 'detection' | 'parameters' | 'fixed' | 'containerVersionId' | 'paused' | 'managed' | 'expectedInGa4' | 'configFingerprint'
+  | 'id'
+  | 'propertyAlias'
+  | 'tagId'
+  | 'eventName'
+  | 'tagName'
+  | 'tagType'
+  | 'platform'
+  | 'triggerName'
+  | 'triggerType'
+  | 'triggerConditionDetail'
+  | 'detection'
+  | 'parameters'
+  | 'fixed'
+  | 'containerVersionId'
+  | 'paused'
+  | 'managed'
+  | 'expectedInGa4'
+  | 'configFingerprint'
 >;
 
 export function eventsInVersion(
@@ -118,7 +160,9 @@ export function eventsInVersion(
   managedTagIds: ReadonlySet<string>,
   options: { withPaused?: boolean } = {}
 ): TagEvent[] {
-  const tags = (version.tag ?? []).filter((tag) => tag.tagId && (options.withPaused || tag.paused !== true) && !isSdkInstallTag(tag));
+  const tags = (version.tag ?? []).filter(
+    (tag) => tag.tagId && (options.withPaused || tag.paused !== true) && !isSdkInstallTag(tag)
+  );
   const hasGa4Events = tags.some((tag) => tag.type === 'gaawe' && tag.paused !== true);
   return tags.flatMap((tag) => {
     const managed = managedTagIds.has(tag.tagId!);
@@ -168,7 +212,10 @@ interface Snapshot {
 
 async function readEarlier(property: GtmPropertyRecord, managed: ReadonlySet<string>): Promise<Snapshot[]> {
   const snapshots: Snapshot[] = [];
-  for (const { containerVersionId, detectedAt } of propertyState(property.alias).publications.slice(0, -1).reverse().slice(0, LOOKBACK)) {
+  for (const { containerVersionId, detectedAt } of propertyState(property.alias)
+    .publications.slice(0, -1)
+    .reverse()
+    .slice(0, LOOKBACK)) {
     let version: tagmanager_v2.Schema$ContainerVersion | null = null;
     try {
       version = await getGtmClient().getVersion(property, containerVersionId);
@@ -176,7 +223,12 @@ async function readEarlier(property: GtmPropertyRecord, managed: ReadonlySet<str
       if (!(error instanceof AppError && error.code === 'GTM_NOT_FOUND')) throw error;
       log.info({ propertyAlias: property.alias, containerVersionId }, 'versión anterior borrada en GTM');
     }
-    snapshots.push({ containerVersionId, detectedAt, version, events: version && eventsInVersion(property.alias, version, managed, { withPaused: true }) });
+    snapshots.push({
+      containerVersionId,
+      detectedAt,
+      version,
+      events: version && eventsInVersion(property.alias, version, managed, { withPaused: true }),
+    });
   }
   return snapshots;
 }
@@ -213,14 +265,25 @@ async function approvedDrafts(
 ): Promise<Array<{ event: TagEvent; approvedAt: string | null }>> {
   const approved = new Map<string, PendingItem>();
   for (const item of readState().pendingItems) {
-    if (item.propertyAlias !== property.alias || item.entityType !== 'tag' || item.qaStatus !== 'approved' || item.rejectedAt) continue;
+    if (
+      item.propertyAlias !== property.alias ||
+      item.entityType !== 'tag' ||
+      item.qaStatus !== 'approved' ||
+      item.rejectedAt
+    )
+      continue;
     const previous = approved.get(item.entityId);
     if (!previous || previous.requestedAt <= item.requestedAt) approved.set(item.entityId, item);
   }
-  let candidates = [...approved.values()].filter((item) => item.approvedFingerprint !== null && item.approvedFingerprint !== (live && testedFingerprint(live, item.entityId)));
+  let candidates = [...approved.values()].filter(
+    (item) =>
+      item.approvedFingerprint !== null && item.approvedFingerprint !== (live && testedFingerprint(live, item.entityId))
+  );
   if (candidates.length === 0) return [];
   const versions = (await earlier()).flatMap((snapshot) => (snapshot.version ? [snapshot.version] : []));
-  candidates = candidates.filter((item) => !versions.some((version) => testedFingerprint(version, item.entityId) === item.approvedFingerprint));
+  candidates = candidates.filter(
+    (item) => !versions.some((version) => testedFingerprint(version, item.entityId) === item.approvedFingerprint)
+  );
 
   const drafts: Array<{ event: TagEvent; approvedAt: string | null }> = [];
   for (const workspaceId of new Set(candidates.map((item) => item.workspaceId))) {
@@ -247,7 +310,10 @@ async function approvedDrafts(
  * Lo publicado, con lo pausado. Con `full` suma lo eliminado, lo aprobado que todavía no se
  * publicó y la fecha de cada estado: es lo que se muestra, no lo que se prueba o se vigila.
  */
-export async function readPropertyCatalog(property: GtmPropertyRecord, options: { full?: boolean } = {}): Promise<PropertyCatalog> {
+export async function readPropertyCatalog(
+  property: GtmPropertyRecord,
+  options: { full?: boolean } = {}
+): Promise<PropertyCatalog> {
   const { alias } = property;
   const published = await syncPublished(alias);
   const [managedTags, knowledge] = await Promise.all([listAgentManagedEntities(alias, 'tag'), listVocabulary()]);
@@ -260,7 +326,10 @@ export async function readPropertyCatalog(property: GtmPropertyRecord, options: 
   const earlier = () => (cached ??= readEarlier(property, managed));
   const live = published.live ? eventsInVersion(alias, published.live, managed, { withPaused: true }) : [];
   const drafts = await approvedDrafts(property, managed, published.live, earlier);
-  const history = options.full && published.current ? [{ detectedAt: published.current.detectedAt, events: live }, ...(await earlier())] : [];
+  const history =
+    options.full && published.current
+      ? [{ detectedAt: published.current.detectedAt, events: live }, ...(await earlier())]
+      : [];
 
   const liveNames = new Map(live.map((event) => [event.tagId, event.eventName]));
   // Un cambio aprobado marca el evento publicado que toca; uno nuevo, el de su nombre.
@@ -271,15 +340,25 @@ export async function readPropertyCatalog(property: GtmPropertyRecord, options: 
     pendingSince.set(name, known && (!approvedAt || known < approvedAt) ? known : approvedAt);
   }
 
-  const complete = async (event: TagEvent, status: EventState, stateSince: string | null, publishedAt: string | null, isLive: boolean): Promise<CatalogRow> => {
+  const complete = async (
+    event: TagEvent,
+    status: EventState,
+    stateSince: string | null,
+    publishedAt: string | null,
+    isLive: boolean
+  ): Promise<CatalogRow> => {
     const item = await getMostRecentApprovedPendingItemForEntity(alias, event.tagId);
     const parameters = event.parameters.map((parameter) => {
       const description =
-        described.get(`${event.eventName}\n${parameter.name}`) ?? item?.parameterDescriptions?.[parameter.name] ?? general.get(parameter.name);
+        described.get(`${event.eventName}\n${parameter.name}`) ??
+        item?.parameterDescriptions?.[parameter.name] ??
+        general.get(parameter.name);
       return description ? { ...parameter, description } : parameter;
     });
     const validation = isLive ? validations[event.tagId] : undefined;
-    const health = isLive ? resolveEventHealth({ configFingerprint: event.configFingerprint, validation }).health : null;
+    const health = isLive
+      ? resolveEventHealth({ configFingerprint: event.configFingerprint, validation }).health
+      : null;
     return {
       ...event,
       parameters,
@@ -291,8 +370,16 @@ export async function readPropertyCatalog(property: GtmPropertyRecord, options: 
       health,
       healthText: health && EVENT_HEALTH_LABEL[health],
       possibleFalseAlarm: false,
-      correcting: isLive && isCorrectionOpen({ configFingerprint: event.configFingerprint, validation, correction: corrections[event.tagId] }),
-      validation: validation ? { outcome: validation.outcome, reason: validation.reason, validatedAt: validation.validatedAt } : null,
+      correcting:
+        isLive &&
+        isCorrectionOpen({
+          configFingerprint: event.configFingerprint,
+          validation,
+          correction: corrections[event.tagId],
+        }),
+      validation: validation
+        ? { outcome: validation.outcome, reason: validation.reason, validatedAt: validation.validatedAt }
+        : null,
       qaItemId: item?.id ?? null,
     };
   };
@@ -322,7 +409,9 @@ export async function readPropertyCatalog(property: GtmPropertyRecord, options: 
       // Al renombrar, el mismo tag queda en dos filas.
       const id = ids.has(event.id) ? `${event.id}:${event.eventName}` : event.id;
       ids.add(id);
-      rows.push(await complete({ ...event, id }, 'deleted', sinceOf(history, event.eventName), snapshot.detectedAt, false));
+      rows.push(
+        await complete({ ...event, id }, 'deleted', sinceOf(history, event.eventName), snapshot.detectedAt, false)
+      );
     }
     for (const event of gone) shown.add(event.eventName);
   }

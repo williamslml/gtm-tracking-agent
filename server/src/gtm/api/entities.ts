@@ -18,7 +18,10 @@ export async function listTags(
 ): Promise<tagmanager_v2.Schema$Tag[]> {
   try {
     return await listAllPages(async (pageToken) => {
-      const { data } = await api.accounts.containers.workspaces.tags.list({ parent: workspacePath(property, workspaceId), pageToken });
+      const { data } = await api.accounts.containers.workspaces.tags.list({
+        parent: workspacePath(property, workspaceId),
+        pageToken,
+      });
       return [data.tag, data.nextPageToken];
     });
   } catch (error) {
@@ -101,7 +104,10 @@ export async function listTriggers(
 ): Promise<tagmanager_v2.Schema$Trigger[]> {
   try {
     return await listAllPages(async (pageToken) => {
-      const { data } = await api.accounts.containers.workspaces.triggers.list({ parent: workspacePath(property, workspaceId), pageToken });
+      const { data } = await api.accounts.containers.workspaces.triggers.list({
+        parent: workspacePath(property, workspaceId),
+        pageToken,
+      });
       return [data.trigger, data.nextPageToken];
     });
   } catch (error) {
@@ -184,7 +190,10 @@ export async function listVariables(
 ): Promise<tagmanager_v2.Schema$Variable[]> {
   try {
     return await listAllPages(async (pageToken) => {
-      const { data } = await api.accounts.containers.workspaces.variables.list({ parent: workspacePath(property, workspaceId), pageToken });
+      const { data } = await api.accounts.containers.workspaces.variables.list({
+        parent: workspacePath(property, workspaceId),
+        pageToken,
+      });
       return [data.variable, data.nextPageToken];
     });
   } catch (error) {
@@ -199,7 +208,10 @@ export async function listBuiltInVariables(
 ): Promise<tagmanager_v2.Schema$BuiltInVariable[]> {
   try {
     return await listAllPages(async (pageToken) => {
-      const { data } = await api.accounts.containers.workspaces.built_in_variables.list({ parent: workspacePath(property, workspaceId), pageToken });
+      const { data } = await api.accounts.containers.workspaces.built_in_variables.list({
+        parent: workspacePath(property, workspaceId),
+        pageToken,
+      });
       return [data.builtInVariable, data.nextPageToken];
     });
   } catch (error) {

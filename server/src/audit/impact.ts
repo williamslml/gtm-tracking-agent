@@ -14,7 +14,15 @@ type Version = tagmanager_v2.Schema$ContainerVersion;
 type Tag = tagmanager_v2.Schema$Tag;
 type Trigger = tagmanager_v2.Schema$Trigger;
 
-export type Use = 'lo activa' | 'es su excepción' | 'lo agrupa' | 'lee su valor' | 'va en secuencia' | 'necesita su tag base' | 'necesita el SDK' | 'escucha su evento';
+export type Use =
+  | 'lo activa'
+  | 'es su excepción'
+  | 'lo agrupa'
+  | 'lee su valor'
+  | 'va en secuencia'
+  | 'necesita su tag base'
+  | 'necesita el SDK'
+  | 'escucha su evento';
 
 export interface Dependent {
   type: EntityType;
@@ -61,16 +69,19 @@ function triggersListeningTo(version: Version, eventName: string): Trigger[] {
 
 function dependentsOfTag(version: Version, tag: Tag): Dependent[] {
   const found: Dependent[] = [];
-  const add = (other: Tag, use: Use) => found.push({ type: 'tag', id: other.tagId ?? '', name: nameOf(other, other.tagId ?? ''), use });
+  const add = (other: Tag, use: Use) =>
+    found.push({ type: 'tag', id: other.tagId ?? '', name: nameOf(other, other.tagId ?? ''), use });
   const others = (version.tag ?? []).filter((other) => other.tagId !== tag.tagId);
   const active = others.filter((other) => other.paused !== true);
   for (const other of others) {
-    if ([...(other.setupTag ?? []), ...(other.teardownTag ?? [])].some((item) => item.tagName === tag.name)) add(other, 'va en secuencia');
+    if ([...(other.setupTag ?? []), ...(other.teardownTag ?? [])].some((item) => item.tagName === tag.name))
+      add(other, 'va en secuencia');
   }
   // Un tag en pausa ya no sostiene a los demás.
   if (tag.paused === true) return found;
   if (isSdkInstallTag(tag)) {
-    if (!active.some(isSdkInstallTag)) for (const other of active) if (extractSdkEventName(other)) add(other, 'necesita el SDK');
+    if (!active.some(isSdkInstallTag))
+      for (const other of active) if (extractSdkEventName(other)) add(other, 'necesita el SDK');
     return found;
   }
   for (const other of active) {
@@ -82,7 +93,8 @@ function dependentsOfTag(version: Version, tag: Tag): Dependent[] {
   const eventName = extractSdkEventName(tag);
   if (eventName && !active.some((other) => extractSdkEventName(other) === eventName)) {
     const listening = new Set(triggersListeningTo(version, eventName).map((trigger) => trigger.triggerId));
-    for (const other of active) if (other.firingTriggerId?.some((id) => listening.has(id))) add(other, 'escucha su evento');
+    for (const other of active)
+      if (other.firingTriggerId?.some((id) => listening.has(id))) add(other, 'escucha su evento');
   }
   return found;
 }
@@ -96,22 +108,32 @@ export function dependentsOf(version: Version, { type, id }: Ref): Dependent[] {
   const found: Dependent[] = [];
   if (type === 'trigger') {
     for (const tag of version.tag ?? []) {
-      const add = (use: Use) => found.push({ type: 'tag', id: tag.tagId ?? '', name: nameOf(tag, tag.tagId ?? ''), use });
+      const add = (use: Use) =>
+        found.push({ type: 'tag', id: tag.tagId ?? '', name: nameOf(tag, tag.tagId ?? ''), use });
       if (tag.firingTriggerId?.includes(id)) add('lo activa');
       if (tag.blockingTriggerId?.includes(id)) add('es su excepción');
     }
     for (const trigger of version.trigger ?? []) {
-      if (groupedTriggerIds(trigger).includes(id)) found.push({ type: 'trigger', id: trigger.triggerId ?? '', name: nameOf(trigger, trigger.triggerId ?? ''), use: 'lo agrupa' });
+      if (groupedTriggerIds(trigger).includes(id))
+        found.push({
+          type: 'trigger',
+          id: trigger.triggerId ?? '',
+          name: nameOf(trigger, trigger.triggerId ?? ''),
+          use: 'lo agrupa',
+        });
     }
     return found;
   }
   const name = version.variable?.find((item) => item.variableId === id)?.name;
   if (!name) return [];
-  const reads = (value: unknown) => references(value).some((used) => stripAgentPrefix(used.trim()) === stripAgentPrefix(name));
-  const add = (kind: EntityType, entity: { name?: string | null }, entityId: string) => found.push({ type: kind, id: entityId, name: nameOf(entity, entityId), use: 'lee su valor' });
+  const reads = (value: unknown) =>
+    references(value).some((used) => stripAgentPrefix(used.trim()) === stripAgentPrefix(name));
+  const add = (kind: EntityType, entity: { name?: string | null }, entityId: string) =>
+    found.push({ type: kind, id: entityId, name: nameOf(entity, entityId), use: 'lee su valor' });
   for (const tag of version.tag ?? []) if (reads(tag)) add('tag', tag, tag.tagId ?? '');
   for (const trigger of version.trigger ?? []) if (reads(trigger)) add('trigger', trigger, trigger.triggerId ?? '');
-  for (const variable of version.variable ?? []) if (variable.variableId !== id && reads(variable)) add('variable', variable, variable.variableId ?? '');
+  for (const variable of version.variable ?? [])
+    if (variable.variableId !== id && reads(variable)) add('variable', variable, variable.variableId ?? '');
   return found;
 }
 
@@ -140,18 +162,29 @@ export async function readWorkspaceContent(property: GtmPropertyRecord, workspac
   return { tag, trigger, variable, customTemplate };
 }
 
-export async function checkImpact(propertyAlias: string, workspaceId: string, entityType: EntityType, entityId: string): Promise<Impact> {
+export async function checkImpact(
+  propertyAlias: string,
+  workspaceId: string,
+  entityType: EntityType,
+  entityId: string
+): Promise<Impact> {
   const property = await getProperty(propertyAlias);
   const [content, published] = await Promise.all([
     readWorkspaceContent(property, workspaceId),
-    getGtmClient().getLiveVersion(property).catch(() => null),
+    getGtmClient()
+      .getLiveVersion(property)
+      .catch(() => null),
   ]);
   const entity = {
     tag: content.tag?.find((item) => item.tagId === entityId),
     trigger: content.trigger?.find((item) => item.triggerId === entityId),
     variable: content.variable?.find((item) => item.variableId === entityId),
   }[entityType];
-  if (!entity) throw new AppError('VALIDATION_ERROR', `No existe ese ${entityType} en el workspace. Búscalo de nuevo con gtm_find_entity_by_name.`);
+  if (!entity)
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `No existe ese ${entityType} en el workspace. Búscalo de nuevo con gtm_find_entity_by_name.`
+    );
 
   const isLive = (list: ReadonlyArray<Record<string, unknown>> | undefined, key: string, id: string) =>
     published === null ? null : (list ?? []).some((item) => item[key] === id && item.paused !== true);
@@ -165,7 +198,13 @@ export async function checkImpact(propertyAlias: string, workspaceId: string, en
   const events = new Set(affected.flatMap((tag) => eventOf(tag) ?? []));
   const contracts = (await listEventContracts(propertyAlias)).filter((item) => events.has(item.eventName));
   return {
-    entity: { type: entityType, id: entityId, name: nameOf(entity, entityId), managed: isManagedEntity(propertyAlias, entityType, entityId), live: liveOf[entityType](entityId) },
+    entity: {
+      type: entityType,
+      id: entityId,
+      name: nameOf(entity, entityId),
+      managed: isManagedEntity(propertyAlias, entityType, entityId),
+      live: liveOf[entityType](entityId),
+    },
     usedBy,
     affectedTags: affected.map((tag) => ({
       id: tag.tagId ?? '',
@@ -174,7 +213,9 @@ export async function checkImpact(propertyAlias: string, workspaceId: string, en
       paused: tag.paused === true,
       live: liveOf.tag(tag.tagId ?? ''),
     })),
-    watchedEvents: readWatchlist(property).map((item) => item.eventName).filter((name) => events.has(name)),
+    watchedEvents: readWatchlist(property)
+      .map((item) => item.eventName)
+      .filter((name) => events.has(name)),
     otherProperties: contracts.map((item) => ({
       eventName: item.eventName,
       propertyAlias: item.emitterProperty === propertyAlias ? item.receiverProperty : item.emitterProperty,
@@ -188,13 +229,24 @@ export async function checkImpact(propertyAlias: string, workspaceId: string, en
 }
 
 export function usedByText(usedBy: readonly Dependent[]): string {
-  const list = usedBy.slice(0, 10).map(({ type, name, use }) => `${type} «${name}» (${use})`).join(', ');
+  const list = usedBy
+    .slice(0, 10)
+    .map(({ type, name, use }) => `${type} «${name}» (${use})`)
+    .join(', ');
   return usedBy.length > 10 ? `${list} y ${usedBy.length - 10} más` : list;
 }
 
 /** Borrar nunca arrastra a otros: lo que todavía se usa no se borra. */
-export async function assertUnused(property: GtmPropertyRecord, workspaceId: string, entityType: EntityType, entityId: string): Promise<void> {
+export async function assertUnused(
+  property: GtmPropertyRecord,
+  workspaceId: string,
+  entityType: EntityType,
+  entityId: string
+): Promise<void> {
   const usedBy = dependentsOf(await readWorkspaceContent(property, workspaceId), { type: entityType, id: entityId });
   if (usedBy.length === 0) return;
-  throw new AppError('VALIDATION_ERROR', `No se borró nada: todavía depende de esto ${usedByText(usedBy)}. Explícaselo a la persona y resuelve antes esas dependencias.`);
+  throw new AppError(
+    'VALIDATION_ERROR',
+    `No se borró nada: todavía depende de esto ${usedByText(usedBy)}. Explícaselo a la persona y resuelve antes esas dependencias.`
+  );
 }

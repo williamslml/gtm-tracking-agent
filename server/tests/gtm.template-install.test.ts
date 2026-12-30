@@ -43,25 +43,25 @@ beforeEach(() => {
 
 describe('toContainerTemplateInfo / findInstalledTemplate', () => {
   it('mapea la referencia de galería (owner, repository, sha, host)', () => {
-      expect(toContainerTemplateInfo(META_TEMPLATE)).toEqual({
-        templateId: '5',
-        name: 'Facebook Pixel',
-        galleryOwner: 'facebookincubator',
-        galleryRepository: 'facebook-pixel',
-        gallerySha: 'abc123',
-        modified: false,
-        galleryHost: 'tagmanager.google.com',
-        // El id EN LA GALERÍA es el que define el type del tag (`cvt_<id>`) —
-        // no confundir con `templateId`, que es el id dentro del contenedor.
-        galleryTemplateId: null,
-      });
+    expect(toContainerTemplateInfo(META_TEMPLATE)).toEqual({
+      templateId: '5',
+      name: 'Facebook Pixel',
+      galleryOwner: 'facebookincubator',
+      galleryRepository: 'facebook-pixel',
+      gallerySha: 'abc123',
+      modified: false,
+      galleryHost: 'tagmanager.google.com',
+      // El id EN LA GALERÍA es el que define el type del tag (`cvt_<id>`) —
+      // no confundir con `templateId`, que es el id dentro del contenedor.
+      galleryTemplateId: null,
+    });
   });
 
   it('encuentra la plantilla por owner+repository, sin importar mayúsculas ni el nombre visible', () => {
     const installed = [toContainerTemplateInfo({ ...META_TEMPLATE, name: 'Un nombre que le puso alguien' })];
-    expect(findInstalledTemplate(installed, { owner: 'FacebookIncubator', repository: 'FACEBOOK-PIXEL' })).toMatchObject(
-      { templateId: '5' }
-    );
+    expect(
+      findInstalledTemplate(installed, { owner: 'FacebookIncubator', repository: 'FACEBOOK-PIXEL' })
+    ).toMatchObject({ templateId: '5' });
   });
 
   it('no confunde una plantilla de otra plataforma', () => {
@@ -126,7 +126,9 @@ describe('installGalleryTemplate', () => {
     const installed = { ...META_TEMPLATE, galleryReference: { ...META_TEMPLATE.galleryReference, ...change } };
     const client = fakeClient({ listTemplates: vi.fn().mockResolvedValue([installed]) });
     vi.mocked(getGtmClient).mockReturnValue(client as never);
-    await expect(installGalleryTemplate('demo', 'ws1', { ...META_REF, sha })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(installGalleryTemplate('demo', 'ws1', { ...META_REF, sha })).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
     expect(client.importTemplateFromGallery).not.toHaveBeenCalled();
   });
 

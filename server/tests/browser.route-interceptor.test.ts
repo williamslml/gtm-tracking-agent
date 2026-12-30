@@ -6,7 +6,10 @@ import { buildGtmRouteHandler } from '../src/browser/route-interceptor.js';
 function fakeRoute(url: string, ok = true) {
   const continueFn = vi.fn().mockResolvedValue(undefined);
   return {
-    route: { request: () => ({ url: () => url, response: async () => ({ ok: () => ok }) }), continue: continueFn } as unknown as Route,
+    route: {
+      request: () => ({ url: () => url, response: async () => ({ ok: () => ok }) }),
+      continue: continueFn,
+    } as unknown as Route,
     continueFn,
   };
 }
@@ -62,7 +65,11 @@ describe('buildGtmRouteHandler', () => {
 
   it('una carga que falla no cuenta como servida', async () => {
     const served = new Set<string>();
-    await buildGtmRouteHandler({ authorizationCode: 'a', environmentId: '1' }, undefined, served)(fakeRoute('https://www.googletagmanager.com/gtm.js?id=GTM-A', false).route);
+    await buildGtmRouteHandler(
+      { authorizationCode: 'a', environmentId: '1' },
+      undefined,
+      served
+    )(fakeRoute('https://www.googletagmanager.com/gtm.js?id=GTM-A', false).route);
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(served.size).toBe(0);
   });

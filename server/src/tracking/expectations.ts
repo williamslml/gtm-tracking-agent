@@ -22,13 +22,16 @@ const sameAccount = (a: string | null, b: string | undefined) => bareAccount(a) 
 
 /** El píxel de TikTok puede enviar `Purchase` como `CompletePayment`. */
 export function sameEvent(platform: string, a: string | null | undefined, b: string | null | undefined): boolean {
-  const name = (event: string | null | undefined) => (platform === 'tiktok' && event === 'Purchase' ? 'CompletePayment' : event);
+  const name = (event: string | null | undefined) =>
+    platform === 'tiktok' && event === 'Purchase' ? 'CompletePayment' : event;
   return Boolean(a) && name(a) === name(b);
 }
 
 /** Envíos que cumplen lo esperado. Los que se ven por la red ya incluyen los de las llamadas del código. */
 export function countMatchingHits(hits: readonly TrackingHit[], expectations: readonly PlatformExpectation[]): number {
-  const matching = hits.filter((hit) => expectations.some((expectation) => checkPlatformExpectations([hit], [expectation]).length === 0));
+  const matching = hits.filter((hit) =>
+    expectations.some((expectation) => checkPlatformExpectations([hit], [expectation]).length === 0)
+  );
   const sent = matching.filter((hit) => hit.mechanism !== 'js');
   return (sent.length > 0 ? sent : matching).length;
 }
@@ -75,11 +78,7 @@ export function checkPlatformExpectations(
   return problems;
 }
 
-function checkDetails(
-  expectation: PlatformExpectation,
-  candidates: readonly TrackingHit[],
-  problems: string[]
-): void {
+function checkDetails(expectation: PlatformExpectation, candidates: readonly TrackingHit[], problems: string[]): void {
   if (expectation.event) {
     const conEvento = candidates.filter((hit) => sameEvent(hit.platform, hit.event, expectation.event));
     if (conEvento.length === 0) {
@@ -100,7 +99,9 @@ function checkDetails(
   );
   if (conParams.length === 0) {
     const detalle = candidates
-      .map((hit) => `{${expectedParams.map(([key]) => `${key}: ${JSON.stringify(hit.params[key] ?? null)}`).join(', ')}}`)
+      .map(
+        (hit) => `{${expectedParams.map(([key]) => `${key}: ${JSON.stringify(hit.params[key] ?? null)}`).join(', ')}}`
+      )
       .join(' | ');
     problems.push(
       `El hit de ${expectation.platform} no trae los parámetros esperados (${expectedParams

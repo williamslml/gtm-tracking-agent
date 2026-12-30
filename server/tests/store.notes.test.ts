@@ -4,13 +4,39 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getProperty, registerProperty } from '../src/gtm/client.js';
 import { dataPath } from '../src/lib/data-dir.js';
-import { listSections, parseTable, readSection, removeSection, renderTable, writeSectionTable } from '../src/store/markdown.js';
-import { assertClientName, clientNotePath, clientPath, findConflictCopies, findNotesFolders, glossaryPath, listClients, notesRoot, reportsFolder, setNotesFolder, updateNote } from '../src/store/notes.js';
-import { assertAlias, deletePropertyNote, findPropertyNote, listPropertyNotes, savePropertyNote } from '../src/store/properties.js';
+import {
+  listSections,
+  parseTable,
+  readSection,
+  removeSection,
+  renderTable,
+  writeSectionTable,
+} from '../src/store/markdown.js';
+import {
+  assertClientName,
+  clientNotePath,
+  clientPath,
+  findConflictCopies,
+  findNotesFolders,
+  glossaryPath,
+  listClients,
+  notesRoot,
+  reportsFolder,
+  setNotesFolder,
+  updateNote,
+} from '../src/store/notes.js';
+import {
+  assertAlias,
+  deletePropertyNote,
+  findPropertyNote,
+  listPropertyNotes,
+  savePropertyNote,
+} from '../src/store/properties.js';
 import { reportPath } from '../src/store/reports.js';
 import { readState, updateState } from '../src/store/state.js';
 
-const register = (alias = 'sitio', client = 'Cliente', containerId = '20') => registerProperty({ alias, client, accountId: '10', containerId, containerPublicId: 'GTM-AAA' });
+const register = (alias = 'sitio', client = 'Cliente', containerId = '20') =>
+  registerProperty({ alias, client, accountId: '10', containerId, containerPublicId: 'GTM-AAA' });
 const containersFile = (client = 'Cliente') => clientPath(client, 'containers.md');
 const write = (file: string, text: string) => {
   mkdirSync(dirname(file), { recursive: true });
@@ -19,7 +45,10 @@ const write = (file: string, text: string) => {
 
 describe('tablas', () => {
   it('una celda vuelve igual aunque tenga barras, saltos o barras invertidas', () => {
-    const rows = [['a|b', 'línea 1\nlínea 2', 'C:\\ruta\\|x'], ['', 'solo', '']];
+    const rows = [
+      ['a|b', 'línea 1\nlínea 2', 'C:\\ruta\\|x'],
+      ['', 'solo', ''],
+    ];
     expect(parseTable(renderTable({ headers: ['1', '2', '3'], rows }))).toEqual({ headers: ['1', '2', '3'], rows });
   });
 
@@ -30,7 +59,8 @@ describe('tablas', () => {
   });
 
   it('solo cambia la tabla de su sección', () => {
-    const before = '# Mío\n\nIntro\n\n## uno\n\nAntes de la tabla\n\n| a |\n|---|\n| 1 |\n\nDespués de la tabla\n\n## dos\n\n| a |\n|---|\n| 9 |\n';
+    const before =
+      '# Mío\n\nIntro\n\n## uno\n\nAntes de la tabla\n\n| a |\n|---|\n| 1 |\n\nDespués de la tabla\n\n## dos\n\n| a |\n|---|\n| 9 |\n';
     const after = writeSectionTable(before, 'uno', { headers: ['a'], rows: [['2']] });
     expect(after).toBe(before.replace('| 1 |', '| 2 |'));
     expect(removeSection(after, 'uno')).toBe('# Mío\n\nIntro\n\n## dos\n\n| a |\n|---|\n| 9 |\n');
@@ -89,14 +119,33 @@ describe('notas de contenedores', () => {
 });
 
 describe('nombres peligrosos', () => {
-  it.each(['..', '.', '../fuera', 'a/b', 'a\\b', 'C:', 'CON', 'nul.txt', 'com1', 'LPT9', 'fin.', '.oculto', '_reports', 'a\0b', 'a\nb', '', '   ', 'x'.repeat(81), 'que?', '<b>', 'a|b'])(
-    'no acepta %j como cliente',
-    async (name) => {
-      expect(() => assertClientName(name)).toThrow(/no sirve/);
-      await expect(register('sitio', name)).rejects.toThrow();
-      expect(existsSync(dataPath('notas')) ? readdirSync(dataPath('notas')) : []).toEqual([]);
-    }
-  );
+  it.each([
+    '..',
+    '.',
+    '../fuera',
+    'a/b',
+    'a\\b',
+    'C:',
+    'CON',
+    'nul.txt',
+    'com1',
+    'LPT9',
+    'fin.',
+    '.oculto',
+    '_reports',
+    'a\0b',
+    'a\nb',
+    '',
+    '   ',
+    'x'.repeat(81),
+    'que?',
+    '<b>',
+    'a|b',
+  ])('no acepta %j como cliente', async (name) => {
+    expect(() => assertClientName(name)).toThrow(/no sirve/);
+    await expect(register('sitio', name)).rejects.toThrow();
+    expect(existsSync(dataPath('notas')) ? readdirSync(dataPath('notas')) : []).toEqual([]);
+  });
 
   it('acepta nombres normales con tildes', () => {
     expect(assertClientName(' Peñón & Cía 2 ')).toBe('Peñón & Cía 2');
@@ -149,7 +198,9 @@ describe('carpeta general workspace-gtm-tracking', () => {
     const search = findNotesFolders([dataPath('drive')]);
     expect(search.found.sort()).toEqual([mine, shared].sort());
     expect(search.previous).toEqual([old]);
-    expect(search.options).toContain(join(dataPath('drive'), 'Unidades compartidas', 'Vacia', 'workspace-gtm-tracking'));
+    expect(search.options).toContain(
+      join(dataPath('drive'), 'Unidades compartidas', 'Vacia', 'workspace-gtm-tracking')
+    );
     expect(search.options).toContain(mine);
   });
 
@@ -160,26 +211,31 @@ describe('carpeta general workspace-gtm-tracking', () => {
     expect(readState().notesFolder).toBe(current);
   });
 
-  it.each(['GTM Tracking Agent', 'workspace-gtm-tracking'])('con las dos carpetas a la vez se detiene, también si la elegida es %s', (chosen) => {
-    write(join(folderAt('drive', 'GTM Tracking Agent'), 'glossary.md'), 'vieja');
-    write(join(folderAt('drive', 'workspace-gtm-tracking'), 'glossary.md'), 'nueva');
-    updateState((state) => void (state.notesFolder = dataPath('drive', chosen)));
-    expect(() => notesRoot()).toThrow(/Hay dos carpetas de notas/);
-  });
+  it.each(['GTM Tracking Agent', 'workspace-gtm-tracking'])(
+    'con las dos carpetas a la vez se detiene, también si la elegida es %s',
+    (chosen) => {
+      write(join(folderAt('drive', 'GTM Tracking Agent'), 'glossary.md'), 'vieja');
+      write(join(folderAt('drive', 'workspace-gtm-tracking'), 'glossary.md'), 'nueva');
+      updateState((state) => void (state.notesFolder = dataPath('drive', chosen)));
+      expect(() => notesRoot()).toThrow(/Hay dos carpetas de notas/);
+    }
+  );
 });
 
 describe('copias en conflicto de Google Drive', () => {
-  it.each(['catalog (1).md', 'catalog [Conflict].md', 'catalog (conflicted copy 2026-01-01).md', 'catalog (copia en conflicto).md'])(
-    'con %s junto a la nota se detiene, lo dice y conserva las dos',
-    (copy) => {
-      write(clientPath('Cliente', 'catalog.md'), 'una');
-      write(clientPath('Cliente', copy), 'otra');
-      expect(() => clientNotePath('Cliente', 'catalog')).toThrow(copy);
-      expect(findConflictCopies()).toEqual([clientPath('Cliente', copy)]);
-      expect(readFileSync(clientPath('Cliente', copy), 'utf8')).toBe('otra');
-      expect(readFileSync(clientPath('Cliente', 'catalog.md'), 'utf8')).toBe('una');
-    }
-  );
+  it.each([
+    'catalog (1).md',
+    'catalog [Conflict].md',
+    'catalog (conflicted copy 2026-01-01).md',
+    'catalog (copia en conflicto).md',
+  ])('con %s junto a la nota se detiene, lo dice y conserva las dos', (copy) => {
+    write(clientPath('Cliente', 'catalog.md'), 'una');
+    write(clientPath('Cliente', copy), 'otra');
+    expect(() => clientNotePath('Cliente', 'catalog')).toThrow(copy);
+    expect(findConflictCopies()).toEqual([clientPath('Cliente', copy)]);
+    expect(readFileSync(clientPath('Cliente', copy), 'utf8')).toBe('otra');
+    expect(readFileSync(clientPath('Cliente', 'catalog.md'), 'utf8')).toBe('una');
+  });
 
   it('vale también para el vocabulario, y una nota propia de nombre parecido no cuenta', () => {
     write(join(notesRoot(), 'glossary.md'), 'a');
@@ -215,11 +271,24 @@ describe('nombres anteriores de las notas', () => {
 
     expect(readFileSync(glossaryPath(), 'utf8')).toBe('vocabulario');
     const read = (note: Parameters<typeof clientNotePath>[1]) => readFileSync(clientNotePath('Cliente', note), 'utf8');
-    expect([read('containers'), read('catalog'), read('parameters'), read('monitoring'), read('conventions')]).toEqual(['contenedores', 'catálogo', 'parámetros', 'vigilados', 'convenciones']);
+    expect([read('containers'), read('catalog'), read('parameters'), read('monitoring'), read('conventions')]).toEqual([
+      'contenedores',
+      'catálogo',
+      'parámetros',
+      'vigilados',
+      'convenciones',
+    ]);
     expect(readdirSync(reportsFolder('Cliente'))).toEqual(['auditoria.md']);
 
     expect(readdirSync(notesRoot()).sort()).toEqual(['Cliente', 'glossary.md']);
-    expect(readdirSync(old('Cliente')).sort()).toEqual(['catalog.md', 'containers.md', 'conventions.md', 'monitoring.md', 'parameters.md', 'reports']);
+    expect(readdirSync(old('Cliente')).sort()).toEqual([
+      'catalog.md',
+      'containers.md',
+      'conventions.md',
+      'monitoring.md',
+      'parameters.md',
+      'reports',
+    ]);
     expect(listClients()).toEqual(['Cliente']);
   });
 

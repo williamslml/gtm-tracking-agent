@@ -16,9 +16,18 @@ const TIMEOUT_MS = 20_000;
 
 function run(method: 'Protect' | 'Unprotect', input: Buffer): Promise<Buffer> {
   if (process.platform !== 'win32') {
-    throw new AppError('CONFIG_ERROR', 'Las credenciales se protegen con Windows. Este plugin solo se conecta a Google desde Windows.');
+    throw new AppError(
+      'CONFIG_ERROR',
+      'Las credenciales se protegen con Windows. Este plugin solo se conecta a Google desde Windows.'
+    );
   }
-  const executable = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const executable = join(
+    process.env.SystemRoot ?? 'C:\\Windows',
+    'System32',
+    'WindowsPowerShell',
+    'v1.0',
+    'powershell.exe'
+  );
   const script = [
     "$ErrorActionPreference='Stop'",
     'Add-Type -AssemblyName System.Security',

@@ -31,7 +31,7 @@ Elige sin preguntar.
 5. **Cruza** sitio, GTM y GA4. Cada acción o evento queda en una sola situación:
 
    | Situación | `status` | Cuándo |
-   |---|---|---|
+   | --- | --- | --- |
    | Se mide bien | `ok` | Está publicado, coincide con lo que hace el sitio y GA4 lo recibe o una prueba lo confirmó |
    | Falla | `failing` | Está publicado y no llega, llega con datos equivocados o su señal ya no coincide |
    | Duplicado | `duplicated` | Cumple «Duplicados» de `events.md` |
@@ -40,6 +40,7 @@ Elige sin preguntar.
    | No se pudo revisar | `not_reviewed` | Pide sesión, tiene un efecto real, se bloqueó o no hay con qué comprobarlo |
 
    Qué vale la pena medir lo decide «Qué vale la pena medir» de `events.md`, el mismo de manage: no propongas medir lo que no lo pasa. La gravedad es `alta`, `media` o `baja`, y va solo donde hay algo que corregir.
+
 6. **Guarda siempre el informe del sitio** con `gtm_save_site_audit`, un `.md` en los informes del cliente, con `propertyAlias`; `summary`, el estado general en pocas frases; `coverage`, una línea por lo que se revisó, cómo y lo que no; `rows`, una por ruta y evento o acción (`route`, `action`, `when`, `platform`, `parameters` con sus valores, `status`, `severity` y `fix`), y `nextStep`. Un informe nuevo no reemplaza a otro y no toca `catalog.md`. Escribe `:id` en el tramo de una ruta que identifique a alguien, como un nombre de usuario.
 7. Si además pide el informe del contenedor, usa `saveReport`.
 

@@ -10,7 +10,14 @@ import { sameAccount } from '../../stape/account.js';
 import { clientAccounts, rememberReachable } from '../../store/client-accounts.js';
 import { connections } from '../../stape/connection.js';
 import { googleSync } from '../../stape/sync.js';
-import { assertOneNotesFolder, findNotesFolders, notesFolderPair, notesRoot, renamePreviousNotesFolder, setNotesFolder } from '../../store/notes.js';
+import {
+  assertOneNotesFolder,
+  findNotesFolders,
+  notesFolderPair,
+  notesRoot,
+  renamePreviousNotesFolder,
+  setNotesFolder,
+} from '../../store/notes.js';
 import { readState } from '../../store/state.js';
 import { dialogText } from '../../lib/dialog.js';
 import { askToOpen, canOpenUrl } from '../ask.js';
@@ -25,7 +32,9 @@ async function connectionReport() {
   return {
     gtm,
     ga4,
-    warning: different ? `Tag Manager usa ${gtm.email} y Analytics usa ${ga4.email}. Usa la misma cuenta de Google en los dos.` : null,
+    warning: different
+      ? `Tag Manager usa ${gtm.email} y Analytics usa ${ga4.email}. Usa la misma cuenta de Google en los dos.`
+      : null,
     ...knownClients(gtm.state === 'connected' ? gtm.email : null),
   };
 }
@@ -33,7 +42,10 @@ async function connectionReport() {
 /** La conexión se informa aunque las notas no se puedan leer. */
 function knownClients(connected: string | null) {
   try {
-    const clients = clientAccounts().map((item) => ({ ...item, isConnected: Boolean(connected && item.googleAccount && sameAccount(connected, item.googleAccount)) }));
+    const clients = clientAccounts().map((item) => ({
+      ...item,
+      isConnected: Boolean(connected && item.googleAccount && sameAccount(connected, item.googleAccount)),
+    }));
     return { clients };
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
@@ -68,10 +80,17 @@ async function connect(name: 'gtm' | 'ga4', { server, signal, operation }: ToolC
     return {
       connected: false,
       authorizationUrl,
-      nextStep: 'Muestra esta dirección a la persona para que la abra y autorice. Vale 10 minutos. Después consulta gtm_get_connection_status.',
+      nextStep:
+        'Muestra esta dirección a la persona para que la abra y autorice. Vale 10 minutos. Después consulta gtm_get_connection_status.',
     };
   }
-  const accepted = await askToOpen(server, `Autoriza ${LABEL[name]} con tu cuenta de Google, mediante Stape.`, authorizationUrl, randomUUID(), signal);
+  const accepted = await askToOpen(
+    server,
+    `Autoriza ${LABEL[name]} con tu cuenta de Google, mediante Stape.`,
+    authorizationUrl,
+    randomUUID(),
+    signal
+  );
   if (!accepted) {
     connections.cancel(name);
     throw new AppError('VALIDATION_ERROR', `No se conectó ${LABEL[name]}: la persona no abrió la autorización.`);
@@ -123,25 +142,30 @@ export function registerConnectionTools(tool: Registrar): void {
         disconnected: name,
         account,
         ...(await connectionReport()),
-        nextStep: 'El acceso se borró de este equipo. Para quitar también el permiso, entra a myaccount.google.com/connections, elige Stape y quita el acceso.',
+        nextStep:
+          'El acceso se borró de este equipo. Para quitar también el permiso, entra a myaccount.google.com/connections, elige Stape y quita el acceso.',
       };
     },
   });
 
   tool('gtm_list_accounts', {
     title: 'Ver cuentas y contenedores',
-    description: 'Lista las cuentas y contenedores web de Tag Manager y las propiedades de GA4 a las que llega la conexión. Con refresh vuelve a leerlas de Google.',
+    description:
+      'Lista las cuentas y contenedores web de Tag Manager y las propiedades de GA4 a las que llega la conexión. Con refresh vuelve a leerlas de Google.',
     input: { refresh: z.boolean().optional() },
     access: 'read',
     run: async ({ refresh }) => {
       const saved = refresh ? null : await googleSync.snapshot();
-      return saved ? { ...saved, failed: [] } : await syncAndRemember().then(({ snapshot, failed }) => ({ ...snapshot, failed }));
+      return saved
+        ? { ...saved, failed: [] }
+        : await syncAndRemember().then(({ snapshot, failed }) => ({ ...snapshot, failed }));
     },
   });
 
   tool('gtm_diagnose', {
     title: 'Diagnóstico',
-    description: 'Revisa Node, el navegador, las carpetas, la conexión, el SDK y la versión del plugin, y dice qué hacer con cada problema.',
+    description:
+      'Revisa Node, el navegador, las carpetas, la conexión, el SDK y la versión del plugin, y dice qué hacer con cada problema.',
     input: {},
     access: 'read',
     run: diagnose,
@@ -160,14 +184,21 @@ export function registerConnectionTools(tool: Registrar): void {
         return {
           current,
           ...findNotesFolders(),
-          note: current ? null : 'Todavía no hay una carpeta elegida: las notas están en este equipo y se borran al desinstalar el plugin.',
+          note: current
+            ? null
+            : 'Todavía no hay una carpeta elegida: las notas están en este equipo y se borran al desinstalar el plugin.',
         };
       }
       if (!isAbsolute(folder)) throw new AppError('VALIDATION_ERROR', 'Indica la ruta completa de la carpeta.');
       const target = resolve(folder);
       assertOneNotesFolder(target);
       const pair = notesFolderPair(target);
-      if (pair && target.toLowerCase() === pair.current.toLowerCase() && !existsSync(target) && existsSync(pair.previous)) {
+      if (
+        pair &&
+        target.toLowerCase() === pair.current.toLowerCase() &&
+        !existsSync(target) &&
+        existsSync(pair.previous)
+      ) {
         await ask({
           message: [
             '¿Cambiar el nombre de la carpeta de notas?',
@@ -180,13 +211,19 @@ export function registerConnectionTools(tool: Registrar): void {
       }
       const previous = current ?? dataPath('notas');
       if (!existsSync(folder)) {
-        if (!existsSync(dirname(folder))) throw new AppError('VALIDATION_ERROR', `No existe ${dirname(folder)}. Revisa la ruta.`);
+        if (!existsSync(dirname(folder)))
+          throw new AppError('VALIDATION_ERROR', `No existe ${dirname(folder)}. Revisa la ruta.`);
         mkdirSync(folder);
       }
       const copy = !current && !hasNotes(folder) && hasNotes(previous);
       const root = setNotesFolder(folder);
       // `cpSync` de Node 25 no copia a rutas con tildes en Windows.
-      if (copy) await cp(previous, root, { recursive: true, force: false, filter: (source) => !extname(source) || extname(source) === '.md' });
+      if (copy)
+        await cp(previous, root, {
+          recursive: true,
+          force: false,
+          filter: (source) => !extname(source) || extname(source) === '.md',
+        });
       return { folder: notesRoot(), copiedFrom: copy ? previous : null };
     },
   });

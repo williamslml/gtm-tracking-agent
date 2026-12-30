@@ -10,10 +10,7 @@ import { getGtmClient, getProperty } from '../src/gtm/client.js';
 import { TIKTOK_BASE_GALLERY_SHA } from '../src/gtm/platform-catalog.js';
 import { grantPlatformConsent } from '../src/gtm/platform-consents.js';
 import { readState } from '../src/store/state.js';
-import {
-  assertInstalledGalleryTagType,
-  resolveGalleryTagType,
-} from '../src/gtm/gallery-tag-type.js';
+import { assertInstalledGalleryTagType, resolveGalleryTagType } from '../src/gtm/gallery-tag-type.js';
 
 const ALIAS = 'gallery-tag-type-test';
 const property = { alias: ALIAS, accountId: 'acc1', containerId: 'cont1' } as never;

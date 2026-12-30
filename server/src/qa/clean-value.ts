@@ -8,7 +8,11 @@ export type Value = string | number | boolean;
 export function cleanValue(key: string, value: Value): Value {
   // De una dirección se oculta lo que lleva, no la dirección entera.
   if (typeof value === 'string' && /^https?:\/\/[^\s?#]*\?/i.test(value)) return cleanForReport(cleanAddress(value));
-  const field = key.split(/[.[\]]+/).filter(Boolean).at(-1) ?? '';
+  const field =
+    key
+      .split(/[.[\]]+/)
+      .filter(Boolean)
+      .at(-1) ?? '';
   if (fixedPersonalData({ parameter: [{ key: field, value: String(value) }] }).length > 0) return '[oculto]';
   const clean = redactDeep(value, field) as Value;
   return typeof clean === 'string' ? cleanForReport(clean) : clean;
@@ -46,9 +50,12 @@ export function cleanAddress(url: string): string {
 
 function cleanTree(value: unknown, key = ''): unknown {
   if (Array.isArray(value)) return value.map((item) => cleanTree(item, key));
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, cleanTree(item, name)]));
+  if (value && typeof value === 'object')
+    return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, cleanTree(item, name)]));
   if (typeof value === 'string' && /^\s*[[{]/.test(value)) return cleanBody(value);
-  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? cleanValue(key, value) : value;
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? cleanValue(key, value)
+    : value;
 }
 
 /** El cuerpo de un envío: JSON, multipart o pares `a=1&b=2` por línea, como los lotes de GA4. */
@@ -62,7 +69,10 @@ export function cleanBody(body: string): string {
   }
   if (/Content-Disposition:\s*form-data/i.test(body)) {
     return cleanForReport(
-      body.replace(/(; name="([^"]*)"[^\r\n]*\r?\n(?:[^\r\n]+\r?\n)*\r?\n)([\s\S]*?)(?=\r?\n--)/g, (_all, head: string, name: string, value: string) => `${head}${cleanValue(name, value)}`)
+      body.replace(
+        /(; name="([^"]*)"[^\r\n]*\r?\n(?:[^\r\n]+\r?\n)*\r?\n)([\s\S]*?)(?=\r?\n--)/g,
+        (_all, head: string, name: string, value: string) => `${head}${cleanValue(name, value)}`
+      )
     );
   }
   return body

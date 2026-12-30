@@ -34,13 +34,18 @@ async function loadServerModules() {
 function eventConfigPage() {
   const guide = readFileSync(join(root, 'sdk/CONFIGURATION.md'), 'utf8').replace(/\r\n/g, '\n');
   const intro = 'Es el objeto que recibe `window.tracker.registerEvent(...)`.';
-  if (!guide.includes(intro)) throw new Error('sdk/CONFIGURATION.md cambió su primera frase. Revisa scripts/generate-references.mjs.');
+  if (!guide.includes(intro))
+    throw new Error('sdk/CONFIGURATION.md cambió su primera frase. Revisa scripts/generate-references.mjs.');
   return `<!-- Generado desde sdk/CONFIGURATION.md. No lo edites a mano. -->\n\n${guide.replace(intro, 'Es el objeto que recibe `window.tracker.registerEvent(...)`, y el mismo que se manda en `browser_preview_event_config` y en `qaSpec.eventConfig`.')}`;
 }
 
 const code = (value) => `\`${value}\``;
-const cell = (value) => String(value).replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
-const table = (headers, rows) => [headers, headers.map(() => '---'), ...rows].map((row) => `| ${row.map(cell).join(' | ')} |`).join('\n');
+const cell = (value) =>
+  String(value)
+    .replace(/\|/g, '\\|')
+    .replace(/\s*\n\s*/g, ' ');
+const table = (headers, rows) =>
+  [headers, headers.map(() => '---'), ...rows].map((row) => `| ${row.map(cell).join(' | ')} |`).join('\n');
 const page = (title, intro, ...blocks) =>
   `${['<!-- Generado por scripts/generate-references.mjs. No lo edites a mano. -->', `# ${title}`, intro, ...blocks].join('\n\n')}\n`;
 
@@ -49,40 +54,74 @@ const ID_PREFIX = { measurement: '`G-`', ads: '`AW-`', floodlight: '`DC-`' };
 function platformsPage(m) {
   const template = (spec, role) => {
     const ref = m.galleryRefFor(spec, role);
-    return ref ? `${code(`${ref.owner}/${ref.repository}`)}${ref.sha ? ` (revisión fija ${code(ref.sha.slice(0, 8))})` : ''}` : 'no usa';
+    return ref
+      ? `${code(`${ref.owner}/${ref.repository}`)}${ref.sha ? ` (revisión fija ${code(ref.sha.slice(0, 8))})` : ''}`
+      : 'no usa';
   };
-  const how = (type) => (type && type !== 'gallery' ? code(type) : "`gallery`");
+  const how = (type) => (type && type !== 'gallery' ? code(type) : '`gallery`');
   const bases = m.PLATFORM_CATALOG.map((spec) => [
     spec.label,
     code(spec.id),
-    [spec.base, ...(spec.extraBases ?? [])].filter((base) => base && base.requirement !== 'none').map((base) => `«${base.nameHint}» (${how(base.tagType)})`).join(' y ') || 'no lleva',
+    [spec.base, ...(spec.extraBases ?? [])]
+      .filter((base) => base && base.requirement !== 'none')
+      .map((base) => `«${base.nameHint}» (${how(base.tagType)})`)
+      .join(' y ') || 'no lleva',
     ID_PREFIX[spec.base?.idKind] ?? '',
     spec.events.map((event) => how(event.tagType)).join(' o ') || 'no tiene',
-    spec.base?.kind === 'gallery' ? (m.baseHasOwnGalleryTemplate(spec) ? `base ${template(spec, 'base')}; eventos ${template(spec, 'event')}` : template(spec, 'event')) : 'no usa',
+    spec.base?.kind === 'gallery'
+      ? m.baseHasOwnGalleryTemplate(spec)
+        ? `base ${template(spec, 'base')}; eventos ${template(spec, 'event')}`
+        : template(spec, 'event')
+      : 'no usa',
   ]);
   const details = m.PLATFORM_CATALOG.map((spec) => {
     const inputs = m.PLATFORM_INPUTS[spec.id];
     const naming = m.PLATFORM_NAMING[spec.id];
     const quality = m.PLATFORM_QUALITY_PARAMS[spec.id];
-    const list = (items) => items.map((input) => `${input.label}${input.required ? '' : ' (opcional)'}, formato ${code(input.hint.replace(/^Ej: /, ''))}`).join('; ') || 'nada';
+    const list = (items) =>
+      items
+        .map(
+          (input) =>
+            `${input.label}${input.required ? '' : ' (opcional)'}, formato ${code(input.hint.replace(/^Ej: /, ''))}`
+        )
+        .join('; ') || 'nada';
     return [
       `### ${spec.label} (${code(spec.id)})`,
       [
         `- Datos para la base: ${list(inputs.filter((input) => !input.forEvents))}.`,
-        ...(inputs.some((input) => input.forEvents) ? [`- Datos por cada evento: ${list(inputs.filter((input) => input.forEvents))}.`] : []),
+        ...(inputs.some((input) => input.forEvents)
+          ? [`- Datos por cada evento: ${list(inputs.filter((input) => input.forEvents))}.`]
+          : []),
         `- Nombre del evento en el tag: ${m.describeEventNameMode(spec.id)}`,
-        ...(spec.events.length > 0 ? [`- Prefijo del nombre del tag: ${code(naming.tagPrefix)}. Eventos propios en ${naming.eventNaming}.`] : []),
+        ...(spec.events.length > 0
+          ? [`- Prefijo del nombre del tag: ${code(naming.tagPrefix)}. Eventos propios en ${naming.eventNaming}.`]
+          : []),
         ...(quality.note ? [`- ${quality.note}`] : []),
       ].join('\n'),
       ...(quality.params.length > 0
-        ? [table(['Campo de calidad', 'Para qué', 'Dato que lo alimenta'], quality.params.map((param) => [param.field, param.what, code(param.dataLayerHint)]))]
+        ? [
+            table(
+              ['Campo de calidad', 'Para qué', 'Dato que lo alimenta'],
+              quality.params.map((param) => [param.field, param.what, code(param.dataLayerHint)])
+            ),
+          ]
         : []),
     ].join('\n\n');
   });
   return page(
     'Plataformas de destino',
     'Base, plantilla, datos y nombres de cada plataforma. Todas las bases se activan en Initialization. `gallery` es el valor de `type`: el tipo real lo resuelve el servidor. Los campos de calidad se usan solo si el evento ya trae ese dato.',
-    table(['Plataforma', '`platform`', 'Base (`type`)', 'Prefijo del ID', '`type` de los eventos', 'Plantilla de la galería'], bases),
+    table(
+      [
+        'Plataforma',
+        '`platform`',
+        'Base (`type`)',
+        'Prefijo del ID',
+        '`type` de los eventos',
+        'Plantilla de la galería',
+      ],
+      bases
+    ),
     'El `platform` `custom` es solo la convención para una plataforma que no está en la lista: no se conecta con `gtm_connect_platform` y su tag es de tipo `html`.',
     '## Detalle',
     ...details
@@ -95,29 +134,63 @@ function nativeEventsPage(m) {
   return page(
     'Eventos nativos de cada plataforma',
     'Nombres exactos que reconoce cada plataforma, con sus mayúsculas. Si uno representa la acción, úsalo en vez de crear uno propio.',
-    ...entries.filter(([, events]) => events.length > 0).map(([id, events]) => `## ${label(id)}\n\n${events.map(code).join(', ')}`),
-    `## Sin lista de nombres\n\n${entries.filter(([, events]) => events.length === 0).map(([id]) => `- ${label(id)}: ${m.describeEventNameMode(id)}`).join('\n')}`
+    ...entries
+      .filter(([, events]) => events.length > 0)
+      .map(([id, events]) => `## ${label(id)}\n\n${events.map(code).join(', ')}`),
+    `## Sin lista de nombres\n\n${entries
+      .filter(([, events]) => events.length === 0)
+      .map(([id]) => `- ${label(id)}: ${m.describeEventNameMode(id)}`)
+      .join('\n')}`
   );
 }
 
 /** Un ejemplo mínimo por tipo nativo; el propio validador del servidor confirma que es válido. */
-const selector = (variable, value) => [{ type: 'cssSelector', parameter: [{ type: 'template', key: 'arg0', value: variable }, { type: 'template', key: 'arg1', value }] }];
+const selector = (variable, value) => [
+  {
+    type: 'cssSelector',
+    parameter: [
+      { type: 'template', key: 'arg0', value: variable },
+      { type: 'template', key: 'arg1', value },
+    ],
+  },
+];
 const TRIGGER_EXAMPLES = {
   click: ['Clic en cualquier elemento', { filter: selector('{{Click Element}}', '.cta-comprar, .cta-comprar *') }],
-  linkClick: ['Clic en un enlace que navega', { filter: selector('{{Click Element}}', 'a.cta, a.cta *'), waitForTags: true, checkValidation: true }],
-  formSubmission: ['Envío de un formulario', { filter: selector('{{Form Element}}', 'form#contacto'), checkValidation: true }],
-  elementVisibility: ['Un elemento aparece en pantalla', { elementVisibility: { selectorType: 'css', selector: '.mensaje-gracias', firingFrequency: 'once', minPercentVisible: 50, observeDomChanges: true } }],
+  linkClick: [
+    'Clic en un enlace que navega',
+    { filter: selector('{{Click Element}}', 'a.cta, a.cta *'), waitForTags: true, checkValidation: true },
+  ],
+  formSubmission: [
+    'Envío de un formulario',
+    { filter: selector('{{Form Element}}', 'form#contacto'), checkValidation: true },
+  ],
+  elementVisibility: [
+    'Un elemento aparece en pantalla',
+    {
+      elementVisibility: {
+        selectorType: 'css',
+        selector: '.mensaje-gracias',
+        firingFrequency: 'once',
+        minPercentVisible: 50,
+        observeDomChanges: true,
+      },
+    },
+  ],
   scrollDepth: ['Desplazamiento de la página', { scrollDepth: { verticalPercentages: [25, 50, 75, 90] } }],
   historyChange: ['Navegación sin recarga', {}],
   timer: ['Tiempo en la página', { timer: { intervalMs: 30000, limit: 1 } }],
 };
 
 function triggersPage(m) {
-  const map = /NATIVE_TRIGGER_TYPES[^=]*=\s*\{([^}]*)\}/.exec(readFileSync(join(source, 'native-triggers.ts'), 'utf8'))?.[1] ?? '';
+  const map =
+    /NATIVE_TRIGGER_TYPES[^=]*=\s*\{([^}]*)\}/.exec(readFileSync(join(source, 'native-triggers.ts'), 'utf8'))?.[1] ??
+    '';
   const known = [...new Set([...map.matchAll(/:\s*'(\w+)'/g)].map((match) => match[1]))].sort();
   const documented = Object.keys(TRIGGER_EXAMPLES).sort();
   if (known.join() !== documented.join()) {
-    throw new Error(`Los tipos nativos cambiaron. En el código: ${known.join(', ')}. Con ejemplo: ${documented.join(', ')}.`);
+    throw new Error(
+      `Los tipos nativos cambiaron. En el código: ${known.join(', ')}. Con ejemplo: ${documented.join(', ')}.`
+    );
   }
   const rows = Object.entries(TRIGGER_EXAMPLES).map(([type, [use, fields]]) => {
     const config = { name: use, type, ...fields };
@@ -129,7 +202,9 @@ function triggersPage(m) {
     'Valores de `config` para `gtm_create_trigger`. Los ejemplos pasan la validación del servidor; cambia el selector por el que devolvió la herramienta.',
     table(['`type`', 'Uso', 'Campos de ejemplo'], rows),
     `## Condiciones\n\nTipos válidos en \`filter\` y \`autoEventFilter\`: ${[...m.CONDITION_TYPES].map(code).join(', ')}.\n\n\`autoEventFilter\`, \`waitForTags\` y \`checkValidation\` dependen del tipo: el servidor avisa si no corresponden.`,
-    `## Variables integradas admitidas\n\n${Object.keys(m.BUILT_IN_VARIABLES).map((name) => code(`{{${name}}}`)).join(', ')}.`
+    `## Variables integradas admitidas\n\n${Object.keys(m.BUILT_IN_VARIABLES)
+      .map((name) => code(`{{${name}}}`))
+      .join(', ')}.`
   );
 }
 
@@ -140,7 +215,9 @@ function knowledgePage(m) {
       m.DEFAULT_EVENTS.filter((event) => event.protectionLevel === level).map((event) => [
         code(event.name),
         event.description,
-        event.parameters.map((param) => `${code(m.parameterName(param))}${m.isOptionalParameter(param) ? ' (opcional)' : ''}`).join(', ') || 'ninguno',
+        event.parameters
+          .map((param) => `${code(m.parameterName(param))}${m.isOptionalParameter(param) ? ' (opcional)' : ''}`)
+          .join(', ') || 'ninguno',
       ])
     );
   return page(
@@ -149,7 +226,10 @@ function knowledgePage(m) {
     `## Ecommerce de GA4\n\nNombre y parámetros fijos.\n\n${events('ecommerce')}`,
     `## Estándar de GA4\n\n${events('standard')}`,
     `## Personalizados\n\n${events('custom')}`,
-    `## Parámetros\n\n${table(['Parámetro', 'Qué es', 'Tipo'], m.DEFAULT_PARAMETERS.map((param) => [code(param.name), param.description, param.type ?? '']))}`
+    `## Parámetros\n\n${table(
+      ['Parámetro', 'Qué es', 'Tipo'],
+      m.DEFAULT_PARAMETERS.map((param) => [code(param.name), param.description, param.type ?? ''])
+    )}`
   );
 }
 
@@ -178,7 +258,11 @@ if (process.argv.includes('--check')) {
   } catch {
     // Sin carpeta, todas las páginas figuran como desactualizadas.
   }
-  const stale = [...Object.keys(pages).filter((name) => read(name) !== pages[name]), ...extra, ...(read('../event-config.md') === eventConfig ? [] : ['event-config.md'])];
+  const stale = [
+    ...Object.keys(pages).filter((name) => read(name) !== pages[name]),
+    ...extra,
+    ...(read('../event-config.md') === eventConfig ? [] : ['event-config.md']),
+  ];
   if (stale.length > 0) {
     console.error(`Referencias desactualizadas: ${stale.join(', ')}. Ejecuta node scripts/generate-references.mjs.`);
     process.exit(1);

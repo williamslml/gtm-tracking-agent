@@ -64,7 +64,7 @@ Un equipo técnico puede usar el SDK sin el plugin: se instala copiando un códi
 ## Comandos
 
 | Comando | Para qué sirve |
-|---|---|
+| --- | --- |
 | `/gtm-tracking:setup` | Conectar tu cuenta de Google, cambiarla o cerrarla, y preparar la carpeta de notas. |
 | `/gtm-tracking:client-context` | Dar de alta un cliente y guardar lo que hay que saber de él: sus propiedades, cómo etiqueta, qué limita su sitio y qué se decidió. |
 | `/gtm-tracking:audit` | Auditar un contenedor sin modificarlo. |
@@ -107,7 +107,7 @@ Solo corre con la app abierta y el equipo encendido; si está suspendido a esa h
 ## Desinstalar
 
 | Orden | Qué pasa |
-|---|---|
+| --- | --- |
 | `claude plugin uninstall gtm-tracking@gtm-tracking-agent` | Quita el plugin y **borra los datos locales**: acceso, pendientes, resultados de QA, consentimientos, evidencias y las notas que no estén en otra carpeta. |
 | `claude plugin uninstall gtm-tracking@gtm-tracking-agent --keep-data` | Quita el plugin y conserva los datos locales. |
 

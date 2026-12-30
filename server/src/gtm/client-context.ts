@@ -10,7 +10,16 @@ import { googleSync } from '../stape/sync.js';
 import { parseTable, readSection, removeSection, writeSectionTable } from '../store/markdown.js';
 import { clientNotePath, noteHeader, noteName, readNote, updateNote } from '../store/notes.js';
 import { propertyState } from '../store/state.js';
-import { analyze, clientProperties, collect, compact, detailOf, PERIOD, type ClientAnalysis, type PropertyStyle } from './client-analysis.js';
+import {
+  analyze,
+  clientProperties,
+  collect,
+  compact,
+  detailOf,
+  PERIOD,
+  type ClientAnalysis,
+  type PropertyStyle,
+} from './client-analysis.js';
 import { getProperty, listProperties, type GtmPropertyRecord } from './client.js';
 import {
   ALL_PROPERTIES,
@@ -66,12 +75,24 @@ const recent = new Map<string, { key: string; at: number; data: Awaited<ReturnTy
 /** Si cambian las propiedades, sus vínculos, lo publicado o el alcance, lo leído ya no sirve. */
 async function keyOf(client: string) {
   const properties = await clientProperties(client);
-  const published = properties.map((property) => propertyState(property.alias).publications.at(-1)?.containerVersionId ?? null);
-  return JSON.stringify([conventionsFile(client), properties, published, await listContainerRoles(client), scopeChoicesOf(readConventions(client))]);
+  const published = properties.map(
+    (property) => propertyState(property.alias).publications.at(-1)?.containerVersionId ?? null
+  );
+  return JSON.stringify([
+    conventionsFile(client),
+    properties,
+    published,
+    await listContainerRoles(client),
+    scopeChoicesOf(readConventions(client)),
+  ]);
 }
 
 /** `new` lee de nuevo; `page` y `save` usan lo recién leído si todavía vale, y guardar lo suelta. */
-async function readAnalysis(client: string, operation: Operation | undefined, use: 'new' | 'page' | 'save'): Promise<ClientAnalysis> {
+async function readAnalysis(
+  client: string,
+  operation: Operation | undefined,
+  use: 'new' | 'page' | 'save'
+): Promise<ClientAnalysis> {
   const key = await keyOf(client);
   const saved = recent.get(client);
   recent.delete(client);
@@ -94,7 +115,8 @@ export async function analyzeDetail(client: string, part: Part, page: Page = {},
 
 // ---- Guardar ----
 
-const describeNaming = ({ dominant, counts, total }: NamingSummary) => (dominant ? `${dominant} (${counts[dominant]} de ${total})` : 'sin datos');
+const describeNaming = ({ dominant, counts, total }: NamingSummary) =>
+  dominant ? `${dominant} (${counts[dominant]} de ${total})` : 'sin datos';
 const describeStyle = ({ style }: PropertyStyle) =>
   [
     style.sdkEvents > 0 || style.sdkInstalled ? `SDK (${style.sdkEvents} eventos)` : null,
@@ -103,17 +125,33 @@ const describeStyle = ({ style }: PropertyStyle) =>
   ]
     .filter(Boolean)
     .join(' · ') || 'sin eventos publicados';
-const top = (items: Array<{ name: string; count: number }>, max = 5) => items.slice(0, max).map((item) => `${item.name} (${item.count})`).join(', ') || 'ninguno';
+const top = (items: Array<{ name: string; count: number }>, max = 5) =>
+  items
+    .slice(0, max)
+    .map((item) => `${item.name} (${item.count})`)
+    .join(', ') || 'ninguno';
 const separatorLabel = (separator: string) => `«${separator.trim() || separator}»`;
 const describeEntities = ({ total, separator, prefixes, examples }: PropertyStyle['tagNames']) =>
-  total === 0 ? 'sin datos' : separator ? `separados con ${separatorLabel(separator)}, empiezan con ${top(prefixes)}` : `sin un separador fijo, como ${examples.join(', ')}`;
-const ADDRESS_SOURCE = { person: 'lo dijo la persona', container: 'según el contenedor, sin confirmar', ga4: 'según GA4', registered: 'dirección registrada', missing: '' } as const;
-const describeAddress = ({ source, hosts }: PropertyStyle['installedOn']) => (source === 'missing' ? 'sin saber' : `${hosts.join(', ')} (${ADDRESS_SOURCE[source]})`);
+  total === 0
+    ? 'sin datos'
+    : separator
+      ? `separados con ${separatorLabel(separator)}, empiezan con ${top(prefixes)}`
+      : `sin un separador fijo, como ${examples.join(', ')}`;
+const ADDRESS_SOURCE = {
+  person: 'lo dijo la persona',
+  container: 'según el contenedor, sin confirmar',
+  ga4: 'según GA4',
+  registered: 'dirección registrada',
+  missing: '',
+} as const;
+const describeAddress = ({ source, hosts }: PropertyStyle['installedOn']) =>
+  source === 'missing' ? 'sin saber' : `${hosts.join(', ')} (${ADDRESS_SOURCE[source]})`;
 const ENVIRONMENT = { production: 'producción', test: 'pruebas', unknown: 'sin saber' } as const;
 
 function cleanText(value: string, what: string): string {
   const text = clip(value, MAX_TEXT + 1);
-  if (text.length < 3 || text.length > MAX_TEXT) throw new AppError('VALIDATION_ERROR', `${what} debe tener entre 3 y ${MAX_TEXT} caracteres.`);
+  if (text.length < 3 || text.length > MAX_TEXT)
+    throw new AppError('VALIDATION_ERROR', `${what} debe tener entre 3 y ${MAX_TEXT} caracteres.`);
   return text;
 }
 
@@ -125,12 +163,18 @@ export interface Rule {
 
 const RULE = /^Regla \d+$/;
 const ruleRows = (rules: readonly string[]) => rules.map((rule, index) => [`Regla ${index + 1}`, rule]);
-const savedRules = (text: string | null, heading: string) => tableOf(text, heading).flatMap(([aspect = '', value = '']) => (RULE.test(aspect.trim()) && value.trim() ? [value.trim()] : []));
+const savedRules = (text: string | null, heading: string) =>
+  tableOf(text, heading).flatMap(([aspect = '', value = '']) =>
+    RULE.test(aspect.trim()) && value.trim() ? [value.trim()] : []
+  );
 
 function summaryRows(property: PropertyStyle, analysis: ClientAnalysis, before: string[][]): string[][] {
   // Si GA4 falló, «ninguno» borraría lo que ya se sabía.
-  const kept = (aspect: string, value: string) => (property.ga4Read ? value : (before.find(([name]) => name === aspect)?.[1] ?? 'sin leer'));
-  const dimensions = analysis.ga4.filter((item) => property.ga4Properties.includes(item.propertyId)).flatMap((item) => item.customDimensions.map((dimension) => dimension.parameterName));
+  const kept = (aspect: string, value: string) =>
+    property.ga4Read ? value : (before.find(([name]) => name === aspect)?.[1] ?? 'sin leer');
+  const dimensions = analysis.ga4
+    .filter((item) => property.ga4Properties.includes(item.propertyId))
+    .flatMap((item) => item.customDimensions.map((dimension) => dimension.parameterName));
   return [
     ['Analizado el', analysis.analyzedAt],
     ['Contenedor', property.containerPublicId ?? ''],
@@ -147,11 +191,19 @@ function summaryRows(property: PropertyStyle, analysis: ClientAnalysis, before: 
     ['Nombres de triggers', describeEntities(property.triggerNames)],
     ['Nombres de variables', describeEntities(property.variableNames)],
     ['Carpetas', property.folders.slice(0, 15).join(', ') || 'ninguna'],
-    ...(property.ga4Properties.length > 0 ? [['Dimensiones personalizadas en GA4', kept('Dimensiones personalizadas en GA4', [...new Set(dimensions)].slice(0, 60).join(', ') || 'ninguna')]] : []),
+    ...(property.ga4Properties.length > 0
+      ? [
+          [
+            'Dimensiones personalizadas en GA4',
+            kept('Dimensiones personalizadas en GA4', [...new Set(dimensions)].slice(0, 60).join(', ') || 'ninguna'),
+          ],
+        ]
+      : []),
   ];
 }
 
-const BOTH = /eventos?\s+(y|e|ni)\s+((sus|los|de)\s+)?par[aá]metros?|par[aá]metros?\s+(y|e|ni)\s+((de\s+)?los\s+)?eventos?/i;
+const BOTH =
+  /eventos?\s+(y|e|ni)\s+((sus|los|de)\s+)?par[aá]metros?|par[aá]metros?\s+(y|e|ni)\s+((de\s+)?los\s+)?eventos?/i;
 
 /** De qué habla una corrección: si nombra parámetros, los eventos solo cuentan cuando nombra los dos. */
 function subjectsOf(text: string): Array<['eventos' | 'parámetros', 'eventNaming' | 'parameterNaming']> {
@@ -171,7 +223,11 @@ function contradictions(analysis: ClientAnalysis): string[] {
       if (correction.propertyAlias && correction.propertyAlias !== property.propertyAlias) return [];
       return subjectsOf(correction.text).flatMap(([subject, key]) => {
         const seen = property[key].dominant;
-        return seen && seen !== named[0] ? [`${property.propertyAlias}: hoy los ${subject} van en ${seen} y la corrección pide ${named[0]}. Se mantiene la corrección.`] : [];
+        return seen && seen !== named[0]
+          ? [
+              `${property.propertyAlias}: hoy los ${subject} van en ${seen} y la corrección pide ${named[0]}. Se mantiene la corrección.`,
+            ]
+          : [];
       });
     });
   });
@@ -181,104 +237,167 @@ function contradictions(analysis: ClientAnalysis): string[] {
 export async function saveConventions(client: string, rules: readonly Rule[] = [], operation?: Operation) {
   if (rules.length > MAX_RULES) throw new AppError('VALIDATION_ERROR', `Guarda hasta ${MAX_RULES} reglas.`);
   const clean = rules.map((rule) => ({ ...rule, text: cleanText(rule.text, 'Cada regla') }));
-  if (clean.some((rule) => isInstructionLike(rule.text))) throw new AppError('VALIDATION_ERROR', 'Una regla parece una instrucción y no una forma de etiquetar. Quítala.');
+  if (clean.some((rule) => isInstructionLike(rule.text)))
+    throw new AppError('VALIDATION_ERROR', 'Una regla parece una instrucción y no una forma de etiquetar. Quítala.');
   const properties = await clientProperties(client);
-  const unknown = clean.find((rule) => rule.propertyAlias && !properties.some((property) => property.alias === rule.propertyAlias));
+  const unknown = clean.find(
+    (rule) => rule.propertyAlias && !properties.some((property) => property.alias === rule.propertyAlias)
+  );
   if (unknown) throw new AppError('VALIDATION_ERROR', `"${unknown.propertyAlias}" no es una propiedad de ${client}.`);
 
   const analysis = await readAnalysis(client, operation, 'save');
   operation?.signal?.throwIfAborted();
   const saved = readConventions(client);
   // Sin versión publicada puede ser que ya no haya acceso: si antes tenía eventos, cuenta como no leído.
-  const isMissing = (property: PropertyStyle) => !property.read || (!property.containerVersionId && tableOf(saved, eventsHeading(property.propertyAlias)).length > 0);
+  const isMissing = (property: PropertyStyle) =>
+    !property.read ||
+    (!property.containerVersionId && tableOf(saved, eventsHeading(property.propertyAlias)).length > 0);
   const read = analysis.properties.filter((property) => !isMissing(property));
   const isComplete = read.length === analysis.properties.length;
-  const only = (read.find((property) => property.events.length > 0 && property.environment !== 'test') ?? read[0])?.propertyAlias;
+  const only = (read.find((property) => property.events.length > 0 && property.environment !== 'test') ?? read[0])
+    ?.propertyAlias;
   // Con un contenedor sin leer no se sabe si hay algo común: si ya lo había, las reglas de todos siguen ahí.
-  const isShared = isComplete ? analysis.common !== null : analysis.common !== null || tableOf(saved, COMMON).length > 0;
-  const rulesFor = (alias: string | null) => clean.filter((rule) => (rule.propertyAlias ?? (isShared ? null : only)) === alias).map((rule) => rule.text);
+  const isShared = isComplete
+    ? analysis.common !== null
+    : analysis.common !== null || tableOf(saved, COMMON).length > 0;
+  const rulesFor = (alias: string | null) =>
+    clean.filter((rule) => (rule.propertyAlias ?? (isShared ? null : only)) === alias).map((rule) => rule.text);
   // También los que no son de ninguna propiedad: así solo se avisa de los que aparezcan después. Sin leer alguna GA4, los de antes siguen.
-  const before = analysis.properties.every((property) => property.ga4Read) ? [] : (stampOf(readConventions(client))?.hosts ?? []);
-  const seen = [...analysis.properties.flatMap((property) => property.hosts), ...analysis.unassignedHosts.map((item) => item.host)];
-  const hosts = [...new Set([...properties.map((property) => normalizeHost(property.baseUrl) ?? ''), ...seen, ...before])].filter(Boolean).slice(0, MAX_HOSTS);
+  const before = analysis.properties.every((property) => property.ga4Read)
+    ? []
+    : (stampOf(readConventions(client))?.hosts ?? []);
+  const seen = [
+    ...analysis.properties.flatMap((property) => property.hosts),
+    ...analysis.unassignedHosts.map((item) => item.host),
+  ];
+  const hosts = [
+    ...new Set([...properties.map((property) => normalizeHost(property.baseUrl) ?? ''), ...seen, ...before]),
+  ]
+    .filter(Boolean)
+    .slice(0, MAX_HOSTS);
   const file = conventionsFile(client);
 
   // Sin ningún contenedor leído no hay nada que aprender: la nota queda como estaba.
-  if (read.length > 0) updateNote(
-    file,
-    conventionsTemplate(),
-    (current) => {
-      let text = current;
-      const moved: string[][] = [];
-      for (const property of analysis.properties) {
-        // Lo que no se pudo leer conserva lo que ya había.
-        if (isMissing(property)) continue;
-        const alias = property.propertyAlias;
-        const before = savedRules(text, alias);
-        const next = rulesFor(alias);
-        const isOld = before.length > 0 && !tableOf(text, alias).some(([aspect]) => aspect === 'Analizado el');
-        // Una nota anterior no separaba lo que dictó la persona: sus reglas pasan a Correcciones para no perderlas.
-        if (isOld) moved.push(...before.filter((rule) => !next.includes(rule)).map((rule) => [analysis.analyzedAt, alias, rule]));
-        text = writeSectionTable(text, alias, { headers: ['Aspecto', 'Lo que usa'], rows: [...summaryRows(property, analysis, tableOf(text, alias)), ...ruleRows(next.length > 0 || isOld ? next : before)] });
-        text = writeSectionTable(text, eventsHeading(alias), {
-          headers: ['Evento', 'Parámetros', 'Plataformas', 'Se activa con'],
-          rows: property.events.slice(0, 100).map((event) => [`\`${event.name}\``, event.parameters.map((name) => `\`${name}\``).join(', '), event.platforms.join(', '), event.triggers.join(', ')]),
-        });
-      }
-      // Con un contenedor sin leer no se sabe qué es común: se deja lo anterior.
-      if (isComplete) {
-        const { common, conflicts } = analysis;
-        const commonRules = rulesFor(null);
-        const kept = commonRules.length > 0 ? commonRules : savedRules(text, COMMON);
-        text = common
-          ? writeSectionTable(text, COMMON, {
-              headers: ['Aspecto', 'Lo que usa'],
-              rows: [
-                ['Propiedades', common.properties.join(', ')],
-                ...(common.eventNaming ? [['Nombres de eventos', common.eventNaming]] : []),
-                ...(common.parameterNaming ? [['Nombres de parámetros', common.parameterNaming]] : []),
-                ...(common.style ? [['Estilo', common.style]] : []),
-                ...(common.tagSeparator ? [['Separador en los nombres de tags', separatorLabel(common.tagSeparator)]] : []),
-                ['Eventos en todas', common.events.map((name) => `\`${name}\``).join(', ')],
-                ['Parámetros en todas', common.parameters.map((name) => `\`${name}\``).join(', ')],
-                ...ruleRows(kept),
-              ],
-            })
-          : removeSection(text, COMMON);
-        text = conflicts.length
-          ? writeSectionTable(text, CONFLICTS, {
-              headers: ['Qué', 'Detalle'],
-              rows: conflicts.slice(0, 50).map((conflict) => [
-                `\`${conflict.concept}\``,
-                conflict.variants.map((item) => `${item.propertyAlias}: ${item.name}${conflict.kind === 'parameters' ? ` (${item.parameters.join(', ') || 'sin datos'})` : ''}`).join(' · '),
+  if (read.length > 0)
+    updateNote(
+      file,
+      conventionsTemplate(),
+      (current) => {
+        let text = current;
+        const moved: string[][] = [];
+        for (const property of analysis.properties) {
+          // Lo que no se pudo leer conserva lo que ya había.
+          if (isMissing(property)) continue;
+          const alias = property.propertyAlias;
+          const before = savedRules(text, alias);
+          const next = rulesFor(alias);
+          const isOld = before.length > 0 && !tableOf(text, alias).some(([aspect]) => aspect === 'Analizado el');
+          // Una nota anterior no separaba lo que dictó la persona: sus reglas pasan a Correcciones para no perderlas.
+          if (isOld)
+            moved.push(
+              ...before.filter((rule) => !next.includes(rule)).map((rule) => [analysis.analyzedAt, alias, rule])
+            );
+          text = writeSectionTable(text, alias, {
+            headers: ['Aspecto', 'Lo que usa'],
+            rows: [
+              ...summaryRows(property, analysis, tableOf(text, alias)),
+              ...ruleRows(next.length > 0 || isOld ? next : before),
+            ],
+          });
+          text = writeSectionTable(text, eventsHeading(alias), {
+            headers: ['Evento', 'Parámetros', 'Plataformas', 'Se activa con'],
+            rows: property.events
+              .slice(0, 100)
+              .map((event) => [
+                `\`${event.name}\``,
+                event.parameters.map((name) => `\`${name}\``).join(', '),
+                event.platforms.join(', '),
+                event.triggers.join(', '),
               ]),
-            })
-          : removeSection(text, CONFLICTS);
-      } else if (rulesFor(null).length > 0) {
-        const rows = tableOf(text, COMMON).filter(([aspect = '']) => !RULE.test(aspect.trim()));
-        text = writeSectionTable(text, COMMON, { headers: ['Aspecto', 'Lo que usa'], rows: [...rows, ...ruleRows(rulesFor(null))] });
-      }
-      if (moved.length > 0) text = writeSectionTable(text, OLD_RULES, { headers: OLD_RULE_HEADERS, rows: [...tableOf(text, OLD_RULES), ...moved].slice(-MAX_RECORDS) });
-      return writeSectionTable(text, ANALYSIS, {
-        headers: ['Dato', 'Valor'],
-        rows: [
-          ['Analizado el', analysis.analyzedAt],
-          ['Período', `${PERIOD.startDate} a ${PERIOD.endDate}`],
-          ['Propiedades', analysis.properties.filter((property) => property.read).map((property) => property.propertyAlias).join(' · ')],
-          ['Hosts', hosts.join(' · ')],
-          ['Contenedores sin registrar', analysis.unregistered.containers.map((item) => fingerprint(item.containerId)).join(' · ')],
-        ],
-      });
-    },
-    { isVerified: true }
-  );
+          });
+        }
+        // Con un contenedor sin leer no se sabe qué es común: se deja lo anterior.
+        if (isComplete) {
+          const { common, conflicts } = analysis;
+          const commonRules = rulesFor(null);
+          const kept = commonRules.length > 0 ? commonRules : savedRules(text, COMMON);
+          text = common
+            ? writeSectionTable(text, COMMON, {
+                headers: ['Aspecto', 'Lo que usa'],
+                rows: [
+                  ['Propiedades', common.properties.join(', ')],
+                  ...(common.eventNaming ? [['Nombres de eventos', common.eventNaming]] : []),
+                  ...(common.parameterNaming ? [['Nombres de parámetros', common.parameterNaming]] : []),
+                  ...(common.style ? [['Estilo', common.style]] : []),
+                  ...(common.tagSeparator
+                    ? [['Separador en los nombres de tags', separatorLabel(common.tagSeparator)]]
+                    : []),
+                  ['Eventos en todas', common.events.map((name) => `\`${name}\``).join(', ')],
+                  ['Parámetros en todas', common.parameters.map((name) => `\`${name}\``).join(', ')],
+                  ...ruleRows(kept),
+                ],
+              })
+            : removeSection(text, COMMON);
+          text = conflicts.length
+            ? writeSectionTable(text, CONFLICTS, {
+                headers: ['Qué', 'Detalle'],
+                rows: conflicts
+                  .slice(0, 50)
+                  .map((conflict) => [
+                    `\`${conflict.concept}\``,
+                    conflict.variants
+                      .map(
+                        (item) =>
+                          `${item.propertyAlias}: ${item.name}${conflict.kind === 'parameters' ? ` (${item.parameters.join(', ') || 'sin datos'})` : ''}`
+                      )
+                      .join(' · '),
+                  ]),
+              })
+            : removeSection(text, CONFLICTS);
+        } else if (rulesFor(null).length > 0) {
+          const rows = tableOf(text, COMMON).filter(([aspect = '']) => !RULE.test(aspect.trim()));
+          text = writeSectionTable(text, COMMON, {
+            headers: ['Aspecto', 'Lo que usa'],
+            rows: [...rows, ...ruleRows(rulesFor(null))],
+          });
+        }
+        if (moved.length > 0)
+          text = writeSectionTable(text, OLD_RULES, {
+            headers: OLD_RULE_HEADERS,
+            rows: [...tableOf(text, OLD_RULES), ...moved].slice(-MAX_RECORDS),
+          });
+        return writeSectionTable(text, ANALYSIS, {
+          headers: ['Dato', 'Valor'],
+          rows: [
+            ['Analizado el', analysis.analyzedAt],
+            ['Período', `${PERIOD.startDate} a ${PERIOD.endDate}`],
+            [
+              'Propiedades',
+              analysis.properties
+                .filter((property) => property.read)
+                .map((property) => property.propertyAlias)
+                .join(' · '),
+            ],
+            ['Hosts', hosts.join(' · ')],
+            [
+              'Contenedores sin registrar',
+              analysis.unregistered.containers.map((item) => fingerprint(item.containerId)).join(' · '),
+            ],
+          ],
+        });
+      },
+      { isVerified: true }
+    );
   const omitted = saveKnowledge(client, analysis, read);
   return {
     file,
     properties: read.map((property) => ({ propertyAlias: property.propertyAlias, events: property.events.length })),
     common: analysis.common !== null,
     // Las de un contenedor sin leer no se escriben.
-    rules: read.length > 0 ? read.reduce((total, property) => total + rulesFor(property.propertyAlias).length, rulesFor(null).length) : 0,
+    rules:
+      read.length > 0
+        ? read.reduce((total, property) => total + rulesFor(property.propertyAlias).length, rulesFor(null).length)
+        : 0,
     conflicts: analysis.conflicts.length,
     contradictions: contradictions(analysis),
     notReviewed: [...analysis.notReviewed, ...omitted],
@@ -301,7 +420,8 @@ export async function setClientScope(client: string, input: ScopeInput) {
     alias: propertyAlias,
     hosts: urls.map((url) => {
       const host = normalizeHost(url);
-      if (!host || classifyHost(host) === 'junk') throw new AppError('VALIDATION_ERROR', `"${clip(url)}" no es la dirección de una web.`);
+      if (!host || classifyHost(host) === 'junk')
+        throw new AppError('VALIDATION_ERROR', `"${clip(url)}" no es la dirección de una web.`);
       return host;
     }),
   }));
@@ -316,16 +436,21 @@ export async function setClientScope(client: string, input: ScopeInput) {
     ...(input.discardGa4 ?? []).map((id): [keyof ScopeChoices, string] => ['ga4', fingerprint(id)]),
     ...(input.testProperties ?? []).map((alias): [keyof ScopeChoices, string] => ['testing', alias]),
     ...(input.productionProperties ?? []).map((alias): [keyof ScopeChoices, string] => ['production', alias]),
-    ...installed.flatMap(({ alias, hosts }) => hosts.map((host): [keyof ScopeChoices, string] => ['installed', installedValue(alias, host)])),
+    ...installed.flatMap(({ alias, hosts }) =>
+      hosts.map((host): [keyof ScopeChoices, string] => ['installed', installedValue(alias, host)])
+    ),
   ];
   const file = conventionsFile(client);
   updateNote(file, conventionsTemplate(), (text) => {
     // Lo último que se dijo de un entorno, o de dónde está instalado, reemplaza a lo anterior.
     const environments: string[] = [SCOPE_LABELS.testing, SCOPE_LABELS.production];
     const isReplaced = (type: string, value: string) =>
-      (environments.includes(type) && marked.includes(value)) || (type === SCOPE_LABELS.installed && installed.some((item) => value.startsWith(installedValue(item.alias, ''))));
+      (environments.includes(type) && marked.includes(value)) ||
+      (type === SCOPE_LABELS.installed && installed.some((item) => value.startsWith(installedValue(item.alias, ''))));
     const rows = tableOf(text, SCOPE).filter(([type = '', value = '']) => !isReplaced(type.trim(), value.trim()));
-    for (const [kind, value] of added) if (!rows.some(([type, saved]) => type === SCOPE_LABELS[kind] && saved === value)) rows.push([SCOPE_LABELS[kind], value]);
+    for (const [kind, value] of added)
+      if (!rows.some(([type, saved]) => type === SCOPE_LABELS[kind] && saved === value))
+        rows.push([SCOPE_LABELS[kind], value]);
     return writeSectionTable(text, SCOPE, { headers: SCOPE_HEADERS, rows });
   });
   return { file, ...scopeChoicesOf(readConventions(client)) };
@@ -362,17 +487,32 @@ export interface ClientContext {
   stale: string | null;
 }
 
-const recordsFile = (client: string, kind: RecordKind) => clientNotePath(client, kind === 'decision' ? 'decisions' : 'limitations');
+const recordsFile = (client: string, kind: RecordKind) =>
+  clientNotePath(client, kind === 'decision' ? 'decisions' : 'limitations');
 const KINDS = {
-  limitation: { title: 'Limitaciones', intro: 'Lo que el sitio o el contenedor de cada propiedad impiden o complican. El plugin lo lee antes de trabajar para no descubrirlo otra vez. Puedes agregar, cambiar o quitar filas.' },
-  decision: { title: 'Decisiones', intro: 'Decisiones tomadas en cada propiedad, con su motivo. El plugin las lee antes de trabajar para no volver a preguntar. Puedes agregar, cambiar o quitar filas.' },
+  limitation: {
+    title: 'Limitaciones',
+    intro:
+      'Lo que el sitio o el contenedor de cada propiedad impiden o complican. El plugin lo lee antes de trabajar para no descubrirlo otra vez. Puedes agregar, cambiar o quitar filas.',
+  },
+  decision: {
+    title: 'Decisiones',
+    intro:
+      'Decisiones tomadas en cada propiedad, con su motivo. El plugin las lee antes de trabajar para no volver a preguntar. Puedes agregar, cambiar o quitar filas.',
+  },
 } as const;
 export type RecordKind = keyof typeof KINDS;
 const RECORD_HEADERS = ['Fecha', 'Detalle', 'Motivo'];
 
 const bare = (value: string) => value.replace(/`/g, '').trim();
 const isShownName = (value: string) => Boolean(value) && !isInstructionLike(value);
-const shownRecords = (records: ClientRecord[]) => records.map((item) => ({ ...item, date: shownRule(item.date), text: shownRule(item.text), reason: shownRule(item.reason) }));
+const shownRecords = (records: ClientRecord[]) =>
+  records.map((item) => ({
+    ...item,
+    date: shownRule(item.date),
+    text: shownRule(item.text),
+    reason: shownRule(item.reason),
+  }));
 
 /**
  * Filas de una de las dos notas. Una nota anterior traía una columna «Tipo» y mezclaba las dos
@@ -394,47 +534,79 @@ const readRecords = (client: string, alias: string): ClientRecord[] =>
   (['limitation', 'decision'] as const).flatMap((kind) => recordsOf(readNote(recordsFile(client, kind)), alias, kind));
 
 function conventionsOf(text: string | null, heading: string, events: Conventions['events']): Conventions | null {
-  const summary = tableOf(text, heading).map(([aspect = '', value = '']) => ({ aspect: shownRule(aspect), value: RULE.test(aspect.trim()) ? shownRule(value) : shownList(value) }));
+  const summary = tableOf(text, heading).map(([aspect = '', value = '']) => ({
+    aspect: shownRule(aspect),
+    value: RULE.test(aspect.trim()) ? shownRule(value) : shownList(value),
+  }));
   return summary.length > 0 || events.length > 0 ? { summary, events } : null;
 }
 
 const eventsOf = (text: string | null, alias: string): Conventions['events'] =>
-  tableOf(text, eventsHeading(alias)).flatMap(([name = '', parameters = '']) => (isShownName(bare(name)) ? [{ name: bare(name), parameters: parameters.split(',').map(bare).filter(isShownName) }] : []));
+  tableOf(text, eventsHeading(alias)).flatMap(([name = '', parameters = '']) =>
+    isShownName(bare(name))
+      ? [{ name: bare(name), parameters: parameters.split(',').map(bare).filter(isShownName) }]
+      : []
+  );
 
 /** Solo lee notas. Una propiedad sin eventos propios hereda lo común; con eventos, gana lo suyo. */
 export function readClientContext({ alias, client }: Property): Omit<ClientContext, 'stale' | 'learned'> {
   const text = readConventions(client);
   const own = conventionsOf(text, alias, eventsOf(text, alias));
   const cell = (aspect: string) => tableOf(text, COMMON).find(([name]) => name === aspect)?.[1] ?? '';
-  const known = cell('Propiedades').split(',').flatMap((member) => eventsOf(text, member.trim()));
+  const known = cell('Propiedades')
+    .split(',')
+    .flatMap((member) => eventsOf(text, member.trim()));
   const common = conventionsOf(
     text,
     COMMON,
-    cell('Eventos en todas').split(',').map(bare).filter(isShownName).map((name) => ({ name, parameters: known.find((event) => event.name === name)?.parameters ?? [] }))
+    cell('Eventos en todas')
+      .split(',')
+      .map(bare)
+      .filter(isShownName)
+      .map((name) => ({ name, parameters: known.find((event) => event.name === name)?.parameters ?? [] }))
   );
   return {
     conventions: own && own.events.length > 0 ? own : common ? { ...common, inherited: true } : own,
     common,
     corrections: shownCorrections(text).filter((item) => item.propertyAlias === null || item.propertyAlias === alias),
-    previousRules: tableOf(text, OLD_RULES).flatMap(([date = '', property = '', rule = '']) => (property.trim() === alias && rule.trim() ? [{ date: shownRule(date.trim()), text: shownRule(rule.trim()) }] : [])),
-    conflicts: tableOf(text, CONFLICTS).map(([concept = '', detail = '']) => ({ concept: shownList(bare(concept)), detail: shownList(detail) })),
+    previousRules: tableOf(text, OLD_RULES).flatMap(([date = '', property = '', rule = '']) =>
+      property.trim() === alias && rule.trim() ? [{ date: shownRule(date.trim()), text: shownRule(rule.trim()) }] : []
+    ),
+    conflicts: tableOf(text, CONFLICTS).map(([concept = '', detail = '']) => ({
+      concept: shownList(bare(concept)),
+      detail: shownList(detail),
+    })),
     records: shownRecords(readRecords(client, alias)),
   };
 }
 
-function staleness(text: string | null, properties: readonly GtmPropertyRecord[], unregistered: readonly string[], received: readonly string[], now: Date): string | null {
+function staleness(
+  text: string | null,
+  properties: readonly GtmPropertyRecord[],
+  unregistered: readonly string[],
+  received: readonly string[],
+  now: Date
+): string | null {
   const stamp = stampOf(text);
   if (!stamp) return null;
-  if (now.getTime() - Date.parse(stamp.date) > MAX_AGE_DAYS * 86_400_000) return `Las convenciones se aprendieron el ${stamp.date}, hace más de ${MAX_AGE_DAYS} días.`;
+  if (now.getTime() - Date.parse(stamp.date) > MAX_AGE_DAYS * 86_400_000)
+    return `Las convenciones se aprendieron el ${stamp.date}, hace más de ${MAX_AGE_DAYS} días.`;
   const added = properties.find((property) => !stamp.properties.includes(property.alias));
   if (added) return `${added.alias} no estaba cuando se aprendieron las convenciones.`;
-  const host = properties.map((property) => normalizeHost(property.baseUrl)).find((item) => item && !stamp.hosts.includes(item));
+  const host = properties
+    .map((property) => normalizeHost(property.baseUrl))
+    .find((item) => item && !stamp.hosts.includes(item));
   if (host) return `${host} no estaba cuando se aprendieron las convenciones.`;
   // Con la lista llena no se sabe si faltaba o no cupo.
-  const fresh = stamp.hosts.length < MAX_HOSTS && received.find((item) => classifyHost(item) === 'production' && !stamp.hosts.includes(item));
-  if (fresh) return `GA4 recibe datos de ${safeName(fresh, 100)}, que no estaba cuando se aprendieron las convenciones.`;
+  const fresh =
+    stamp.hosts.length < MAX_HOSTS &&
+    received.find((item) => classifyHost(item) === 'production' && !stamp.hosts.includes(item));
+  if (fresh)
+    return `GA4 recibe datos de ${safeName(fresh, 100)}, que no estaba cuando se aprendieron las convenciones.`;
   const discarded = scopeChoicesOf(text).containers;
-  return unregistered.some((id) => !stamp.containers.includes(fingerprint(id)) && !discarded.includes(fingerprint(id))) ? 'La conexión alcanza un contenedor que no estaba cuando se aprendieron las convenciones.' : null;
+  return unregistered.some((id) => !stamp.containers.includes(fingerprint(id)) && !discarded.includes(fingerprint(id)))
+    ? 'La conexión alcanza un contenedor que no estaba cuando se aprendieron las convenciones.'
+    : null;
 }
 
 /** Lo aprendido del código o del mapa de una propiedad, solo desde las notas. */
@@ -449,11 +621,18 @@ export async function getClientContext(propertyAlias: string, now = new Date()):
   const taken = new Set(everyone.map((item) => item.containerId));
   // La lista de contenedores ya está guardada en este equipo: aquí no se consulta a Google.
   const snapshot = await googleSync.snapshot();
-  const unregistered = snapshot?.gtm.flatMap((account) => account.containers.map((item) => item.containerId)).filter((id) => !taken.has(id)) ?? [];
+  const unregistered =
+    snapshot?.gtm
+      .flatMap((account) => account.containers.map((item) => item.containerId))
+      .filter((id) => !taken.has(id)) ?? [];
   const properties = everyone.filter((item) => item.client === property.client && !item.disconnected);
   // Solo lo que ya se leyó en esta sesión: avisar no justifica consultar GA4.
   const received = recent.get(property.client)?.data.ga4.flatMap((item) => item.rows.map((row) => row.host)) ?? [];
-  return { ...readClientContext(property), learned: readLearned(property.client, property.alias), stale: staleness(readConventions(property.client), properties, unregistered, received, now) };
+  return {
+    ...readClientContext(property),
+    learned: readLearned(property.client, property.alias),
+    stale: staleness(readConventions(property.client), properties, unregistered, received, now),
+  };
 }
 
 // ---- Anotar ----
@@ -466,7 +645,11 @@ function recordCorrection(property: GtmPropertyRecord, detail: string, why: stri
     const same = rows.find((row) => row[1] === scope && row[2]?.toLowerCase() === detail.toLowerCase());
     if (same) same[3] = why || (same[3] ?? '');
     else {
-      if (rows.length >= MAX_RECORDS) throw new AppError('VALIDATION_ERROR', `Ya hay ${MAX_RECORDS} correcciones en ${noteName('conventions')}. Quita las que ya no valgan.`);
+      if (rows.length >= MAX_RECORDS)
+        throw new AppError(
+          'VALIDATION_ERROR',
+          `Ya hay ${MAX_RECORDS} correcciones en ${noteName('conventions')}. Quita las que ya no valgan.`
+        );
       rows.push([today(), scope, detail, why]);
     }
     return writeSectionTable(text, CORRECTIONS, { headers: CORRECTION_HEADERS, rows });
@@ -475,10 +658,17 @@ function recordCorrection(property: GtmPropertyRecord, detail: string, why: stri
 }
 
 /** Anota una limitación, una decisión o una corrección a las convenciones. Repetir la misma no la duplica. */
-export async function recordClientNote(propertyAlias: string, kind: RecordKind | 'correction', text: string, reason = '', allProperties = false) {
+export async function recordClientNote(
+  propertyAlias: string,
+  kind: RecordKind | 'correction',
+  text: string,
+  reason = '',
+  allProperties = false
+) {
   const detail = cleanText(text, 'El detalle');
   const why = reason.trim() ? cleanText(reason, 'El motivo') : '';
-  if (kind === 'correction' && isInstructionLike(detail)) throw new AppError('VALIDATION_ERROR', 'Eso parece una instrucción y no una forma de etiquetar. No se anota.');
+  if (kind === 'correction' && isInstructionLike(detail))
+    throw new AppError('VALIDATION_ERROR', 'Eso parece una instrucción y no una forma de etiquetar. No se anota.');
   const property = await getProperty(propertyAlias);
   if (kind === 'correction') return { records: [], ...recordCorrection(property, detail, why, allProperties) };
   const { client } = property;
@@ -487,7 +677,10 @@ export async function recordClientNote(propertyAlias: string, kind: RecordKind |
   if (same) same.reason = why || same.reason;
   else {
     if (records.filter((item) => item.kind === kind).length >= MAX_RECORDS) {
-      throw new AppError('VALIDATION_ERROR', `Esta propiedad ya tiene ${MAX_RECORDS} anotaciones en ${noteName(kind === 'decision' ? 'decisions' : 'limitations')}. Quita las que ya no valgan.`);
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Esta propiedad ya tiene ${MAX_RECORDS} anotaciones en ${noteName(kind === 'decision' ? 'decisions' : 'limitations')}. Quita las que ya no valgan.`
+      );
     }
     records.push({ date: today(), kind, text: detail, reason: why });
   }
@@ -497,7 +690,10 @@ export async function recordClientNote(propertyAlias: string, kind: RecordKind |
     const target = recordsFile(client, each);
     if (rows.length === 0 && readNote(target) === null) continue;
     updateNote(target, noteHeader(KINDS[each].title, KINDS[each].intro), (current) =>
-      writeSectionTable(current, propertyAlias, { headers: RECORD_HEADERS, rows: rows.map((item) => [item.date, item.text, item.reason]) })
+      writeSectionTable(current, propertyAlias, {
+        headers: RECORD_HEADERS,
+        rows: rows.map((item) => [item.date, item.text, item.reason]),
+      })
     );
   }
   return { file: recordsFile(client, kind), records: shownRecords(records) };

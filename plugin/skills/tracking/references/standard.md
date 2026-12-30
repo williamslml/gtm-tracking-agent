@@ -27,7 +27,7 @@ Lo que no se pueda ver, pregúntalo.
 ## Qué incluir según lo que encuentres
 
 | Si encuentras | Incluye |
-|---|---|
+| --- | --- |
 | Algo que ya lo mide | Amplíalo. Si es el mismo envío se decide como dice «Duplicados» en [events.md](events.md) |
 | Varios caminos | Todos, distinguiendo el camino si importa |
 | La misma estructura en varias rutas, con otro sentido | La ruta en la condición |

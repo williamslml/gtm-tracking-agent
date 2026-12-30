@@ -3,7 +3,14 @@ import { dialogText } from '../../lib/dialog.js';
 import { withProcessLock } from '../../lib/process-lock.js';
 import { withCancellableBrowser } from '../../browser/cancellable.js';
 import { detectContainerRoles } from '../../gtm/container-detection.js';
-import { describeScopeText, findBuilderConflicts, getContainerRole, listContainerRoles, normalizeHost, planContainerRoles } from '../../gtm/container-roles.js';
+import {
+  describeScopeText,
+  findBuilderConflicts,
+  getContainerRole,
+  listContainerRoles,
+  normalizeHost,
+  planContainerRoles,
+} from '../../gtm/container-roles.js';
 import {
   assertCanRegister,
   confirmWrites,
@@ -30,7 +37,10 @@ import { confirmSites, isOwnHost } from '../sites.js';
 import { aliasParam, assertConnected, idParam, type Registrar } from '../tool.js';
 
 const urlParam = z.string().url().max(2_000);
-const stylesParam = z.array(z.enum(['sdk', 'native'])).min(1).max(2);
+const stylesParam = z
+  .array(z.enum(['sdk', 'native']))
+  .min(1)
+  .max(2);
 /** Sin saltos de línea ni caracteres invisibles: el alcance se muestra en un diálogo. */
 const isPrintable = (text: string) => /^[^\p{Cc}\p{Cf}\u2028\u2029]*$/u.test(text);
 const NOT_PRINTABLE = 'No uses saltos de línea ni caracteres invisibles.';
@@ -49,9 +59,15 @@ const stylesText = (styles: ReadonlyArray<keyof typeof STYLE>) => styles.map((st
 
 async function findContainer(accountId: string, containerId: string) {
   const look = (snapshot: Awaited<ReturnType<typeof googleSync.snapshot>>) =>
-    snapshot?.gtm.find((account) => account.accountId === accountId)?.containers.find((container) => container.containerId === containerId);
+    snapshot?.gtm
+      .find((account) => account.accountId === accountId)
+      ?.containers.find((container) => container.containerId === containerId);
   const container = look(await googleSync.snapshot()) ?? look((await googleSync.sync()).snapshot);
-  if (!container) throw new AppError('VALIDATION_ERROR', 'Tu conexión no llega a ese contenedor web. Revisa la lista con gtm_list_accounts.');
+  if (!container)
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Tu conexión no llega a ese contenedor web. Revisa la lista con gtm_list_accounts.'
+    );
   return container;
 }
 
@@ -72,7 +88,8 @@ async function describeProperty(alias: string) {
 export function registerPropertyTools(tool: Registrar): void {
   tool('gtm_list_properties', {
     title: 'Ver propiedades',
-    description: 'Lista las propiedades registradas en el plugin, con su cliente, contenedor, roles, estilos y vínculo con GA4.',
+    description:
+      'Lista las propiedades registradas en el plugin, con su cliente, contenedor, roles, estilos y vínculo con GA4.',
     input: {},
     access: 'read',
     run: async () => Promise.all((await listProperties()).map((property) => describeProperty(property.alias))),
@@ -101,7 +118,10 @@ export function registerPropertyTools(tool: Registrar): void {
     idempotent: true,
     run: async ({ client, properties }, context) => {
       const repeated = (values: string[]) => new Set(values).size !== values.length;
-      if (repeated(properties.map((item) => item.alias)) || repeated(properties.map((item) => `${item.accountId}/${item.containerId}`))) {
+      if (
+        repeated(properties.map((item) => item.alias)) ||
+        repeated(properties.map((item) => `${item.accountId}/${item.containerId}`))
+      ) {
         throw new AppError('VALIDATION_ERROR', 'Hay un nombre o un contenedor repetido en la lista.');
       }
       // Volver a registrar una propiedad con otro sitio es cambiarle la dirección.
@@ -109,7 +129,11 @@ export function registerPropertyTools(tool: Registrar): void {
         const saved = findPropertyNote(item.alias)?.baseUrl;
         return saved && normalizeHost(saved) !== normalizeHost(item.baseUrl);
       });
-      if (moved.length > 0) await confirmSites(context, moved.map((item) => item.baseUrl));
+      if (moved.length > 0)
+        await confirmSites(
+          context,
+          moved.map((item) => item.baseUrl)
+        );
       const inputs = [];
       for (const item of properties) {
         await assertPublicHttpUrl(item.baseUrl);
@@ -125,7 +149,9 @@ export function registerPropertyTools(tool: Registrar): void {
       for (const [index, { alias }] of inputs.entries()) {
         context.operation.progress?.(index, inputs.length, 'Leyendo cómo está etiquetado');
         // Ya quedó registrada: si no se puede leer el contenedor, se dice y se sigue.
-        const detected = await gtm_detect_tagging_style(alias).catch((error: unknown) => ({ notReviewed: error instanceof AppError ? error.message : 'No se pudo leer el contenedor.' }));
+        const detected = await gtm_detect_tagging_style(alias).catch((error: unknown) => ({
+          notReviewed: error instanceof AppError ? error.message : 'No se pudo leer el contenedor.',
+        }));
         saved.push({ ...(await describeProperty(alias)), detected });
       }
       return { properties: saved };
@@ -136,7 +162,12 @@ export function registerPropertyTools(tool: Registrar): void {
     title: 'Editar una propiedad',
     description:
       'Cambia la dirección del sitio, la descripción o los estilos de etiquetado que admite. Si los roles ya están confirmados, la persona confirma el cambio de estilos en un diálogo. warnings avisa si lo publicado sigue cargando el SDK y ya no corresponde.',
-    input: { propertyAlias: aliasParam, baseUrl: urlParam.optional(), description: z.string().max(300).optional(), taggingStyles: stylesParam.optional() },
+    input: {
+      propertyAlias: aliasParam,
+      baseUrl: urlParam.optional(),
+      description: z.string().max(300).optional(),
+      taggingStyles: stylesParam.optional(),
+    },
     access: 'local',
     idempotent: true,
     run: async ({ propertyAlias, ...patch }, context) => {
@@ -157,7 +188,10 @@ export function registerPropertyTools(tool: Registrar): void {
         }
       }
       await updateProperty(propertyAlias, patch);
-      return { ...(await describeProperty(propertyAlias)), warnings: patch.taggingStyles ? await publishedSdkWarnings([propertyAlias]) : [] };
+      return {
+        ...(await describeProperty(propertyAlias)),
+        warnings: patch.taggingStyles ? await publishedSdkWarnings([propertyAlias]) : [],
+      };
     },
   });
 
@@ -198,25 +232,32 @@ export function registerPropertyTools(tool: Registrar): void {
 
   tool('gtm_get_container_roles', {
     title: 'Ver roles',
-    description: 'Muestra el rol de cada contenedor (builder construye los eventos; tracking los envía a las plataformas), su alcance, de quién recibe y los conflictos.',
+    description:
+      'Muestra el rol de cada contenedor (builder construye los eventos; tracking los envía a las plataformas), su alcance, de quién recibe y los conflictos.',
     input: { client: z.string().max(80).optional() },
     access: 'read',
     run: async ({ client }) => {
       const roles = await listContainerRoles(client);
-      return { roles: roles.map((item) => ({ ...item, scopeText: describeScopeText(item.scope) })), conflicts: findBuilderConflicts(roles) };
+      return {
+        roles: roles.map((item) => ({ ...item, scopeText: describeScopeText(item.scope) })),
+        conflicts: findBuilderConflicts(roles),
+      };
     },
   });
 
   tool('gtm_detect_container_roles', {
     title: 'Detectar contenedores en el sitio',
-    description: 'Abre de 1 a 6 páginas y sugiere el rol de cada contenedor que carga. Es una sugerencia: la persona confirma.',
+    description:
+      'Abre de 1 a 6 páginas y sugiere el rol de cada contenedor que carga. Es una sugerencia: la persona confirma.',
     input: { client: z.string().trim().min(1).max(80), urls: z.array(urlParam).min(1).max(6) },
     access: 'read',
     run: async ({ client, urls }, context) => {
       const { operation } = context;
       await confirmSites(context, urls);
       for (const url of urls) await assertPublicHttpUrl(url);
-      return withCancellableBrowser('validation', operation.signal, () => detectContainerRoles(client, urls, operation));
+      return withCancellableBrowser('validation', operation.signal, () =>
+        detectContainerRoles(client, urls, operation)
+      );
     },
   });
 
@@ -242,13 +283,19 @@ export function registerPropertyTools(tool: Registrar): void {
     idempotent: true,
     run: async ({ containers }, { ask, email, signal }) => {
       const aliases = containers.map((item) => item.propertyAlias);
-      if (new Set(aliases).size !== aliases.length) throw new AppError('VALIDATION_ERROR', 'Hay una propiedad repetida en la lista.');
+      if (new Set(aliases).size !== aliases.length)
+        throw new AppError('VALIDATION_ERROR', 'Hay una propiedad repetida en la lista.');
       const properties = await Promise.all(aliases.map(assertConnected));
-      const items = containers.map(({ propertyAlias, taggingStyles: _styles, ...input }) => ({ alias: propertyAlias, input }));
+      const items = containers.map(({ propertyAlias, taggingStyles: _styles, ...input }) => ({
+        alias: propertyAlias,
+        input,
+      }));
       const { scopes } = await planContainerRoles(items);
       const by = await email();
       // Con un rol el plugin va a escribir ahí: ese permiso se pide ahora, no en otro diálogo después.
-      const toConfirm = properties.filter((property, index) => containers[index]!.roles.length > 0 && !isWriteConfirmed(property, by));
+      const toConfirm = properties.filter(
+        (property, index) => containers[index]!.roles.length > 0 && !isWriteConfirmed(property, by)
+      );
       // El host de un alcance nuevo pasa a abrirse sin preguntar: va en su propia línea, que no se recorta.
       const newHosts = await Promise.all(
         containers.map(async (item, index) => {
@@ -265,10 +312,16 @@ export function registerPropertyTools(tool: Registrar): void {
           `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})`,
           `Rol: ${input.roles.map((role) => ROLE[role]).join(' y ') || 'no lo gestiona el plugin'}`,
           `Alcance: ${where}`,
-          ...(newHosts[index] ? [`El navegador del plugin abrirá sin preguntar: ${dialogText(newHosts[index]!, 260)}`] : []),
-          ...(input.receivesFrom?.length ? [`Recibe eventos de: ${input.receivesFrom.map((alias) => dialogText(alias, 80)).join(', ')}`] : []),
+          ...(newHosts[index]
+            ? [`El navegador del plugin abrirá sin preguntar: ${dialogText(newHosts[index]!, 260)}`]
+            : []),
+          ...(input.receivesFrom?.length
+            ? [`Recibe eventos de: ${input.receivesFrom.map((alias) => dialogText(alias, 80)).join(', ')}`]
+            : []),
           ...(input.roles.includes('builder') || taggingStyles ? [`Estilos: ${stylesText(styles)}`] : []),
-          ...(toConfirm.includes(property) ? [`Cuenta de GTM: ${property.accountId}`, 'El plugin podrá modificar su workspace.'] : []),
+          ...(toConfirm.includes(property)
+            ? [`Cuenta de GTM: ${property.accountId}`, 'El plugin podrá modificar su workspace.']
+            : []),
         ].join('\n');
       });
       const isOne = toConfirm.length === 1;
@@ -276,10 +329,14 @@ export function registerPropertyTools(tool: Registrar): void {
         message: [
           containers.length > 1 ? '¿Guardar los roles de estos contenedores?' : '¿Guardar el rol de este contenedor?',
           ...blocks,
-          ...(toConfirm.length > 0 ? [`Tu cuenta de Google: ${by}\nLos cambios quedan en el workspace. Nada se publica sin ti.`] : []),
+          ...(toConfirm.length > 0
+            ? [`Tu cuenta de Google: ${by}\nLos cambios quedan en el workspace. Nada se publica sin ti.`]
+            : []),
         ].join('\n\n'),
         confirm:
-          toConfirm.length === 0 ? 'Los datos son correctos' : `Los datos son correctos y puedes modificar ${isOne ? 'su workspace' : 'sus workspaces'}`,
+          toConfirm.length === 0
+            ? 'Los datos son correctos'
+            : `Los datos son correctos y puedes modificar ${isOne ? 'su workspace' : 'sus workspaces'}`,
       });
       // Otra sesión pudo confirmar roles mientras el diálogo estaba abierto: se vuelve a validar antes de guardar.
       await withProcessLock('container-roles', async () => (await planContainerRoles(items)).save(by), { signal });
@@ -287,7 +344,10 @@ export function registerPropertyTools(tool: Registrar): void {
       const saved = [];
       for (const [index, { propertyAlias, taggingStyles }] of containers.entries()) {
         if (taggingStyles) await updateProperty(propertyAlias, { taggingStyles });
-        saved.push({ ...(await getContainerRole(propertyAlias)), taggingStyles: taggingStyles ?? properties[index]!.taggingStyles });
+        saved.push({
+          ...(await getContainerRole(propertyAlias)),
+          taggingStyles: taggingStyles ?? properties[index]!.taggingStyles,
+        });
       }
       return { containers: saved, warnings: await publishedSdkWarnings(aliases) };
     },

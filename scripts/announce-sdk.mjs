@@ -25,11 +25,20 @@ export function announcement({ repository, commit, version, file, integrity }, {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
-    const { tag, title, notes, commit, repository } = announcement(json('server/src/config/sdk-release.json'), json('sdk/changelog.json'));
+    const { tag, title, notes, commit, repository } = announcement(
+      json('server/src/config/sdk-release.json'),
+      json('sdk/changelog.json')
+    );
     if (process.argv.includes('--publish')) {
-      execFileSync('gh', ['release', 'create', tag, '--repo', repository, '--target', commit, '--title', title, '--notes', notes], { stdio: 'inherit' });
+      execFileSync(
+        'gh',
+        ['release', 'create', tag, '--repo', repository, '--target', commit, '--title', title, '--notes', notes],
+        { stdio: 'inherit' }
+      );
     } else {
-      console.log(`${title} (${tag})\n\n${notes}\n\nNo se creó nada. Para anunciarlo: node scripts/announce-sdk.mjs --publish`);
+      console.log(
+        `${title} (${tag})\n\n${notes}\n\nNo se creó nada. Para anunciarlo: node scripts/announce-sdk.mjs --publish`
+      );
     }
   } catch (error) {
     console.error(`No se pudo anunciar: ${error.message}`);

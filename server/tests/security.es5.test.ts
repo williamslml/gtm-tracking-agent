@@ -73,14 +73,21 @@ describe('ES5 estricto', () => {
     '<script type="text/gtmscript">const a = 1;</script>',
     '<script type="application/ld+json">{"a": 1}</script>',
     '<script type="text/template"><b>`x`</b></script>',
-  ])('no exige ES5 a lo que GTM no compila: %s', (html) => expect(validateCustomHTML(html)).toEqual({ valid: true, errors: [], warnings: [] }));
+  ])('no exige ES5 a lo que GTM no compila: %s', (html) =>
+    expect(validateCustomHTML(html)).toEqual({ valid: true, errors: [], warnings: [] })
+  );
 
-  it.each(['text/javascript', ' Application/JavaScript ', 'text/javascript1.5'])('sí lo exige con type="%s"', (type) => {
-    expect(validateCustomHTML(`<script type="${type}">const a = 1;</script>`).errors.join()).toContain('`const`');
-  });
+  it.each(['text/javascript', ' Application/JavaScript ', 'text/javascript1.5'])(
+    'sí lo exige con type="%s"',
+    (type) => {
+      expect(validateCustomHTML(`<script type="${type}">const a = 1;</script>`).errors.join()).toContain('`const`');
+    }
+  );
 
   it('nombra cada construcción distinta con su línea, también en el segundo script', () => {
-    const message = validateCustomHTML('<script>var a = 1;</script>\n<script>\nconst b = 2;\nconst c = 3;\nvar f = () => 1;\n</script>').errors.join('\n');
+    const message = validateCustomHTML(
+      '<script>var a = 1;</script>\n<script>\nconst b = 2;\nconst c = 3;\nvar f = () => 1;\n</script>'
+    ).errors.join('\n');
     expect(message).toMatch(/línea 3.*`const`/);
     expect(message).not.toContain('línea 4');
     expect(message).toMatch(/línea 5.*flecha/);
@@ -95,22 +102,38 @@ describe('ES5 estricto', () => {
   });
 
   it('las variables de JavaScript personalizado son ES5 y admiten return', () => {
-    expect(validateCustomJavaScript('function () {\n  "use strict";\n  return {{Page URL}}.split("?")[0];\n}').valid).toBe(true);
-    expect(validateCustomJavaScript('\n\nfunction () {\n  const a = 1;\n  return a;\n}').errors.join()).toMatch(/línea 4.*`const`/);
+    expect(
+      validateCustomJavaScript('function () {\n  "use strict";\n  return {{Page URL}}.split("?")[0];\n}').valid
+    ).toBe(true);
+    expect(validateCustomJavaScript('\n\nfunction () {\n  const a = 1;\n  return a;\n}').errors.join()).toMatch(
+      /línea 4.*`const`/
+    );
     expect(validateCustomJavaScript('() => 1').errors.join()).toContain('flecha');
   });
 
   it('el tag del SDK que genera el plugin es ES5 estricto', () => {
-    expect(validateCustomHTML(buildTrackingSdkTagHtml({ url: 'https://cdn.jsdelivr.net/gh/a/b@c/sdk.js', integrity: 'sha384-x' }))).toEqual({ valid: true, errors: [], warnings: [] });
+    expect(
+      validateCustomHTML(
+        buildTrackingSdkTagHtml({ url: 'https://cdn.jsdelivr.net/gh/a/b@c/sdk.js', integrity: 'sha384-x' })
+      )
+    ).toEqual({ valid: true, errors: [], warnings: [] });
   });
 
   it.each(['event-config', 'events', 'signals'])('los ejemplos de %s.md son ES5', (name) => {
-    const text = readFileSync(new URL(`../../plugin/skills/tracking/references/${name}.md`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const text = readFileSync(
+      new URL(`../../plugin/skills/tracking/references/${name}.md`, import.meta.url),
+      'utf8'
+    ).replace(/\r\n/g, '\n');
     const blocks = [...text.matchAll(/^( *)```(js|javascript|html)\n([\s\S]*?)^\1```/gm)];
     expect(blocks.length).toBeGreaterThan(0);
     for (const [, , language, code = ''] of blocks) {
       // Varios objetos de ejemplo en un bloque forman una lista.
-      const source = language === 'html' ? code : /^\s*\{/.test(code) ? script(`var ejemplo = [${code.replace(/\}\n\n\{/g, '},\n\n{')}];`) : script(code);
+      const source =
+        language === 'html'
+          ? code
+          : /^\s*\{/.test(code)
+            ? script(`var ejemplo = [${code.replace(/\}\n\n\{/g, '},\n\n{')}];`)
+            : script(code);
       expect(validateCustomHTML(source).errors, code).toEqual([]);
     }
   });

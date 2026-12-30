@@ -38,21 +38,32 @@ export async function openSite(browser: Browser, options: SiteOptions): Promise<
   return attach(context, options);
 }
 
-export async function attach(context: BrowserContext, { pages, events = [], path = '/', api = {}, before, headers = {} }: SiteOptions): Promise<Site> {
+export async function attach(
+  context: BrowserContext,
+  { pages, events = [], path = '/', api = {}, before, headers = {} }: SiteOptions
+): Promise<Site> {
   const page = await context.newPage();
   await page.route(
     (url) => url.origin === ORIGIN,
     (route: Route) => {
       const { pathname } = new URL(route.request().url());
       const answer = api[pathname];
-      if (answer) return route.fulfill({ status: answer.status ?? 200, contentType: 'application/json', body: answer.body });
-      return route.fulfill({ contentType: 'text/html; charset=utf-8', headers, body: `<!doctype html><html><head><title>Sitio</title></head><body>${pages[pathname] ?? pages['*'] ?? ''}</body></html>` });
+      if (answer)
+        return route.fulfill({ status: answer.status ?? 200, contentType: 'application/json', body: answer.body });
+      return route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        headers,
+        body: `<!doctype html><html><head><title>Sitio</title></head><body>${pages[pathname] ?? pages['*'] ?? ''}</body></html>`,
+      });
     }
   );
   if (before) await page.addInitScript(before);
   await page.addInitScript({ path: SDK_PATH });
   await page.addInitScript((list) => {
-    if (window.top === window) document.addEventListener('DOMContentLoaded', () => list.forEach((item) => (window as any).tracker.registerEvent(item)));
+    if (window.top === window)
+      document.addEventListener('DOMContentLoaded', () =>
+        list.forEach((item) => (window as any).tracker.registerEvent(item))
+      );
   }, events as any[]);
   await page.goto(ORIGIN + path);
   const read = async (waitMs = 350) => {
@@ -60,7 +71,11 @@ export async function attach(context: BrowserContext, { pages, events = [], path
     return page.evaluate(() =>
       ((window as any).dataLayer ?? [])
         .filter((entry: any) => /\.track$/.test(entry.event))
-        .map((entry: any) => ({ name: entry.event_name, ...(entry.event_data ?? {}), ...(entry.ecommerce ? { ecommerce: entry.ecommerce } : {}) }))
+        .map((entry: any) => ({
+          name: entry.event_name,
+          ...(entry.event_data ?? {}),
+          ...(entry.ecommerce ? { ecommerce: entry.ecommerce } : {}),
+        }))
     );
   };
   return {
@@ -70,9 +85,21 @@ export async function attach(context: BrowserContext, { pages, events = [], path
     names: async (waitMs) => (await read(waitMs)).map((event: any) => event.name),
     go: async (to) => void (await page.goto(ORIGIN + to)),
     push: (to) => page.evaluate((url) => history.pushState({}, '', url), to),
-    set: (key, value) => page.evaluate(([k, v]) => localStorage.setItem(k!, v!), [key, typeof value === 'string' ? value : JSON.stringify(value)]),
+    set: (key, value) =>
+      page.evaluate(
+        ([k, v]) => localStorage.setItem(k!, v!),
+        [key, typeof value === 'string' ? value : JSON.stringify(value)]
+      ),
     advance: (ms) => page.evaluate((value) => (window as any).tracker.advanceTime(value), ms),
-    reasons: (id) => page.evaluate((own) => (window as any).tracker.getTrace().filter((note: any) => note.id === own).map((note: any) => note.reason), id),
+    reasons: (id) =>
+      page.evaluate(
+        (own) =>
+          (window as any).tracker
+            .getTrace()
+            .filter((note: any) => note.id === own)
+            .map((note: any) => note.reason),
+        id
+      ),
     close: () => context.close(),
   };
 }

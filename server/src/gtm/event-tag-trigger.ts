@@ -77,7 +77,10 @@ export async function resolveEventTagFiringTrigger(
   const triggers = await client.listTriggers(property, workspaceId);
   const byId = new Map(triggers.map((trigger) => [trigger.triggerId ?? '', trigger]));
   if (requested.some((id) => firesBeforeSdk(id, byId.get(id)?.type))) {
-    throw new AppError('VALIDATION_ERROR', 'Un tag que registra eventos en el SDK no puede activarse al iniciar la página: el SDK todavía no existe. Manda en firingTriggerId un trigger de Page View, Dom Ready o de interacción.');
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Un tag que registra eventos en el SDK no puede activarse al iniciar la página: el SDK todavía no existe. Manda en firingTriggerId un trigger de Page View, Dom Ready o de interacción.'
+    );
   }
   // Un id que no resuelve contra el workspace (stale, de otro workspace o
   // inventado) no se conserva: un firingTriggerId inexistente es un tag que

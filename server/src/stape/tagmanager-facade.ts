@@ -66,14 +66,24 @@ const STATUS: Partial<Record<AppErrorCode, number>> = {
 };
 
 /** Lo demás se pide como lectura: si no lo fuera, la lista permitida lo rechaza. */
-const WRITES: ReadonlySet<string> = new Set(['create', 'update', 'remove', 'sync', 'createVersion', 'resolveConflict', 'moveEntitiesToFolder', 'importFromGallery']);
+const WRITES: ReadonlySet<string> = new Set([
+  'create',
+  'update',
+  'remove',
+  'sync',
+  'createVersion',
+  'resolveConflict',
+  'moveEntitiesToFolder',
+  'importFromGallery',
+]);
 
 function idsOf(resource: string): Args {
   const parts = resource.split('/');
   const ids: Args = {};
   for (let index = 0; index + 1 < parts.length; index += 2) {
     const key = ID_KEYS[parts[index]];
-    if (!key || !/^[0-9]+$/.test(parts[index + 1])) throw new AppError('VALIDATION_ERROR', `Ruta de Tag Manager no válida: ${resource}`);
+    if (!key || !/^[0-9]+$/.test(parts[index + 1]))
+      throw new AppError('VALIDATION_ERROR', `Ruta de Tag Manager no válida: ${resource}`);
     ids[key] = parts[index + 1];
   }
   return ids;
@@ -84,7 +94,8 @@ const configOf = (body: object | undefined): Row =>
 
 const rows = (value: unknown): Row[] => (Array.isArray(value) ? (value as Row[]) : []);
 const hasNext = (value: unknown): boolean => (value as { hasNextPage?: unknown } | undefined)?.hasNextPage === true;
-const incomplete = () => new AppError('GTM_API_ERROR', 'No se pudo leer la lista completa de GTM. Inténtalo nuevamente.');
+const incomplete = () =>
+  new AppError('GTM_API_ERROR', 'No se pudo leer la lista completa de GTM. Inténtalo nuevamente.');
 
 /** Un caché por origen de llamadas, para que cada prueba quede aislada. */
 const versionCaches = new WeakMap<StapeCall, VersionCache>();
@@ -98,7 +109,10 @@ function versionCacheFor(call: StapeCall): VersionCache {
   return cache;
 }
 
-export function createStapeTagmanager(path: StapePath = 'agent', call: StapeCall = callStape): tagmanager_v2.Tagmanager {
+export function createStapeTagmanager(
+  path: StapePath = 'agent',
+  call: StapeCall = callStape
+): tagmanager_v2.Tagmanager {
   /** Stape separa cada herramienta en lectura y escritura. Los errores llevan `status`, como los de `googleapis`, para que se clasifiquen igual. */
   async function run(tool: string, args: Args): Promise<Row> {
     try {
@@ -133,12 +147,20 @@ export function createStapeTagmanager(path: StapePath = 'agent', call: StapeCall
    * restantes a la vez: el gateway acota cuántas salen en paralelo. Si la última
    * página aún promete más, el total no cuadra y se falla, nunca se devuelve una parte.
    */
-  async function versionPart(args: Args, action: 'get' | 'live', part: string, first?: Row, expected?: number): Promise<Row[]> {
+  async function versionPart(
+    args: Args,
+    action: 'get' | 'live',
+    part: string,
+    first?: Row,
+    expected?: number
+  ): Promise<Row[]> {
     if (expected !== undefined) {
       const pages = Math.max(1, Math.ceil(expected / PAGE_SIZE));
       if (pages > MAX_PAGES) throw incomplete();
       const all = await Promise.all(
-        Array.from({ length: pages }, (_, index) => (index === 0 && first ? first : versionPage(args, action, part, index + 1)))
+        Array.from({ length: pages }, (_, index) =>
+          index === 0 && first ? first : versionPage(args, action, part, index + 1)
+        )
       );
       if (hasNext(all[all.length - 1][`${part}Pagination`])) throw incomplete();
       return all.flatMap((page) => rows(page[part]));
@@ -203,18 +225,22 @@ export function createStapeTagmanager(path: StapePath = 'agent', call: StapeCall
             fingerprint: requestBody?.fingerprint,
           })
         ),
-      delete: async ({ path: target }: { path: string }) => data(await run(tool, { ...idsOf(target), action: 'remove' })),
+      delete: async ({ path: target }: { path: string }) =>
+        data(await run(tool, { ...idsOf(target), action: 'remove' })),
     };
   }
 
-  const workspaceAction = (action: string) => async ({ path: target }: { path: string }) =>
-    data(await run('gtm_workspace', { ...idsOf(target), action }));
+  const workspaceAction =
+    (action: string) =>
+    async ({ path: target }: { path: string }) =>
+      data(await run('gtm_workspace', { ...idsOf(target), action }));
 
   const facade = {
     accounts: {
       list: async () => data({ account: await listAll('gtm_account', {}, 'account', 50) }),
       containers: {
-        list: async ({ parent }: { parent: string }) => data({ container: await listAll('gtm_container', idsOf(parent), 'container', 50) }),
+        list: async ({ parent }: { parent: string }) =>
+          data({ container: await listAll('gtm_container', idsOf(parent), 'container', 50) }),
         environments: {
           list: async ({ parent }: { parent: string }) =>
             data({ environment: await listAll('gtm_environment', idsOf(parent), 'environment', 50) }),
@@ -233,16 +259,30 @@ export function createStapeTagmanager(path: StapePath = 'agent', call: StapeCall
         versions: {
           get: async ({ path: target }: { path: string }) => data(await fullVersion(idsOf(target), 'get')),
           live: async ({ parent }: { parent: string }) => data(await fullVersion(idsOf(parent), 'live')),
-          delete: async ({ path: target }: { path: string }) => data(await run('gtm_version', { ...idsOf(target), action: 'remove' })),
+          delete: async ({ path: target }: { path: string }) =>
+            data(await run('gtm_version', { ...idsOf(target), action: 'remove' })),
         },
         workspaces: {
-          list: async ({ parent }: { parent: string }) => data({ workspace: await listAll('gtm_workspace', idsOf(parent), 'workspace', 50) }),
+          list: async ({ parent }: { parent: string }) =>
+            data({ workspace: await listAll('gtm_workspace', idsOf(parent), 'workspace', 50) }),
           create: async ({ parent, requestBody }: { parent: string; requestBody?: object }) =>
-            data(await run('gtm_workspace', { ...idsOf(parent), action: 'create', createOrUpdateConfig: configOf(requestBody) })),
+            data(
+              await run('gtm_workspace', {
+                ...idsOf(parent),
+                action: 'create',
+                createOrUpdateConfig: configOf(requestBody),
+              })
+            ),
           getStatus: workspaceAction('getStatus'),
           sync: workspaceAction('sync'),
           quick_preview: workspaceAction('quickPreview'),
-          create_version: async ({ path: target, requestBody }: { path: string; requestBody?: { name?: string | null; notes?: string | null } }) =>
+          create_version: async ({
+            path: target,
+            requestBody,
+          }: {
+            path: string;
+            requestBody?: { name?: string | null; notes?: string | null };
+          }) =>
             data(
               await run('gtm_workspace', {
                 ...idsOf(target),
@@ -253,9 +293,25 @@ export function createStapeTagmanager(path: StapePath = 'agent', call: StapeCall
                 },
               })
             ),
-          resolve_conflict: async ({ path: target, fingerprint, requestBody }: { path: string; fingerprint?: string; requestBody?: Row }) => {
+          resolve_conflict: async ({
+            path: target,
+            fingerprint,
+            requestBody,
+          }: {
+            path: string;
+            fingerprint?: string;
+            requestBody?: Row;
+          }) => {
             const { changeStatus, ...entity } = requestBody ?? {};
-            return data(await run('gtm_workspace', { ...idsOf(target), action: 'resolveConflict', changeStatus, entity, fingerprint }));
+            return data(
+              await run('gtm_workspace', {
+                ...idsOf(target),
+                action: 'resolveConflict',
+                changeStatus,
+                entity,
+                fingerprint,
+              })
+            );
           },
           tags: entities('gtm_tag', 'tag'),
           triggers: entities('gtm_trigger', 'trigger'),
@@ -268,15 +324,31 @@ export function createStapeTagmanager(path: StapePath = 'agent', call: StapeCall
               data(await run('gtm_built_in_variable', { ...idsOf(parent), action: 'create', types: type ?? [] })),
           },
           folders: {
-            list: async ({ parent }: { parent: string }) => data({ folder: await listAll('gtm_folder', idsOf(parent), 'folder', 50) }),
+            list: async ({ parent }: { parent: string }) =>
+              data({ folder: await listAll('gtm_folder', idsOf(parent), 'folder', 50) }),
             create: async ({ parent, requestBody }: { parent: string; requestBody?: object }) =>
-              data(await run('gtm_folder', { ...idsOf(parent), action: 'create', createOrUpdateConfig: configOf(requestBody) })),
-            move_entities_to_folder: async ({ path: target, ...ids }: { path: string; tagId?: string[]; triggerId?: string[]; variableId?: string[] }) =>
-              data(await run('gtm_folder', { ...idsOf(target), ...ids, action: 'moveEntitiesToFolder' })),
+              data(
+                await run('gtm_folder', {
+                  ...idsOf(parent),
+                  action: 'create',
+                  createOrUpdateConfig: configOf(requestBody),
+                })
+              ),
+            move_entities_to_folder: async ({
+              path: target,
+              ...ids
+            }: {
+              path: string;
+              tagId?: string[];
+              triggerId?: string[];
+              variableId?: string[];
+            }) => data(await run('gtm_folder', { ...idsOf(target), ...ids, action: 'moveEntitiesToFolder' })),
           },
           templates: {
-            list: async ({ parent }: { parent: string }) => data({ template: await listAll('gtm_template', idsOf(parent), 'template', 20) }),
-            get: async ({ path: target }: { path: string }) => data(await run('gtm_template', { ...idsOf(target), action: 'get' })),
+            list: async ({ parent }: { parent: string }) =>
+              data({ template: await listAll('gtm_template', idsOf(parent), 'template', 20) }),
+            get: async ({ path: target }: { path: string }) =>
+              data(await run('gtm_template', { ...idsOf(target), action: 'get' })),
             import_from_gallery: async ({ parent, ...options }: { parent: string } & Args) =>
               data(await run('gtm_template', { ...idsOf(parent), ...options, action: 'importFromGallery' })),
           },

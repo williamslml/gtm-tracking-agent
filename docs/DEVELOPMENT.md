@@ -21,7 +21,7 @@ Después de un cambio, empaqueta otra vez y ejecuta `/reload-plugins`. Usa una c
 ## Órdenes
 
 | Orden | Qué hace |
-|---|---|
+| --- | --- |
 | `npm run typecheck --workspace=server` | Comprueba los tipos. |
 | `npm run lint --workspace=server` | ESLint. |
 | `npm run test --workspace=server` | Pruebas ([TESTING](TESTING.md)). |
@@ -47,17 +47,17 @@ El procedimiento completo está en la skill [`add-mcp-tool`](../.claude/skills/a
 Ninguna es obligatoria.
 
 | Variable | Para qué sirve | Por defecto |
-|---|---|---|
+| --- | --- | --- |
 | `GTM_AGENT_DATA_DIR` | Carpeta de datos. La define el plugin | `~/.gtm-tracking-agent` |
 | `GTM_AGENT_LOG_LEVEL` | Nivel de registro | `warn` |
 | `GTM_AGENT_STAPE_CONCURRENCY` | Llamadas simultáneas a Stape, de 1 a 8 | `4` |
 | `STAPE_GTM_URL`, `STAPE_GA4_URL` | Otra dirección de los servidores de Stape, solo `https` | Las de Stape |
-| `PLAYWRIGHT_HEADLESS` | Con `false`, muestra el navegador | |
+| `PLAYWRIGHT_HEADLESS` | Con `false`, muestra el navegador |  |
 | `QA_TARGET_TIMEOUT_MS` | Espera del evento | `5000` |
 | `QA_NETWORK_MATCH_TIMEOUT_MS` | Espera del envío | `10000` |
 | `QA_TRACKING_GRACE_MS` | Espera final para envíos tardíos | `1500` |
 | `QA_NAV_DELAY_MS` | Retraso de la navegación tras un clic | `1500` |
-| `QA_JS_HOOKS` | Con `false`, no lee las llamadas JavaScript de las plataformas | |
+| `QA_JS_HOOKS` | Con `false`, no lee las llamadas JavaScript de las plataformas |  |
 
 ## Registros
 

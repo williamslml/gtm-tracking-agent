@@ -15,20 +15,36 @@ const SLOW_MS = 8_000;
 
 const DEFAULTS: Record<Exclude<SimulationRule['outcome'], 'offline'>, { status: number; body: string }> = {
   success: { status: 200, body: '{"success":true,"ok":true,"status":"success"}' },
-  error: { status: 500, body: '{"success":false,"ok":false,"status":"error","error":{"code":"simulated_error","message":"Simulated error"}}' },
+  error: {
+    status: 500,
+    body: '{"success":false,"ok":false,"status":"error","error":{"code":"simulated_error","message":"Simulated error"}}',
+  },
   // Un HTTP correcto también puede traer un rechazo.
-  rejected: { status: 200, body: '{"success":false,"ok":false,"status":"rejected","error":{"code":"simulated_rejection","message":"Simulated rejection"}}' },
+  rejected: {
+    status: 200,
+    body: '{"success":false,"ok":false,"status":"rejected","error":{"code":"simulated_rejection","message":"Simulated rejection"}}',
+  },
   slow: { status: 200, body: '{"success":true,"ok":true,"status":"success"}' },
   empty: { status: 200, body: '' },
   custom: { status: 200, body: '' },
 };
 
 export function assertSimulationRules(rules: readonly SimulationRule[]): void {
-  if (rules.length > MAX_RULES) throw new AppError('VALIDATION_ERROR', `Se simulan hasta ${MAX_RULES} respuestas por prueba.`);
+  if (rules.length > MAX_RULES)
+    throw new AppError('VALIDATION_ERROR', `Se simulan hasta ${MAX_RULES} respuestas por prueba.`);
   for (const rule of rules) {
-    if (!rule.path.startsWith('/')) throw new AppError('VALIDATION_ERROR', `El path de una simulación empieza con /: "${rule.path.slice(0, 100)}".`);
+    if (!rule.path.startsWith('/'))
+      throw new AppError('VALIDATION_ERROR', `El path de una simulación empieza con /: "${rule.path.slice(0, 100)}".`);
     // Una redirección la seguiría el navegador y sí llegaría al servidor.
-    if (rule.status !== undefined && !(Number.isInteger(rule.status) && rule.status >= 200 && rule.status <= 599 && (rule.status < 300 || rule.status > 399))) {
+    if (
+      rule.status !== undefined &&
+      !(
+        Number.isInteger(rule.status) &&
+        rule.status >= 200 &&
+        rule.status <= 599 &&
+        (rule.status < 300 || rule.status > 399)
+      )
+    ) {
       throw new AppError('VALIDATION_ERROR', 'El status de una simulación es 2xx, 4xx o 5xx.');
     }
   }
@@ -47,7 +63,10 @@ export async function applyResponseSimulation(page: Page, rules: readonly Simula
     const isCall = type === 'fetch' || type === 'xhr' || (type === 'document' && request.method() !== 'GET');
     if (!isCall || isPlatformHitRequest(request.url(), type)) return undefined;
     const { pathname } = new URL(request.url());
-    return rules.find((rule) => routePatternMatches(rule.path, pathname) && (!rule.method || rule.method.toUpperCase() === request.method()));
+    return rules.find(
+      (rule) =>
+        routePatternMatches(rule.path, pathname) && (!rule.method || rule.method.toUpperCase() === request.method())
+    );
   };
   const handle = async (route: Route): Promise<void> => {
     const request = route.request();

@@ -68,7 +68,10 @@ async function shootElement(page: Page, selector: string): Promise<Buffer | null
   }
 }
 
-const save = (image: Buffer, of: 'element' | 'page') => ({ path: saveImageEvidence(`data:image/jpeg;base64,${image.toString('base64')}`), of });
+const save = (image: Buffer, of: 'element' | 'page') => ({
+  path: saveImageEvidence(`data:image/jpeg;base64,${image.toString('base64')}`),
+  of,
+});
 
 const pathOf = (url: string) => (URL.canParse(url) ? new URL(url).pathname : '/');
 
@@ -97,7 +100,8 @@ export async function watchQaEvidence(page: Page, item: QaSuiteItem & QaItemSetu
     page.on('request', (request: Request) => {
       if (!isActing) return;
       const type = request.resourceType?.();
-      if (type === 'fetch' || type === 'xhr' || (type === 'document' && request.method() !== 'GET')) asked.push(request.url());
+      if (type === 'fetch' || type === 'xhr' || (type === 'document' && request.method() !== 'GET'))
+        asked.push(request.url());
     });
   }
 

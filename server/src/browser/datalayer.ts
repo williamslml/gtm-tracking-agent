@@ -37,22 +37,29 @@ export async function rememberDataLayerOnLeave(context: BrowserContext, page: Pa
   await context.exposeBinding(REMEMBER, ({ frame }, id: number, entries: DataLayerEvent[], sdk: SdkSnapshot | null) => {
     if (frame === page.mainFrame()) documents.set(id, { entries, sdk });
   });
-  await context.addInitScript(([binding, snapshot]) => {
-    const scope = globalThis as unknown as Record<string, unknown> & {
-      dataLayer?: unknown[];
-      addEventListener: (type: string, listener: () => void) => void;
-    };
-    if (scope.top !== scope.self) return;
-    scope.addEventListener('beforeunload', () => {
-      const send = () => {
-        if (!scope.dataLayer) return;
-        const sdk = (scope[snapshot] as (() => unknown) | undefined)?.() ?? null;
-        (scope[binding] as (id: number, entries: unknown[], sdk: unknown) => void)(performance.timeOrigin, [...scope.dataLayer], sdk);
+  await context.addInitScript(
+    ([binding, snapshot]) => {
+      const scope = globalThis as unknown as Record<string, unknown> & {
+        dataLayer?: unknown[];
+        addEventListener: (type: string, listener: () => void) => void;
       };
-      send();
-      setInterval(send, 100);
-    });
-  }, [REMEMBER, SDK_SNAPSHOT] as const);
+      if (scope.top !== scope.self) return;
+      scope.addEventListener('beforeunload', () => {
+        const send = () => {
+          if (!scope.dataLayer) return;
+          const sdk = (scope[snapshot] as (() => unknown) | undefined)?.() ?? null;
+          (scope[binding] as (id: number, entries: unknown[], sdk: unknown) => void)(
+            performance.timeOrigin,
+            [...scope.dataLayer],
+            sdk
+          );
+        };
+        send();
+        setInterval(send, 100);
+      });
+    },
+    [REMEMBER, SDK_SNAPSHOT] as const
+  );
 }
 
 /** Lo que dejaron las páginas anteriores. La actual no cuenta: pudo avisar que se iba y no irse. */
@@ -121,10 +128,7 @@ export function toSnakeCase(str: string): string {
  * compara el par tipo y nombre que empuja `dispatch()`; sin él (el evento ya existía en el sitio)
  * busca `expectedEvent` con cualquiera de sus dos formas (ver `DataLayerMatcher`).
  */
-export function buildDataLayerMatcher(
-  expectedEvent: string,
-  eventConfig?: Record<string, unknown>
-): DataLayerMatcher {
+export function buildDataLayerMatcher(expectedEvent: string, eventConfig?: Record<string, unknown>): DataLayerMatcher {
   const name = typeof eventConfig?.name === 'string' ? eventConfig.name : '';
   if (!eventConfig || !name) return expectedEvent;
   // Un flujo puede enviar otro evento cuando vence sin terminar: si la prueba espera ese, se busca ese.
@@ -138,18 +142,15 @@ export function buildDataLayerMatcher(
   };
 }
 
-export async function waitForDataLayerEvent(
-  page: Page,
-  matcher: DataLayerMatcher,
-  timeoutMs = 5000
-): Promise<void> {
+export async function waitForDataLayerEvent(page: Page, matcher: DataLayerMatcher, timeoutMs = 5000): Promise<void> {
   const leftBehind = async () => (await readPreviousPages(page)).some((entry) => matchesEntry(entry, matcher));
   if (await leftBehind()) return;
   const arrival = page.waitForFunction(
     (expected: DataLayerMatcher) =>
       ((globalThis as unknown as { dataLayer?: DataLayerEvent[] }).dataLayer ?? []).some((entry) =>
         typeof expected === 'string'
-          ? entry.event === expected || ((entry.event === 'custom.track' || entry.event === 'ecommerce.track') && entry.event_name === expected)
+          ? entry.event === expected ||
+            ((entry.event === 'custom.track' || entry.event === 'ecommerce.track') && entry.event_name === expected)
           : entry.event === expected.event && entry.event_name === expected.eventName
       ),
     matcher,
@@ -180,7 +181,10 @@ export function matchesDataLayerEntry(
 
 function matchesEntry(entry: DataLayerEvent, matcher: DataLayerMatcher): boolean {
   if (typeof matcher === 'string') {
-    return entry.event === matcher || ((entry.event === 'custom.track' || entry.event === 'ecommerce.track') && entry.event_name === matcher);
+    return (
+      entry.event === matcher ||
+      ((entry.event === 'custom.track' || entry.event === 'ecommerce.track') && entry.event_name === matcher)
+    );
   }
   return entry.event === matcher.event && entry.event_name === matcher.eventName;
 }

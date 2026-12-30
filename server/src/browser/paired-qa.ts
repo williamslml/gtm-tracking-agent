@@ -10,7 +10,15 @@ import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { contextOptionsFor } from './page-conditions.js';
 import { captureNetwork } from './network-capture.js';
-import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStarted, releaseSession, type BrowserLauncher, defaultLauncher } from './sessions.js';
+import {
+  sessions,
+  pendingBrowsers,
+  evictStaleSessions,
+  ensureEvictionTimerStarted,
+  releaseSession,
+  type BrowserLauncher,
+  defaultLauncher,
+} from './sessions.js';
 import { describePayloadProblem } from './qa-checks.js';
 import { runNetworkSmoke } from './qa-network-smoke.js';
 import { runInteractionsWithSdkReady } from './qa-interactions.js';
@@ -107,17 +115,31 @@ async function runPairedSession(
     await gotoPublicUrl(page, config.baseUrl);
     // Mismo motivo que en runQaSuite (ver `runInteractionsWithSdkReady`): el
     // QA no interactúa antes de que el registro del emisor exista.
-    await runInteractionsWithSdkReady(page, config.emitter, config.emitter.interactions, defaultTimeoutMs, evidence.beforeInteraction);
+    await runInteractionsWithSdkReady(
+      page,
+      config.emitter,
+      config.emitter.interactions,
+      defaultTimeoutMs,
+      evidence.beforeInteraction
+    );
     await waitForDataLayerEvent(
       page,
       buildDataLayerMatcher(config.emitter.expectedEvent, config.emitter.eventConfig),
       defaultTimeoutMs
     );
-    const foreign = await attributionProblem(page, config.emitter.eventConfig, config.emitter.expectedEvent, defaultTimeoutMs);
+    const foreign = await attributionProblem(
+      page,
+      config.emitter.eventConfig,
+      config.emitter.expectedEvent,
+      defaultTimeoutMs
+    );
     if (foreign) throw new Error(foreign);
   } catch (error) {
     const observedDataLayer = await readDataLayer(page).catch(() => []);
-    const [emitter, receiver] = failBoth(error instanceof Error ? error.message : 'error desconocido durante el QA', observedDataLayer);
+    const [emitter, receiver] = failBoth(
+      error instanceof Error ? error.message : 'error desconocido durante el QA',
+      observedDataLayer
+    );
     return [preview.check(emitter), preview.check(receiver)];
   }
 
@@ -137,9 +159,15 @@ async function runPairedSession(
       defaultTimeoutMs
     );
     // El receptor reacciona al envío del emisor, ya atribuido; solo un evento distinto es suyo.
-    const matcherOf = (item: QaSuiteItem) => JSON.stringify(buildDataLayerMatcher(item.expectedEvent, item.eventConfig));
+    const matcherOf = (item: QaSuiteItem) =>
+      JSON.stringify(buildDataLayerMatcher(item.expectedEvent, item.eventConfig));
     if (matcherOf(config.receiver) !== matcherOf(config.emitter)) {
-      const foreign = await attributionProblem(page, config.receiver.eventConfig, config.receiver.expectedEvent, defaultTimeoutMs);
+      const foreign = await attributionProblem(
+        page,
+        config.receiver.eventConfig,
+        config.receiver.expectedEvent,
+        defaultTimeoutMs
+      );
       if (foreign) throw new Error(foreign);
     }
     receiverResult = {
@@ -166,16 +194,27 @@ async function runPairedSession(
   );
   // Las mismas validaciones que la prueba de un solo elemento: contrato por plataforma, con su espera, y forma del payload.
   const aplicarValidaciones = async (resultado: QASuiteResult, item: QaSuiteItem): Promise<QASuiteResult> => {
-    const enriched = await finalizeQaItem({ page, item, sessionId, baseUrl: config.baseUrl, networkCalls, abortedUrls, settleNetwork }, resultado);
+    const enriched = await finalizeQaItem(
+      { page, item, sessionId, baseUrl: config.baseUrl, networkCalls, abortedUrls, settleNetwork },
+      resultado
+    );
     const problemas: string[] = [];
     if ((item.networkMatch?.length ?? 0) > 0 || (item.networkMatchAll?.length ?? 0) > 0) {
-      await runNetworkSmoke(page, { ...item, interactions: [], expectHits: undefined }, networkCalls, defaultTimeoutMs).catch((error: unknown) => {
+      await runNetworkSmoke(
+        page,
+        { ...item, interactions: [], expectHits: undefined },
+        networkCalls,
+        defaultTimeoutMs
+      ).catch((error: unknown) => {
         problemas.push(error instanceof Error ? error.message : 'no se vio el envío esperado');
       });
     }
     if (item.expectHits !== undefined && item.expectedEvent) {
-      const count = (enriched.observedDataLayer ?? []).filter((entry) => matchesDataLayerEntry(entry, item.expectedEvent, item.eventConfig)).length;
-      if (count !== item.expectHits) problemas.push(`se esperaban ${item.expectHits} evento(s) "${item.expectedEvent}" y llegaron ${count}`);
+      const count = (enriched.observedDataLayer ?? []).filter((entry) =>
+        matchesDataLayerEntry(entry, item.expectedEvent, item.eventConfig)
+      ).length;
+      if (count !== item.expectHits)
+        problemas.push(`se esperaban ${item.expectHits} evento(s) "${item.expectedEvent}" y llegaron ${count}`);
     }
     if (item.validatePayload) {
       const shape = describePayloadProblem(enriched.observedDataLayer ?? [], item);

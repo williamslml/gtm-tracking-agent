@@ -76,7 +76,12 @@ describe('triggerConfigToPayload por tipo', () => {
     const payload = triggerConfigToPayload({
       name: 'Banner visible',
       type: 'elementVisibility',
-      elementVisibility: { selectorType: 'css', selector: '.promo-banner', firingFrequency: 'oncePerElement', minPercentVisible: 60 },
+      elementVisibility: {
+        selectorType: 'css',
+        selector: '.promo-banner',
+        firingFrequency: 'oncePerElement',
+        minPercentVisible: 60,
+      },
     });
     expect(payload.type).toBe('elementVisibility');
     expect(payload.parameter).toEqual(
@@ -99,7 +104,11 @@ describe('triggerConfigToPayload por tipo', () => {
   });
 
   it('scrollDepth con porcentajes ordenados', () => {
-    const payload = triggerConfigToPayload({ name: 'Scroll', type: 'SCROLL_DEPTH', scrollDepth: { verticalPercentages: [75, 25, 50] } });
+    const payload = triggerConfigToPayload({
+      name: 'Scroll',
+      type: 'SCROLL_DEPTH',
+      scrollDepth: { verticalPercentages: [75, 25, 50] },
+    });
     expect(payload.type).toBe('scrollDepth');
     expect(payload.parameter).toContainEqual({ type: 'template', key: 'verticalThresholdsPercent', value: '25,50,75' });
     expect(payload.parameter).toContainEqual({ type: 'template', key: 'verticalThresholdUnits', value: 'PERCENT' });
@@ -142,7 +151,11 @@ describe('assertValidTriggerConfig', () => {
     ['selector vacío', { ...valid, filter: [cond('cssSelector', '{{Click Element}}', '  ')] }, /vacío/],
     ['selector con HTML', { ...valid, filter: [cond('cssSelector', '{{Click Element}}', '<script>')] }, /caracteres/],
     ['selector con salto de línea', { ...valid, filter: [cond('cssSelector', '{{Click Element}}', 'a\nb')] }, /saltos/],
-    ['selector demasiado largo', { ...valid, filter: [cond('cssSelector', '{{Click Element}}', 'a'.repeat(501))] }, /largo/],
+    [
+      'selector demasiado largo',
+      { ...valid, filter: [cond('cssSelector', '{{Click Element}}', 'a'.repeat(501))] },
+      /largo/,
+    ],
     ['tipo de condición inventado', { ...valid, filter: [cond('matches RegEx', '{{Page URL}}', '.*')] }, /no existe/],
     ['arg0 sin llaves', { ...valid, filter: [cond('equals', 'Page Path', '/')] }, /arg0/],
     ['regex inválida', { ...valid, filter: [cond('matchRegex', '{{Page URL}}', '(')] }, /expresión regular/],
@@ -152,8 +165,16 @@ describe('assertValidTriggerConfig', () => {
     ['timer sin config', { name: 'x', type: 'timer' }, /timer.intervalMs/],
     ['timer con límite inválido', { name: 'x', type: 'timer', timer: { intervalMs: 1000, limit: 0 } }, /timer.limit/],
     ['visibilidad sin config', { name: 'x', type: 'elementVisibility' }, /elementVisibility/],
-    ['visibilidad con id inválido', { name: 'x', type: 'elementVisibility', elementVisibility: { selectorType: 'id', selector: '#a b' } }, /id de elemento/],
-    ['scroll repetido', { name: 'x', type: 'scrollDepth', scrollDepth: { verticalPercentages: [50, 50] } }, /verticalPercentages/],
+    [
+      'visibilidad con id inválido',
+      { name: 'x', type: 'elementVisibility', elementVisibility: { selectorType: 'id', selector: '#a b' } },
+      /id de elemento/,
+    ],
+    [
+      'scroll repetido',
+      { name: 'x', type: 'scrollDepth', scrollDepth: { verticalPercentages: [50, 50] } },
+      /verticalPercentages/,
+    ],
     ['scroll en otro tipo', { ...valid, scrollDepth: { verticalPercentages: [50] } }, /scrollDepth solo aplica/],
   ] as Array<[string, Partial<TriggerConfig>, RegExp]>)('rechaza %s', (_name, config, message) => {
     expect(() => assertValidTriggerConfig(config, 'create')).toThrow(message);
@@ -177,7 +198,11 @@ describe('variables integradas', () => {
   });
 
   it('extrae las integradas que usan las condiciones', () => {
-    const names = referencedVariableNames([...CLICK_FILTER, cond('equals', '{{Page Path}}', '/'), cond('equals', '{{DataLayer - x}}', 'y')]);
+    const names = referencedVariableNames([
+      ...CLICK_FILTER,
+      cond('equals', '{{Page Path}}', '/'),
+      cond('equals', '{{DataLayer - x}}', 'y'),
+    ]);
     expect(builtInTypesForNames(names)).toEqual(['clickElement', 'pagePath']);
   });
 });

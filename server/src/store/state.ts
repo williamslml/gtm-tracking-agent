@@ -149,7 +149,13 @@ export interface LocalState {
   managedEntities: ManagedEntity[];
   consents: StoredConsent[];
   contracts: EventContract[];
-  rejections: Array<{ propertyAlias: string; workspaceId: string; rejectedBy: string; rejectedAt: string; note: string | null }>;
+  rejections: Array<{
+    propertyAlias: string;
+    workspaceId: string;
+    rejectedBy: string;
+    rejectedAt: string;
+    note: string | null;
+  }>;
   tagPlacement: TagPlacement;
 }
 
@@ -191,10 +197,17 @@ export function readState(): LocalState {
     if (typeof parsed?.version !== 'number') throw new Error('Sin versión');
   } catch (error) {
     // Nunca se reemplaza por uno vacío: se perderían las pruebas y los permisos.
-    throw new AppError('CONFIG_ERROR', `El archivo de datos local está dañado: ${stateFile()}. Cámbiale el nombre para empezar uno nuevo.`, { cause: error });
+    throw new AppError(
+      'CONFIG_ERROR',
+      `El archivo de datos local está dañado: ${stateFile()}. Cámbiale el nombre para empezar uno nuevo.`,
+      { cause: error }
+    );
   }
   if (parsed.version !== 1) {
-    throw new AppError('CONFIG_ERROR', 'El archivo de datos local es de una versión más nueva del plugin. Actualiza el plugin y vuelve a abrir Claude.');
+    throw new AppError(
+      'CONFIG_ERROR',
+      'El archivo de datos local es de una versión más nueva del plugin. Actualiza el plugin y vuelve a abrir Claude.'
+    );
   }
   return { ...emptyState(), ...parsed };
 }

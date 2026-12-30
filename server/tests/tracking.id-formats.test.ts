@@ -22,7 +22,11 @@ const ids = platformIds as Record<string, string[]>;
 function syntheticRequest(platform: string, id: string): TrackingRequest {
   switch (platform) {
     case 'ga4':
-      return { url: `https://www.google-analytics.com/g/collect?v=2&tid=${id}&en=page_view`, method: 'GET', resourceType: 'fetch' };
+      return {
+        url: `https://www.google-analytics.com/g/collect?v=2&tid=${id}&en=page_view`,
+        method: 'GET',
+        resourceType: 'fetch',
+      };
     case 'google_ads':
       return {
         url: `https://www.googleadservices.com/pagead/conversion/${id.replace(/^AW-/, '')}/?tid=${id}&label=AbCdEfGhIj-KLmNoPqRs&value=10&currency_code=USD`,
@@ -36,9 +40,17 @@ function syntheticRequest(platform: string, id: string): TrackingRequest {
         resourceType: 'image',
       };
     case 'bing_uet':
-      return { url: `https://bat.bing.com/action/0?ti=${id}&ea=RegistroExitoso&ec=lead`, method: 'GET', resourceType: 'image' };
+      return {
+        url: `https://bat.bing.com/action/0?ti=${id}&ea=RegistroExitoso&ec=lead`,
+        method: 'GET',
+        resourceType: 'image',
+      };
     case 'meta':
-      return { url: `https://www.facebook.com/tr?id=${id}&ev=PageView&dl=https%3A%2F%2Fejemplo.com`, method: 'GET', resourceType: 'image' };
+      return {
+        url: `https://www.facebook.com/tr?id=${id}&ev=PageView&dl=https%3A%2F%2Fejemplo.com`,
+        method: 'GET',
+        resourceType: 'image',
+      };
     case 'tiktok':
       return {
         url: 'https://analytics.tiktok.com/api/v1/track',
@@ -49,7 +61,11 @@ function syntheticRequest(platform: string, id: string): TrackingRequest {
     case 'clarity':
       return { url: `https://www.clarity.ms/tag/${id}`, method: 'GET', resourceType: 'script' };
     case 'linkedin':
-      return { url: `https://px.ads.linkedin.com/collect?pid=${id}&conversionId=9876543`, method: 'GET', resourceType: 'image' };
+      return {
+        url: `https://px.ads.linkedin.com/collect?pid=${id}&conversionId=9876543`,
+        method: 'GET',
+        resourceType: 'image',
+      };
     default:
       throw new Error(`plataforma sin plantilla sintética: ${platform}`);
   }

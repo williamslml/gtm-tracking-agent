@@ -8,7 +8,18 @@ import { writeTextAtomic } from '../store/atomic-file.js';
 import { inertText } from '../store/markdown.js';
 import { assertClientName, clientPath, listRequirementIds, requirementNotePath, updateNote } from '../store/notes.js';
 import { readState } from '../store/state.js';
-import { headingOf, PUBLISHED, readEvents, readRequest, readRequirement, shown, writeRequest, type EventSection, type Request, type RequirementStatus } from './note.js';
+import {
+  headingOf,
+  PUBLISHED,
+  readEvents,
+  readRequest,
+  readRequirement,
+  shown,
+  writeRequest,
+  type EventSection,
+  type Request,
+  type RequirementStatus,
+} from './note.js';
 
 export { onPublished, onQaApproved, type RequirementUpdate } from './hooks.js';
 
@@ -27,7 +38,8 @@ export interface OpenRequirement {
 }
 
 const oneLine = (text: string) => inertText(cleanForReport(text).replace(/\s+/g, ' '));
-const cleanRoutes = (routes: readonly string[] = []) => routes.map((route) => cleanRoute(oneLine(route))).filter(Boolean);
+const cleanRoutes = (routes: readonly string[] = []) =>
+  routes.map((route) => cleanRoute(oneLine(route))).filter(Boolean);
 
 async function assertKnownClient(client: string): Promise<string> {
   const name = assertClientName(client);
@@ -39,7 +51,8 @@ async function assertKnownClient(client: string): Promise<string> {
 
 function existing(client: string, id: string) {
   const found = readRequirement(client, id);
-  if (!found) throw new AppError('VALIDATION_ERROR', `No existe el requerimiento "${id}". Búscalo con gtm_get_requirement.`);
+  if (!found)
+    throw new AppError('VALIDATION_ERROR', `No existe el requerimiento "${id}". Búscalo con gtm_get_requirement.`);
   return found;
 }
 
@@ -66,25 +79,47 @@ export async function gtm_open_requirement(input: OpenRequirement): Promise<{ re
   if (input.requirementId) {
     const { file, folder, text } = existing(client, input.requirementId);
     if (readRequest(text).status === PUBLISHED) {
-      throw new AppError('VALIDATION_ERROR', 'Ese requerimiento ya se publicó y no cambia. Abre uno nuevo para este pedido.');
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Ese requerimiento ya se publicó y no cambia. Abre uno nuevo para este pedido.'
+      );
     }
     updateNote(file, text, (current) => {
       const request = readRequest(current);
-      return writeRequest(current, { ...request, requestedBy: request.requestedBy || requestedBy, routes: [...new Set([...request.routes, ...routes])] });
+      return writeRequest(current, {
+        ...request,
+        requestedBy: request.requestedBy || requestedBy,
+        routes: [...new Set([...request.routes, ...routes])],
+      });
     });
     return { requirementId: input.requirementId, folder };
   }
 
   const title = oneLine(input.description).replace(/^#+\s*/, '');
-  const words = title.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const words = title
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
   if (words.length < MIN_WORDS || words.length > MAX_WORDS) {
     throw new AppError('VALIDATION_ERROR', `Describe el pedido con ${MIN_WORDS} a ${MAX_WORDS} palabras.`);
   }
-  const ticket = (input.ticket ?? '').trim().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+  const ticket = (input.ticket ?? '')
+    .trim()
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 30);
   const date = new Date().toISOString().slice(0, 10);
-  const { id, folder } = claimFolder(client, [date, ticket, words.join('-').slice(0, 60).replace(/-+$/, '')].filter(Boolean).join('_'));
+  const { id, folder } = claimFolder(
+    client,
+    [date, ticket, words.join('-').slice(0, 60).replace(/-+$/, '')].filter(Boolean).join('_')
+  );
   const request: Request = { title, date, ticket, requestedBy, routes: [...new Set(routes)], status: 'Abierto' };
-  writeTextAtomic(requirementNotePath(client, id), writeRequest(`# ${title.charAt(0).toUpperCase()}${title.slice(1)}\n`, request));
+  writeTextAtomic(
+    requirementNotePath(client, id),
+    writeRequest(`# ${title.charAt(0).toUpperCase()}${title.slice(1)}\n`, request)
+  );
   return { requirementId: id, folder };
 }
 
@@ -99,14 +134,30 @@ export interface RequirementView {
   requestedBy?: string;
   routes?: string[];
   status?: RequirementStatus;
-  events?: Array<{ propertyAlias: string; event: string; status: string; moment: string; endpoint: string; platform: string; previousVersion: string; publishedVersion: string }>;
+  events?: Array<{
+    propertyAlias: string;
+    event: string;
+    status: string;
+    moment: string;
+    endpoint: string;
+    platform: string;
+    previousVersion: string;
+    publishedVersion: string;
+  }>;
   created?: string[];
   changed?: string[];
   revert?: string[];
 }
 
-const changesOf = (events: readonly EventSection[], verb: string) =>
-  [...new Set(events.flatMap((event) => event.changes.filter((change) => change.startsWith(`${verb} `)).map((change) => `${event.propertyAlias}: ${shown(change.slice(verb.length + 1))}`)))];
+const changesOf = (events: readonly EventSection[], verb: string) => [
+  ...new Set(
+    events.flatMap((event) =>
+      event.changes
+        .filter((change) => change.startsWith(`${verb} `))
+        .map((change) => `${event.propertyAlias}: ${shown(change.slice(verb.length + 1))}`)
+    )
+  ),
+];
 
 /** Cómo deshacerlo, por propiedad. */
 function revertOf(events: readonly EventSection[]): string[] {
@@ -117,17 +168,31 @@ function revertOf(events: readonly EventSection[]): string[] {
     const previous = shown(own.map((event) => event.previousVersion).find((version) => /^\d+$/.test(version)) ?? '');
     const isLive = own.some((event) => event.status === PUBLISHED);
     return [
-      ...(created.length > 0 ? [`${alias}: borra con gtm_delete_elements (o pausa con gtm_pause_tag) lo que creó: ${created.join(', ')}.`] : []),
-      ...(changed.length > 0 ? [`${alias}: devuelve ${changed.join(', ')} a como estaba${previous ? ` en la versión ${previous}` : ''}.`] : []),
-      ...(isLive && previous
-        ? [`${alias}: o vuelve a la versión ${previous} con gtm_publish_version; deshace también todo lo que se publicó después.`]
+      ...(created.length > 0
+        ? [`${alias}: borra con gtm_delete_elements (o pausa con gtm_pause_tag) lo que creó: ${created.join(', ')}.`]
         : []),
-      isLive ? `${alias}: publica el cambio para que llegue al sitio.` : `${alias}: todavía no está publicado; con deshacer el borrador basta.`,
+      ...(changed.length > 0
+        ? [`${alias}: devuelve ${changed.join(', ')} a como estaba${previous ? ` en la versión ${previous}` : ''}.`]
+        : []),
+      ...(isLive && previous
+        ? [
+            `${alias}: o vuelve a la versión ${previous} con gtm_publish_version; deshace también todo lo que se publicó después.`,
+          ]
+        : []),
+      isLive
+        ? `${alias}: publica el cambio para que llegue al sitio.`
+        : `${alias}: todavía no está publicado; con deshacer el borrador basta.`,
     ];
   });
 }
 
-const PENDING_STATUS = { pending: 'Sin probar', in_review: 'No pasó la prueba', manual_required: 'Prueba bloqueada', paused: 'En pausa', approved: 'Probado' } as const;
+const PENDING_STATUS = {
+  pending: 'Sin probar',
+  in_review: 'No pasó la prueba',
+  manual_required: 'Prueba bloqueada',
+  paused: 'En pausa',
+  approved: 'Probado',
+} as const;
 
 export async function gtm_get_requirement(client: string, requirementId?: string): Promise<RequirementView> {
   const name = await assertKnownClient(client);
@@ -166,7 +231,16 @@ export async function gtm_get_requirement(client: string, requirementId?: string
     const heading = headingOf(item.propertyAlias, event);
     if (written.has(heading)) continue;
     written.add(heading);
-    events.push({ propertyAlias: item.propertyAlias, event, status: PENDING_STATUS[item.qaStatus], moment: '', endpoint: '', platform: '', previousVersion: '', publishedVersion: '' });
+    events.push({
+      propertyAlias: item.propertyAlias,
+      event,
+      status: PENDING_STATUS[item.qaStatus],
+      moment: '',
+      endpoint: '',
+      platform: '',
+      previousVersion: '',
+      publishedVersion: '',
+    });
   }
   return {
     requirementId,

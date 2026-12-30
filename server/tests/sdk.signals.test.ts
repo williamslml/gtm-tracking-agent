@@ -25,11 +25,16 @@ describe('SDK - señales de resultado', () => {
 
   async function open(config: object): Promise<{ page: Page; events: () => Promise<any[]> }> {
     const page = await (await browser.newContext()).newPage();
-    await page.route(`${ORIGIN}/recarga`, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
+    await page.route(`${ORIGIN}/recarga`, (route) =>
+      route.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML })
+    );
     await page.addInitScript({ path: SDK_PATH });
     await page.goto(`${ORIGIN}/recarga`);
     await page.evaluate((eventConfig) => (window as any).tracker.registerEvent(eventConfig), config);
-    return { page, events: () => page.evaluate(() => (window as any).dataLayer.filter((entry: any) => /\.track$/.test(entry.event))) };
+    return {
+      page,
+      events: () => page.evaluate(() => (window as any).dataLayer.filter((entry: any) => /\.track$/.test(entry.event))),
+    };
   }
 
   it('un dato que el sitio guarda: el evento sale cuando cambia, con el valor nuevo', async () => {
@@ -45,7 +50,11 @@ describe('SDK - señales de resultado', () => {
     await page.waitForTimeout(800);
     expect(await events()).toHaveLength(0);
     await page.click('#credit');
-    await page.waitForFunction(() => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'), null, { timeout: 5000 });
+    await page.waitForFunction(
+      () => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'),
+      null,
+      { timeout: 5000 }
+    );
     const [found] = await events();
     expect(found).toMatchObject({ event_name: 'balance_update' });
     expect(JSON.stringify(found)).toContain('60');
@@ -61,7 +70,11 @@ describe('SDK - señales de resultado', () => {
       sequenceConfig: { timeout: 600000 },
       triggers: [
         { id: 'intento', trigger: 'click', selector: '[data-action="pay"]' },
-        { id: 'resultado', trigger: 'storage-change', storageChangeConfig: { storageType: 'localStorage', key: 'user' } },
+        {
+          id: 'resultado',
+          trigger: 'storage-change',
+          storageChangeConfig: { storageType: 'localStorage', key: 'user' },
+        },
       ],
       parameters: [{ key: 'value', source: 'sessionStorage', value: 'last_amount' }],
     };
@@ -74,7 +87,11 @@ describe('SDK - señales de resultado', () => {
     const { page, events } = await open(config);
     await page.click('[data-action="pay"]');
     await page.click('#credit');
-    await page.waitForFunction(() => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'), null, { timeout: 5000 });
+    await page.waitForFunction(
+      () => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'),
+      null,
+      { timeout: 5000 }
+    );
     const found = await events();
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ event_name: 'recarga_ok' });
@@ -89,10 +106,17 @@ describe('SDK - señales de resultado', () => {
       eventType: 'custom',
       trigger: 'element-visible',
       selector: '[role="alert"]',
-      parameters: [{ key: 'error_type', source: 'innerText' }, { key: 'section', source: 'pagePath' }],
+      parameters: [
+        { key: 'error_type', source: 'innerText' },
+        { key: 'section', source: 'pagePath' },
+      ],
     });
     await page.click('#fail');
-    await page.waitForFunction(() => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'), null, { timeout: 5000 });
+    await page.waitForFunction(
+      () => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'),
+      null,
+      { timeout: 5000 }
+    );
     const [found] = await events();
     expect(found).toMatchObject({ event_name: 'form_error' });
     expect(JSON.stringify(found)).toMatch(/tarjeta rechazada/i);
@@ -112,15 +136,25 @@ describe('SDK - condiciones y fuentes para señales', () => {
 
   const PAGE = `<!doctype html><html><head><script>localStorage.setItem('user', JSON.stringify({ balance: 10, name: 'a' }));</script></head><body>
 <div class="card"><span class="name">Plan Pro</span><button id="buy">Comprar</button></div></body></html>`;
-  async function open(config: object, path = '/planes/pro?plan=pro%20anual&x=1'): Promise<{ page: Page; events: () => Promise<any[]> }> {
+  async function open(
+    config: object,
+    path = '/planes/pro?plan=pro%20anual&x=1'
+  ): Promise<{ page: Page; events: () => Promise<any[]> }> {
     const page = await (await browser.newContext()).newPage();
-    await page.route((url) => url.origin === ORIGIN, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: PAGE }));
+    await page.route(
+      (url) => url.origin === ORIGIN,
+      (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: PAGE })
+    );
     await page.addInitScript({ path: SDK_PATH });
     await page.goto(`${ORIGIN}${path}`);
     await page.evaluate((eventConfig) => (window as any).tracker.registerEvent(eventConfig), config);
-    return { page, events: () => page.evaluate(() => (window as any).dataLayer.filter((entry: any) => /\.track$/.test(entry.event))) };
+    return {
+      page,
+      events: () => page.evaluate(() => (window as any).dataLayer.filter((entry: any) => /\.track$/.test(entry.event))),
+    };
   }
-  const set = (page: Page, user: object) => page.evaluate((value) => localStorage.setItem('user', JSON.stringify(value)), user);
+  const set = (page: Page, user: object) =>
+    page.evaluate((value) => localStorage.setItem('user', JSON.stringify(value)), user);
   const dataOf = (entry: any): Record<string, unknown> => entry.event_data ?? entry;
 
   it('con path y direction, solo cuenta cuando ese dato sube, y trae cuánto subió y cuánto había', async () => {
@@ -130,14 +164,21 @@ describe('SDK - condiciones y fuentes para señales', () => {
       eventType: 'custom',
       trigger: 'storage-change',
       storageChangeConfig: { storageType: 'localStorage', key: 'user', path: 'balance', direction: 'increase' },
-      parameters: [{ key: 'value', source: 'storageChangeDelta' }, { key: 'previous', source: 'storagePreviousValue' }],
+      parameters: [
+        { key: 'value', source: 'storageChangeDelta' },
+        { key: 'previous', source: 'storagePreviousValue' },
+      ],
     });
     await set(page, { balance: 10, name: 'otro' });
     await set(page, { balance: 4, name: 'otro' });
     await page.waitForTimeout(700);
     expect(await events()).toHaveLength(0);
     await set(page, { balance: 54.5, name: 'otro' });
-    await page.waitForFunction(() => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'), null, { timeout: 5000 });
+    await page.waitForFunction(
+      () => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'),
+      null,
+      { timeout: 5000 }
+    );
     const found = await events();
     expect(found).toHaveLength(1);
     expect(dataOf(found[0])).toMatchObject({ value: 50.5, previous: 4 });
@@ -157,7 +198,11 @@ describe('SDK - condiciones y fuentes para señales', () => {
     await page.waitForTimeout(700);
     expect(await events()).toHaveLength(0);
     await set(page, { balance: 25 });
-    await page.waitForFunction(() => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'), null, { timeout: 5000 });
+    await page.waitForFunction(
+      () => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'),
+      null,
+      { timeout: 5000 }
+    );
     expect(dataOf((await events())[0])).toMatchObject({ value: 5 });
     await page.context().close();
   }, 120_000);
@@ -178,14 +223,22 @@ describe('SDK - condiciones y fuentes para señales', () => {
       ],
     });
     await page.click('#buy');
-    await page.waitForFunction(() => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'), null, { timeout: 5000 });
+    await page.waitForFunction(
+      () => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'),
+      null,
+      { timeout: 5000 }
+    );
     const first = dataOf((await events())[0]);
     expect(first).toMatchObject({ plan: 'pro anual', section: 'planes', item_name: 'pro' });
     expect(first).not.toHaveProperty('missing');
     expect(String(first.transaction_id)).toMatch(/^rec_[a-z0-9]{8,}$/);
     await page.waitForTimeout(2200);
     await page.click('#buy');
-    await page.waitForFunction(() => (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').length === 2, null, { timeout: 5000 });
+    await page.waitForFunction(
+      () => (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').length === 2,
+      null,
+      { timeout: 5000 }
+    );
     expect(dataOf((await events())[1]).transaction_id).not.toBe(first.transaction_id);
     await page.context().close();
   }, 120_000);
@@ -204,7 +257,11 @@ describe('SDK - condiciones y fuentes para señales', () => {
       ],
     });
     await page.click('#buy');
-    await page.waitForFunction(() => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'), null, { timeout: 5000 });
+    await page.waitForFunction(
+      () => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'),
+      null,
+      { timeout: 5000 }
+    );
     const data = dataOf((await events())[0]);
     expect(data).toMatchObject({ item_name: 'plan pro', option: 'plan pro' });
     expect(data).not.toHaveProperty('missing');
@@ -219,12 +276,24 @@ describe('SDK - condiciones y fuentes para señales', () => {
       trigger: 'click',
       selector: '#buy',
       parameters: [
-        { key: 'item_name', source: 'sessionStorage', value: 'no_guardado', fallbacks: [{ source: 'urlParam', value: 'tampoco' }, { source: 'innerText', elementSelector: '.card' }] },
+        {
+          key: 'item_name',
+          source: 'sessionStorage',
+          value: 'no_guardado',
+          fallbacks: [
+            { source: 'urlParam', value: 'tampoco' },
+            { source: 'innerText', elementSelector: '.card' },
+          ],
+        },
         { key: 'plan', source: 'urlParam', value: 'plan', fallbacks: [{ source: 'fixed', value: 'no se usa' }] },
       ],
     });
     await page.click('#buy');
-    await page.waitForFunction(() => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'), null, { timeout: 5000 });
+    await page.waitForFunction(
+      () => (window as any).dataLayer.some((entry: any) => entry.event === 'custom.track'),
+      null,
+      { timeout: 5000 }
+    );
     const data = dataOf((await events())[0]);
     expect(String(data.item_name)).toContain('plan pro');
     expect(data.plan).toBe('pro anual');
@@ -241,15 +310,26 @@ describe('SDK - mensajes de otra ventana', () => {
     if (browser) await closeBrowser(browser);
   }, 120_000);
 
-  async function open(config: object): Promise<{ page: Page; events: () => Promise<any[]>; send: (data: unknown) => Promise<void> }> {
+  async function open(
+    config: object
+  ): Promise<{ page: Page; events: () => Promise<any[]>; send: (data: unknown) => Promise<void> }> {
     const page = await (await browser.newContext()).newPage();
-    await page.route((url) => url.origin === ORIGIN, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html><body></body></html>' }));
+    await page.route(
+      (url) => url.origin === ORIGIN,
+      (route) =>
+        route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html><body></body></html>' })
+    );
     await page.addInitScript({ path: SDK_PATH });
     await page.goto(`${ORIGIN}/juego`);
     await page.evaluate((eventConfig) => (window as any).tracker.registerEvent(eventConfig), config);
     return {
       page,
-      events: () => page.evaluate(() => (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => ({ name: entry.event_name, ...(entry.event_data ?? entry) }))),
+      events: () =>
+        page.evaluate(() =>
+          (window as any).dataLayer
+            .filter((entry: any) => entry.event === 'custom.track')
+            .map((entry: any) => ({ name: entry.event_name, ...(entry.event_data ?? entry) }))
+        ),
       send: async (data) => {
         await page.evaluate((message) => window.postMessage(message, '*'), data);
         await page.waitForTimeout(400);
@@ -262,7 +342,10 @@ describe('SDK - mensajes de otra ventana', () => {
     eventType: 'custom',
     trigger: 'postmessage',
     postMessageConfig: { messageType: 'BET_PLACED', typeKey: 'payload.eventType' },
-    parameters: [{ key: 'value', source: 'postMessageData', value: 'payload.stake' }, { key: 'option', source: 'postMessageData', value: 'payload.selections[0].name' }],
+    parameters: [
+      { key: 'value', source: 'postMessageData', value: 'payload.stake' },
+      { key: 'option', source: 'postMessageData', value: 'payload.selections[0].name' },
+    ],
   };
 
   it('lee el tipo en el camino indicado, también si el mensaje llega como texto JSON', async () => {
@@ -270,25 +353,40 @@ describe('SDK - mensajes de otra ventana', () => {
     await send({ payload: { eventType: 'ODDS_CHANGED', stake: 1 } });
     await send({ type: 'BET_PLACED' });
     expect(await events()).toEqual([]);
-    await send(JSON.stringify({ payload: { eventType: 'BET_PLACED', stake: 25.5, selections: [{ name: 'Local gana' }] } }));
+    await send(
+      JSON.stringify({ payload: { eventType: 'BET_PLACED', stake: 25.5, selections: [{ name: 'Local gana' }] } })
+    );
     expect(await events()).toMatchObject([{ name: 'bet_placed', value: 25.5, option: 'local gana' }]);
     await page.context().close();
   }, 120_000);
 
   it('con origins, ignora los mensajes de otros sitios', async () => {
-    const other = await open({ ...BET, id: 'apuesta_ajena', postMessageConfig: { ...BET.postMessageConfig, origins: ['https://proveedor.example'] } });
+    const other = await open({
+      ...BET,
+      id: 'apuesta_ajena',
+      postMessageConfig: { ...BET.postMessageConfig, origins: ['https://proveedor.example'] },
+    });
     await other.send({ payload: { eventType: 'BET_PLACED', stake: 5 } });
     expect(await other.events()).toEqual([]);
     await other.page.context().close();
 
-    const own = await open({ ...BET, id: 'apuesta_propia', postMessageConfig: { ...BET.postMessageConfig, origins: [ORIGIN] } });
+    const own = await open({
+      ...BET,
+      id: 'apuesta_propia',
+      postMessageConfig: { ...BET.postMessageConfig, origins: [ORIGIN] },
+    });
     await own.send({ payload: { eventType: 'BET_PLACED', stake: 5 } });
     expect(await own.events()).toMatchObject([{ name: 'bet_placed', value: 5 }]);
     await own.page.context().close();
   }, 120_000);
 
   it('sin typeKey sigue comparando con type, como antes', async () => {
-    const { page, events, send } = await open({ ...BET, id: 'simple', postMessageConfig: { messageType: 'DONE' }, parameters: [{ key: 'value', source: 'postMessageData', value: 'amount' }] });
+    const { page, events, send } = await open({
+      ...BET,
+      id: 'simple',
+      postMessageConfig: { messageType: 'DONE' },
+      parameters: [{ key: 'value', source: 'postMessageData', value: 'amount' }],
+    });
     await send({ type: 'DONE', amount: 9 });
     expect(await events()).toMatchObject([{ name: 'bet_placed', value: 9 }]);
     await page.context().close();

@@ -21,7 +21,10 @@ export async function resolveContainerPublicId(propertyAlias: string): Promise<s
   const containers = await getGtmClient().listContainers(property.accountId);
   const match = containers.find((container) => container.containerId === property.containerId);
   if (!match) {
-    throw new AppError('GTM_NOT_FOUND', `Tu cuenta de Google no ve el contenedor de "${propertyAlias}". Revisa sus permisos en Tag Manager.`);
+    throw new AppError(
+      'GTM_NOT_FOUND',
+      `Tu cuenta de Google no ve el contenedor de "${propertyAlias}". Revisa sus permisos en Tag Manager.`
+    );
   }
   return match.publicId;
 }

@@ -5,7 +5,10 @@ import { reportsFolder } from './notes.js';
 
 export function reportPath(kind: string, client: string, propertyAlias?: string): string {
   const folder = reportsFolder(client);
-  const label = (propertyAlias ?? 'todas').normalize('NFD').replace(/[^\w-]+/g, '-').toLowerCase();
+  const label = (propertyAlias ?? 'todas')
+    .normalize('NFD')
+    .replace(/[^\w-]+/g, '-')
+    .toLowerCase();
   const base = `${kind}_${label}_${new Date().toISOString().slice(0, 10)}`;
   // Un informe del mismo día no reemplaza al anterior.
   for (let i = 1; ; i++) {

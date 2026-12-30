@@ -38,13 +38,13 @@ describe('createStapeGa4Client', () => {
 
   it('una respuesta que no es un reporte es un error, no un reporte vacío', async () => {
     const { client } = clientWith({ message: 'algo raro' });
-    await expect(
-      client.runReport({ propertyId: '1', dateRanges: [], dimensions: [], metrics: [] })
-    ).rejects.toThrow();
+    await expect(client.runReport({ propertyId: '1', dateRanges: [], dimensions: [], metrics: [] })).rejects.toThrow();
   });
 
   it('lee cuentas y detalle de propiedad', async () => {
-    const summaries = clientWith([{ display_name: 'Cuenta', property_summaries: [{ property: 'properties/9', display_name: 'Web' }] }]);
+    const summaries = clientWith([
+      { display_name: 'Cuenta', property_summaries: [{ property: 'properties/9', display_name: 'Web' }] },
+    ]);
     expect((await summaries.client.listAccountSummaries())[0]?.propertySummaries?.[0]?.displayName).toBe('Web');
 
     const details = clientWith({ result: { time_zone: 'America/Lima' } });

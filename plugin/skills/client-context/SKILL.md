@@ -13,13 +13,13 @@ Pedido de la persona: $ARGUMENTS
 
 De cada cliente se guarda esto, en su carpeta de notas:
 
-| Qué | Archivo |
-|---|---|
-| **Convenciones**: cómo nombra y arma sus eventos | `conventions.md` |
-| **Código propio**: cómo arma sus scripts y variables de JavaScript | `scripts.md` |
-| **Mapa**: qué acción llega a GA4 y a cada plataforma | `map.md` |
-| **Limitaciones**: lo que su sitio o su contenedor impiden | `limitations.md` |
-| **Decisiones**: lo que se acordó y por qué | `decisions.md` |
+| Qué                                                                | Archivo          |
+| ------------------------------------------------------------------ | ---------------- |
+| **Convenciones**: cómo nombra y arma sus eventos                   | `conventions.md` |
+| **Código propio**: cómo arma sus scripts y variables de JavaScript | `scripts.md`     |
+| **Mapa**: qué acción llega a GA4 y a cada plataforma               | `map.md`         |
+| **Limitaciones**: lo que su sitio o su contenedor impiden          | `limitations.md` |
+| **Decisiones**: lo que se acordó y por qué                         | `decisions.md`   |
 
 Todo es por cliente. Elige el cliente con `gtm_list_properties`: con uno solo y sin nombrar otro, usa ese; con varios, el que mencionó o el de la propiedad que nombró, y pregunta solo si no se puede saber.
 

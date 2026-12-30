@@ -23,7 +23,8 @@ function fakeLauncher(emitsRequest: boolean) {
     }),
     goto: vi.fn(async () => {
       if (!emitsRequest) return;
-      for (const handler of requestHandlers) handler({ url: () => 'https://www.clarity.ms/collect', method: () => 'POST' });
+      for (const handler of requestHandlers)
+        handler({ url: () => 'https://www.clarity.ms/collect', method: () => 'POST' });
     }),
     // Los hooks de JS no capturan nada en el fake (ver finalize en runner.ts).
     evaluate: vi.fn(async () => []),

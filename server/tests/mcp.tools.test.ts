@@ -13,11 +13,17 @@ const { connections } = await import('../src/stape/connection.js');
 const { AppError } = await import('../src/lib/errors.js');
 
 type Answer = (message: string) => ElicitResult | Promise<ElicitResult>;
-const accept: Answer = () => ({ action: 'accept', content: { confirmo: true, nota: 'Lo revisé con la vista previa de GTM.' } });
+const accept: Answer = () => ({
+  action: 'accept',
+  content: { confirmo: true, nota: 'Lo revisé con la vista previa de GTM.' },
+});
 
 async function connect(answer?: Answer) {
   const { server } = createServer();
-  const client = new Client({ name: 'prueba', version: '1' }, { capabilities: answer ? { elicitation: { form: {}, url: {} } } : {} });
+  const client = new Client(
+    { name: 'prueba', version: '1' },
+    { capabilities: answer ? { elicitation: { form: {}, url: {} } } : {} }
+  );
   const questions: string[] = [];
   if (answer) {
     client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {
@@ -42,14 +48,21 @@ beforeEach(() => {
   vi.spyOn(connections, 'requireGtmEmail').mockImplementation(async () => email);
 });
 
-const variable = (name: string) => ({ propertyAlias: 'sitio', workspaceId: '1', config: { name, type: 'v', parameter: [{ type: 'template', key: 'name', value: `event_data.${name}` }] } });
+const variable = (name: string) => ({
+  propertyAlias: 'sitio',
+  workspaceId: '1',
+  config: { name, type: 'v', parameter: [{ type: 'template', key: 'name', value: `event_data.${name}` }] },
+});
 
 describe('primera escritura', () => {
   it('pide confirmar cuenta y contenedor una vez, y de nuevo si cambia la cuenta de Google', async () => {
     const container = await registerTestProperty();
     const { call, questions } = await connect(accept);
 
-    expect(await call('gtm_create_variable', variable('plan'))).toMatchObject({ error: false, text: expect.any(String) });
+    expect(await call('gtm_create_variable', variable('plan'))).toMatchObject({
+      error: false,
+      text: expect.any(String),
+    });
     expect((await call('gtm_create_variable', variable('plan dos'))).error).toBe(false);
     expect(questions).toHaveLength(1);
     expect(questions[0]).toContain(container.publicId);
@@ -84,7 +97,9 @@ describe('diálogos que no se reemplazan con un parámetro', () => {
     const before = fakeGtm.calls.length;
     const { call } = await connect();
     expect((await call(name, args)).error).toBe(true);
-    expect(fakeGtm.calls.slice(before).filter((item) => !/read|get|list/.test(`${item.tool} ${item.action}`))).toEqual([]);
+    expect(fakeGtm.calls.slice(before).filter((item) => !/read|get|list/.test(`${item.tool} ${item.action}`))).toEqual(
+      []
+    );
   });
 });
 
@@ -100,7 +115,9 @@ describe('respuestas', () => {
 
   it('un error previsto dice qué pasó', async () => {
     await registerTestProperty();
-    vi.spyOn(connections, 'requireGtmEmail').mockRejectedValue(new AppError('CONFIG_ERROR', 'Conecta Google Tag Manager.'));
+    vi.spyOn(connections, 'requireGtmEmail').mockRejectedValue(
+      new AppError('CONFIG_ERROR', 'Conecta Google Tag Manager.')
+    );
     const { call } = await connect(accept);
     expect((await call('gtm_create_variable', variable('plan'))).text).toBe('Conecta Google Tag Manager.');
   });
@@ -109,13 +126,16 @@ describe('respuestas', () => {
     await registerTestProperty();
     const before = fakeGtm.calls.length;
     const { call } = await connect(accept);
-    expect((await call('gtm_get_workspace_status', { propertyAlias: 'sitio', workspaceId: '1/../../2' })).error).toBe(true);
+    expect((await call('gtm_get_workspace_status', { propertyAlias: 'sitio', workspaceId: '1/../../2' })).error).toBe(
+      true
+    );
     expect(fakeGtm.calls.length).toBe(before);
   });
 
   it('un resultado enorme se guarda completo en un archivo', async () => {
     const container = await registerTestProperty();
-    for (let index = 0; index < 900; index++) container.addVariable({ name: `variable ${index} ${'x'.repeat(80)}`, type: 'v' });
+    for (let index = 0; index < 900; index++)
+      container.addVariable({ name: `variable ${index} ${'x'.repeat(80)}`, type: 'v' });
     const { call } = await connect();
     const { text, data } = await call('gtm_list_workspace_elements', { propertyAlias: 'sitio', workspaceId: '1' });
     expect(text.length).toBeLessThan(60_001);

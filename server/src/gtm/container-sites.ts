@@ -41,7 +41,9 @@ const reasonOf = (error: unknown) => (error instanceof AppError ? error.message 
 const isQuota = (error: unknown) => error instanceof AppError && error.code.endsWith('QUOTA_EXCEEDED');
 
 function lookup(snapshot: GoogleSnapshot, { accountId, containerId }: ContainerRef) {
-  return snapshot.gtm.find((account) => account.accountId === accountId)?.containers.find((item) => item.containerId === containerId);
+  return snapshot.gtm
+    .find((account) => account.accountId === accountId)
+    ?.containers.find((item) => item.containerId === containerId);
 }
 
 async function assertOfClient(client: string, containers: readonly ContainerRef[], ga4: readonly string[]) {
@@ -51,23 +53,40 @@ async function assertOfClient(client: string, containers: readonly ContainerRef[
   const choices = scopeChoicesOf(readConventions(client));
   const found = containers.map((item) => {
     const container = lookup(snapshot, item);
-    if (!container) throw new AppError('VALIDATION_ERROR', `Tu conexión no llega al contenedor ${item.containerId}. Revisa la lista con gtm_list_accounts.`);
+    if (!container)
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Tu conexión no llega al contenedor ${item.containerId}. Revisa la lista con gtm_list_accounts.`
+      );
     const taken = others.some((property) => property.containerId === item.containerId);
     if (taken || choices.containers.includes(fingerprint(item.containerId))) {
-      throw new AppError('VALIDATION_ERROR', `El contenedor ${container.publicId} ${taken ? 'ya es de otro cliente' : 'quedó anotado como ajeno a este cliente'}: no se lee.`);
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `El contenedor ${container.publicId} ${taken ? 'ya es de otro cliente' : 'quedó anotado como ajeno a este cliente'}: no se lee.`
+      );
     }
     return { ...item, publicId: container.publicId, name: container.name };
   });
   for (const id of ga4) {
-    const taken = others.some((property) => property.ga4PropertyId === id || property.otherGa4.some((link) => link.propertyId === id));
+    const taken = others.some(
+      (property) => property.ga4PropertyId === id || property.otherGa4.some((link) => link.propertyId === id)
+    );
     if (taken || choices.ga4.includes(fingerprint(id))) {
-      throw new AppError('VALIDATION_ERROR', `La propiedad de GA4 "${id}" ${taken ? 'ya es de otro cliente' : 'quedó anotada como ajena a este cliente'}: no se lee.`);
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `La propiedad de GA4 "${id}" ${taken ? 'ya es de otro cliente' : 'quedó anotada como ajena a este cliente'}: no se lee.`
+      );
     }
   }
   return { snapshot, found };
 }
 
-export async function findContainerSites(client: string, containers: readonly ContainerRef[], ga4: readonly string[] = [], operation: Operation = {}): Promise<SitesFound> {
+export async function findContainerSites(
+  client: string,
+  containers: readonly ContainerRef[],
+  ga4: readonly string[] = [],
+  operation: Operation = {}
+): Promise<SitesFound> {
   const { snapshot, found } = await assertOfClient(client, containers, ga4);
   const notReviewed: string[] = [];
   const total = found.length + ga4.length;
@@ -89,11 +108,20 @@ export async function findContainerSites(client: string, containers: readonly Co
     }
     try {
       // Sin registrar no hay propiedad: para leer lo publicado bastan la cuenta y el contenedor.
-      const live = await getGtmClient().getLiveVersion({ alias: container.publicId, accountId: container.accountId, containerId: container.containerId } as GtmPropertyRecord);
+      const live = await getGtmClient().getLiveVersion({
+        alias: container.publicId,
+        accountId: container.accountId,
+        containerId: container.containerId,
+      } as GtmPropertyRecord);
       if (!live?.containerVersionId || live.containerVersionId === '0') {
         notReviewed.push(`${container.publicId}: todavía no tiene una versión publicada.`);
         read.push(empty);
-      } else read.push({ ...container, measurementIds: measurementIdsOf(live), hosts: hostsShownBy(live).filter((host) => !isInstructionLike(host)) });
+      } else
+        read.push({
+          ...container,
+          measurementIds: measurementIdsOf(live),
+          hosts: hostsShownBy(live).filter((host) => !isInstructionLike(host)),
+        });
     } catch (error) {
       operation.signal?.throwIfAborted();
       notReviewed.push(`${container.publicId}: ${reasonOf(error)}`);
@@ -106,13 +134,22 @@ export async function findContainerSites(client: string, containers: readonly Co
   for (const propertyId of new Set(ga4)) {
     step('Leyendo GA4');
     try {
-      const report = await runFullReport({ propertyId, dateRanges: [{ ...PERIOD }], dimensions: ['hostName'], metrics: ['eventCount'] }, MAX_HOST_ROWS);
+      const report = await runFullReport(
+        { propertyId, dateRanges: [{ ...PERIOD }], dimensions: ['hostName'], metrics: ['eventCount'] },
+        MAX_HOST_ROWS
+      );
       const hosts = report.rows
         .sort((a, b) => (b.metrics[0] ?? 0) - (a.metrics[0] ?? 0))
         .map((row) => (row.dimensions[0] ?? '').toLowerCase())
         .filter((host) => !isInstructionLike(host));
-      const name = snapshot.ga4.flatMap((account) => account.properties).find((item) => item.propertyId === propertyId)?.name ?? '';
-      analytics.push({ propertyId, name: shown(name), hosts: installedOn({ person: [], container: [], ga4: hosts, registered: null }).hosts });
+      const name =
+        snapshot.ga4.flatMap((account) => account.properties).find((item) => item.propertyId === propertyId)?.name ??
+        '';
+      analytics.push({
+        propertyId,
+        name: shown(name),
+        hosts: installedOn({ person: [], container: [], ga4: hosts, registered: null }).hosts,
+      });
     } catch (error) {
       operation.signal?.throwIfAborted();
       notReviewed.push(`GA4 ${propertyId}: ${reasonOf(error)}`);
@@ -126,7 +163,12 @@ export async function findContainerSites(client: string, containers: readonly Co
   const only = analytics.length === 1 && new Set(ga4).size === 1 && oneId ? analytics[0]!.hosts : [];
   return {
     containers: read.map(({ hosts, name, ...item }) => {
-      const at = installedOn({ person: [], container: hosts, ga4: item.measurementIds.length > 0 ? only : [], registered: null });
+      const at = installedOn({
+        person: [],
+        container: hosts,
+        ga4: item.measurementIds.length > 0 ? only : [],
+        registered: null,
+      });
       return { ...item, name: shown(name), source: at.source as ContainerSites['source'], hosts: at.hosts };
     }),
     ga4: analytics,

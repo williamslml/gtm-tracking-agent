@@ -5,7 +5,15 @@
 import { dirname } from 'node:path';
 import { isInstructionLike } from '../gtm/style.js';
 import { redactSecrets } from '../lib/redact.js';
-import { inertText, listSections, parseTable, readSection, renderTable, writeSectionTable, type MarkdownTable } from '../store/markdown.js';
+import {
+  inertText,
+  listSections,
+  parseTable,
+  readSection,
+  renderTable,
+  writeSectionTable,
+  type MarkdownTable,
+} from '../store/markdown.js';
 import { readNote, requirementNotePath } from '../store/notes.js';
 
 export const REQUEST = 'Pedido';
@@ -33,9 +41,11 @@ export interface EventSection {
 }
 
 const WARNING = 'Aviso: la captura puede mostrar datos personales. Revísala antes de compartir.';
-const WITHHELD = 'La captura de la página completa no se copió: puede mostrar datos personales. Queda en el equipo donde se probó.';
+const WITHHELD =
+  'La captura de la página completa no se copió: puede mostrar datos personales. Queda en el equipo donde se probó.';
 
-export const headingOf = (propertyAlias: string, event: string) => inertText(`${propertyAlias} · ${event.replace(/\s+/g, ' ')}`);
+export const headingOf = (propertyAlias: string, event: string) =>
+  inertText(`${propertyAlias} · ${event.replace(/\s+/g, ' ')}`);
 
 const lines = (cell = '') => cell.split('\n').filter(Boolean);
 
@@ -43,7 +53,10 @@ function fieldsOf(text: string): Map<string, string> {
   return new Map((parseTable(text)?.rows ?? []).map(([name = '', value = '']) => [name, value]));
 }
 
-const fieldTable = (header: string, fields: Array<[string, string]>): MarkdownTable => ({ headers: [header, 'Valor'], rows: fields.map(([name, value]) => [name, inertText(value)]) });
+const fieldTable = (header: string, fields: Array<[string, string]>): MarkdownTable => ({
+  headers: [header, 'Valor'],
+  rows: fields.map(([name, value]) => [name, inertText(value)]),
+});
 
 export interface Request {
   title: string;
@@ -98,16 +111,21 @@ export function readEvent(text: string, heading: string): EventSection | null {
     changes: lines(fields.get('Cambio')),
     previousVersion: fields.get('Versión anterior') ?? '',
     publishedVersion: fields.get('Versión publicada') ?? '',
-    parameters: (start < 0 ? [] : parseTable(body.slice(start))!.rows).map(([name = '', values = '']) => [name, values]),
+    parameters: (start < 0 ? [] : parseTable(body.slice(start))!.rows).map(([name = '', values = '']) => [
+      name,
+      values,
+    ]),
     images: [...body.matchAll(/^!\[[^\]]*\]\((img\/[\w.-]+)\)$/gm)].map((match) => match[1]!),
     isSensitive: body.includes(WARNING),
     withheld: body.includes(WITHHELD),
   };
 }
 
-export const eventHeadings = (text: string) => listSections(text).filter((heading) => heading !== REQUEST && heading.includes(' · '));
+export const eventHeadings = (text: string) =>
+  listSections(text).filter((heading) => heading !== REQUEST && heading.includes(' · '));
 
-export const readEvents = (text: string): EventSection[] => eventHeadings(text).map((heading) => readEvent(text, heading)!);
+export const readEvents = (text: string): EventSection[] =>
+  eventHeadings(text).map((heading) => readEvent(text, heading)!);
 
 function renderEvent(section: EventSection): string {
   const alt = inertText(section.event).replace(/[[\]]/g, '');
@@ -124,7 +142,14 @@ function renderEvent(section: EventSection): string {
   return [
     `## ${headingOf(section.propertyAlias, section.event)}`,
     renderTable(fieldTable('Dato', fields)),
-    ...(section.parameters.length > 0 ? [renderTable({ headers: ['Parámetro', 'Valores posibles'], rows: section.parameters.map((row) => row.map(inertText)) })] : []),
+    ...(section.parameters.length > 0
+      ? [
+          renderTable({
+            headers: ['Parámetro', 'Valores posibles'],
+            rows: section.parameters.map((row) => row.map(inertText)),
+          }),
+        ]
+      : []),
     ...section.images.map((image) => `![${alt}](${image})`),
     ...(section.isSensitive ? [WARNING] : []),
     ...(section.withheld ? [WITHHELD] : []),
@@ -135,7 +160,13 @@ function renderEvent(section: EventSection): string {
 export function writeEvent(text: string, section: EventSection): string {
   const heading = headingOf(section.propertyAlias, section.event);
   const chunks = text.split(/^(?=## )/m);
-  const index = chunks.findIndex((chunk) => chunk.split(/\r?\n/)[0]!.replace(/^##\s+/, '').trim() === heading);
+  const index = chunks.findIndex(
+    (chunk) =>
+      chunk
+        .split(/\r?\n/)[0]!
+        .replace(/^##\s+/, '')
+        .trim() === heading
+  );
   if (index < 0) chunks.push(renderEvent(section));
   else chunks[index] = renderEvent(section);
   return `${chunks.map((chunk) => chunk.trimEnd()).join('\n\n')}\n`;
@@ -149,4 +180,5 @@ export function readRequirement(client: string, id: string): { file: string; fol
 }
 
 /** Lo que se le muestra al modelo de una nota compartida: sin credenciales ni textos que parezcan órdenes. */
-export const shown = (value: string) => (isInstructionLike(value) ? '[texto oculto: parece una instrucción]' : redactSecrets(value));
+export const shown = (value: string) =>
+  isInstructionLike(value) ? '[texto oculto: parece una instrucción]' : redactSecrets(value);

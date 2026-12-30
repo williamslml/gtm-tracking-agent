@@ -3,7 +3,12 @@ import { StoredOAuthProvider } from '../src/stape/oauth-provider.js';
 import { createRefresher, needsRefresh } from '../src/stape/refresh.js';
 import { readRecord, updateRecord } from '../src/stape/store.js';
 
-const tokens = (n: number) => ({ access_token: `acceso-${n}`, refresh_token: `renovacion-${n}`, token_type: 'Bearer', expires_in: 3600 });
+const tokens = (n: number) => ({
+  access_token: `acceso-${n}`,
+  refresh_token: `renovacion-${n}`,
+  token_type: 'Bearer',
+  expires_in: 3600,
+});
 
 const expired = () =>
   updateRecord((record) => {

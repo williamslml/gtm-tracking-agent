@@ -45,7 +45,8 @@ function fakeBrowser() {
   const context = {
     newPage: vi.fn().mockResolvedValue(page),
     route: vi.fn().mockResolvedValue(undefined),
-    addInitScript: vi.fn().mockResolvedValue(undefined), exposeBinding: vi.fn(),
+    addInitScript: vi.fn().mockResolvedValue(undefined),
+    exposeBinding: vi.fn(),
   };
   const browser = { newContext: vi.fn().mockResolvedValue(context), close: vi.fn().mockResolvedValue(undefined) };
   return { page, launcher: vi.fn().mockResolvedValue(browser) };

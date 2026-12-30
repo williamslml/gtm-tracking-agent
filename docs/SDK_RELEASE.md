@@ -11,7 +11,7 @@ El commit completo fija el archivo: una rama o una etiqueta se pueden mover. La 
 ## Construir
 
 | Orden | Qué hace |
-|---|---|
+| --- | --- |
 | `node sdk/build.cjs` | Escribe `sdk/releases/<versión>/`, `server/src/config/sdk-release.json` (commit, versión, huella y tamaño) y el código de instalación de `sdk/README.md`. |
 | `--check` | Falla si algo no coincide con la fuente. No escribe. |
 | `--release` | Falla si el commit publicado no contiene ese mismo archivo. |

@@ -24,7 +24,14 @@ vi.mock('../src/lib/ssrf-guard.js', async (importOriginal) => {
 });
 
 import { scanGtmContainers } from '../src/browser/container-scan.js';
-import { closeAllQaSessions, findElement, runEventConfigPreview, runLiveCheck, runPairedQaSuite, runQaSuite } from '../src/browser/runner.js';
+import {
+  closeAllQaSessions,
+  findElement,
+  runEventConfigPreview,
+  runLiveCheck,
+  runPairedQaSuite,
+  runQaSuite,
+} from '../src/browser/runner.js';
 import { checkSdkInBrowser } from '../src/browser/sdk-check.js';
 import type { BrowserLauncher } from '../src/browser/sessions.js';
 import { localServer, REAL_BROWSER_TIMEOUT_MS, sharedBrowser, type LocalServer } from './helpers/browser.js';
@@ -47,7 +54,8 @@ const launcher: BrowserLauncher = async () => {
     const context = await newContext(options);
     context.on('requestfailed', (request) => {
       const { hostname } = new URL(request.url());
-      if (hostname !== 'public.test' && request.failure()?.errorText.includes('BLOCKED_BY_CLIENT')) blockedHosts.add(hostname);
+      if (hostname !== 'public.test' && request.failure()?.errorText.includes('BLOCKED_BY_CLIENT'))
+        blockedHosts.add(hostname);
     });
     return context;
   };
@@ -111,19 +119,31 @@ beforeAll(async () => {
     }
     if (request.url === '/sdk/tracking-sdk.min.js') {
       // Una versión publicada anterior: ocupa el lugar del SDK y no conoce los pasos.
-      response.writeHead(200, { 'content-type': 'application/javascript' }).end('window.__trackingSdkDispatcher = true; window.__trackingSdkEngine = true; window.tracker = { registerEvent: function () {} };');
+      response
+        .writeHead(200, { 'content-type': 'application/javascript' })
+        .end(
+          'window.__trackingSdkDispatcher = true; window.__trackingSdkEngine = true; window.tracker = { registerEvent: function () {} };'
+        );
       return;
     }
     if (request.url === '/sdk-viejo') {
-      response.writeHead(200, { 'content-type': 'text/html' }).end('<script src="/sdk/tracking-sdk.min.js"></script><a href="#">Ir</a>');
+      response
+        .writeHead(200, { 'content-type': 'text/html' })
+        .end('<script src="/sdk/tracking-sdk.min.js"></script><a href="#">Ir</a>');
       return;
     }
     if (request.url === '/multipagina' || request.url === '/csp') {
       const csp = request.url === '/csp' ? { 'content-security-policy': "default-src 'self'; script-src 'self'" } : {};
-      response.writeHead(200, { 'content-type': 'text/html', ...csp }).end('<a href="/gracias">Ir</a><form action="/gracias"><button>Enviar</button></form><input><select><option>A</option><option value="b">Plan B</option></select>');
+      response
+        .writeHead(200, { 'content-type': 'text/html', ...csp })
+        .end(
+          '<a href="/gracias">Ir</a><form action="/gracias"><button>Enviar</button></form><input><select><option>A</option><option value="b">Plan B</option></select>'
+        );
       return;
     }
-    response.writeHead(200, { 'content-type': 'text/html' }).end(request.url === '/gracias' ? '<p>Gracias</p>' : pageHtml(platform.port));
+    response
+      .writeHead(200, { 'content-type': 'text/html' })
+      .end(request.url === '/gracias' ? '<p>Gracias</p>' : pageHtml(platform.port));
   });
   baseUrl = `http://public.test:${site.port}/`;
 });
@@ -162,11 +182,18 @@ async function expectNothingSent(): Promise<void> {
 describe('ningún envío llega a las plataformas', () => {
   it('QA de un pendiente: corta los envíos y los deja como evidencia; el sitio funciona normal', async () => {
     const interactions = [{ type: 'click' as const, selector: '#worker-listo' }, ...click];
-    const [result] = await runQaSuite({ baseUrl, ...environment, items: [{ itemId: 'a', expectedEvent: 'clic_cta', interactions }] }, launcher);
+    const [result] = await runQaSuite(
+      { baseUrl, ...environment, items: [{ itemId: 'a', expectedEvent: 'clic_cta', interactions }] },
+      launcher
+    );
     expect(result!.passed).toBe(true);
-    expect(result!.liveTraffic!.blockedPlatformHits.map((hit) => new URL(hit.url).hostname)).toEqual(expect.arrayContaining(PLATFORMS));
+    expect(result!.liveTraffic!.blockedPlatformHits.map((hit) => new URL(hit.url).hostname)).toEqual(
+      expect.arrayContaining(PLATFORMS)
+    );
     expect(result!.liveTraffic!.blockedSiteRequests).toEqual([]);
-    expect(result!.tracking!.hits.map((hit) => hit.platform)).toEqual(expect.arrayContaining(['ga4', 'google_ads', 'floodlight', 'meta', 'linkedin', 'x_ads', 'bing_uet']));
+    expect(result!.tracking!.hits.map((hit) => hit.platform)).toEqual(
+      expect.arrayContaining(['ga4', 'google_ads', 'floodlight', 'meta', 'linkedin', 'x_ads', 'bing_uet'])
+    );
     await expectNothingSent();
     expect(siteWrites).toContain('POST /api/al-cargar');
   });
@@ -185,14 +212,22 @@ describe('ningún envío llega a las plataformas', () => {
 
   it('un QA que falla no culpa a la página por los cortes de la guarda', async () => {
     vi.stubEnv('QA_TARGET_TIMEOUT_MS', '1000');
-    const [result] = await runQaSuite({ baseUrl, ...environment, items: [{ itemId: 'a', expectedEvent: 'no_existe', interactions: [] }] }, launcher);
+    const [result] = await runQaSuite(
+      { baseUrl, ...environment, items: [{ itemId: 'a', expectedEvent: 'no_existe', interactions: [] }] },
+      launcher
+    );
     expect(result!.passed).toBe(false);
     expect(result!.error).not.toMatch(/BLOCKED_BY_CLIENT|request a la plataforma falló|se cortaron/);
     expect([...result!.pageErrors!, ...result!.failedRequests!].join()).not.toContain('BLOCKED_BY_CLIENT');
   });
 
   it('un envío que sale justo cuando la página navega también se corta y se ve', async () => {
-    const item = { itemId: 'a', expectedEvent: '', interactions: [{ type: 'click' as const, selector: '#ir' }], platformExpectations: [{ platform: 'ga4' as const, event: 'salida' }] };
+    const item = {
+      itemId: 'a',
+      expectedEvent: '',
+      interactions: [{ type: 'click' as const, selector: '#ir' }],
+      platformExpectations: [{ platform: 'ga4' as const, event: 'salida' }],
+    };
     const [result] = await runQaSuite({ baseUrl, ...environment, items: [item] }, launcher);
     expect(result!.error).toBeUndefined();
     expect(result!.passed).toBe(true);
@@ -200,30 +235,67 @@ describe('ningún envío llega a las plataformas', () => {
   });
 
   it('el QA encuentra el evento de un clic que cambia de página, solo una vez y también entre dos contenedores', async () => {
-    const item = { expectedEvent: 'salida', expectHits: 1, interactions: [{ type: 'click' as const, selector: '#ir' }, { type: 'wait' as const, ms: 200 }] };
+    const item = {
+      expectedEvent: 'salida',
+      expectHits: 1,
+      interactions: [
+        { type: 'click' as const, selector: '#ir' },
+        { type: 'wait' as const, ms: 200 },
+      ],
+    };
     const single = await runQaSuite({ baseUrl, ...environment, items: [{ ...item, itemId: 'a' }] }, launcher);
-    const paired = await runPairedQaSuite({ baseUrl, containerConfigs: { 'GTM-PRUEBA1': environment }, emitter: { ...item, itemId: 'a' }, receiver: { ...item, itemId: 'b' } }, launcher);
+    const paired = await runPairedQaSuite(
+      {
+        baseUrl,
+        containerConfigs: { 'GTM-PRUEBA1': environment },
+        emitter: { ...item, itemId: 'a' },
+        receiver: { ...item, itemId: 'b' },
+      },
+      launcher
+    );
     expect([...single, ...paired].map((result) => result.error)).toEqual([undefined, undefined, undefined]);
   });
 
   it('un evento de la página anterior no aprueba una prueba que abre otra con goto', async () => {
     vi.stubEnv('QA_TARGET_TIMEOUT_MS', '1000');
-    const item = { itemId: 'a', expectedEvent: 'clic_cta', interactions: [...click, { type: 'goto' as const, url: new URL('/gracias', baseUrl).href }] };
+    const item = {
+      itemId: 'a',
+      expectedEvent: 'clic_cta',
+      interactions: [...click, { type: 'goto' as const, url: new URL('/gracias', baseUrl).href }],
+    };
     const [result] = await runQaSuite({ baseUrl, ...environment, items: [item] }, launcher);
     expect(result!.passed).toBe(false);
   });
 
   it('QA cruzado entre dos contenedores', async () => {
     const item = { expectedEvent: 'clic_cta', interactions: click };
-    const results = await runPairedQaSuite({ baseUrl, containerConfigs: { 'GTM-PRUEBA1': environment }, emitter: { ...item, itemId: 'a' }, receiver: { ...item, itemId: 'b' } }, launcher);
+    const results = await runPairedQaSuite(
+      {
+        baseUrl,
+        containerConfigs: { 'GTM-PRUEBA1': environment },
+        emitter: { ...item, itemId: 'a' },
+        receiver: { ...item, itemId: 'b' },
+      },
+      launcher
+    );
     expect(results.map((result) => result.passed)).toEqual([true, true]);
     await expectNothingSent();
     expect(siteWrites).toContain('POST /api/al-cargar');
   });
 
   it('prueba previa de un evento, antes de crear nada en GTM', async () => {
-    const eventConfig = { id: 'evt-1', name: 'Clic Demo', eventType: 'custom', trigger: 'click', selector: '#cta', parameters: [] };
-    const result = await runEventConfigPreview({ baseUrl, eventConfig, interactions: click, expectedEvent: 'Clic Demo' }, launcher);
+    const eventConfig = {
+      id: 'evt-1',
+      name: 'Clic Demo',
+      eventType: 'custom',
+      trigger: 'click',
+      selector: '#cta',
+      parameters: [],
+    };
+    const result = await runEventConfigPreview(
+      { baseUrl, eventConfig, interactions: click, expectedEvent: 'Clic Demo' },
+      launcher
+    );
     expect(result.error).toBeUndefined();
     expect(result.passed).toBe(true);
     await expectNothingSent();
@@ -235,46 +307,129 @@ describe('ningún envío llega a las plataformas', () => {
       id: 'flujo',
       name: 'Flujo Completo',
       eventType: 'custom',
-      steps: [{ trigger: 'click', selector: '#cta', remember: [{ as: 'ruta', source: 'pagePath' }] }, { trigger: 'click', selector: '#cta' }],
+      steps: [
+        { trigger: 'click', selector: '#cta', remember: [{ as: 'ruta', source: 'pagePath' }] },
+        { trigger: 'click', selector: '#cta' },
+      ],
       parameters: [{ key: 'path', source: 'remembered', value: 'ruta' }],
     };
-    const done = await runEventConfigPreview({ baseUrl, eventConfig: flow, interactions: [...click, { type: 'wait', ms: 1000 }, ...click], expectedEvent: 'Flujo Completo' }, launcher);
+    const done = await runEventConfigPreview(
+      {
+        baseUrl,
+        eventConfig: flow,
+        interactions: [...click, { type: 'wait', ms: 1000 }, ...click],
+        expectedEvent: 'Flujo Completo',
+      },
+      launcher
+    );
     expect(done.error).toBeUndefined();
-    expect(done.observedDataLayer).toContainEqual(expect.objectContaining({ event_name: 'flujo_completo', event_data: { path: new URL(baseUrl).pathname } }));
+    expect(done.observedDataLayer).toContainEqual(
+      expect.objectContaining({ event_name: 'flujo_completo', event_data: { path: new URL(baseUrl).pathname } })
+    );
 
-    const abandoned = { ...flow, id: 'abandono', steps: [flow.steps[0]!, { trigger: 'click', selector: '#nunca' }], within: 60000, otherwise: { name: 'Flujo Abandonado' } };
-    const expired = await runEventConfigPreview({ baseUrl, eventConfig: abandoned, interactions: [...click, { type: 'advance', ms: 60001 }], expectedEvent: 'Flujo Abandonado' }, launcher);
+    const abandoned = {
+      ...flow,
+      id: 'abandono',
+      steps: [flow.steps[0]!, { trigger: 'click', selector: '#nunca' }],
+      within: 60000,
+      otherwise: { name: 'Flujo Abandonado' },
+    };
+    const expired = await runEventConfigPreview(
+      {
+        baseUrl,
+        eventConfig: abandoned,
+        interactions: [...click, { type: 'advance', ms: 60001 }],
+        expectedEvent: 'Flujo Abandonado',
+      },
+      launcher
+    );
     expect(expired.error).toBeUndefined();
     expect(expired.observedDataLayer).toContainEqual(expect.objectContaining({ event_name: 'flujo_abandonado' }));
 
     // Sin adelantar el reloj no sale nada, y la prueba dice hasta dónde llegó el flujo.
-    const waiting = await runEventConfigPreview({ baseUrl, eventConfig: abandoned, interactions: click, expectedEvent: 'Flujo Abandonado' }, launcher);
+    const waiting = await runEventConfigPreview(
+      { baseUrl, eventConfig: abandoned, interactions: click, expectedEvent: 'Flujo Abandonado' },
+      launcher
+    );
     expect(waiting.passed).toBe(false);
     expect(waiting.sdkTrace).toContainEqual({ id: 'abandono', reason: 'step', detail: 0 });
   });
 
   it('la prueba previa usa el SDK del plugin aunque el sitio ya cargue otra versión', async () => {
-    const flow = { id: 'flujo', name: 'Con Pasos', eventType: 'custom', steps: [{ trigger: 'click', selector: 'a' }], parameters: [] };
-    const result = await runEventConfigPreview({ baseUrl: new URL('/sdk-viejo', baseUrl).href, eventConfig: flow, interactions: [{ type: 'click', selector: 'a' }], expectedEvent: 'Con Pasos' }, launcher);
+    const flow = {
+      id: 'flujo',
+      name: 'Con Pasos',
+      eventType: 'custom',
+      steps: [{ trigger: 'click', selector: 'a' }],
+      parameters: [],
+    };
+    const result = await runEventConfigPreview(
+      {
+        baseUrl: new URL('/sdk-viejo', baseUrl).href,
+        eventConfig: flow,
+        interactions: [{ type: 'click', selector: 'a' }],
+        expectedEvent: 'Con Pasos',
+      },
+      launcher
+    );
     expect(result.error).toBeUndefined();
     expect(result.passed).toBe(true);
   });
 
   it.each([
-    ['un enlace que cambia de página', '/multipagina', { trigger: 'click', selector: 'a' }, [{ type: 'click' as const, selector: 'a' }]],
-    ['un formulario que cambia de página', '/multipagina', { trigger: 'form-submit', selector: 'form' }, [{ type: 'click' as const, selector: 'button' }]],
-    ['una lista desplegable', '/multipagina', { trigger: 'change', selector: 'select' }, [{ type: 'fill' as const, selector: 'select', value: 'Plan B' }]],
-    ['un campo de texto', '/multipagina', { trigger: 'change', selector: 'input' }, [{ type: 'fill' as const, selector: 'input', value: 'hola' }]],
-    ['un sitio con política de contenido estricta', '/csp', { trigger: 'click', selector: 'a' }, [{ type: 'click' as const, selector: 'a' }]],
+    [
+      'un enlace que cambia de página',
+      '/multipagina',
+      { trigger: 'click', selector: 'a' },
+      [{ type: 'click' as const, selector: 'a' }],
+    ],
+    [
+      'un formulario que cambia de página',
+      '/multipagina',
+      { trigger: 'form-submit', selector: 'form' },
+      [{ type: 'click' as const, selector: 'button' }],
+    ],
+    [
+      'una lista desplegable',
+      '/multipagina',
+      { trigger: 'change', selector: 'select' },
+      [{ type: 'fill' as const, selector: 'select', value: 'Plan B' }],
+    ],
+    [
+      'un campo de texto',
+      '/multipagina',
+      { trigger: 'change', selector: 'input' },
+      [{ type: 'fill' as const, selector: 'input', value: 'hola' }],
+    ],
+    [
+      'un sitio con política de contenido estricta',
+      '/csp',
+      { trigger: 'click', selector: 'a' },
+      [{ type: 'click' as const, selector: 'a' }],
+    ],
   ])('prueba previa en %s', async (_name, path, trigger, interactions) => {
-    const eventConfig = { id: 'evt-1', name: 'accion', eventType: 'custom', parameters: [{ key: 'path', source: 'pagePath' }], ...trigger };
-    const result = await runEventConfigPreview({ baseUrl: new URL(path, baseUrl).href, eventConfig, interactions, expectedEvent: 'accion' }, launcher);
+    const eventConfig = {
+      id: 'evt-1',
+      name: 'accion',
+      eventType: 'custom',
+      parameters: [{ key: 'path', source: 'pagePath' }],
+      ...trigger,
+    };
+    const result = await runEventConfigPreview(
+      { baseUrl: new URL(path, baseUrl).href, eventConfig, interactions, expectedEvent: 'accion' },
+      launcher
+    );
     expect(result.error).toBeUndefined();
-    expect(result.observedDataLayer).toContainEqual(expect.objectContaining({ event_name: 'accion', event_data: { path } }));
+    expect(result.observedDataLayer).toContainEqual(
+      expect.objectContaining({ event_name: 'accion', event_data: { path } })
+    );
   });
 
   it('revisión de un evento publicado: tampoco envía nada al sitio', async () => {
-    const result = await runLiveCheck({ baseUrl, item: { itemId: 'a', expectedEvent: 'clic_cta', interactions: click } }, launcher);
+    const result = await runLiveCheck(
+      { baseUrl, item: { itemId: 'a', expectedEvent: 'clic_cta', interactions: click } },
+      launcher
+    );
     expect(result.passed).toBe(true);
     await expectNothingSent();
     expect(siteWrites).toEqual([]);
@@ -297,7 +452,11 @@ describe('ningún envío llega a las plataformas', () => {
   });
 
   it('comprobación del SDK', async () => {
-    const expected = { url: 'https://cdn.jsdelivr.net/npm/@prueba/sdk@2.0.0/tracking-sdk.min.js', integrity: 'sha384-x', version: '2.0.0' };
+    const expected = {
+      url: 'https://cdn.jsdelivr.net/npm/@prueba/sdk@2.0.0/tracking-sdk.min.js',
+      integrity: 'sha384-x',
+      version: '2.0.0',
+    };
     expect((await checkSdkInBrowser({ baseUrl, expected }, { launchBrowser: launcher })).problem).toBe('not-loaded');
     await expectNothingSent();
     expect(siteWrites).toEqual([]);

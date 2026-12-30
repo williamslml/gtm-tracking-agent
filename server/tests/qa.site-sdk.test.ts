@@ -15,15 +15,30 @@ import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fak
 const ALIAS = 'sitio';
 const BYTES = 'contenido-del-sdk';
 const detect = vi.mocked(detectSiteSdk);
-const site = (extra: Partial<SiteSdk> = {}): SiteSdk => ({ state: 'none', version: null, url: null, dataLayerEvents: [], ...extra });
+const site = (extra: Partial<SiteSdk> = {}): SiteSdk => ({
+  state: 'none',
+  version: null,
+  url: null,
+  dataLayerEvents: [],
+  ...extra,
+});
 let container: FakeContainer;
 let ask: ReturnType<typeof vi.fn<(question: { message: string; confirm: string }) => Promise<unknown>>>;
 
 beforeEach(async () => {
   vi.clearAllMocks();
   fakeGtm.reset();
-  setSdkReleaseForTests({ repository: 'prueba/sdk', commit: 'a'.repeat(40), version: '2.0.0', file: 'tracking-sdk.min.js', integrity: `sha384-${createHash('sha384').update(BYTES).digest('base64')}` });
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(BYTES)));
+  setSdkReleaseForTests({
+    repository: 'prueba/sdk',
+    commit: 'a'.repeat(40),
+    version: '2.0.0',
+    file: 'tracking-sdk.min.js',
+    integrity: `sha384-${createHash('sha384').update(BYTES).digest('base64')}`,
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(BYTES))
+  );
   container = await registerTestProperty(ALIAS);
   await updateProperty(ALIAS, { baseUrl: 'https://tienda.example/' });
   await setContainerRole(ALIAS, { roles: ['builder'] }, 'persona@ejemplo.com');
@@ -54,7 +69,11 @@ it('si la persona no confirma no escribe nada', async () => {
 });
 
 it.each<[string, SiteSdk, RegExp]>([
-  ['el mismo SDK', site({ state: 'same-sdk', version: '1.4.0', url: 'https://tienda.example/js/tracking-sdk.js' }), /ya carga este SDK, versión 1\.4\.0,.*tienda\.example/],
+  [
+    'el mismo SDK',
+    site({ state: 'same-sdk', version: '1.4.0', url: 'https://tienda.example/js/tracking-sdk.js' }),
+    /ya carga este SDK, versión 1\.4\.0,.*tienda\.example/,
+  ],
   ['otra herramienta con el mismo nombre', site({ state: 'name-taken' }), /window\.tracker/],
 ])('no instala ni pregunta si el sitio ya tiene %s', async (_name, found, message) => {
   detect.mockResolvedValue(found);

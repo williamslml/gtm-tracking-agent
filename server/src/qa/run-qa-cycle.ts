@@ -97,13 +97,19 @@ async function assertEntityPresentInVersion(
  */
 async function resolveVersionToServe(propertyAlias: string, containerVersionId: string): Promise<string> {
   const versions = await getGtmClient().listVersions(await getProperty(propertyAlias));
-  return versions.reduce((latest, { containerVersionId: id }) => (id && Number(id) > Number(latest) ? id : latest), containerVersionId);
+  return versions.reduce(
+    (latest, { containerVersionId: id }) => (id && Number(id) > Number(latest) ? id : latest),
+    containerVersionId
+  );
 }
 
 /** Otra persona pudo crear una versión mientras el navegador probaba: el resultado no sería de la que se registró. */
 async function assertStillServed(propertyAlias: string, versionId: string): Promise<void> {
   if ((await resolveVersionToServe(propertyAlias, versionId)) !== versionId) {
-    throw new AppError('GTM_CONFLICT', `Se creó otra versión en "${propertyAlias}" durante la prueba, así que el resultado no vale. Corre el QA otra vez.`);
+    throw new AppError(
+      'GTM_CONFLICT',
+      `Se creó otra versión en "${propertyAlias}" durante la prueba, así que el resultado no vale. Corre el QA otra vez.`
+    );
   }
 }
 
@@ -124,10 +130,7 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
       item.entityId,
       item.entityName
     );
-    const { environmentId, authorizationCode } = await gtm_bind_qa_environment(
-      input.propertyAlias,
-      versionAEjecutar
-    );
+    const { environmentId, authorizationCode } = await gtm_bind_qa_environment(input.propertyAlias, versionAEjecutar);
     const builder = input.source ? await loadSource(input.source) : null;
 
     const [result] = await browser_run_qa_suite({
@@ -164,7 +167,10 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
     );
   }
   if ([item, pairedItem].some((side) => (side.qaSpec?.runs ?? 1) > 1)) {
-    throw new AppError('VALIDATION_ERROR', 'La prueba de un evento que usa dos propiedades no admite runs. Registra los pendientes sin ese campo.');
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'La prueba de un evento que usa dos propiedades no admite runs. Registra los pendientes sin ese campo.'
+    );
   }
   const isPrimaryEmitter = contract.emitterItemId === input.pendingItemId;
   const emitterProperty = isPrimaryEmitter ? input.propertyAlias : input.pairedItem.propertyAlias;
@@ -216,7 +222,9 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
     receiver: suiteItem(
       receiverItem,
       receiverItem.qaSpec!.eventConfig ??
-        (receiverItem.qaSpec!.expectedEvent === emitterItem.qaSpec!.expectedEvent ? emitterItem.qaSpec!.eventConfig : undefined)
+        (receiverItem.qaSpec!.expectedEvent === emitterItem.qaSpec!.expectedEvent
+          ? emitterItem.qaSpec!.eventConfig
+          : undefined)
     ),
   });
 
@@ -238,8 +246,19 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
 async function loadSource(source: NonNullable<QaCycleInput['source']>) {
   const item = await getPendingItem(source.pendingItemId);
   const versionId = await resolveVersionToServe(source.propertyAlias, source.containerVersionId);
-  if ((await assertEntityPresentInVersion(source.propertyAlias, versionId, item.entityType, item.entityId, item.entityName)) !== item.approvedFingerprint) {
-    throw new AppError('GTM_CONFLICT', `"${item.entityName}" de "${source.propertyAlias}" cambió después de su prueba. Pruébalo otra vez y repite esta.`);
+  if (
+    (await assertEntityPresentInVersion(
+      source.propertyAlias,
+      versionId,
+      item.entityType,
+      item.entityId,
+      item.entityName
+    )) !== item.approvedFingerprint
+  ) {
+    throw new AppError(
+      'GTM_CONFLICT',
+      `"${item.entityName}" de "${source.propertyAlias}" cambió después de su prueba. Pruébalo otra vez y repite esta.`
+    );
   }
   const environment = await gtm_bind_qa_environment(source.propertyAlias, versionId);
   return { item, versionId, environment, publicId: await resolveContainerPublicId(source.propertyAlias) };
@@ -292,9 +311,18 @@ function withBuilder(
   { source, waitingFor }: Pick<QaCycleInput, 'source' | 'waitingFor'>
 ): FailureClassification {
   if (source) {
-    return { ...classification, reason: `${classification.reason} Se probó junto con los cambios aprobados y sin publicar de «${source.propertyAlias}»: en el sitio llega cuando publiques las dos.` };
+    return {
+      ...classification,
+      reason: `${classification.reason} Se probó junto con los cambios aprobados y sin publicar de «${source.propertyAlias}»: en el sitio llega cuando publiques las dos.`,
+    };
   }
-  if (!waitingFor || result.passed || classification.category === 'external_block' || classification.category === 'preview_not_served') return classification;
+  if (
+    !waitingFor ||
+    result.passed ||
+    classification.category === 'external_block' ||
+    classification.category === 'preview_not_served'
+  )
+    return classification;
   return {
     action: 'in_review',
     category: 'emitter_failed',
@@ -311,7 +339,9 @@ async function persistAndClassify(
 ): Promise<QaCycleOutcome> {
   const pendingItemId = item.id;
   const classification = withBuilder(classifyFailure(result, attempt), result, { source, waitingFor });
-  const status = result.passed ? 'passed' : ((classification.category && NOT_PASSED[classification.category]) ?? 'failed');
+  const status = result.passed
+    ? 'passed'
+    : ((classification.category && NOT_PASSED[classification.category]) ?? 'failed');
   // 'external_block' (CAPTCHA/detección de bot, ver failure-classifier.ts)
   // es la única categoría que no mapea 1:1 a `classification.action` — la
   // automatización nunca pudo determinar el resultado, así que no es un
@@ -337,6 +367,12 @@ async function persistAndClassify(
     testedAt: new Date().toISOString(),
     evidenceFile: saveJsonEvidence(`qa-${pendingItemId}`, result),
   };
-  await updatePendingItemQaResult(pendingItemId, qaStatus, summary, fingerprint, buildEvidence(result, item.qaSpec!, status, fingerprint ?? ''));
+  await updatePendingItemQaResult(
+    pendingItemId,
+    qaStatus,
+    summary,
+    fingerprint,
+    buildEvidence(result, item.qaSpec!, status, fingerprint ?? '')
+  );
   return { classification, result };
 }

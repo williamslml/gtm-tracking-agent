@@ -59,7 +59,10 @@ function resolveKey(): Promise<Buffer> {
 }
 
 const unreadable = () =>
-  new AppError('CREDENTIALS_UNREADABLE', 'No se pudieron abrir las credenciales guardadas. Vuelve a conectar tu cuenta de Google.');
+  new AppError(
+    'CREDENTIALS_UNREADABLE',
+    'No se pudieron abrir las credenciales guardadas. Vuelve a conectar tu cuenta de Google.'
+  );
 
 /** Devuelve `iv:authTag:ciphertext`, cada parte en base64. */
 export async function encrypt(plaintext: string): Promise<string> {

@@ -103,7 +103,8 @@ export function analyzeTrackingRequests(
       for (const provider of candidates) {
         const match = provider.match(request, single);
         if (!match) continue;
-        const floor = options.confidenceFloors?.[provider.platform] ?? provider.confidenceFloor ?? DEFAULT_CONFIDENCE_FLOOR;
+        const floor =
+          options.confidenceFloors?.[provider.platform] ?? provider.confidenceFloor ?? DEFAULT_CONFIDENCE_FLOOR;
         if (match.confidence < floor) continue;
         matches.push({ provider, confidence: match.confidence, matched: match.matched });
       }

@@ -57,16 +57,32 @@ export const SCOPE_LABELS: Record<keyof ScopeChoices, string> = {
 export const installedValue = (alias: string, host: string) => `${alias} → ${host}`;
 
 export const installedHostsOf = (choices: ScopeChoices, alias: string) =>
-  choices.installed.flatMap((value) => (value.startsWith(installedValue(alias, '')) ? [value.slice(installedValue(alias, '').length)] : []));
+  choices.installed.flatMap((value) =>
+    value.startsWith(installedValue(alias, '')) ? [value.slice(installedValue(alias, '').length)] : []
+  );
 
 export function scopeChoicesOf(text: string | null): ScopeChoices {
   const rows = tableOf(text, SCOPE);
   const of = (key: keyof ScopeChoices) =>
-    rows.flatMap(([type = '', value = '']) => (type.trim().toLowerCase() === SCOPE_LABELS[key].toLowerCase() ? [value.trim().split(/\s/)[0] ?? ''] : [])).filter(Boolean);
+    rows
+      .flatMap(([type = '', value = '']) =>
+        type.trim().toLowerCase() === SCOPE_LABELS[key].toLowerCase() ? [value.trim().split(/\s/)[0] ?? ''] : []
+      )
+      .filter(Boolean);
   // Un nombre de propiedad puede tener espacios; los ID no.
   const names = (key: keyof ScopeChoices) =>
-    rows.flatMap(([type = '', value = '']) => (type.trim().toLowerCase() === SCOPE_LABELS[key].toLowerCase() ? [value.trim()] : [])).filter(Boolean);
-  return { containers: of('containers'), ga4: of('ga4'), testing: names('testing'), production: names('production'), installed: names('installed') };
+    rows
+      .flatMap(([type = '', value = '']) =>
+        type.trim().toLowerCase() === SCOPE_LABELS[key].toLowerCase() ? [value.trim()] : []
+      )
+      .filter(Boolean);
+  return {
+    containers: of('containers'),
+    ga4: of('ga4'),
+    testing: names('testing'),
+    production: names('production'),
+    installed: names('installed'),
+  };
 }
 
 export interface Correction {
@@ -80,7 +96,15 @@ export interface Correction {
 export function correctionsOf(text: string | null): Correction[] {
   return tableOf(text, CORRECTIONS).flatMap(([date = '', property = '', detail = '', reason = '']) =>
     detail.trim()
-      ? [{ date: date.trim(), propertyAlias: !property.trim() || property.trim().toLowerCase() === ALL_PROPERTIES ? null : property.trim(), text: detail.trim(), reason: reason.trim() }]
+      ? [
+          {
+            date: date.trim(),
+            propertyAlias:
+              !property.trim() || property.trim().toLowerCase() === ALL_PROPERTIES ? null : property.trim(),
+            text: detail.trim(),
+            reason: reason.trim(),
+          },
+        ]
       : []
   );
 }
@@ -91,7 +115,12 @@ export const shownRule = (value: string) => (isOrderInRule(value) ? HIDDEN : val
 export const shownList = (value: string) => (isOrderInList(value) ? HIDDEN : value);
 
 export const shownCorrections = (text: string | null): Correction[] =>
-  correctionsOf(text).map((item) => ({ ...item, date: shownRule(item.date), text: shownRule(item.text), reason: shownRule(item.reason) }));
+  correctionsOf(text).map((item) => ({
+    ...item,
+    date: shownRule(item.date),
+    text: shownRule(item.text),
+    reason: shownRule(item.reason),
+  }));
 
 export interface AnalysisStamp {
   date: string;
@@ -100,13 +129,22 @@ export interface AnalysisStamp {
   containers: string[];
 }
 
-const list = (value: string) => value.split(/[·,]/).map((item) => item.trim()).filter(Boolean);
+const list = (value: string) =>
+  value
+    .split(/[·,]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 
 export function stampOf(text: string | null): AnalysisStamp | null {
   const rows = new Map(tableOf(text, ANALYSIS).map(([key = '', value = '']) => [key.trim(), value]));
   const date = rows.get('Analizado el')?.trim();
   if (!date) return null;
-  return { date, properties: list(rows.get('Propiedades') ?? ''), hosts: list(rows.get('Hosts') ?? ''), containers: list(rows.get('Contenedores sin registrar') ?? '') };
+  return {
+    date,
+    properties: list(rows.get('Propiedades') ?? ''),
+    hosts: list(rows.get('Hosts') ?? ''),
+    containers: list(rows.get('Contenedores sin registrar') ?? ''),
+  };
 }
 
 /** En la nota de un cliente no quedan ID de contenedores ni de GA4 que pueden ser de otro. */
@@ -135,7 +173,10 @@ export function retagClientNotes(client: string, from: string, to: string | null
     // La sección de piezas de `map.md`.
     [`${from} · piezas`, `${next} · piezas`],
   ]);
-  const retitle = (text: string) => text.replace(/^##[ \t]+(.*?)[ \t]*$/gm, (line, title: string) => (headings.has(title) ? `## ${headings.get(title)!}` : line));
+  const retitle = (text: string) =>
+    text.replace(/^##[ \t]+(.*?)[ \t]*$/gm, (line, title: string) =>
+      headings.has(title) ? `## ${headings.get(title)!}` : line
+    );
   for (const file of [conventionsFile(client), ...RETAGGED.map((note) => clientNotePath(client, note))]) {
     if (readNote(file) === null) continue;
     updateNote(file, '', (current) => {
@@ -146,7 +187,8 @@ export function retagClientNotes(client: string, from: string, to: string | null
         const table = parseTable(readSection(text, heading) ?? '');
         if (table) text = writeSectionTable(text, heading, { headers: table.headers, rows: table.rows.map(change) });
       };
-      const column = (index: number) => (row: string[]) => row.map((cell, i) => (i === index && cell.trim() === from ? next : cell));
+      const column = (index: number) => (row: string[]) =>
+        row.map((cell, i) => (i === index && cell.trim() === from ? next : cell));
       rewrite(CORRECTIONS, column(1));
       rewrite(OLD_RULES, column(1));
       rewrite(SCOPE, ([type = '', value = '']) => {
@@ -157,7 +199,10 @@ export function retagClientNotes(client: string, from: string, to: string | null
       const members = ([key = '', value = '']: string[]) => {
         if (key.trim() !== 'Propiedades') return [key, value];
         const separator = value.includes('·') ? ' · ' : ', ';
-        const names = value.split(separator.trim()).map((item) => item.trim()).flatMap((item) => (item === from ? (to ? [to] : []) : item || []));
+        const names = value
+          .split(separator.trim())
+          .map((item) => item.trim())
+          .flatMap((item) => (item === from ? (to ? [to] : []) : item || []));
         return [key, names.join(separator)];
       };
       rewrite(COMMON, members);
@@ -166,4 +211,3 @@ export function retagClientNotes(client: string, from: string, to: string | null
     });
   }
 }
-

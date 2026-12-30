@@ -16,7 +16,12 @@ import { readRecord, updateRecord } from '../src/stape/store.js';
 const EMAIL = 'persona@example.com';
 const jwt = (email: string, verified = true) =>
   `cabecera.${Buffer.from(JSON.stringify({ upstream_claims: { email, verified_email: verified } })).toString('base64url')}.firma-secreta`;
-const tokensFor = (email: string) => ({ access_token: jwt(email), refresh_token: 'renovacion-secreta', token_type: 'Bearer', expires_in: 3600 });
+const tokensFor = (email: string) => ({
+  access_token: jwt(email),
+  refresh_token: 'renovacion-secreta',
+  token_type: 'Bearer',
+  expires_in: 3600,
+});
 
 /** Lo que hace `auth` del SDK, sin red. */
 const authorizeAs =
@@ -37,11 +42,17 @@ const authorizeAs =
     await provider.saveTokens({ ...tokensFor(email), access_token: accessToken });
     return 'AUTHORIZED';
   };
-const answering = (email: string): StapeCall => async () => ({ email });
+const answering =
+  (email: string): StapeCall =>
+  async () => ({ email });
 
 type Connections = ReturnType<typeof createConnections>;
 const opened: Connections[] = [];
-function connectionsAs(email = EMAIL, call: StapeCall = answering(email), authorize: Authorize = authorizeAs(email)): Connections {
+function connectionsAs(
+  email = EMAIL,
+  call: StapeCall = answering(email),
+  authorize: Authorize = authorizeAs(email)
+): Connections {
   const connections = createConnections(authorize, call);
   opened.push(connections);
   return connections;
@@ -53,14 +64,24 @@ afterEach(() => {
 async function start(connections: Connections, server: 'gtm' | 'ga4' = 'gtm') {
   const attempt = await connections.begin(server);
   const url = new URL(attempt.authorizationUrl);
-  const callback = (query: Record<string, string>) => `${url.searchParams.get('redirect_uri')}?${new URLSearchParams(query)}`;
-  return { ...attempt, state: url.searchParams.get('state')!, redirect: url.searchParams.get('redirect_uri')!, callback };
+  const callback = (query: Record<string, string>) =>
+    `${url.searchParams.get('redirect_uri')}?${new URLSearchParams(query)}`;
+  return {
+    ...attempt,
+    state: url.searchParams.get('state')!,
+    redirect: url.searchParams.get('redirect_uri')!,
+    callback,
+  };
 }
 describe('cambio de cuenta', () => {
   it('lo leído con la cuenta anterior no queda como si fuera de la nueva', async () => {
     await connect(connectionsAs());
     await updateRecord((record) => {
-      record.snapshot = { syncedAt: '2026-01-01T00:00:00Z', gtm: [{ accountId: '1', name: 'Anterior', containers: [] }], ga4: [] };
+      record.snapshot = {
+        syncedAt: '2026-01-01T00:00:00Z',
+        gtm: [{ accountId: '1', name: 'Anterior', containers: [] }],
+        ga4: [],
+      };
     });
     await connect(connectionsAs('otra@example.com'));
     expect((await readRecord()).snapshot?.gtm).toEqual([]);
@@ -101,9 +122,13 @@ describe('receptor de la autorización', () => {
     const { redirect } = await start(connectionsAs());
     const { hostname, port } = new URL(redirect);
     expect(hostname).toBe('127.0.0.1');
-    const others = Object.values(networkInterfaces()).flat().filter((item) => item && item.family === 'IPv4' && !item.internal);
+    const others = Object.values(networkInterfaces())
+      .flat()
+      .filter((item) => item && item.family === 'IPv4' && !item.internal);
     for (const other of others) {
-      await expect(fetch(`http://${other!.address}:${port}/`, { signal: AbortSignal.timeout(1_500) })).rejects.toThrow();
+      await expect(
+        fetch(`http://${other!.address}:${port}/`, { signal: AbortSignal.timeout(1_500) })
+      ).rejects.toThrow();
     }
   });
 
@@ -129,7 +154,9 @@ describe('receptor de la autorización', () => {
       return authorize(provider, options);
     });
     const { state, callback, completed } = await start(connections);
-    const statuses = await Promise.all(['uno', 'dos'].map(async (code) => (await fetch(callback({ state, code }))).status));
+    const statuses = await Promise.all(
+      ['uno', 'dos'].map(async (code) => (await fetch(callback({ state, code }))).status)
+    );
     expect(statuses.sort()).toEqual([200, 400]);
     await completed;
     expect(calls).toHaveBeenCalledTimes(1);
@@ -201,7 +228,9 @@ describe('intentos de conexión', () => {
 
   it('se registra de nuevo cuando cambia el puerto', async () => {
     await updateRecord((record) => {
-      record.gtm = { clientInformation: { client_id: 'anterior', redirect_uris: ['http://127.0.0.1:1/google/callback'] } };
+      record.gtm = {
+        clientInformation: { client_id: 'anterior', redirect_uris: ['http://127.0.0.1:1/google/callback'] },
+      };
     });
     const { redirect } = await start(connectionsAs());
     expect((await readRecord()).gtm?.clientInformation).toEqual({ client_id: 'cliente', redirect_uris: [redirect] });
@@ -217,7 +246,8 @@ describe('intentos de conexión', () => {
 
   it('usa PKCE con S256 y registro público contra el flujo real del SDK', async () => {
     const requests: Array<{ url: string; body: string }> = [];
-    const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
+    const json = (value: unknown, status = 200) =>
+      new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
     const realFetch = globalThis.fetch;
     vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
@@ -248,11 +278,16 @@ describe('intentos de conexión', () => {
       expect(url.searchParams.get('state')).toMatch(/^[\w-]{43}$/);
       const verifier = (await readRecord()).gtm!.codeVerifier!;
       expect(attempt.authorizationUrl).not.toContain(verifier);
-      expect((await fetch(`${url.searchParams.get('redirect_uri')}?state=${url.searchParams.get('state')}&code=codigo`)).status).toBe(200);
+      expect(
+        (await fetch(`${url.searchParams.get('redirect_uri')}?state=${url.searchParams.get('state')}&code=codigo`))
+          .status
+      ).toBe(200);
       await expect(attempt.completed).resolves.toEqual({ email: EMAIL });
       const exchange = new URLSearchParams(requests.find((item) => item.url.endsWith('/token'))!.body);
       expect(exchange.get('code_verifier')).toBe(verifier);
-      expect(JSON.parse(requests.find((item) => item.url.endsWith('/register'))!.body)).toMatchObject({ token_endpoint_auth_method: 'none' });
+      expect(JSON.parse(requests.find((item) => item.url.endsWith('/register'))!.body)).toMatchObject({
+        token_endpoint_auth_method: 'none',
+      });
       // El verificador es de un solo uso.
       expect((await readRecord()).gtm!.codeVerifier).toBeUndefined();
     } finally {
@@ -274,22 +309,27 @@ describe('cuentas de Google', () => {
     ['gtm', async () => ({}), jwt(EMAIL), /No se pudo comprobar/],
     ['gtm', async () => Promise.reject(new Error('sin red')), jwt(EMAIL), /sin red/],
     ['ga4', async () => ({}), 'opaco', /No se pudo comprobar/],
-  ] as Array<['gtm' | 'ga4', StapeCall, string, RegExp]>)('descarta el acceso de %s si no se sabe de quién es', async (server, call, accessToken, message) => {
-    const connections = connectionsAs(EMAIL, call, authorizeAs(EMAIL, accessToken));
-    const { state, callback, completed } = await start(connections, server);
-    const rejected = expect(completed).rejects.toThrow(message);
-    expect((await fetch(callback({ state, code: 'codigo' }))).status).toBe(400);
-    await rejected;
-    expect((await readRecord())[server]).toBeUndefined();
-    expect((await connections.status())[server].state).toBe('disconnected');
-  });
+  ] as Array<['gtm' | 'ga4', StapeCall, string, RegExp]>)(
+    'descarta el acceso de %s si no se sabe de quién es',
+    async (server, call, accessToken, message) => {
+      const connections = connectionsAs(EMAIL, call, authorizeAs(EMAIL, accessToken));
+      const { state, callback, completed } = await start(connections, server);
+      const rejected = expect(completed).rejects.toThrow(message);
+      expect((await fetch(callback({ state, code: 'codigo' }))).status).toBe(400);
+      await rejected;
+      expect((await readRecord())[server]).toBeUndefined();
+      expect((await connections.status())[server].state).toBe('disconnected');
+    }
+  );
 
   it('con cuentas distintas detiene lo que combina las dos', async () => {
     const connections = connectionsAs();
     await connect(connections, 'gtm');
     await expect(connections.requireSameAccount()).rejects.toMatchObject({ code: 'GA4_PERMISSION_DENIED' });
     await connect(connectionsAs('otra@example.com'), 'ga4');
-    await expect(connections.requireSameAccount()).rejects.toThrow(/persona@example\.com y Analytics usa otra@example\.com/);
+    await expect(connections.requireSameAccount()).rejects.toThrow(
+      /persona@example\.com y Analytics usa otra@example\.com/
+    );
     await connect(connectionsAs('PERSONA@example.com'), 'ga4');
     await expect(connections.requireSameAccount()).resolves.toBeUndefined();
   });
@@ -347,14 +387,17 @@ describe('almacenamiento', () => {
 
   it('ningún archivo ni registro lleva el acceso, la renovación, el verificador o el correo en claro', async () => {
     const written: string[] = [];
-    const spies = [process.stdout, process.stderr].map((stream) => vi.spyOn(stream, 'write').mockImplementation((text) => (written.push(String(text)), true)));
+    const spies = [process.stdout, process.stderr].map((stream) =>
+      vi.spyOn(stream, 'write').mockImplementation((text) => (written.push(String(text)), true))
+    );
     const connections = connectionsAs();
     const { state } = await start(connections);
     const during = everyFile();
     await connect(connections);
     for (const spy of spies) spy.mockRestore();
     for (const text of [during, everyFile(), written.join('')]) {
-      for (const secret of [jwt(EMAIL), 'renovacion-secreta', 'verificador-secreto', EMAIL, state]) expect(text).not.toContain(secret);
+      for (const secret of [jwt(EMAIL), 'renovacion-secreta', 'verificador-secreto', EMAIL, state])
+        expect(text).not.toContain(secret);
     }
     expect((await readRecord()).gtm?.tokens?.refresh_token).toBe('renovacion-secreta');
   });
@@ -374,7 +417,10 @@ describe('almacenamiento', () => {
     altered[0]! ^= 1;
     writeFileSync(dataPath('google.enc'), [iv, tag, altered.toString('base64')].join(':'));
     await expect(readRecord()).rejects.toMatchObject({ code: 'CREDENTIALS_UNREADABLE' });
-    expect(await connections.status()).toEqual({ gtm: { state: 'reconnect', email: null }, ga4: { state: 'reconnect', email: null } });
+    expect(await connections.status()).toEqual({
+      gtm: { state: 'reconnect', email: null },
+      ga4: { state: 'reconnect', email: null },
+    });
 
     const { completed } = await connect(connections);
     await expect(completed).resolves.toEqual({ email: EMAIL });
@@ -390,7 +436,8 @@ describe('almacenamiento', () => {
     const mark = Buffer.from('nueva');
     setKeyProtectorForTests({
       protect: async (secret) => Buffer.concat([mark, secret]),
-      unprotect: async (secret) => (secret.subarray(0, mark.length).equals(mark) ? secret.subarray(mark.length) : Buffer.alloc(3)),
+      unprotect: async (secret) =>
+        secret.subarray(0, mark.length).equals(mark) ? secret.subarray(mark.length) : Buffer.alloc(3),
     });
     expect((await connections.status()).gtm.state).toBe('reconnect');
     const { completed } = await connect(connections);
@@ -400,5 +447,7 @@ describe('almacenamiento', () => {
 });
 
 it('sin verificador guardado no se intercambia el código', async () => {
-  await expect(new StoredOAuthProvider('gtm', 'http://127.0.0.1:1/google/callback').codeVerifier()).rejects.toThrow(/venció/);
+  await expect(new StoredOAuthProvider('gtm', 'http://127.0.0.1:1/google/callback').codeVerifier()).rejects.toThrow(
+    /venció/
+  );
 });

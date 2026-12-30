@@ -2,9 +2,9 @@
 
 ## Roles
 
-| Rol | Qué hace | Qué va ahí |
-|---|---|---|
-| Constructor (`builder`) | Detecta las acciones del sitio | El SDK y los eventos |
+| Rol                       | Qué hace                            | Qué va ahí                         |
+| ------------------------- | ----------------------------------- | ---------------------------------- |
+| Constructor (`builder`)   | Detecta las acciones del sitio      | El SDK y los eventos               |
 | Distribuidor (`tracking`) | Envía los eventos a las plataformas | Los tags de GA4, Ads, Meta y demás |
 
 - Una propiedad puede tener los dos, uno o ninguno. Con ninguno, solo se consulta.
@@ -34,7 +34,7 @@ Si usa uno propio, no cambies ese SDK ni el código de su sitio:
 Lo que carga GTM:
 
 | Estado | Qué hacer |
-|---|---|
+| --- | --- |
 | `missing` | Si eligió el del plugin, instalar con `gtm_ensure_tracking_sdk_installed`, que abre un diálogo |
 | `current` | Nada |
 | `other-version` | Mencionar en una línea la versión nueva; actualizar con `gtm_update_tracking_sdk` si lo pide |

@@ -106,8 +106,12 @@ export function classifyContainerContent(tags: tagmanager_v2.Schema$Tag[]): Cont
   }
   const reasons: string[] = [];
   if (sdk) reasons.push('Tiene el SDK de tracking instalado.');
-  if (builderSignals - (sdk ? 1 : 0) > 0) reasons.push(`${builderSignals - (sdk ? 1 : 0)} tag(s) Custom HTML que arman eventos.`);
-  if (trackingSignals > 0) reasons.push(`${trackingSignals} tag(s) de plataformas (${[...platformTypes].slice(0, 5).join(', ') || 'Custom HTML de proveedores'}).`);
+  if (builderSignals - (sdk ? 1 : 0) > 0)
+    reasons.push(`${builderSignals - (sdk ? 1 : 0)} tag(s) Custom HTML que arman eventos.`);
+  if (trackingSignals > 0)
+    reasons.push(
+      `${trackingSignals} tag(s) de plataformas (${[...platformTypes].slice(0, 5).join(', ') || 'Custom HTML de proveedores'}).`
+    );
   if (builderSignals === 0 && trackingSignals === 0) reasons.push('No tiene tags que indiquen qué hace.');
   return { builderSignals, trackingSignals, reasons };
 }
@@ -234,7 +238,8 @@ export async function detectContainerRoles(
   const connections = await listPlatformConnections(client);
   const platformKeys = new Map<string, { platform: string; platformId: string }>();
   for (const page of okPages) {
-    for (const item of page.platforms ?? []) platformKeys.set(`${item.platform}:${item.id}`, { platform: item.platform, platformId: item.id });
+    for (const item of page.platforms ?? [])
+      platformKeys.set(`${item.platform}:${item.id}`, { platform: item.platform, platformId: item.id });
   }
   const platforms: DetectedPlatform[] = [...platformKeys.values()].map(({ platform, platformId }) => {
     const loadsOn = okPages
@@ -257,14 +262,20 @@ export async function detectContainerRoles(
     for (const path of detected.loadsOn) {
       const page = okPages.find((candidate) => candidate.path === path)!;
       const loaded = containers.filter((container) => page.containerIds.includes(container.containerPublicId));
-      const others = loaded.filter((container) => !container.propertyAlias || !managedAliases.has(container.propertyAlias));
-      const unmanaged = others.filter((container) => !container.managed).map((container) => container.containerPublicId);
+      const others = loaded.filter(
+        (container) => !container.propertyAlias || !managedAliases.has(container.propertyAlias)
+      );
+      const unmanaged = others
+        .filter((container) => !container.managed)
+        .map((container) => container.containerPublicId);
       if (unmanaged.length > 0) {
         warnings.push(
           `En ${path} también carga ${unmanaged.join(', ')}, que GTM Tracking Agent no gestiona. Si también envía a ${detected.platformId}, el mismo evento puede contarse dos veces.`
         );
       }
-      const managedHere = loaded.filter((container) => container.propertyAlias && managedAliases.has(container.propertyAlias));
+      const managedHere = loaded.filter(
+        (container) => container.propertyAlias && managedAliases.has(container.propertyAlias)
+      );
       if (managedHere.length > 1) {
         warnings.push(
           `En ${path}, ${managedHere.map((container) => container.propertyAlias).join(' y ')} envían a ${detected.platformId}. Si los dos envían el mismo evento, se cuenta dos veces.`
@@ -273,7 +284,8 @@ export async function detectContainerRoles(
     }
   }
 
-  if (okPages.length > 0 && ids.length === 0) warnings.push('No cargó ningún contenedor de Tag Manager en las páginas revisadas.');
+  if (okPages.length > 0 && ids.length === 0)
+    warnings.push('No cargó ningún contenedor de Tag Manager en las páginas revisadas.');
   for (const property of properties) {
     const record = roleByAlias.get(property.alias);
     if (record?.scope.host !== host || !property.containerPublicId) continue;

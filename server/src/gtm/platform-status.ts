@@ -52,7 +52,13 @@ export interface PlatformStatus {
    * la misma plataforma, cada uno para una parte del sitio.
    */
   connections: Array<{ id: string; alias: string | null; platformId: string | null; scope: ContainerScope | null }>;
-  template: { needed: boolean; detectable: boolean; installed: boolean; templateId: string | null; gallerySha: string | null };
+  template: {
+    needed: boolean;
+    detectable: boolean;
+    installed: boolean;
+    templateId: string | null;
+    gallerySha: string | null;
+  };
   base: { nameHint: string; tagId: string | null; inLive: boolean } | null;
 }
 
@@ -65,13 +71,18 @@ const ID_PREFIX: Record<string, string> = {
 
 function detectBaseTag(
   spec: PlatformSpec,
-  tags: Array<{ tagId?: string | null; name?: string | null; type?: string | null; parameter?: Array<{ key?: string | null; value?: string | null }> | null }>,
+  tags: Array<{
+    tagId?: string | null;
+    name?: string | null;
+    type?: string | null;
+    parameter?: Array<{ key?: string | null; value?: string | null }> | null;
+  }>,
   /**
    * Type real de la plantilla de la base (solo cuando la base tiene su PROPIA
    * plantilla de galería, ej. TikTok). Permite reconocerla aunque la renombren.
    */
   galleryBaseType?: string | null
-): { tagId: string; } | null {
+): { tagId: string } | null {
   const base = spec.base;
   if (!base) return null;
   const expectedName = base.nameHint;
@@ -95,10 +106,7 @@ function detectBaseTag(
   return null;
 }
 
-export async function getPlatformsStatus(
-  propertyAlias: string,
-  workspaceId: string
-): Promise<PlatformStatus[]> {
+export async function getPlatformsStatus(propertyAlias: string, workspaceId: string): Promise<PlatformStatus[]> {
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
   const [tags, triggers, templates, liveVersion, consents] = await Promise.all([
@@ -108,7 +116,9 @@ export async function getPlatformsStatus(
     client.getLiveVersion(property).catch(() => null),
     getPlatformConsents(propertyAlias),
   ]);
-  const liveTagIds = new Set((liveVersion?.tag ?? []).filter((tag) => tag.paused !== true).map((tag) => tag.tagId ?? ''));
+  const liveTagIds = new Set(
+    (liveVersion?.tag ?? []).filter((tag) => tag.paused !== true).map((tag) => tag.tagId ?? '')
+  );
 
   const statuses: PlatformStatus[] = [];
   for (const spec of PLATFORM_CATALOG) {
@@ -139,18 +149,15 @@ export async function getPlatformsStatus(
     const shouldDetectTemplate = templateNeeded && (!needsConsent || granted);
     const eventTemplate =
       shouldDetectTemplate && eventRef
-        ? await detectTemplate(
-            propertyAlias,
-            workspaceId,
-            { ...eventRef, galleryTemplateId: storedGalleryTemplateId }
-          )
+        ? await detectTemplate(propertyAlias, workspaceId, { ...eventRef, galleryTemplateId: storedGalleryTemplateId })
         : null;
     const baseTemplate =
       shouldDetectTemplate && baseOwnTemplate && baseRef
         ? await detectTemplate(propertyAlias, workspaceId, baseRef)
         : eventTemplate;
     // Todas las plantillas que la plataforma necesita tienen que estar.
-    const templatesInstalled = shouldDetectTemplate && eventTemplate !== null && (!baseOwnTemplate || baseTemplate !== null);
+    const templatesInstalled =
+      shouldDetectTemplate && eventTemplate !== null && (!baseOwnTemplate || baseTemplate !== null);
 
     // La base de galería con plantilla propia se reconoce por su type
     // (`cvt_<galleryTemplateId>`), no solo por el nombre.
@@ -162,7 +169,13 @@ export async function getPlatformsStatus(
     const baseTag =
       detectBaseTag(spec, tags, galleryBaseType) ??
       // Con otro nombre sigue siendo la base: sin esto se propondría duplicarla.
-      tags.filter((tag) => isBaseTag(tag, { onPageLoad: firesOnPageLoad(tag, triggers), isKnown: true }) && accountField(tag, templates)?.[0] === spec.id).map((tag) => ({ tagId: tag.tagId ?? '' }))[0] ??
+      tags
+        .filter(
+          (tag) =>
+            isBaseTag(tag, { onPageLoad: firesOnPageLoad(tag, triggers), isKnown: true }) &&
+            accountField(tag, templates)?.[0] === spec.id
+        )
+        .map((tag) => ({ tagId: tag.tagId ?? '' }))[0] ??
       null;
     const inLive = baseTag ? liveTagIds.has(baseTag.tagId) : false;
 

@@ -17,9 +17,39 @@
  *   el propio import (`galleryReference`).
  */
 
-export { type PlatformQualityParam, type PlatformQualitySpec, PLATFORM_QUALITY_PARAMS, buildPlatformQuestionGuide } from './platform-catalog/quality.js';
+export {
+  type PlatformQualityParam,
+  type PlatformQualitySpec,
+  PLATFORM_QUALITY_PARAMS,
+  buildPlatformQuestionGuide,
+} from './platform-catalog/quality.js';
 export { PLATFORM_NATIVE_EVENTS } from './platform-catalog/native-events.js';
 export { type PlatformInputKey, type PlatformInput, PLATFORM_INPUTS } from './platform-catalog/inputs.js';
-export { type EventNaming, type PlatformNaming, PLATFORM_NAMING, toSnakeCaseEventName, toPascalCaseEventName, toPlatformEventName, type EventNameMode, PLATFORM_EVENT_NAME_MODE, buildCustomEventVariableName, describeEventNameMode } from './platform-catalog/naming.js';
-export { type PlatformId, type BaseRequirement, type GalleryRef, type PlatformBaseSpec, type PlatformEventSpec, type PlatformSpec, TIKTOK_BASE_GALLERY_SHA, PLATFORM_CATALOG, SUPPORTED_PLATFORMS, getPlatformSpec, platformNeedsGalleryTemplate, galleryTemplateTagType, galleryRefFor, baseHasOwnGalleryTemplate } from './platform-catalog/catalog.js';
-
+export {
+  type EventNaming,
+  type PlatformNaming,
+  PLATFORM_NAMING,
+  toSnakeCaseEventName,
+  toPascalCaseEventName,
+  toPlatformEventName,
+  type EventNameMode,
+  PLATFORM_EVENT_NAME_MODE,
+  buildCustomEventVariableName,
+  describeEventNameMode,
+} from './platform-catalog/naming.js';
+export {
+  type PlatformId,
+  type BaseRequirement,
+  type GalleryRef,
+  type PlatformBaseSpec,
+  type PlatformEventSpec,
+  type PlatformSpec,
+  TIKTOK_BASE_GALLERY_SHA,
+  PLATFORM_CATALOG,
+  SUPPORTED_PLATFORMS,
+  getPlatformSpec,
+  platformNeedsGalleryTemplate,
+  galleryTemplateTagType,
+  galleryRefFor,
+  baseHasOwnGalleryTemplate,
+} from './platform-catalog/catalog.js';

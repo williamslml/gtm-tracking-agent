@@ -12,7 +12,21 @@ import { localServer, REAL_BROWSER_TIMEOUT_MS, sharedBrowser, type LocalServer }
 
 vi.setConfig({ testTimeout: REAL_BROWSER_TIMEOUT_MS, hookTimeout: REAL_BROWSER_TIMEOUT_MS });
 
-const SECRETS = ['SECRETO_ENVIADO', 'SECRETO_QUERY', 'SECRETO_CABECERA', 'SECRETO_COOKIE', 'SECRETO_STORAGE', 'SECRETO_RECIBIDO', 'SECRETO_ANIDADO', 'ana@ejemplo.com', '45879632', 'Ana', 'Quispe', 'SECRETO_FORM', 'SECRETO_TEXTO'];
+const SECRETS = [
+  'SECRETO_ENVIADO',
+  'SECRETO_QUERY',
+  'SECRETO_CABECERA',
+  'SECRETO_COOKIE',
+  'SECRETO_STORAGE',
+  'SECRETO_RECIBIDO',
+  'SECRETO_ANIDADO',
+  'ana@ejemplo.com',
+  '45879632',
+  'Ana',
+  'Quispe',
+  'SECRETO_FORM',
+  'SECRETO_TEXTO',
+];
 
 const PAGE = `<!doctype html><html><body><script>
   localStorage.setItem('session', 'SECRETO_STORAGE'); document.cookie = 'sid=SECRETO_COOKIE';
@@ -37,8 +51,12 @@ const shared = sharedBrowser();
 let site: LocalServer;
 beforeAll(async () => {
   site = await localServer((request, response) => {
-    if (request.url === '/api/texto') return void response.writeHead(200, { 'content-type': 'text/plain' }).end('SECRETO_TEXTO');
-    if (request.url?.startsWith('/api/')) return void response.writeHead(200, { 'content-type': 'application/json', 'set-cookie': 'k=SECRETO_COOKIE' }).end(RESPONSE);
+    if (request.url === '/api/texto')
+      return void response.writeHead(200, { 'content-type': 'text/plain' }).end('SECRETO_TEXTO');
+    if (request.url?.startsWith('/api/'))
+      return void response
+        .writeHead(200, { 'content-type': 'application/json', 'set-cookie': 'k=SECRETO_COOKIE' })
+        .end(RESPONSE);
     response.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
   });
 });
@@ -52,7 +70,10 @@ it('el resultado trae clave y tipo, y el valor solo del resultado', async () => 
   const text = JSON.stringify(seen);
   for (const secret of SECRETS) expect(text).not.toContain(secret);
   const order = seen.requests.find((item) => item.url.endsWith('/api/pedidos/:id'))!;
-  expect(order.sent).toEqual([{ key: 'status', type: 'texto' }, { key: 'nombre', type: 'texto' }]);
+  expect(order.sent).toEqual([
+    { key: 'status', type: 'texto' },
+    { key: 'nombre', type: 'texto' },
+  ]);
   expect(order.received).toContainEqual({ key: 'success', type: 'sí o no', value: false });
   expect(order.received!.find((field) => field.key === 'message')!.value).toMatch(/no tiene saldo/);
   expect(seen.requests.find((item) => item.url.endsWith('/api/form'))!.sent).toEqual([{ key: 'clave', type: 'texto' }]);

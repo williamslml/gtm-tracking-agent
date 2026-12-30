@@ -6,12 +6,18 @@ const api = readFileSync(new URL('../../docs/API.md', import.meta.url), 'utf8');
 const LETTER = { read: 'L', local: 'P', write: 'G', delete: 'B' } as const;
 const byName = <T extends { name: string }>(rows: T[]) => rows.sort((a, b) => a.name.localeCompare(b.name));
 
-const documented = [...api.matchAll(/^\| `((?:gtm|browser)_\w+)\(([^)]*)\)` \| ([LPGB])( D)? \|/gm)].map(([, name, parameters, type, dialog]) => ({
-  name: name!,
-  parameters: parameters!.split(',').map((item) => item.trim()).filter(Boolean).sort(),
-  type,
-  dialog: Boolean(dialog),
-}));
+const documented = [...api.matchAll(/^\| `((?:gtm|browser)_\w+)\(([^)]*)\)` \| ([LPGB])( D)? \|/gm)].map(
+  ([, name, parameters, type, dialog]) => ({
+    name: name!,
+    parameters: parameters!
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .sort(),
+    type,
+    dialog: Boolean(dialog),
+  })
+);
 
 /** Herramientas cuyo código abre un diálogo. */
 const withDialog = new Set(
@@ -38,7 +44,10 @@ describe('contrato de las herramientas', () => {
   });
 
   it('publicar tiene una sola herramienta, con diálogo, y no hay otra para revertir', () => {
-    expect(tools.map((tool) => tool.name).filter((name) => /publish(?!ed)|rollback|set_latest/.test(name))).toEqual(['gtm_explain_rollback', 'gtm_publish_version']);
+    expect(tools.map((tool) => tool.name).filter((name) => /publish(?!ed)|rollback|set_latest/.test(name))).toEqual([
+      'gtm_explain_rollback',
+      'gtm_publish_version',
+    ]);
     expect(withDialog.has('gtm_publish_version')).toBe(true);
   });
 

@@ -270,7 +270,12 @@ function params(valor: unknown): Record<string, string> {
   return salida;
 }
 
-function hit(platform: TrackingPlatform, accountId: string | null, event: string | null, parametros: Record<string, string>): TrackingHit {
+function hit(
+  platform: TrackingPlatform,
+  accountId: string | null,
+  event: string | null,
+  parametros: Record<string, string>
+): TrackingHit {
   return {
     platform,
     label: ETIQUETAS[platform] ?? platform,
@@ -344,7 +349,9 @@ export function analyzeJsCalls(calls: readonly QaJsCall[]): TrackingHit[] {
         if (!nombre) break;
         // El pixel renombra `Purchase` a `CompletePayment` (mismo criterio que
         // `tracking/providers/tiktok.ts`).
-        hits.push(hit('tiktok', pixelTikTok, nombre === 'Purchase' ? 'CompletePayment' : nombre, params(args[base + 1])));
+        hits.push(
+          hit('tiktok', pixelTikTok, nombre === 'Purchase' ? 'CompletePayment' : nombre, params(args[base + 1]))
+        );
         break;
       }
       case 'uetq': {
@@ -371,7 +378,8 @@ export function analyzeJsCalls(calls: readonly QaJsCall[]): TrackingHit[] {
           }
           if (primero === 'set') {
             const objeto = (item as unknown[])[1];
-            tagBing = texto(objeto && typeof objeto === 'object' ? (objeto as Record<string, unknown>).ti : null) ?? tagBing;
+            tagBing =
+              texto(objeto && typeof objeto === 'object' ? (objeto as Record<string, unknown>).ti : null) ?? tagBing;
             continue;
           }
           if (primero === 'event') {

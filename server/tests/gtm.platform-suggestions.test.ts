@@ -20,7 +20,16 @@ describe('suggestPlatforms', () => {
   });
 
   it('reconoce Bing y las plantillas de la galería por su propio campo', () => {
-    const templates = [{ templateId: '9', galleryReference: { owner: 'facebook', repository: 'GoogleTagManager-WebTemplate-For-FacebookPixel', galleryTemplateId: 'ABC12' } }];
+    const templates = [
+      {
+        templateId: '9',
+        galleryReference: {
+          owner: 'facebook',
+          repository: 'GoogleTagManager-WebTemplate-For-FacebookPixel',
+          galleryTemplateId: 'ABC12',
+        },
+      },
+    ];
     const tags = [
       { name: 'UET', type: 'baut', parameter: [{ key: 'tagId', value: '900001' }] },
       { name: 'Meta', type: 'cvt_ABC12', parameter: [{ key: 'pixelId', value: '900000000000001' }] },

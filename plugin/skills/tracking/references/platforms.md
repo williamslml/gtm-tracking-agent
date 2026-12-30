@@ -10,14 +10,14 @@ Base, datos y nombres de cada una están en [generated/platforms.md](generated/p
 
 Puede haber varias conexiones de la misma plataforma, cada una con su alias. Si no queda claro a cuál va el evento, pregunta por el alias.
 
-| Estado | Qué hacer |
-|---|---|
-| `no-consent` | Falta conectarla con `gtm_connect_platform` |
-| `template-missing` | La plantilla se instala con `gtm_ensure_template_installed`, o sola al crear el tag |
-| `not-installed` | Falta el tag base |
-| `paused` | La base existe, pero está en pausa. Reactívala, no crees otra |
-| `installed-not-published` | La base está en el workspace y sale con la próxima versión |
-| `installed` | Lista |
+| Estado                    | Qué hacer                                                                           |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| `no-consent`              | Falta conectarla con `gtm_connect_platform`                                         |
+| `template-missing`        | La plantilla se instala con `gtm_ensure_template_installed`, o sola al crear el tag |
+| `not-installed`           | Falta el tag base                                                                   |
+| `paused`                  | La base existe, pero está en pausa. Reactívala, no crees otra                       |
+| `installed-not-published` | La base está en el workspace y sale con la próxima versión                          |
+| `installed`               | Lista                                                                               |
 
 ## Tag base
 
@@ -41,7 +41,7 @@ Algunos datos existen solo en la cuenta publicitaria, como la etiqueta de conver
 ## Campos de los tags sin plantilla
 
 | Tag | Obligatorios | Opcionales |
-|---|---|---|
+| --- | --- | --- |
 | GA4, `gaawe` | `eventName`, `measurementIdOverride` (`G-`) | `eventParameters`, `sendEcommerceData` |
 | Google Ads, `awct` | `conversionId` (solo números, sin `AW-`), `conversionLabel` | `conversionValue`, `orderId` |
 | Floodlight, `flc` o `fls` | `advertiserId`, `groupTag`, `activityTag` | `customVariable`; en ventas, valor y orden |

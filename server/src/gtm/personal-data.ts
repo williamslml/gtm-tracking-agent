@@ -35,7 +35,8 @@ const KINDS: Kind[] = [
 ];
 
 /** Con una de estas el campo describe el dato (su id, tipo o estado), no lo contiene. */
-const ABOUT = /^(id|ids|tipo|type|status|estado|price|precio|path|ruta|route|url|count|total|enabled|opt|optin|verified|valid|category|categoria|model|modelo|format|formato|length|method|selector|domain|version)$/;
+const ABOUT =
+  /^(id|ids|tipo|type|status|estado|price|precio|path|ruta|route|url|count|total|enabled|opt|optin|verified|valid|category|categoria|model|modelo|format|formato|length|method|selector|domain|version)$/;
 /** Palabras que solo dicen de quién es. */
 const OWNER = /^(user|customer|client|cliente|usuario|contacto|titular|numero|number)$/;
 
@@ -52,7 +53,9 @@ function kindOf(name: string): Kind | undefined {
   const joined = (list: string[]) => list.slice(1).map((part, index) => `${list[index]}${part}`);
   // También sin las palabras de en medio: `nombre_cliente_completo`.
   const words = [...parts, ...joined(parts), ...joined(own)];
-  return KINDS.find((kind) => words.some((word) => kind.words.test(word)) || (own.length === 1 && kind.whole?.test(own[0]!)));
+  return KINDS.find(
+    (kind) => words.some((word) => kind.words.test(word)) || (own.length === 1 && kind.whole?.test(own[0]!))
+  );
 }
 
 /** ¿El nombre del campo dice que guarda un dato de una persona? */
@@ -72,7 +75,10 @@ function sdkPairs(node: unknown): Pair[] {
   if (Array.isArray(node)) return node.flatMap(sdkPairs);
   if (typeof node !== 'object' || node === null) return [];
   const { key, source, value } = node as Record<string, unknown>;
-  const own: Pair[] = source === 'fixed' && (typeof value === 'string' || typeof value === 'number') ? [[String(key ?? ''), String(value)]] : [];
+  const own: Pair[] =
+    source === 'fixed' && (typeof value === 'string' || typeof value === 'number')
+      ? [[String(key ?? ''), String(value)]]
+      : [];
   return [...own, ...Object.values(node).flatMap(sdkPairs)];
 }
 
@@ -80,7 +86,8 @@ function sdkPairs(node: unknown): Pair[] {
 function parameterPairs(parameters: tagmanager_v2.Schema$Parameter[]): Pair[] {
   return parameters.flatMap((item): Pair[] => {
     const row = item.map ? rowName(item) : undefined;
-    if (row) return [[row, item.map!.find((entry) => entry.key === 'value' || entry.key === 'parameterValue')?.value ?? '']];
+    if (row)
+      return [[row, item.map!.find((entry) => entry.key === 'value' || entry.key === 'parameterValue')?.value ?? '']];
     if (item.key === 'html') return [];
     return [[item.key ?? '', item.value ?? ''], ...parameterPairs([...(item.list ?? []), ...(item.map ?? [])])];
   });
@@ -88,6 +95,9 @@ function parameterPairs(parameters: tagmanager_v2.Schema$Parameter[]): Pair[] {
 
 /** Los campos de un tag que tienen un dato personal escrito como valor fijo. Nunca devuelve el valor. */
 export function fixedPersonalData(tag: tagmanager_v2.Schema$Tag): string[] {
-  const pairs = [...parameterPairs(tag.parameter ?? []), ...readSdkEvents(tag).flatMap((event) => sdkPairs(event.config))];
+  const pairs = [
+    ...parameterPairs(tag.parameter ?? []),
+    ...readSdkEvents(tag).flatMap((event) => sdkPairs(event.config)),
+  ];
   return [...new Set(pairs.filter(([field, value]) => isPersonal(field, value)).map(([field]) => field))];
 }

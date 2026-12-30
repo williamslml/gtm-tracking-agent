@@ -43,9 +43,9 @@ describe('findUnmanagedAgentEntities', () => {
 
   it('un tag dentro de la carpeta GTM Tracking Agent pero sin registrar en las gestionadas aparece como descubierto', async () => {
     const client = fakeClient({
-      listTags: vi.fn().mockResolvedValue([
-        { tagId: 'tag-nuevo', name: 'Creado a mano', parentFolderId: GTM_AGENT_FOLDER.folderId },
-      ]),
+      listTags: vi
+        .fn()
+        .mockResolvedValue([{ tagId: 'tag-nuevo', name: 'Creado a mano', parentFolderId: GTM_AGENT_FOLDER.folderId }]),
     });
     vi.mocked(getGtmClient).mockReturnValue(client as never);
 
@@ -57,9 +57,11 @@ describe('findUnmanagedAgentEntities', () => {
   it('un tag dentro de la carpeta GTM Tracking Agent pero YA gestionado no se vuelve a ofrecer', async () => {
     await recordAgentEntity(ALIAS, 'tag', 'tag-gestionado');
     const client = fakeClient({
-      listTags: vi.fn().mockResolvedValue([
-        { tagId: 'tag-gestionado', name: '[Agent] Ya gestionado', parentFolderId: GTM_AGENT_FOLDER.folderId },
-      ]),
+      listTags: vi
+        .fn()
+        .mockResolvedValue([
+          { tagId: 'tag-gestionado', name: '[Agent] Ya gestionado', parentFolderId: GTM_AGENT_FOLDER.folderId },
+        ]),
     });
     vi.mocked(getGtmClient).mockReturnValue(client as never);
 
@@ -68,9 +70,9 @@ describe('findUnmanagedAgentEntities', () => {
 
   it('un tag ajeno al agente que NO está en la carpeta GTM Tracking Agent nunca se descubre, aunque no esté gestionado', async () => {
     const client = fakeClient({
-      listTags: vi.fn().mockResolvedValue([
-        { tagId: 'tag-ajeno', name: 'De otro equipo', parentFolderId: OTHER_FOLDER.folderId },
-      ]),
+      listTags: vi
+        .fn()
+        .mockResolvedValue([{ tagId: 'tag-ajeno', name: 'De otro equipo', parentFolderId: OTHER_FOLDER.folderId }]),
     });
     vi.mocked(getGtmClient).mockReturnValue(client as never);
 
@@ -118,7 +120,11 @@ describe('cleanupDeletedManagedEntities', () => {
     const removedCount = await cleanupDeletedManagedEntities(alias, WORKSPACE_ID);
 
     expect(removedCount).toBe(0);
-    expect(readState().managedEntities.map((item) => item.gtmEntityId).sort()).toEqual(['tag-aislado', 'tpl-1']);
+    expect(
+      readState()
+        .managedEntities.map((item) => item.gtmEntityId)
+        .sort()
+    ).toEqual(['tag-aislado', 'tpl-1']);
   });
 
   it('un trigger borrado no se salva porque exista un tag con el mismo id', async () => {

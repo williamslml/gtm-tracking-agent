@@ -14,7 +14,13 @@ vi.mock('../src/gtm/credentials.js', () => ({
 const ALIAS = 'ctx-test';
 const WORKSPACE_ID = 'ws-ctx';
 
-const property = { alias: ALIAS, accountId: 'acc', containerId: 'cont', credentialsRef: 'ref', containerPublicId: 'GTM-CTX001' };
+const property = {
+  alias: ALIAS,
+  accountId: 'acc',
+  containerId: 'cont',
+  credentialsRef: 'ref',
+  containerPublicId: 'GTM-CTX001',
+};
 
 function fakeTag(tagId: string, name: string, raw: Record<string, unknown> = {}): Record<string, unknown> {
   return { tagId, name, ...raw };

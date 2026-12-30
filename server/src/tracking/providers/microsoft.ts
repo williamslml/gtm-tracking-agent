@@ -77,7 +77,9 @@ export const clarityProvider: TrackingProvider = {
     const problems: string[] = [];
     if (!hit.accountId) problems.push('El hit de Clarity no trae Project ID (ni en el path ni en parámetros)');
     if (!hit.request.url.includes('/tag/')) {
-      problems.push('Hit de Clarity fuera de `/tag/`: el endpoint de subida no está verificado con evidencia real todavía');
+      problems.push(
+        'Hit de Clarity fuera de `/tag/`: el endpoint de subida no está verificado con evidencia real todavía'
+      );
     }
     return problems;
   },

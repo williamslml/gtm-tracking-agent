@@ -11,9 +11,29 @@
  */
 
 /** Mismos triggers delegados que el SDK (`DELEGATABLE_TRIGGERS`): sin `selector` nunca pueden dispararse. */
-const DELEGATABLE_TRIGGERS = ['click', 'change', 'submit', 'pointerdown', 'form-submit', 'focusin', 'focusout', 'input', 'keydown', 'mouseover', 'copy', 'paste'];
+const DELEGATABLE_TRIGGERS = [
+  'click',
+  'change',
+  'submit',
+  'pointerdown',
+  'form-submit',
+  'focusin',
+  'focusout',
+  'input',
+  'keydown',
+  'mouseover',
+  'copy',
+  'paste',
+];
 /** Señales que observan un elemento: también lo necesitan. */
-const NEEDS_SELECTOR = [...DELEGATABLE_TRIGGERS, 'element-visible', 'element-removed', 'attribute-change', 'text-change', 'visible-time'];
+const NEEDS_SELECTOR = [
+  ...DELEGATABLE_TRIGGERS,
+  'element-visible',
+  'element-removed',
+  'attribute-change',
+  'text-change',
+  'visible-time',
+];
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== '';

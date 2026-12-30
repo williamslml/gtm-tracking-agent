@@ -11,9 +11,16 @@ export interface MarkdownTable {
  * Un texto ajeno (del sitio, de GTM o de una nota) sin que abra enlaces, imágenes ni HTML. Conserva
  * los saltos de línea y aplicarlo dos veces da lo mismo, así que sirve para comparar con lo ya escrito.
  */
-export const inertText = (text: string): string => text.replace(/[^\S\n]+|[\p{Cc}\p{Cf}](?<!\n)/gu, ' ').replace(/</g, '‹').replace(/>/g, '›').replace(/\]\(/g, '] (').trim();
+export const inertText = (text: string): string =>
+  text
+    .replace(/[^\S\n]+|[\p{Cc}\p{Cf}](?<!\n)/gu, ' ')
+    .replace(/</g, '‹')
+    .replace(/>/g, '›')
+    .replace(/\]\(/g, '] (')
+    .trim();
 
-const escapeCell = (value: string) => value.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>').trim();
+const escapeCell = (value: string) =>
+  value.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>').trim();
 
 function splitRow(line: string): string[] {
   const cells: string[] = [];
@@ -76,7 +83,12 @@ export function listSections(text: string): string[] {
 export function readSection(text: string, heading: string): string | null {
   const lines = text.split(/\r?\n/);
   const range = sectionRange(lines, heading);
-  return range ? lines.slice(range[0] + 1, range[1]).join('\n').trim() : null;
+  return range
+    ? lines
+        .slice(range[0] + 1, range[1])
+        .join('\n')
+        .trim()
+    : null;
 }
 
 /** Cambia solo la tabla de la sección; conserva el texto que la persona escribió alrededor. */

@@ -5,7 +5,7 @@ Mide lo que pasa en un sitio y lo envía a la capa de datos, listo para Google T
 Es un solo archivo, sin dependencias y con licencia MIT. Funciona solo: el plugin GTM Tracking Agent lo usa, pero no hace falta para nada de esta guía.
 
 | Guía | Qué trae |
-|---|---|
+| --- | --- |
 | Esta página | Instalar, crear el primer evento, probarlo, actualizar |
 | [Configuración](CONFIGURATION.md) | Todos los campos, activadores, fuentes de datos y bloques de lógica |
 | [Ejemplos](EXAMPLES.md) | Eventos completos para copiar: clic, formulario, compra, servidor, iframe, flujos |
@@ -16,6 +16,7 @@ Es un solo archivo, sin dependencias y con licencia MIT. Funciona solo: el plugi
 Copia este código completo. Ya trae la última versión publicada, con su dirección exacta y su huella: si el archivo cambiara, el navegador no lo ejecuta.
 
 <!-- instalar:inicio -->
+
 ```html
 <!-- SDK de tracking 2.4.0 -->
 <script>
@@ -46,6 +47,7 @@ Copia este código completo. Ya trae la última versión publicada, con su direc
 })();
 </script>
 ```
+
 <!-- instalar:fin -->
 
 Ponlo en uno de estos dos lugares, nunca en los dos:
@@ -105,20 +107,20 @@ Para enviarlo a GA4 o a otra plataforma:
 - **¿Salió?** Mira `window.dataLayer` en la consola o la vista previa de GTM.
 - **¿Por qué no salió?** `window.tracker.getTrace()` devuelve las últimas decisiones del SDK, con el `id` del evento y el motivo:
 
-| `reason` | Qué pasó |
-|---|---|
-| `emitted` | Se envió |
-| `done` | Se cumplió, pero lleva `emit: false` |
-| `when` | No cumplió una condición |
-| `frequency` | Ya contó las veces que permite `frequency` |
-| `duplicate` | Es una repetición |
-| `waitFor` | El dato esperado no apareció a tiempo |
-| `step` | Avanzó un paso del flujo |
+| `reason`       | Qué pasó                                                      |
+| -------------- | ------------------------------------------------------------- |
+| `emitted`      | Se envió                                                      |
+| `done`         | Se cumplió, pero lleva `emit: false`                          |
+| `when`         | No cumplió una condición                                      |
+| `frequency`    | Ya contó las veces que permite `frequency`                    |
+| `duplicate`    | Es una repetición                                             |
+| `waitFor`      | El dato esperado no apareció a tiempo                         |
+| `step`         | Avanzó un paso del flujo                                      |
 | `step-skipped` | Ocurrió un paso posterior sin haber pasado por los anteriores |
-| `expired` | El flujo venció |
-| `invalid` | La configuración tiene un error |
+| `expired`      | El flujo venció                                               |
+| `invalid`      | La configuración tiene un error                               |
 
-  Si no hay ninguna nota de ese `id`, la señal no ocurrió: revisa el `selector` y el filtro de página.
+Si no hay ninguna nota de ese `id`, la señal no ocurrió: revisa el `selector` y el filtro de página.
 
 - **Un plazo largo.** `window.tracker.advanceTime(3600000)` adelanta una hora el reloj del SDK en esa página, para ver un vencimiento sin esperarlo.
 - **Más detalle.** Define `window.__trackerDebug = true` antes de cargar el SDK.

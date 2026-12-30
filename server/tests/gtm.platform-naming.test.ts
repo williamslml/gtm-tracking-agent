@@ -47,7 +47,9 @@ describe('PLATFORM_NATIVE_EVENTS (listas completas, con fuente)', () => {
     expect(PLATFORM_NATIVE_EVENTS.meta).toEqual(
       expect.arrayContaining(['Purchase', 'Lead', 'AddToCart', 'InitiateCheckout', 'CompleteRegistration'])
     );
-    expect(PLATFORM_NATIVE_EVENTS.tiktok).toEqual(expect.arrayContaining(['CompletePayment', 'Purchase', 'ViewContent']));
+    expect(PLATFORM_NATIVE_EVENTS.tiktok).toEqual(
+      expect.arrayContaining(['CompletePayment', 'Purchase', 'ViewContent'])
+    );
     expect(PLATFORM_NATIVE_EVENTS.ga4).toEqual(expect.arrayContaining(['purchase', 'add_to_cart', 'generate_lead']));
     expect(PLATFORM_NATIVE_EVENTS.bing).toEqual(expect.arrayContaining(['purchase', 'generate_lead', 'add_to_cart']));
   });
@@ -58,4 +60,3 @@ describe('PLATFORM_NATIVE_EVENTS (listas completas, con fuente)', () => {
     }
   });
 });
-

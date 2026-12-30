@@ -17,10 +17,7 @@ const verifiedWorkspaces = new Map<string, number>();
  * `"2"`, …), así que aceptarlos sin verificar dejaría leer y **modificar** los pendientes de otra
  * propiedad. El atajo contra `activeWorkspaceId` evita la llamada a GTM en el caso normal.
  */
-export async function resolveWorkspaceId(
-  propertyAlias: string,
-  override?: string
-): Promise<string> {
+export async function resolveWorkspaceId(propertyAlias: string, override?: string): Promise<string> {
   const property = await getProperty(propertyAlias);
   if (override) {
     if (override === property.activeWorkspaceId) return override;

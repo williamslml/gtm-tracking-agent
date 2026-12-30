@@ -39,7 +39,8 @@ export async function grantPlatformConsent(input: {
   const scope = input.scope === undefined ? undefined : toScope(input.scope);
   const saved = updateState((state) => {
     const existing = state.consents.find(
-      (item) => item.propertyAlias === input.propertyAlias && item.platform === input.platform && item.platformId === platformId
+      (item) =>
+        item.propertyAlias === input.propertyAlias && item.platform === input.platform && item.platformId === platformId
     );
     const renewed = {
       alias: input.alias ?? null,
@@ -66,10 +67,15 @@ export async function grantPlatformConsent(input: {
   return saved;
 }
 
-export async function recordGalleryTemplateId(propertyAlias: string, platform: string, galleryTemplateId: string): Promise<void> {
+export async function recordGalleryTemplateId(
+  propertyAlias: string,
+  platform: string,
+  galleryTemplateId: string
+): Promise<void> {
   updateState((state) => {
     for (const item of state.consents) {
-      if (item.propertyAlias === propertyAlias && item.platform === platform && !item.revokedAt) item.galleryTemplateId = galleryTemplateId;
+      if (item.propertyAlias === propertyAlias && item.platform === platform && !item.revokedAt)
+        item.galleryTemplateId = galleryTemplateId;
     }
   });
 }
@@ -94,7 +100,10 @@ export async function updatePlatformConsent(
       const platformId = input.platformId;
       const collision = state.consents.find(
         (other) =>
-          other.id !== consentId && other.propertyAlias === item.propertyAlias && other.platform === item.platform && other.platformId === platformId
+          other.id !== consentId &&
+          other.propertyAlias === item.propertyAlias &&
+          other.platform === item.platform &&
+          other.platformId === platformId
       );
       if (collision) {
         throw new AppError(
@@ -127,11 +136,17 @@ export async function getActivePlatformConsent(
   platform: string,
   platformId?: string | null
 ): Promise<PlatformConsent | null> {
-  return readState().consents.find((item) => isActive(item, propertyAlias, platform) && (!platformId || item.platformId === platformId)) ?? null;
+  return (
+    readState().consents.find(
+      (item) => isActive(item, propertyAlias, platform) && (!platformId || item.platformId === platformId)
+    ) ?? null
+  );
 }
 
 async function listActivePlatformIds(propertyAlias: string, platform: string): Promise<string[]> {
-  return readState().consents.flatMap((item) => (isActive(item, propertyAlias, platform) && item.platformId ? [item.platformId] : []));
+  return readState().consents.flatMap((item) =>
+    isActive(item, propertyAlias, platform) && item.platformId ? [item.platformId] : []
+  );
 }
 
 /** Sin una conexión aceptada por la persona no se instala ninguna plantilla ni se crea el tag. */

@@ -21,7 +21,9 @@ beforeAll(async () => {
     requests.push(`${request.method} ${request.url!.split('?')[0]}`);
     response
       .writeHead(200, { 'content-type': 'text/html' })
-      .end(`<div id="cookie-banner">Usamos cookies <button onclick="fetch('/api/consentimiento', { method: 'POST' }); this.parentNode.remove()">Aceptar</button></div>`);
+      .end(
+        `<div id="cookie-banner">Usamos cookies <button onclick="fetch('/api/consentimiento', { method: 'POST' }); this.parentNode.remove()">Aceptar</button></div>`
+      );
   });
 });
 afterAll(async () => {
@@ -43,7 +45,10 @@ const clickedOn = async (banner: string) => {
 it.each([
   ['un botón sin tipo dentro de un formulario', '<form><button id="x">Aceptar</button></form>'],
   ['un input submit dentro de un formulario', '<form><input type="submit" id="x" value="Aceptar"></form>'],
-  ['un botón que envía un formulario de fuera', '<button id="x" type="submit" form="f">Aceptar</button></div><form id="f"></form><div>'],
+  [
+    'un botón que envía un formulario de fuera',
+    '<button id="x" type="submit" form="f">Aceptar</button></div><form id="f"></form><div>',
+  ],
   ['un enlace a otra página', '<a id="x" href="/aceptar-y-suscribirme">Aceptar</a>'],
   ['un botón dentro de un enlace', '<a href="/otra"><button id="x">Aceptar</button></a>'],
 ])('no marca %s', async (_name, banner) => {

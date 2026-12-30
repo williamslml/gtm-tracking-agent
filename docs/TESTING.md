@@ -20,7 +20,7 @@ Usan Vitest y viven en `server/tests/`, incluidas las del SDK (`sdk.*.test.ts`).
 ## Lo que no puede dejar de probarse
 
 | Regla | Qué se comprueba |
-|---|---|
+| --- | --- |
 | No se publica | La lista permitida rechaza publicar, fijar la última versión, borrar contenedores y gestionar usuarios. |
 | Contrato | Las herramientas y los parámetros coinciden con [API.md](API.md). |
 | Hooks | Niegan publicar con otros servidores o desde la terminal y cambiar a mano las pruebas guardadas. Preguntan antes de borrar versiones de prueba. |

@@ -52,7 +52,9 @@ export const qaSuiteItemSchema = z.object({
  * se duplica en Zod. Solo se exige lo mínimo para descartar un objeto
  * vacío/inválido antes de gastar una sesión de Playwright.
  */
-export const eventConfigSchema = z.object({ id: z.string(), name: z.string(), trigger: z.string().optional() }).passthrough();
+export const eventConfigSchema = z
+  .object({ id: z.string(), name: z.string(), trigger: z.string().optional() })
+  .passthrough();
 
 export const qaSpecSchema = z.object({
   ...testFields,
@@ -108,11 +110,25 @@ export const qaSpecSchema = z.object({
     .array(
       z.object({
         platform: z
-          .enum(['ga4', 'google_ads', 'floodlight', 'meta', 'tiktok', 'bing', 'bing_uet', 'clarity', 'linkedin', 'x_ads'])
+          .enum([
+            'ga4',
+            'google_ads',
+            'floodlight',
+            'meta',
+            'tiktok',
+            'bing',
+            'bing_uet',
+            'clarity',
+            'linkedin',
+            'x_ads',
+          ])
           .transform((platform) => (platform === 'bing' ? 'bing_uet' : platform))
           .describe('Plataforma de destino. `bing` y `bing_uet` son la misma.'),
         event: z.string().optional().describe('Nombre del evento esperado en el hit (ej. `button_click_hero`).'),
-        accountId: z.string().optional().describe('ID de la cuenta/pixel/tag esperado en el hit (ej. `G-XXXX`, `900000000000001`).'),
+        accountId: z
+          .string()
+          .optional()
+          .describe('ID de la cuenta/pixel/tag esperado en el hit (ej. `G-XXXX`, `900000000000001`).'),
         params: z.record(z.string()).optional().describe('Parámetros que el hit tiene que traer con ese valor.'),
       })
     )
@@ -216,9 +232,21 @@ export const triggerConfigSchema = z.object({
     .describe(
       "Solo linkClick, formSubmission y timer: «habilitar este trigger cuando…» (normalmente la página, con arg0 '{{Page URL}}'). Si se omite y hace falta, se usa todas las páginas."
     ),
-  waitForTags: z.boolean().optional().describe('Solo linkClick y formSubmission: esperar a que disparen los tags antes de seguir el enlace o enviar el formulario.'),
-  waitForTagsTimeoutMs: z.number().int().optional().describe('Tiempo máximo de esa espera, en milisegundos (100 a 10000; GTM usa 2000).'),
-  checkValidation: z.boolean().optional().describe('Solo linkClick y formSubmission: disparar solo si otro código de la página no canceló la acción.'),
+  waitForTags: z
+    .boolean()
+    .optional()
+    .describe(
+      'Solo linkClick y formSubmission: esperar a que disparen los tags antes de seguir el enlace o enviar el formulario.'
+    ),
+  waitForTagsTimeoutMs: z
+    .number()
+    .int()
+    .optional()
+    .describe('Tiempo máximo de esa espera, en milisegundos (100 a 10000; GTM usa 2000).'),
+  checkValidation: z
+    .boolean()
+    .optional()
+    .describe('Solo linkClick y formSubmission: disparar solo si otro código de la página no canceló la acción.'),
   timer: z
     .object({
       intervalMs: z.number().int(),
@@ -226,7 +254,9 @@ export const triggerConfigSchema = z.object({
       eventName: z.string().optional(),
     })
     .optional()
-    .describe("Obligatorio para type 'timer': intervalo en milisegundos, cuántas veces como máximo y nombre del evento (por defecto gtm.timer)."),
+    .describe(
+      "Obligatorio para type 'timer': intervalo en milisegundos, cuántas veces como máximo y nombre del evento (por defecto gtm.timer)."
+    ),
   elementVisibility: z
     .object({
       selectorType: z.enum(['css', 'id']),
@@ -236,7 +266,9 @@ export const triggerConfigSchema = z.object({
       observeDomChanges: z.boolean().optional(),
     })
     .optional()
-    .describe("Obligatorio para type 'elementVisibility': selector CSS o id del elemento (sin '#'), frecuencia y porcentaje visible mínimo (por defecto 50)."),
+    .describe(
+      "Obligatorio para type 'elementVisibility': selector CSS o id del elemento (sin '#'), frecuencia y porcentaje visible mínimo (por defecto 50)."
+    ),
   scrollDepth: z
     .object({ verticalPercentages: z.array(z.number().int()) })
     .optional()
@@ -251,9 +283,7 @@ export const triggerConfigSchema = z.object({
  */
 export const variableConfigSchema = z.object({
   name: z.string(),
-  type: z
-    .string()
-    .describe("Tipo real de la variable en GTM. El que usa este flujo: 'v' (Data Layer Variable)."),
+  type: z.string().describe("Tipo real de la variable en GTM. El que usa este flujo: 'v' (Data Layer Variable)."),
   parameter: z
     .array(gtmParameterSchema)
     .optional()

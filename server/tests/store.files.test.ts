@@ -44,14 +44,24 @@ describe('escritura atómica', () => {
     const old = new Date(Date.now() - 60_000);
     utimesSync(lock, old, old);
     expect(withFileTurn('prueba', () => 'listo')).toBe('listo');
-    expect(() => withFileTurn('prueba', () => { throw new Error('falló'); })).toThrow('falló');
+    expect(() =>
+      withFileTurn('prueba', () => {
+        throw new Error('falló');
+      })
+    ).toThrow('falló');
     expect(existsSync(lock)).toBe(false);
   });
 
   it('dos procesos que cambian el estado a la vez no pierden ningún cambio', async () => {
     const script = dataPath('escritor.mjs');
     mkdirSync(dataDir(), { recursive: true });
-    buildSync({ entryPoints: [source('store/state.ts')], bundle: true, platform: 'node', format: 'esm', outfile: dataPath('state.mjs') });
+    buildSync({
+      entryPoints: [source('store/state.ts')],
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      outfile: dataPath('state.mjs'),
+    });
     writeFileSync(
       script,
       `import { updateState } from ${JSON.stringify(pathToFileURL(dataPath('state.mjs')).href)};
@@ -60,7 +70,10 @@ describe('escritura atómica', () => {
     await Promise.all(['a', 'b', 'c'].map((name) => run(process.execPath, [script, name], { env: process.env })));
     const { rejections } = readState();
     expect(rejections).toHaveLength(75);
-    for (const name of ['a', 'b', 'c']) expect(rejections.filter((item) => item.propertyAlias === name).map((item) => Number(item.workspaceId))).toEqual(Array.from({ length: 25 }, (_, i) => i));
+    for (const name of ['a', 'b', 'c'])
+      expect(rejections.filter((item) => item.propertyAlias === name).map((item) => Number(item.workspaceId))).toEqual(
+        Array.from({ length: 25 }, (_, i) => i)
+      );
   });
 
   it('el cerrojo entre operaciones no deja pasar dos a la vez y avisa si no se libera', async () => {
@@ -91,17 +104,20 @@ outsideTimer.unref();
 const queueOutside = (job: () => void) => outsideJobs.push(job);
 
 describe('state.json', () => {
-  it.each([['cortado', '{"version":1,"pendingItems":[{"id"'], ['vacío', ''], ['null', 'null'], ['otra cosa', '[]'], ['sin versión', '{}']])(
-    'si está dañado (%s), falla y no lo reemplaza',
-    (_case, text) => {
-      mkdirSync(dataDir(), { recursive: true });
-      writeFileSync(dataPath('state.json'), text);
-      expect(() => readState()).toThrow(/dañado/);
-      expect(() => updateState((state) => void (state.notesFolder = 'x'))).toThrow(/dañado/);
-      expect(() => updatePropertyState('sitio', () => undefined)).toThrow(/dañado/);
-      expect(readFileSync(dataPath('state.json'), 'utf8')).toBe(text);
-    }
-  );
+  it.each([
+    ['cortado', '{"version":1,"pendingItems":[{"id"'],
+    ['vacío', ''],
+    ['null', 'null'],
+    ['otra cosa', '[]'],
+    ['sin versión', '{}'],
+  ])('si está dañado (%s), falla y no lo reemplaza', (_case, text) => {
+    mkdirSync(dataDir(), { recursive: true });
+    writeFileSync(dataPath('state.json'), text);
+    expect(() => readState()).toThrow(/dañado/);
+    expect(() => updateState((state) => void (state.notesFolder = 'x'))).toThrow(/dañado/);
+    expect(() => updatePropertyState('sitio', () => undefined)).toThrow(/dañado/);
+    expect(readFileSync(dataPath('state.json'), 'utf8')).toBe(text);
+  });
 
   it('no toca el de una versión más nueva del plugin', () => {
     mkdirSync(dataDir(), { recursive: true });

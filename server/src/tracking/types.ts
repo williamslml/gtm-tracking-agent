@@ -13,15 +13,7 @@
 
 /** Plataformas con detección de red implementada. */
 export type TrackingPlatform =
-  | 'ga4'
-  | 'google_ads'
-  | 'floodlight'
-  | 'meta'
-  | 'tiktok'
-  | 'bing_uet'
-  | 'clarity'
-  | 'linkedin'
-  | 'x_ads';
+  'ga4' | 'google_ads' | 'floodlight' | 'meta' | 'tiktok' | 'bing_uet' | 'clarity' | 'linkedin' | 'x_ads';
 
 export type TrackingCategory = 'analytics' | 'advertising' | 'replay' | 'tag-manager';
 

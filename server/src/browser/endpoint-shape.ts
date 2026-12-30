@@ -24,7 +24,11 @@ const MAX_MESSAGE = 160;
 
 /** Un correo, un número largo o un código: identifican a alguien o algo, no describen la estructura. */
 const isIdentifier = (part: string) =>
-  /@|%40/.test(part) || /^\d+$/.test(part) || /\d{5,}/.test(part) || /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(part) || (part.length >= 12 && /\d/.test(part) && /[a-z]/i.test(part) && !/^[a-z]+(-[a-z]+)*-?v?\d{1,2}$/i.test(part));
+  /@|%40/.test(part) ||
+  /^\d+$/.test(part) ||
+  /\d{5,}/.test(part) ||
+  /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(part) ||
+  (part.length >= 12 && /\d/.test(part) && /[a-z]/i.test(part) && !/^[a-z]+(-[a-z]+)*-?v?\d{1,2}$/i.test(part));
 
 /** `/pedidos/12345` → `/pedidos/:id`. */
 export const templatePath = (path: string): string =>
@@ -35,7 +39,17 @@ export const templatePath = (path: string): string =>
     .slice(0, 200);
 
 const typeOf = (value: unknown): ValueType =>
-  value === null || value === undefined ? 'vacío' : Array.isArray(value) ? 'lista' : typeof value === 'number' ? 'número' : typeof value === 'boolean' ? 'sí o no' : typeof value === 'object' ? 'objeto' : 'texto';
+  value === null || value === undefined
+    ? 'vacío'
+    : Array.isArray(value)
+      ? 'lista'
+      : typeof value === 'number'
+        ? 'número'
+        : typeof value === 'boolean'
+          ? 'sí o no'
+          : typeof value === 'object'
+            ? 'objeto'
+            : 'texto';
 
 const safeKey = (key: string) => (isIdentifier(key) ? '{id}' : key.slice(0, 40));
 const flatKey = (key: string) => key.toLowerCase().replace(/[^a-z]/g, '');
@@ -63,8 +77,16 @@ function looksFailed(status: number, body: unknown): boolean {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
   return Object.entries(body).some(([key, value]) => {
     const name = flatKey(key);
-    if ((name === 'success' || name === 'ok' || name === 'successful' || name === 'exito') && value === false) return true;
-    if (ERROR_BOXES.has(name) || ERROR_CODE_KEYS.has(name) || ERROR_TEXT_KEYS.has(name) || name === 'haserror' || name === 'iserror') return Boolean(value) && !(Array.isArray(value) && value.length === 0) && value !== '0';
+    if ((name === 'success' || name === 'ok' || name === 'successful' || name === 'exito') && value === false)
+      return true;
+    if (
+      ERROR_BOXES.has(name) ||
+      ERROR_CODE_KEYS.has(name) ||
+      ERROR_TEXT_KEYS.has(name) ||
+      name === 'haserror' ||
+      name === 'iserror'
+    )
+      return Boolean(value) && !(Array.isArray(value) && value.length === 0) && value !== '0';
     return STATUS_KEYS.has(name) && typeof value === 'string' && FAILED_STATUS.test(value);
   });
 }
@@ -95,10 +117,19 @@ export function cleanResultText(text: string, known: readonly string[] = []): st
     const named = /^(,|\s+\p{Lu})/u.test(all.slice(at + word.length));
     return starts && !named ? word : '[nombre]';
   });
-  return clean.replace(/(\[nombre\]\s*){2,}/g, '[nombre] ').slice(0, MAX_MESSAGE).trim();
+  return clean
+    .replace(/(\[nombre\]\s*){2,}/g, '[nombre] ')
+    .slice(0, MAX_MESSAGE)
+    .trim();
 }
 
-function resultValue(key: string, value: unknown, parents: readonly string[], failed: boolean, known: readonly string[]): ShapeField['value'] {
+function resultValue(
+  key: string,
+  value: unknown,
+  parents: readonly string[],
+  failed: boolean,
+  known: readonly string[]
+): ShapeField['value'] {
   const { inError, isResultPlace } = placeOf(parents);
   if (!isResultPlace) return undefined;
   const name = flatKey(key);
@@ -109,7 +140,11 @@ function resultValue(key: string, value: unknown, parents: readonly string[], fa
     if (typeof value !== 'string') return undefined;
     if (redactSecrets(value) !== value) return '[oculto]';
     // Un código es una palabra de sistema (`ok`, `OUT_OF_STOCK`, `E42`). «Jalisco», que también es un estado, no.
-    if (/^(\d{1,5}|[a-z]+([_-][a-z0-9]+)*\d{0,3}|[A-Z]+([_-][A-Z0-9]+)*\d{0,3}|[a-z]+([A-Z][a-z]+)+)$/.test(value) && value.length <= 40) return value;
+    if (
+      /^(\d{1,5}|[a-z]+([_-][a-z0-9]+)*\d{0,3}|[A-Z]+([_-][A-Z0-9]+)*\d{0,3}|[a-z]+([A-Z][a-z]+)+)$/.test(value) &&
+      value.length <= 40
+    )
+      return value;
     return failed || inError ? cleanResultText(value, known) : undefined;
   }
   const isText = ERROR_TEXT_KEYS.has(name) || (TEXT_KEYS.has(name) && (failed || inError));
@@ -121,7 +156,9 @@ function shape(body: unknown, result?: { failed: boolean; known: readonly string
   const visit = (value: unknown, key: string, parents: string[], path: string): void => {
     if (out.length >= MAX_FIELDS) return;
     const type = typeOf(value);
-    const isBranch = (type === 'objeto' && parents.length < MAX_DEPTH) || (type === 'lista' && parents.length < MAX_DEPTH && typeof (value as unknown[])[0] === 'object');
+    const isBranch =
+      (type === 'objeto' && parents.length < MAX_DEPTH) ||
+      (type === 'lista' && parents.length < MAX_DEPTH && typeof (value as unknown[])[0] === 'object');
     if (path && !isBranch) {
       const found = result && resultValue(key, value, parents, result.failed, result.known);
       out.push({ key: path, type, ...(found === undefined || found === '' ? {} : { value: found }) });
@@ -129,7 +166,8 @@ function shape(body: unknown, result?: { failed: boolean; known: readonly string
     if (!isBranch) return;
     const nextParents = path ? [...parents, key] : parents;
     if (Array.isArray(value)) return visit(value[0], '[0]', nextParents, `${path}[0]`);
-    for (const [name, item] of Object.entries(value as object)) visit(item, name, nextParents, path ? `${path}.${safeKey(name)}` : safeKey(name));
+    for (const [name, item] of Object.entries(value as object))
+      visit(item, name, nextParents, path ? `${path}.${safeKey(name)}` : safeKey(name));
   };
   visit(body, '', [], '');
   return out;
@@ -142,7 +180,8 @@ function textsOf(value: unknown, out: string[] = [], depth = 0, key = ''): strin
   if (typeof value === 'string') {
     if (!STATUS_KEYS.has(name) && !TEXT_KEYS.has(name) && !ERROR_TEXT_KEYS.has(name)) out.push(value.slice(0, 200));
   } else if (value && typeof value === 'object') {
-    for (const [child, item] of Object.entries(value)) textsOf(item, out, depth + 1, Array.isArray(value) ? key : child);
+    for (const [child, item] of Object.entries(value))
+      textsOf(item, out, depth + 1, Array.isArray(value) ? key : child);
   }
   return out;
 }
@@ -156,11 +195,17 @@ export interface Exchange {
   query?: readonly string[];
 }
 
-export function shapeOfExchange({ status, sent, received, query = [] }: Exchange): { sent?: ShapeField[]; received?: ShapeField[] } {
+export function shapeOfExchange({ status, sent, received, query = [] }: Exchange): {
+  sent?: ShapeField[];
+  received?: ShapeField[];
+} {
   const known = [...query, ...textsOf(sent), ...textsOf(received)];
   const sentShape = shape(sent);
   const receivedShape = shape(received, { failed: looksFailed(status ?? 0, received), known });
-  return { ...(sentShape.length ? { sent: sentShape } : {}), ...(receivedShape.length ? { received: receivedShape } : {}) };
+  return {
+    ...(sentShape.length ? { sent: sentShape } : {}),
+    ...(receivedShape.length ? { received: receivedShape } : {}),
+  };
 }
 
 /** JSON, formulario o multipart. De otro texto no sale nada: podría ser el dato mismo. */
@@ -174,7 +219,8 @@ export function parseBody(text: string | null | undefined, contentType: string):
       return undefined;
     }
   }
-  if (/multipart\/form-data/i.test(contentType)) return Object.fromEntries([...text.matchAll(/; name="([^"]{1,60})"/g)].map((match) => [match[1]!, '']));
+  if (/multipart\/form-data/i.test(contentType))
+    return Object.fromEntries([...text.matchAll(/; name="([^"]{1,60})"/g)].map((match) => [match[1]!, '']));
   if (/x-www-form-urlencoded/i.test(contentType)) return Object.fromEntries(new URLSearchParams(text));
   return undefined;
 }
@@ -193,7 +239,11 @@ export interface ObservedEndpoint {
   count: number;
 }
 
-export async function describeRequest(request: Request, status: number | null, responseBody?: unknown): Promise<Omit<ObservedEndpoint, 'count'> | null> {
+export async function describeRequest(
+  request: Request,
+  status: number | null,
+  responseBody?: unknown
+): Promise<Omit<ObservedEndpoint, 'count'> | null> {
   let parsed: URL;
   try {
     parsed = new URL(request.url());
@@ -214,7 +264,9 @@ export async function describeRequest(request: Request, status: number | null, r
 
 /** Un pedido del sitio a su servidor: `fetch`, `XMLHttpRequest` o un formulario enviado. */
 export const isSiteCall = (request: Request): boolean =>
-  (['fetch', 'xhr'].includes(request.resourceType()) || (request.resourceType() === 'document' && request.method() !== 'GET')) && !isPlatformHitRequest(request.url(), request.resourceType());
+  (['fetch', 'xhr'].includes(request.resourceType()) ||
+    (request.resourceType() === 'document' && request.method() !== 'GET')) &&
+  !isPlatformHitRequest(request.url(), request.resourceType());
 
 /**
  * Anota los pedidos que la página hace y sus respuestas. Los repetidos, incluidos los reintentos
@@ -223,7 +275,13 @@ export const isSiteCall = (request: Request): boolean =>
 export function recordEndpoints<Extra extends object>(page: Page, extra: (request: Request) => Extra, limit = 200) {
   const rows = new Map<string, ObservedEndpoint & Extra>();
   const pending: Array<Promise<void>> = [];
-  const add = (request: Request, status: number | null, body: unknown, tags: Extra, more: Partial<ObservedEndpoint> = {}) =>
+  const add = (
+    request: Request,
+    status: number | null,
+    body: unknown,
+    tags: Extra,
+    more: Partial<ObservedEndpoint> = {}
+  ) =>
     describeRequest(request, status, body).then((found) => {
       if (!found) return;
       const row = { ...found, ...more, ...tags };
@@ -246,7 +304,11 @@ export function recordEndpoints<Extra extends object>(page: Page, extra: (reques
   });
   page.on('requestfailed', (request) => {
     if (!isSiteCall(request)) return;
-    pending.push(add(request, null, undefined, extra(request), { blocked: /blocked_?by_?client/i.test(request.failure()?.errorText ?? '') || undefined }).catch(() => {}));
+    pending.push(
+      add(request, null, undefined, extra(request), {
+        blocked: /blocked_?by_?client/i.test(request.failure()?.errorText ?? '') || undefined,
+      }).catch(() => {})
+    );
   });
   return {
     async read(): Promise<Array<ObservedEndpoint & Extra>> {

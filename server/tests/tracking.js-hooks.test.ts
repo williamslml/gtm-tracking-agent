@@ -49,7 +49,9 @@ describe('hooks de JS', () => {
   });
 
   it('Meta: `trackSingle` toma el pixel de `args[1]` y el evento de `args[2]`', () => {
-    const hits = analyzeJsCalls([llamada('fbq', ['trackSingle', '999999999', 'Purchase', { value: 5, currency: 'PEN' }])]);
+    const hits = analyzeJsCalls([
+      llamada('fbq', ['trackSingle', '999999999', 'Purchase', { value: 5, currency: 'PEN' }]),
+    ]);
     expect(hits[0]).toMatchObject({ platform: 'meta', accountId: '999999999', event: 'Purchase' });
     expect(hits[0]!.params).toMatchObject({ currency: 'PEN' });
   });

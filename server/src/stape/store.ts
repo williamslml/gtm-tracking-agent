@@ -25,7 +25,11 @@ export interface ServerCredentials {
 
 export interface GoogleSnapshot {
   syncedAt: string;
-  gtm: Array<{ accountId: string; name: string; containers: Array<{ containerId: string; publicId: string; name: string }> }>;
+  gtm: Array<{
+    accountId: string;
+    name: string;
+    containers: Array<{ containerId: string; publicId: string; name: string }>;
+  }>;
   ga4: Array<{ accountId: string; name: string; properties: Array<{ propertyId: string; name: string }> }>;
 }
 

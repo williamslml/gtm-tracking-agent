@@ -33,7 +33,14 @@ import { fakeGtm, registerTestProperty } from './helpers/fake-gtm.js';
 const EMAIL = 'persona@ejemplo.com';
 const REJECTED = { code: 'VALIDATION_ERROR' };
 const register = (alias: string, containerId: string, client = 'Cliente') =>
-  registerProperty({ alias, client, accountId: '100', containerId, containerPublicId: `GTM-${containerId}`, baseUrl: `https://${alias}.test` });
+  registerProperty({
+    alias,
+    client,
+    accountId: '100',
+    containerId,
+    containerPublicId: `GTM-${containerId}`,
+    baseUrl: `https://${alias}.test`,
+  });
 
 beforeEach(() => fakeGtm.reset());
 
@@ -41,18 +48,39 @@ beforeEach(() => fakeGtm.reset());
 async function fill(alias: string): Promise<void> {
   await register(alias, '201');
   await register('otra', '202');
-  await setTagPlacementPolicy({ mode: 'split_by_type', pairs: [{ customHtmlProperty: alias, listenerProperty: 'otra' }] }, EMAIL);
+  await setTagPlacementPolicy(
+    { mode: 'split_by_type', pairs: [{ customHtmlProperty: alias, listenerProperty: 'otra' }] },
+    EMAIL
+  );
   await setGa4Link(alias, { ga4PropertyId: '555', measurementId: 'G-TEST', timezone: 'America/Lima' });
   await setActiveWorkspace(alias, '7');
   confirmWrites(await getProperty(alias), EMAIL);
   for (const name of [alias, 'otra']) {
-    await registerPendingItem(name, '7', { entityType: 'tag', entityId: '1', entityName: 'Compra' }, { baseUrl: 'https://sitio.test', interactions: [], expectedEvent: 'purchase' });
+    await registerPendingItem(
+      name,
+      '7',
+      { entityType: 'tag', entityId: '1', entityName: 'Compra' },
+      { baseUrl: 'https://sitio.test', interactions: [], expectedEvent: 'purchase' }
+    );
     await recordAgentEntity(name, 'tag', '1');
     await grantPlatformConsent({ propertyAlias: name, platform: 'meta', platformId: '123', consentedBy: EMAIL });
   }
-  await recordEventContract({ eventName: 'compra', emitterProperty: alias, receiverProperty: 'otra', parametersSchema: {}, mechanism: 'dataLayer' });
+  await recordEventContract({
+    eventName: 'compra',
+    emitterProperty: alias,
+    receiverProperty: 'otra',
+    parametersSchema: {},
+    mechanism: 'dataLayer',
+  });
   updateState((state) => {
-    for (const propertyAlias of [alias, 'otra']) state.rejections.push({ propertyAlias, workspaceId: '7', rejectedBy: EMAIL, rejectedAt: '2026-01-01T00:00:00.000Z', note: null });
+    for (const propertyAlias of [alias, 'otra'])
+      state.rejections.push({
+        propertyAlias,
+        workspaceId: '7',
+        rejectedBy: EMAIL,
+        rejectedAt: '2026-01-01T00:00:00.000Z',
+        note: null,
+      });
   });
   fakeGtm.calls = [];
 }
@@ -60,7 +88,15 @@ async function fill(alias: string): Promise<void> {
 describe('registerProperty', () => {
   it('guarda la propiedad en la nota del cliente y la devuelve completa', async () => {
     const saved = await register('tienda', '201');
-    expect(saved).toMatchObject({ alias: 'tienda', client: 'Cliente', accountId: '100', containerId: '201', containerPublicId: 'GTM-201', taggingStyles: ['sdk'], disconnected: false });
+    expect(saved).toMatchObject({
+      alias: 'tienda',
+      client: 'Cliente',
+      accountId: '100',
+      containerId: '201',
+      containerPublicId: 'GTM-201',
+      taggingStyles: ['sdk'],
+      disconnected: false,
+    });
     expect(readFileSync(clientPath('Cliente', 'containers.md'), 'utf8')).toContain('## tienda');
     expect(await findPropertyByGtmLocation('100', '201')).toEqual(saved);
     expect(await findPropertyByGtmLocation('100', '999')).toBeNull();
@@ -74,7 +110,12 @@ describe('registerProperty', () => {
     await setPropertyDisconnected('tienda', true);
 
     const again = await register('tienda', '201');
-    expect(again).toMatchObject({ taggingStyles: ['native'], description: 'Principal', ga4PropertyId: '555', disconnected: false });
+    expect(again).toMatchObject({
+      taggingStyles: ['native'],
+      description: 'Principal',
+      ga4PropertyId: '555',
+      disconnected: false,
+    });
     expect(await getContainerRole('tienda')).toMatchObject({ roles: ['builder'], confirmed: true });
     expect(await listProperties()).toHaveLength(1);
   });
@@ -94,8 +135,10 @@ describe('registerProperty', () => {
   });
 
   it('rechaza nombres que romperían la nota o saldrían de la carpeta del cliente', async () => {
-    for (const alias of ['', '   ', 'a|b', 'a,b', 'a\nb', '# a']) await expect(register(alias, '201')).rejects.toMatchObject(REJECTED);
-    for (const client of ['', '..', 'a/b', 'C:\\x', 'con', '.oculto']) await expect(register('tienda', '201', client)).rejects.toMatchObject(REJECTED);
+    for (const alias of ['', '   ', 'a|b', 'a,b', 'a\nb', '# a'])
+      await expect(register(alias, '201')).rejects.toMatchObject(REJECTED);
+    for (const client of ['', '..', 'a/b', 'C:\\x', 'con', '.oculto'])
+      await expect(register('tienda', '201', client)).rejects.toMatchObject(REJECTED);
     expect(await listProperties({ includeDisconnected: true })).toEqual([]);
   });
 
@@ -136,7 +179,12 @@ describe('renameProperty', () => {
     await fill('tienda');
     const renamed = await renameProperty('tienda', 'tienda-pe');
 
-    expect(renamed).toMatchObject({ alias: 'tienda-pe', ga4PropertyId: '555', measurementId: 'G-TEST', activeWorkspaceId: '7' });
+    expect(renamed).toMatchObject({
+      alias: 'tienda-pe',
+      ga4PropertyId: '555',
+      measurementId: 'G-TEST',
+      activeWorkspaceId: '7',
+    });
     await expect(getProperty('tienda')).rejects.toMatchObject({ code: 'CONFIG_ERROR' });
     expect(await getContainerRole('tienda-pe')).toMatchObject({ roles: ['builder'], confirmed: true });
     expect(isWriteConfirmed(renamed, EMAIL)).toBe(true);
@@ -154,14 +202,22 @@ describe('renameProperty', () => {
   it('el distribuidor que recibía de ella sigue confirmado', async () => {
     await fill('tienda');
     await renameProperty('tienda', 'tienda-pe');
-    expect(await getContainerRole('otra')).toMatchObject({ roles: ['tracking'], confirmed: true, receivesFrom: ['tienda-pe'] });
+    expect(await getContainerRole('otra')).toMatchObject({
+      roles: ['tracking'],
+      confirmed: true,
+      receivesFrom: ['tienda-pe'],
+    });
   });
 
   it('una propiedad que recibe de sí misma conserva sus roles', async () => {
     await register('tienda', '201');
     await setContainerRole('tienda', { roles: ['builder', 'tracking'], receivesFrom: ['tienda'] }, EMAIL);
     await renameProperty('tienda', 'tienda-pe');
-    expect(await getContainerRole('tienda-pe')).toMatchObject({ roles: ['builder', 'tracking'], confirmed: true, receivesFrom: ['tienda-pe'] });
+    expect(await getContainerRole('tienda-pe')).toMatchObject({
+      roles: ['builder', 'tracking'],
+      confirmed: true,
+      receivesFrom: ['tienda-pe'],
+    });
   });
 
   it('rechaza un nombre usado o vacío sin cambiar nada', async () => {
@@ -172,12 +228,15 @@ describe('renameProperty', () => {
     expect((await listProperties()).map((item) => item.alias).sort()).toEqual(['otra', 'tienda']);
   });
 
-  it.each(['conventions', 'limitations', 'decisions', 'scripts', 'map'])('con una copia en conflicto de %s.md no escribe nada', async (name) => {
-    const { client } = await register('tienda', '201');
-    writeFileSync(clientPath(client, `${name} (1).md`), 'copia');
-    await expect(renameProperty('tienda', 'tienda-pe')).rejects.toThrow(/copia en conflicto/);
-    expect((await listProperties()).map((item) => item.alias)).toEqual(['tienda']);
-  });
+  it.each(['conventions', 'limitations', 'decisions', 'scripts', 'map'])(
+    'con una copia en conflicto de %s.md no escribe nada',
+    async (name) => {
+      const { client } = await register('tienda', '201');
+      writeFileSync(clientPath(client, `${name} (1).md`), 'copia');
+      await expect(renameProperty('tienda', 'tienda-pe')).rejects.toThrow(/copia en conflicto/);
+      expect((await listProperties()).map((item) => item.alias)).toEqual(['tienda']);
+    }
+  );
 
   it('con el mismo nombre no hace nada, y funciona en una propiedad quitada', async () => {
     const saved = await register('tienda', '201');
@@ -215,11 +274,20 @@ describe('forgetProperty', () => {
   it('con varios pares quita solo el que la usaba', async () => {
     for (const [index, alias] of ['a', 'b', 'c', 'd'].entries()) await register(alias, String(301 + index));
     await setTagPlacementPolicy(
-      { mode: 'split_by_type', pairs: [{ customHtmlProperty: 'a', listenerProperty: 'b' }, { customHtmlProperty: 'c', listenerProperty: 'd' }] },
+      {
+        mode: 'split_by_type',
+        pairs: [
+          { customHtmlProperty: 'a', listenerProperty: 'b' },
+          { customHtmlProperty: 'c', listenerProperty: 'd' },
+        ],
+      },
       EMAIL
     );
     await forgetProperty('b');
-    expect(readState().tagPlacement).toEqual({ mode: 'split_by_type', pairs: [{ customHtmlProperty: 'c', listenerProperty: 'd' }] });
+    expect(readState().tagPlacement).toEqual({
+      mode: 'split_by_type',
+      pairs: [{ customHtmlProperty: 'c', listenerProperty: 'd' }],
+    });
   });
 
   it('quien reutiliza el nombre no hereda conexiones ni la confirmación de escritura', async () => {
@@ -242,7 +310,12 @@ describe('forgetProperty', () => {
     await forgetProperty('tienda');
     await register('ajena', '999');
     expect(await listAgentManagedEntities('ajena')).toEqual([]);
-    await registerProperty({ alias: 'nueva', client: 'Otro cliente', accountId: container.accountId, containerId: container.containerId });
+    await registerProperty({
+      alias: 'nueva',
+      client: 'Otro cliente',
+      accountId: container.accountId,
+      containerId: container.containerId,
+    });
     expect(await computePublishSplit('nueva', ws)).toMatchObject(held);
     expect(readState().managedEntities.map((row) => row.propertyAlias)).toEqual(['nueva']);
   });

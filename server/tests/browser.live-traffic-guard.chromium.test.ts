@@ -141,7 +141,12 @@ describe('validación en vivo con un navegador real', () => {
   });
 
   it('con los envíos al sitio contestados en el navegador, lo que espera la respuesta se comprueba y nada sale', async () => {
-    const item = { itemId: 'live-3', interactions: [{ type: 'click' as const, selector: '#pedir' }], expectedEvent: '', platformExpectations: [{ platform: 'ga4' as const, event: 'lead' }] };
+    const item = {
+      itemId: 'live-3',
+      interactions: [{ type: 'click' as const, selector: '#pedir' }],
+      expectedEvent: '',
+      platformExpectations: [{ platform: 'ga4' as const, event: 'lead' }],
+    };
     const blocked = await runLiveCheck({ baseUrl: `${siteOrigin}/`, item }, launcher);
     expect(blocked.passed).toBe(false);
 
@@ -158,7 +163,12 @@ describe('validación en vivo con un navegador real', () => {
     const result = await runLiveCheck(
       {
         baseUrl: `${siteOrigin}/`,
-        item: { itemId: 'live-4', interactions: [{ type: 'click', selector: '#enviar' }], expectedEvent: '', networkMatch: ['google-analytics.com'] },
+        item: {
+          itemId: 'live-4',
+          interactions: [{ type: 'click', selector: '#enviar' }],
+          expectedEvent: '',
+          networkMatch: ['google-analytics.com'],
+        },
         answerSiteWrites: true,
       },
       launcher

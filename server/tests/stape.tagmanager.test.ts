@@ -14,7 +14,12 @@ function setup(handler: Handler) {
     return (value as { isError?: boolean }).isError ? (value as never) : text(value);
   });
   const api = createStapeTagmanager('agent', createGateway(transport));
-  return { api, transport, client: new GtmClient(api), calls: () => transport.mock.calls.map((call) => [call[1], call[2]] as const) };
+  return {
+    api,
+    transport,
+    client: new GtmClient(api),
+    calls: () => transport.mock.calls.map((call) => [call[1], call[2]] as const),
+  };
 }
 
 /** Versión repartida por tipos y páginas, como la entrega Stape. */
@@ -24,9 +29,15 @@ const version =
     const header = { containerVersionId: '7', name: 'v7', fingerprint: 'huella' };
     const summary = { tagCount: declared, folderCount: 1 };
     const page = Number(args.page ?? 1);
-    if (args.resourceType === 'folder') return { version: header, summary, folder: [{ folderId: '1' }], folderPagination: { hasNextPage: false } };
+    if (args.resourceType === 'folder')
+      return { version: header, summary, folder: [{ folderId: '1' }], folderPagination: { hasNextPage: false } };
     const all = Array.from({ length: tags }, (_, index) => ({ tagId: String(index + 1) }));
-    return { version: header, summary, tag: all.slice((page - 1) * 20, page * 20), tagPagination: { hasNextPage: page * 20 < tags } };
+    return {
+      version: header,
+      summary,
+      tag: all.slice((page - 1) * 20, page * 20),
+      tagPagination: { hasNextPage: page * 20 < tags },
+    };
   };
 
 describe('Tag Manager sobre Stape', () => {
@@ -37,7 +48,10 @@ describe('Tag Manager sobre Stape', () => {
     }));
     const tags = await client.listTags(property, '3');
     expect(tags.map((tag) => tag.tagId)).toEqual(['1', '2']);
-    expect(calls()[0]).toEqual(['gtm_tag_read', { accountId: '10', containerId: '20', workspaceId: '3', fresh: true, action: 'list', page: 1, itemsPerPage: 20 }]);
+    expect(calls()[0]).toEqual([
+      'gtm_tag_read',
+      { accountId: '10', containerId: '20', workspaceId: '3', fresh: true, action: 'list', page: 1, itemsPerPage: 20 },
+    ]);
   });
 
   it('arma la versión completa y la compara con su resumen', async () => {
@@ -67,7 +81,9 @@ describe('Tag Manager sobre Stape', () => {
 
   it('falla en vez de devolver una versión incompleta', async () => {
     const { api } = setup(version(3, 4));
-    await expect(api.accounts.containers.versions.get({ path: 'accounts/10/containers/20/versions/7' })).rejects.toThrow(/completa/);
+    await expect(
+      api.accounts.containers.versions.get({ path: 'accounts/10/containers/20/versions/7' })
+    ).rejects.toThrow(/completa/);
   });
 
   it('la fachada no tiene forma de publicar, fijar la última versión ni gestionar usuarios', () => {
@@ -114,6 +130,8 @@ describe('Tag Manager sobre Stape', () => {
 
   it('rechaza rutas que no son de Tag Manager', async () => {
     const { api } = setup(() => ({}));
-    await expect(api.accounts.containers.workspaces.tags.get({ path: 'accounts/1/containers/..%2F/tags/1' })).rejects.toThrow(/no válida/);
+    await expect(
+      api.accounts.containers.workspaces.tags.get({ path: 'accounts/1/containers/..%2F/tags/1' })
+    ).rejects.toThrow(/no válida/);
   });
 });

@@ -39,7 +39,8 @@ describe('describeEventConfigProblem', () => {
     for (const trigger of ['focusin', 'keydown', 'element-removed', 'text-change', 'visible-time']) {
       expect(describeEventConfigProblem({ id: 'e', name: 'n', trigger }), trigger).toMatch(/necesita "selector"/);
     }
-    for (const trigger of ['timer', 'page-leave', 'scroll-depth']) expect(describeEventConfigProblem({ id: 'e', name: 'n', trigger }), trigger).toBeNull();
+    for (const trigger of ['timer', 'page-leave', 'scroll-depth'])
+      expect(describeEventConfigProblem({ id: 'e', name: 'n', trigger }), trigger).toBeNull();
   });
 
   it('no exige selector en triggers que no son delegados (page-view) ni en multi-trigger', () => {

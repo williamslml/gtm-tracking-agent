@@ -14,7 +14,7 @@ Claude Code
 ```
 
 | Carpeta | Contenido |
-|---|---|
+| --- | --- |
 | `.claude-plugin/` | Marketplace. |
 | `plugin/` | Lo único que se instala: manifiesto, hooks, skills y el servidor empaquetado en `plugin/server/`. |
 | `server/` | Código del servidor en TypeScript y sus pruebas. |
@@ -26,7 +26,7 @@ Claude Code
 Dentro de `server/src`:
 
 | Carpeta | Responsabilidad |
-|---|---|
+| --- | --- |
 | `mcp/` | Registro de herramientas (`register/`), funciones (`tools/`), esquemas y diálogos. |
 | `stape/` | Conexión, lista permitida y transporte. |
 | `gtm/` | Cliente de GTM, propiedades, roles, plataformas, SDK y pendientes. |
@@ -77,7 +77,7 @@ Enviar el mismo evento a destinos distintos no es duplicar. Solo se avisa cuando
 ## 6. Estilos de etiquetado
 
 | Estilo | Cómo funciona |
-|---|---|
+| --- | --- |
 | `sdk` | Un tag HTML registra el evento con `window.tracker.registerEvent`. El SDK lo envía a la capa de datos y otro tag lo manda a la plataforma. |
 | `native` | Un trigger de GTM dispara directamente el tag de la plataforma. |
 
@@ -88,7 +88,7 @@ Los eventos del SDK llegan siempre como `custom.track` o `ecommerce.track`, con 
 **El SDK del plugin es opcional.** La persona elige entre lo que ya tiene, el del plugin o ninguno:
 
 | Lo que tiene | Cómo se mide |
-|---|---|
+| --- | --- |
 | El mismo SDK, en su código o en un tag de GTM, desde cualquier dirección | Estilo `sdk`, sin instalar ni migrar nada |
 | Otro SDK que envía eventos a la capa de datos | Estilo `native`: un trigger `CUSTOM_EVENT` con el nombre que ya envía |
 | Ninguno | El SDK del plugin o tags nativos, según elija |
@@ -120,7 +120,7 @@ Cada tag creado o modificado se registra como pendiente con su prueba. `gtm_run_
 Por qué así:
 
 - **`latest`, en solo lectura.** Crear o reautorizar un environment requiere permiso de publicación, y el plugin no lo usa.
-- **La versión se crea justo antes.** `latest` sirve la última versión *creada*, no la publicada.
+- **La versión se crea justo antes.** `latest` sirve la última versión _creada_, no la publicada.
 - **`assertEntityPresentInVersion`.** Si la versión no contiene el cambio, la capa de datos sale vacía y parece un fallo del tag. Se comprueba por ID antes de abrir el navegador.
 - **Nunca se elige un environment por su nombre.** Es solo un texto y puede no coincidir con el workspace que sirve.
 - **La vista previa va en la petición de `gtm.js`**, no en la dirección de la página, porque una SPA puede perder esos parámetros. Solo la recibe el contenedor que se prueba. Si la página no lo carga desde `www.googletagmanager.com`, corrió lo publicado: la prueba no pasa y queda para revisión manual.
@@ -152,25 +152,25 @@ Se arma en el momento con la versión publicada, las validaciones locales y, si 
 
 Cada evento tiene un estado y, si está publicado sin pausar, una salud. Separarlos evita que «Pendiente» signifique a la vez que falta publicar y que falta corregir.
 
-| Estado | Significado |
-|---|---|
+| Estado    | Significado                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------- |
 | Pendiente | Aprobado por QA, en borrador y sin publicar. Si cambia uno publicado, la fila muestra lo publicado. |
-| Activo | Publicado, sin pausar y sin cambios aprobados por publicar. |
-| Pausado | Publicado con el tag en pausa. |
-| Eliminado | Estuvo publicado y ya no está, también tras volver a una versión anterior. |
+| Activo    | Publicado, sin pausar y sin cambios aprobados por publicar.                                         |
+| Pausado   | Publicado con el tag en pausa.                                                                      |
+| Eliminado | Estuvo publicado y ya no está, también tras volver a una versión anterior.                          |
 
 Con varios tags, el evento está activo si alguno lo está. La fecha de cambio es desde cuándo tiene su estado, o vacía si el plugin no lo vio.
 
-| Salud | Significado |
-|---|---|
-| Correcto | La última validación pasó o los datos llegan con normalidad. |
-| Degradado | Llega a GA4 menos de lo habitual. |
-| Fallido | La última validación no pasó o dejó de llegar a GA4. |
-| Sin datos | Sin validación ni datos. |
+| Salud     | Significado                                                  |
+| --------- | ------------------------------------------------------------ |
+| Correcto  | La última validación pasó o los datos llegan con normalidad. |
+| Degradado | Llega a GA4 menos de lo habitual.                            |
+| Fallido   | La última validación no pasó o dejó de llegar a GA4.         |
+| Sin datos | Sin validación ni datos.                                     |
 
 El catálogo usa la última validación en el sitio. Lo que llega a GA4 se suma al monitorear: si la validación pasó después de una baja, el evento queda Correcto y se avisa que puede ser una falsa alarma. Una validación solo cuenta para la configuración que probó.
 
-Una corrección abierta se indica aparte (`correcting`), sin cambiar el estado. Se cierra cuando lo publicado de *ese* evento cambió y volvió a validarse. Vence a los 14 días.
+Una corrección abierta se indica aparte (`correcting`), sin cambiar el estado. Se cierra cuando lo publicado de _ese_ evento cambió y volvió a validarse. Vence a los 14 días.
 
 ## 11. Auditoría
 
@@ -238,11 +238,11 @@ El SDK arranca sin costo: interceptar la red, vigilar el DOM, el historial o el 
 
 **Cómo se entera alguien de una versión nueva.** Los sitios no se actualizan solos: cargar siempre la última pondría cualquier error en todos a la vez, quitaría la huella que protege el archivo y `rollback` ya no devolvería el SDK anterior. En su lugar hay tres avisos que salen de una sola lista, `sdk/changelog.json`:
 
-| Aviso | Para quién |
-|---|---|
-| El plugin (`gtm_list_sdk_updates`), en `health`, `manage`, `fix` y `publish` | Quien usa el plugin |
-| El propio SDK, en la consola y solo en la vista previa de GTM | Quien instaló el SDK a mano |
-| Un release de GitHub, que llega por correo a quien sigue el repositorio | Equipos técnicos |
+| Aviso                                                                        | Para quién                  |
+| ---------------------------------------------------------------------------- | --------------------------- |
+| El plugin (`gtm_list_sdk_updates`), en `health`, `manage`, `fix` y `publish` | Quien usa el plugin         |
+| El propio SDK, en la consola y solo en la vista previa de GTM                | Quien instaló el SDK a mano |
+| Un release de GitHub, que llega por correo a quien sigue el repositorio      | Equipos técnicos            |
 
 La vista previa se reconoce con las mismas señales que usa `gtm.js`. Fuera de ella no se hace ningún pedido.
 
@@ -255,7 +255,7 @@ El SDK anota cada decisión (`getTrace`) para explicar por qué un evento no sal
 ### Autonomía y requerimientos: decisiones
 
 | Decisión | Porqué |
-|---|---|
+| --- | --- |
 | Al medir por rutas, la propuesta es la única pregunta y el permiso de las pruebas con efectos es su último punto. | Con un solo «sí» se crea y prueba todo. |
 | Sin permiso, explorar no cambia datos: durante las acciones de `browser_observe_page` las escrituras no llegan al sitio. | Una instrucción sola no evitó que un modelo agregara un producto al carrito. |
 | `gtm_run_qa` se corre con los `itemIds` del pedido. | Sin ellos prueba todo lo pendiente, también lo de otro pedido y sus formularios. |

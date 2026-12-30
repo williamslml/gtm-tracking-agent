@@ -48,7 +48,14 @@ afterAll(async () => {
 });
 
 const run = (rules: SimulationRule[]) =>
-  observePage(`http://public.test:${site.port}/`, [{ type: 'click', selector: '#book' }, { type: 'wait', ms: 500 }], { launchBrowser: shared.launcher, simulate: rules });
+  observePage(
+    `http://public.test:${site.port}/`,
+    [
+      { type: 'click', selector: '#book' },
+      { type: 'wait', ms: 500 },
+    ],
+    { launchBrowser: shared.launcher, simulate: rules }
+  );
 
 it.each([
   ['success', 'cita_ok', 200],
@@ -64,12 +71,16 @@ it.each([
 
 it('sin conexión y respuesta propia', async () => {
   expect((await run([{ path: '/api/*', outcome: 'offline' }])).dataLayerEvents).toEqual(['sin_red']);
-  expect((await run([{ path: '/api/citas', outcome: 'custom', status: 409, body: '{"success":false}' }])).dataLayerEvents).toEqual(['cita_error']);
+  expect(
+    (await run([{ path: '/api/citas', outcome: 'custom', status: 409, body: '{"success":false}' }])).dataLayerEvents
+  ).toEqual(['cita_error']);
   expect((await run([{ path: '/api/citas', outcome: 'slow' }])).dataLayerEvents).toEqual([]);
   expect(received).toEqual([]);
 });
 
 it('rechaza más de 10 reglas y estados que redirigirían fuera de la simulación', async () => {
-  await expect(run(Array.from({ length: 11 }, () => ({ path: '/x', outcome: 'success' as const })))).rejects.toThrow(/10/);
+  await expect(run(Array.from({ length: 11 }, () => ({ path: '/x', outcome: 'success' as const })))).rejects.toThrow(
+    /10/
+  );
   await expect(run([{ path: '/x', outcome: 'custom', status: 302 }])).rejects.toThrow(/status/);
 });

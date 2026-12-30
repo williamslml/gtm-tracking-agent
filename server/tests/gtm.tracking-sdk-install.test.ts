@@ -24,9 +24,17 @@ const ALIAS = 'sitio';
 const EMAIL = 'persona@ejemplo.com';
 const BYTES = 'contenido-del-sdk';
 const integrityOf = (text: string) => `sha384-${createHash('sha384').update(text).digest('base64')}`;
-const RELEASE = { repository: 'prueba/sdk', commit: 'a'.repeat(40), version: '2.0.0', file: 'tracking-sdk.min.js', integrity: integrityOf(BYTES) };
-const URL_OK = 'https://cdn.jsdelivr.net/gh/prueba/sdk@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sdk/releases/2.0.0/tracking-sdk.min.js';
-const URL_OLD = 'https://cdn.jsdelivr.net/gh/prueba/sdk@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sdk/releases/1.0.0/tracking-sdk.min.js';
+const RELEASE = {
+  repository: 'prueba/sdk',
+  commit: 'a'.repeat(40),
+  version: '2.0.0',
+  file: 'tracking-sdk.min.js',
+  integrity: integrityOf(BYTES),
+};
+const URL_OK =
+  'https://cdn.jsdelivr.net/gh/prueba/sdk@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sdk/releases/2.0.0/tracking-sdk.min.js';
+const URL_OLD =
+  'https://cdn.jsdelivr.net/gh/prueba/sdk@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sdk/releases/1.0.0/tracking-sdk.min.js';
 const URL_WORKER = 'https://cdn.ejemplo.com/sdk/v1/tracking-sdk.js';
 
 const htmlOf = (tag: Tag | undefined) => tag?.parameter?.find((item) => item.key === 'html')?.value ?? '';
@@ -72,11 +80,19 @@ describe('buildTrackingSdkTagHtml', () => {
   });
 
   it('define el buzón con los tres métodos que encolan y avisa a los 5 s si el SDK no llegó', () => {
-    for (const text of ['registerEvent:', 'track:', 'ecommerce:', 'window.trackerQueue', '},5000)', 'console.warn']) expect(html).toContain(text);
+    for (const text of ['registerEvent:', 'track:', 'ecommerce:', 'window.trackerQueue', '},5000)', 'console.warn'])
+      expect(html).toContain(text);
   });
 
   it('anota los clics y envíos anteriores a la carga del SDK, con tope, y deja de hacerlo cuando llega', () => {
-    for (const text of ['["early",e.type,e.target,location.pathname,Date.now()]', 'n++<20', 'addEventListener("click",h,!0)', 'addEventListener("submit",h,!0)', 'removeEventListener("click",h,!0)']) expect(html).toContain(text);
+    for (const text of [
+      '["early",e.type,e.target,location.pathname,Date.now()]',
+      'n++<20',
+      'addEventListener("click",h,!0)',
+      'addEventListener("submit",h,!0)',
+      'removeEventListener("click",h,!0)',
+    ])
+      expect(html).toContain(text);
   });
 
   it('pasa el validador de HTML personalizado', () => {
@@ -110,7 +126,9 @@ describe('installTrackingSdk', () => {
     expect(tag).toMatchObject({ type: 'html', firingTriggerId: [init.triggerId] });
     expect(htmlOf(tag)).toBe(buildTrackingSdkTagHtml({ url: URL_OK, integrity: RELEASE.integrity }));
     expect(container.workspace().trigger).toHaveLength(1);
-    expect(tag.parentFolderId).toBe(container.workspace().folder.find((folder) => folder.name === AGENT_FOLDER_NAME)?.folderId);
+    expect(tag.parentFolderId).toBe(
+      container.workspace().folder.find((folder) => folder.name === AGENT_FOLDER_NAME)?.folderId
+    );
     expect((await getProperty(ALIAS)).trackingSdkTagId).toBe(tag.tagId);
     expect(await listAgentManagedEntities(ALIAS)).toEqual([{ gtmEntityId: tag.tagId, entityType: 'tag' }]);
   });
@@ -144,7 +162,11 @@ describe('installTrackingSdk', () => {
   });
 
   it('un tag HTML sin relación nunca se confunde con el SDK ni se modifica', async () => {
-    const other = container.addTag({ name: 'Chat del sitio', type: 'html', parameter: [{ type: 'template', key: 'html', value: '<script>chat()</script>' }] });
+    const other = container.addTag({
+      name: 'Chat del sitio',
+      type: 'html',
+      parameter: [{ type: 'template', key: 'html', value: '<script>chat()</script>' }],
+    });
     const before = structuredClone(other);
     const result = await installTrackingSdk(ALIAS, ws);
     expect(result.tagId).not.toBe(other.tagId);
@@ -182,9 +204,19 @@ describe('replaceTrackingSdk', () => {
   it('actualiza otra versión propia: cambia solo el HTML y conserva nombre, trigger y carpeta', async () => {
     const folder = container.addFolder('Mis tags');
     const tag = container.addTag(sdkTag(URL_OLD, { name: 'Mi SDK', parentFolderId: folder.folderId, notes: 'nota' }));
-    expect(await replaceTrackingSdk(ALIAS, ws, 'update')).toMatchObject({ state: 'current', version: '2.0.0', tagId: tag.tagId, changed: true });
+    expect(await replaceTrackingSdk(ALIAS, ws, 'update')).toMatchObject({
+      state: 'current',
+      version: '2.0.0',
+      tagId: tag.tagId,
+      changed: true,
+    });
     const updated = container.findTag('Mi SDK')!;
-    expect(updated).toMatchObject({ tagId: tag.tagId, firingTriggerId: ['900'], parentFolderId: folder.folderId, notes: 'nota' });
+    expect(updated).toMatchObject({
+      tagId: tag.tagId,
+      firingTriggerId: ['900'],
+      parentFolderId: folder.folderId,
+      notes: 'nota',
+    });
     expect(htmlOf(updated)).toContain(URL_OK);
     expect(container.workspace().tag).toHaveLength(1);
   });
@@ -194,7 +226,11 @@ describe('replaceTrackingSdk', () => {
     await expect(replaceTrackingSdk(ALIAS, ws, 'update')).rejects.toThrow(/migración/);
     expect(fakeGtm.writes()).toEqual([]);
 
-    expect(await replaceTrackingSdk(ALIAS, ws, 'migrate')).toMatchObject({ state: 'current', url: URL_OK, changed: true });
+    expect(await replaceTrackingSdk(ALIAS, ws, 'migrate')).toMatchObject({
+      state: 'current',
+      url: URL_OK,
+      changed: true,
+    });
     expect(container.workspace().tag).toHaveLength(1);
   });
 
@@ -266,7 +302,9 @@ describe('dónde no va el SDK', () => {
     expect(await publishedSdkWarnings([ALIAS, HUB])).toEqual([]);
 
     hub.publishWorkspace();
-    expect(await publishedSdkWarnings([ALIAS, HUB])).toEqual([expect.stringMatching(/^"distribuidor" sigue cargando el SDK/)]);
+    expect(await publishedSdkWarnings([ALIAS, HUB])).toEqual([
+      expect.stringMatching(/^"distribuidor" sigue cargando el SDK/),
+    ]);
 
     hub.workspace().tag = [];
     hub.publishWorkspace('Sin SDK');
@@ -278,7 +316,9 @@ describe('dónde no va el SDK', () => {
     hub.addTag(sdkTag(URL_WORKER));
     hub.publishWorkspace();
     fakeGtm.fail('gtm_version_read.live', '403 Forbidden', 20);
-    expect(await publishedSdkWarnings([HUB])).toEqual([expect.stringMatching(/^No se pudo leer lo publicado en "distribuidor"/)]);
+    expect(await publishedSdkWarnings([HUB])).toEqual([
+      expect.stringMatching(/^No se pudo leer lo publicado en "distribuidor"/),
+    ]);
     await setContainerRole(HUB, { roles: null }, EMAIL);
     expect(await publishedSdkWarnings([HUB])).toEqual([]);
   });

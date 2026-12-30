@@ -41,7 +41,10 @@ export const ga4Provider: TrackingProvider = {
     return {
       accountId: firstParam(payload.params, ['tid']),
       event: firstParam(payload.params, ['en']),
-      params: { ...withoutPrefix(payload.params, ['ep.', 'epn.']), ...(payload.params.cu ? { currency: payload.params.cu } : {}) },
+      params: {
+        ...withoutPrefix(payload.params, ['ep.', 'epn.']),
+        ...(payload.params.cu ? { currency: payload.params.cu } : {}),
+      },
     };
   },
   validate(hit) {
@@ -63,7 +66,10 @@ export const googleAdsProvider: TrackingProvider = {
   match(request, payload) {
     const host = matchHost(ADS_HOSTS, hostnameOf(request.url));
     if (!host) return null;
-    const path = matchPath(['/pagead/conversion', '/pagead/viewthroughconversion', '/pagead/1p-conversion'], pathnameOf(request.url));
+    const path = matchPath(
+      ['/pagead/conversion', '/pagead/viewthroughconversion', '/pagead/1p-conversion'],
+      pathnameOf(request.url)
+    );
     if (!path) return null;
     const params = matchParams(payload.params, { label: /^[\w-]{6,}$/, tid: /^(G|AW|DC|GTM)-[A-Z0-9]+$/i });
     return scoreMatch({ host, path, params });
@@ -151,4 +157,3 @@ function withoutPrefix(params: Record<string, string>, prefixes: readonly string
   }
   return out;
 }
-

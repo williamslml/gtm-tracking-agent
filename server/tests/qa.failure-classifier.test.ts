@@ -19,14 +19,22 @@ function result(overrides: Partial<QASuiteResult>): QASuiteResult {
 
 describe('classifyFailure', () => {
   it('si no se puede atribuir el evento, queda para que lo revise la persona y no se reintenta', () => {
-    const error = 'No se puede confirmar quién envió el evento: la página registró con el id "x" una configuración que no coincide (selector).';
+    const error =
+      'No se puede confirmar quién envió el evento: la página registró con el id "x" una configuración que no coincide (selector).';
     expect(classifyFailure(result({ error }), 1)).toMatchObject({ action: 'in_review', category: 'unattributable' });
   });
 
   it('si lo envió otro, se reintenta como un trigger que no dispara y después pide revisarlo', () => {
-    const error = 'El evento llegó al dataLayer, pero no lo envió la configuración probada: "x" se registró pero no lo envió.';
-    expect(classifyFailure(result({ error }), 1)).toMatchObject({ action: 'retry', category: 'misconfigured_trigger_or_dynamic_render' });
-    expect(classifyFailure(result({ error }), MAX_RETRIES_PER_ITEM)).toMatchObject({ action: 'in_review', reason: error });
+    const error =
+      'El evento llegó al dataLayer, pero no lo envió la configuración probada: "x" se registró pero no lo envió.';
+    expect(classifyFailure(result({ error }), 1)).toMatchObject({
+      action: 'retry',
+      category: 'misconfigured_trigger_or_dynamic_render',
+    });
+    expect(classifyFailure(result({ error }), MAX_RETRIES_PER_ITEM)).toMatchObject({
+      action: 'in_review',
+      reason: error,
+    });
   });
 
   it('un request abortado o un recurso de Cloudflare en el detalle de la página no es un bloqueo externo', () => {
@@ -54,7 +62,9 @@ describe('classifyFailure', () => {
 
   it('devuelve pass si el item pasó, sin importar el intento', () => {
     expect(classifyFailure(result({ passed: true }), 1)).toMatchObject({ action: 'approved', category: null });
-    expect(classifyFailure(result({ passed: true, expectedEvent: '' }), 1).reason).toBe('El tag generó el envío esperado a la plataforma.');
+    expect(classifyFailure(result({ passed: true, expectedEvent: '' }), 1).reason).toBe(
+      'El tag generó el envío esperado a la plataforma.'
+    );
   });
 
   it('reintenta un selector no encontrado mientras queden intentos', () => {
@@ -92,14 +102,29 @@ describe('classifyFailure', () => {
   });
 
   it.each([
-    ['unexpected_count', 'Se esperaban 1 evento(s) "button_click" en el dataLayer y llegaron 2: revisa si el tag dispara de más (duplicados) o de menos.'],
-    ['unexpected_count', 'Se esperaban 1 hit(s) y llegaron 2: revisa si el tag dispara de más (duplicados) o de menos.'],
-    ['unexpected_count', 'Contrato por plataforma: se esperaban 1 envío(s) y salieron 2: revisa si el tag dispara de más o de menos'],
+    [
+      'unexpected_count',
+      'Se esperaban 1 evento(s) "button_click" en el dataLayer y llegaron 2: revisa si el tag dispara de más (duplicados) o de menos.',
+    ],
+    [
+      'unexpected_count',
+      'Se esperaban 1 hit(s) y llegaron 2: revisa si el tag dispara de más (duplicados) o de menos.',
+    ],
+    [
+      'unexpected_count',
+      'Contrato por plataforma: se esperaban 1 envío(s) y salieron 2: revisa si el tag dispara de más o de menos',
+    ],
     ['unexpected_count', 'Contrato por plataforma: se esperaban 1 evento(s) "button_click" y llegaron 2'],
-    ['intermittent', 'El item es INTERMITENTE: 1 de 2 corridas pasaron (ok, falló). Un resultado que no se repite no sirve como QA: revisa los timeouts, el selector o si algo de la página carga a veces.'],
+    [
+      'intermittent',
+      'El item es INTERMITENTE: 1 de 2 corridas pasaron (ok, falló). Un resultado que no se repite no sirve como QA: revisa los timeouts, el selector o si algo de la página carga a veces.',
+    ],
     ['wrong_event_name', 'El evento llegó con event_name "a" y el EventConfig espera "b" (snake_case del nombre).'],
     ['invalid_test', 'El item no tiene nada que validar: define `expectedEvent` (dataLayer).'],
-    ['emitter_failed', 'El emisor nunca disparó el evento esperado. Revisa el resultado del tag emisor para ver el detalle.'],
+    [
+      'emitter_failed',
+      'El emisor nunca disparó el evento esperado. Revisa el resultado del tag emisor para ver el detalle.',
+    ],
   ])('un fallo propio (%s) dice su causa y no se reintenta: %s', (category, error) => {
     expect(classifyFailure(result({ error }), 1)).toEqual({ action: 'in_review', category, reason: error });
   });
@@ -113,8 +138,16 @@ describe('classifyFailure', () => {
     'No se vio ningún request a facebook.com/tr en 10000 ms: el tag base no disparó.',
     'Timeout: el SDK de la página no registró el evento "evt-1" en 5 segundos. Revisa que el tag del evento dispare en esa página.',
   ])('si el tag todavía no disparó, se reintenta y después queda la causa: %s', (error) => {
-    expect(classifyFailure(result({ error }), 1)).toEqual({ action: 'retry', category: 'misconfigured_trigger_or_dynamic_render', reason: `${error} Se vuelve a intentar.` });
-    expect(classifyFailure(result({ error }), MAX_RETRIES_PER_ITEM)).toEqual({ action: 'in_review', category: 'misconfigured_trigger_or_dynamic_render', reason: error });
+    expect(classifyFailure(result({ error }), 1)).toEqual({
+      action: 'retry',
+      category: 'misconfigured_trigger_or_dynamic_render',
+      reason: `${error} Se vuelve a intentar.`,
+    });
+    expect(classifyFailure(result({ error }), MAX_RETRIES_PER_ITEM)).toEqual({
+      action: 'in_review',
+      category: 'misconfigured_trigger_or_dynamic_render',
+      reason: error,
+    });
   });
 
   it('clasifica cualquier otro error como unknown -> needs_review', () => {
@@ -127,16 +160,19 @@ describe('classifyFailure', () => {
       'Please complete the CAPTCHA to continue',
       'Verify you are human before proceeding',
       'Our systems have detected unusual traffic from your computer network',
-      'Access Denied - you don\'t have permission to access this resource',
+      "Access Denied - you don't have permission to access this resource",
       'Checking your browser before accessing the site (Cloudflare)',
       'net::ERR_CONNECTION_REFUSED at https://sitio-cliente.com/',
       'page.goto: Timeout 30000ms exceeded.',
     ];
 
-    it.each(blockedMessages)('detecta "%s" como external_block, va directo a in_review incluso en el primer intento', (message) => {
-      const r = result({ error: message });
-      expect(classifyFailure(r, 1)).toMatchObject({ action: 'in_review', category: 'external_block' });
-    });
+    it.each(blockedMessages)(
+      'detecta "%s" como external_block, va directo a in_review incluso en el primer intento',
+      (message) => {
+        const r = result({ error: message });
+        expect(classifyFailure(r, 1)).toMatchObject({ action: 'in_review', category: 'external_block' });
+      }
+    );
 
     it('nunca reintenta un bloqueo externo, ni siquiera en el primer intento (a diferencia de selector_not_found)', () => {
       const r = result({ error: 'captcha challenge detected' });

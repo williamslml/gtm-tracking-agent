@@ -15,7 +15,7 @@ describe('withAgentPrefix / stripAgentPrefix', () => {
 });
 
 describe('agent_managed_entities', () => {
-      it('es idempotente: registrar la misma entidad dos veces no falla', async () => {
+  it('es idempotente: registrar la misma entidad dos veces no falla', async () => {
     await recordAgentEntity('prop-d', 'variable', 'var-1');
     await expect(recordAgentEntity('prop-d', 'variable', 'var-1')).resolves.not.toThrow();
   });

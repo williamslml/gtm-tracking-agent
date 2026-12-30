@@ -16,7 +16,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 ## Conexión y diagnóstico
 
 | Herramienta | Tipo | Qué hace |
-|---|---|---|
+| --- | --- | --- |
 | `gtm_connect(service)` | P D | Conecta `gtm` o `ga4` mediante Stape. La persona autoriza en su navegador. |
 | `gtm_get_connection_status()` | L | Estado y cuenta de Google de cada servicio. En `clients`, con qué cuenta se trabajó cada cliente en este equipo (`googleAccount`, `null` si no se sabe) y si es la conectada (`isConnected`). `gtm_connect` devuelve lo mismo. |
 | `gtm_disconnect(service)` | P | Borra el acceso guardado en este equipo, dice qué cuenta era en `account` y qué queda conectado, y explica cómo quitar el permiso en Google. |
@@ -27,7 +27,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 ## Propiedades y roles
 
 | Herramienta | Tipo | Qué hace |
-|---|---|---|
+| --- | --- | --- |
 | `gtm_list_properties()` | L | Propiedades registradas, con sus roles, estilos, vínculos y la cuenta de Google de su cliente (`googleAccount`). |
 | `gtm_register_property(client, properties)` | P | Registra de 1 a 10 contenedores web de un cliente. Comprueba que la conexión llegue a ellos. |
 | `gtm_update_property(propertyAlias, baseUrl?, description?, taggingStyles?)` | P D | Cambia los datos de una propiedad. Con los roles confirmados, la persona confirma el cambio de estilos. |
@@ -50,7 +50,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 ## Lectura del contenedor
 
 | Herramienta | Tipo | Qué hace |
-|---|---|---|
+| --- | --- | --- |
 | `gtm_list_workspace_elements(propertyAlias, workspaceId)` | L | Tags, triggers y variables del workspace. |
 | `gtm_find_entity_by_name(propertyAlias, workspaceId, type, nameQuery)` | L | Busca una entidad para reutilizarla. Ante varias parecidas no elige. |
 | `gtm_check_impact(propertyAlias, workspaceId, entityType, entityId)` | L | Qué se afecta al borrar, pausar o editar algo: quién lo usa, los tags y eventos que alcanza, cuáles están publicados o vigilados y qué otra propiedad los usa. |
@@ -61,7 +61,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 ## Workspaces
 
 | Herramienta | Tipo | Qué hace |
-|---|---|---|
+| --- | --- | --- |
 | `gtm_get_or_create_active_workspace(propertyAlias)` | G | Devuelve el workspace de trabajo; lo crea si falta. |
 | `gtm_create_isolated_workspace(propertyAlias, name, reason)` | G | Workspace aparte, solo si la persona lo pide. |
 | `gtm_get_workspace_status(propertyAlias, workspaceId)` | L | Si está al día con lo publicado. |
@@ -71,7 +71,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 ## Crear y editar
 
 | Herramienta | Tipo | Qué hace |
-|---|---|---|
+| --- | --- | --- |
 | `gtm_create_trigger(propertyAlias, workspaceId, config)` | G | Crea un trigger. |
 | `gtm_update_trigger(propertyAlias, workspaceId, triggerId, patch)` | G | Edita un trigger. Lo que no se manda se conserva. |
 | `gtm_enable_built_in_variables(propertyAlias, workspaceId, types)` | G | Habilita variables integradas. |
@@ -110,7 +110,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 ## Plataformas de destino
 
 | Herramienta | Tipo | Qué hace |
-|---|---|---|
+| --- | --- | --- |
 | `gtm_get_platform_status(propertyAlias, workspaceId)` | L | Por plataforma: consentimiento, plantilla, base y publicación. |
 | `gtm_suggest_platforms(propertyAlias)` | L | IDs de plataformas que ya usa lo publicado. |
 | `gtm_list_platform_connections(client?)` | L | Destinos conectados, su alcance y los repetidos. |
@@ -128,7 +128,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 ## SDK de tracking
 
 | Herramienta | Tipo | Qué hace |
-|---|---|---|
+| --- | --- | --- |
 | `gtm_get_sdk_status(propertyAlias, workspaceId?)` | L | Qué SDK carga lo publicado y el workspace, y si corresponde tenerlo. Si el contenedor no lo carga, mira si el sitio ya trae uno (`site`). |
 | `gtm_list_sdk_updates(propertyAlias?)` | P | Qué propiedades publican una versión anterior del SDK del plugin, si conviene actualizar y por qué. Sin `propertyAlias`, revisa todas. |
 | `gtm_ensure_tracking_sdk_installed(propertyAlias, workspaceId)` | G D | Instala el SDK del plugin si falta. La persona lo confirma: es opcional. |
@@ -147,7 +147,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 ## Pendientes y QA
 
 | Herramienta | Tipo | Qué hace |
-|---|---|---|
+| --- | --- | --- |
 | `gtm_register_pending_item(propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions?, discoverySessionId?, requirementId?, parameterValues?)` | P | Anota un tag creado o modificado, con la prueba que necesita. |
 | `gtm_open_requirement(client, description, ticket?, requestedBy?, routes?, requirementId?)` | P | Abre `<Cliente>/work/AAAA-MM-DD_descripcion/` o retoma la de `requirementId`. |
 | `gtm_get_requirement(client, requirementId?)` | L | Sin id, los requerimientos. Con id, sus eventos, qué creó, qué cambió y cómo revertirlo. |
@@ -190,7 +190,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 ## Contratos y ubicación de tags
 
 | Herramienta | Tipo | Qué hace |
-|---|---|---|
+| --- | --- | --- |
 | `gtm_record_event_contract(eventName, emitterProperty, receiverProperty, mechanism, parametersSchema, emitterItemId?, receiverItemId?)` | P | Declara qué evento pasa de un contenedor a otro. |
 | `gtm_list_event_contracts(propertyAlias)` | L | Contratos de una propiedad. |
 | `gtm_get_tag_placement_policy()` | L | Si cada contenedor es independiente o se separan por tipo. |
@@ -199,7 +199,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 ## Versiones
 
 | Herramienta | Tipo | Qué hace |
-|---|---|---|
+| --- | --- | --- |
 | `gtm_review_changes(propertyAlias, workspaceId?)` | L | Qué cambió frente a lo publicado, con el antes y el después, qué está listo y qué queda en espera. |
 | `gtm_prepare_version(propertyAlias, name, workspaceId?, itemIds?, allowPausingLive?)` | G | Crea la versión que se va a publicar, con los pasos. No la publica. |
 | `gtm_publish_version(versions)` | G D | Publica versiones que ya existen: las preparadas, o una anterior para volver atrás. La persona lo confirma en un solo diálogo. |
@@ -227,7 +227,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 ## Catálogo y Knowledge
 
 | Herramienta | Tipo | Qué hace |
-|---|---|---|
+| --- | --- | --- |
 | `gtm_query_catalog(filters, offset?, limit?)` | L | Eventos publicados, leídos de GTM, con su estado. |
 | `gtm_export_catalog(filters)` | P | Guarda en un informe `.md` los eventos que cumplen un filtro, en `<Cliente>/reports/`. Sin `propertyAlias`, uno por cliente. Devuelve `files`. |
 | `gtm_save_catalog(propertyAlias?)` | P | Deja al día `catalog.md` con todos los eventos publicados del cliente, o de todos. |
@@ -248,7 +248,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 ## Convenciones y contexto del cliente
 
 | Herramienta | Tipo | Qué hace |
-|---|---|---|
+| --- | --- | --- |
 | `gtm_analyze_conventions(client, part?, offset?, limit?)` | L | Analiza juntas todas las propiedades del cliente, con lo publicado en cada contenedor y lo que llega a cada GA4. Con `part` (`code` o `map`) devuelve solo ese detalle. |
 | `gtm_find_container_sites(client, containers, ga4?)` | L | En qué webs están unos contenedores que la persona dijo que son del cliente, antes de registrarlos. Lee solo esos y solo las GA4 que se indiquen. No registra, no guarda ni abre ninguna dirección. |
 | `gtm_save_conventions(client, rules?)` | P | Deja al día lo generado de `conventions.md`, `scripts.md` y `map.md`. `rules` es una lista de `{propertyAlias?, text}`; sin propiedad, la regla es de todo el cliente. |
@@ -294,7 +294,7 @@ Una propiedad sin eventos propios recibe lo común con `inherited`. `previousRul
 ## Auditoría y monitoreo
 
 | Herramienta | Tipo | Qué hace |
-|---|---|---|
+| --- | --- | --- |
 | `gtm_audit_container(propertyAlias, scope, checkSite?, saveReport?, offset?, limit?)` | L | Audita lo publicado y los cambios del workspace. `scope`: `monitored` (los eventos elegidos en `monitoring.md`) o `all` (todo el contenedor). Con `saveReport` guarda el informe. |
 | `gtm_save_site_audit(propertyAlias, summary, coverage, rows, nextStep)` | P | Guarda la auditoría del sitio en `reports/audit_<propiedad>_<fecha>.md`. No toca `catalog.md`. |
 | `gtm_link_ga4(propertyAlias, ga4PropertyId, measurementId?, additional?)` | P | Vincula la propiedad de GA4 y su zona horaria. Avisa si el contenedor publicado envía a otro ID de medición. Con `additional` suma otra GA4 que solo usa el análisis del cliente. Rechaza una GA4 que ya usa otro cliente y admite hasta 5 además de la principal. |

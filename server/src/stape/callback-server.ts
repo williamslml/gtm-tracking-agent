@@ -48,7 +48,8 @@ export async function openCallbackServer(options: {
     if (!URL.canParse(target)) return reply(404, 'Página no encontrada.');
     const url = new URL(target);
     const host = `127.0.0.1:${(server.address() as AddressInfo | null)?.port}`;
-    if (request.method !== 'GET' || url.pathname !== CALLBACK_PATH || request.headers.host !== host) return reply(404, 'Página no encontrada.');
+    if (request.method !== 'GET' || url.pathname !== CALLBACK_PATH || request.headers.host !== host)
+      return reply(404, 'Página no encontrada.');
     if (used || !equal(url.searchParams.get('state') ?? '', options.state)) {
       return reply(400, 'Esta autorización no es válida o ya se usó. Vuelve a Claude y conecta de nuevo.');
     }
@@ -57,20 +58,33 @@ export async function openCallbackServer(options: {
     if (!code || code.length > 4096) {
       reply(400, 'No se completó la conexión. Vuelve a Claude e inténtalo nuevamente.');
       close();
-      options.onAbandoned(new AppError('GTM_PERMISSION_DENIED', 'No se dio el permiso en Google. Vuelve a conectar si quieres intentarlo otra vez.'));
+      options.onAbandoned(
+        new AppError(
+          'GTM_PERMISSION_DENIED',
+          'No se dio el permiso en Google. Vuelve a conectar si quieres intentarlo otra vez.'
+        )
+      );
       return;
     }
     options
       .onCode(code)
       .then(
         () => reply(200, 'La conexión quedó lista. Ya puedes volver a Claude.'),
-        (error: unknown) => reply(400, error instanceof AppError ? error.message : 'No se pudo completar la conexión. Vuelve a Claude e inténtalo nuevamente.')
+        (error: unknown) =>
+          reply(
+            400,
+            error instanceof AppError
+              ? error.message
+              : 'No se pudo completar la conexión. Vuelve a Claude e inténtalo nuevamente.'
+          )
       )
       .finally(close);
   });
   const timer = setTimeout(() => {
     close();
-    options.onAbandoned(new AppError('VALIDATION_ERROR', 'La autorización venció. Vuelve a conectar tu cuenta de Google.'));
+    options.onAbandoned(
+      new AppError('VALIDATION_ERROR', 'La autorización venció. Vuelve a conectar tu cuenta de Google.')
+    );
   }, options.ttlMs);
   timer.unref();
   function close(): void {

@@ -15,7 +15,15 @@ import { AGENT_FOLDER_NAME, AGENT_NAME_PREFIX, isManagedEntity } from './attribu
 import { listProperties, type GtmPropertyRecord } from './client.js';
 import { buildMap, parameterNamesOf, type ClientMap, type MapRow } from './client-map.js';
 import { profileScripts, summarizePatterns, type ScriptProfile } from './code-style.js';
-import { fingerprint, installedHostsOf, readConventions, scopeChoicesOf, shownCorrections, type Correction, type ScopeChoices } from './client-notes.js';
+import {
+  fingerprint,
+  installedHostsOf,
+  readConventions,
+  scopeChoicesOf,
+  shownCorrections,
+  type Correction,
+  type ScopeChoices,
+} from './client-notes.js';
 import { listContainerRoles, normalizeHost, type ContainerRoleRecord, type ContainerScope } from './container-roles.js';
 import { installedOn, hostsShownBy, type InstalledOn } from './installed-on.js';
 import { assignHost, classifyHost, productionHostOf, type HostKind, type ScopedProperty } from './hosts.js';
@@ -34,7 +42,13 @@ import {
   type NamingSummary,
   type StyleProfile,
 } from './style.js';
-import { analyzeTaggingStyle, canonicalTriggerType, extractSdkEventName, extractTagEventName, isSdkInstallTag } from './tagging-style.js';
+import {
+  analyzeTaggingStyle,
+  canonicalTriggerType,
+  extractSdkEventName,
+  extractTagEventName,
+  isSdkInstallTag,
+} from './tagging-style.js';
 
 /** 28 días completos hasta ayer: cuatro semanas, sin el día en curso que GA4 todavía procesa. */
 export const PERIOD = { startDate: '28daysAgo', endDate: 'yesterday' } as const;
@@ -58,7 +72,21 @@ const VARIABLE_LABELS: Record<string, string> = {
 };
 
 /** Eventos que GA4 registra solo: que no salgan de ningún contenedor no dice nada. */
-const AUTOMATIC_GA4 = new Set(['page_view', 'session_start', 'first_visit', 'user_engagement', 'scroll', 'click', 'file_download', 'form_start', 'form_submit', 'view_search_results', 'video_start', 'video_progress', 'video_complete']);
+const AUTOMATIC_GA4 = new Set([
+  'page_view',
+  'session_start',
+  'first_visit',
+  'user_engagement',
+  'scroll',
+  'click',
+  'file_download',
+  'form_start',
+  'form_submit',
+  'view_search_results',
+  'video_start',
+  'video_progress',
+  'video_complete',
+]);
 
 export type Environment = 'production' | 'test' | 'unknown';
 
@@ -104,7 +132,12 @@ export interface ClientAnalysis {
   properties: PropertyStyle[];
   common: CommonStyle | null;
   conflicts: Conflict[];
-  ga4: Array<{ propertyId: string; name: string; events: Array<{ name: string; count: number }>; customDimensions: Array<{ parameterName: string; displayName: string; scope: string }> }>;
+  ga4: Array<{
+    propertyId: string;
+    name: string;
+    events: Array<{ name: string; count: number }>;
+    customDimensions: Array<{ parameterName: string; displayName: string; scope: string }>;
+  }>;
   /** Llegan a GA4 y no salen de ningún contenedor del cliente. */
   notFromContainer: string[];
   /** Llegan solo a GA4 con un reenviador de nombre variable: puede que salgan de ahí. */
@@ -185,7 +218,11 @@ interface Collected {
 
 export async function clientProperties(client: string): Promise<GtmPropertyRecord[]> {
   const properties = (await listProperties()).filter((property) => property.client === client);
-  if (properties.length === 0) throw new AppError('VALIDATION_ERROR', `No hay propiedades registradas del cliente "${client}". Revisa el nombre en gtm_list_properties.`);
+  if (properties.length === 0)
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `No hay propiedades registradas del cliente "${client}". Revisa el nombre en gtm_list_properties.`
+    );
   return properties;
 }
 
@@ -196,7 +233,13 @@ export async function collect(client: string, operation: Operation = {}): Promis
   const roles = await listContainerRoles(client);
   const notReviewed: string[] = [];
   if (all.length > properties.length) notReviewed.push(`Propiedades: se analizan ${MAX_PROPERTIES} de ${all.length}.`);
-  const ga4Ids = [...new Set(properties.flatMap((property) => [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)]).filter((id): id is string => Boolean(id)))];
+  const ga4Ids = [
+    ...new Set(
+      properties
+        .flatMap((property) => [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)])
+        .filter((id): id is string => Boolean(id))
+    ),
+  ];
   const byRoutes = roles.some((role) => role.scope.type === 'routes');
   const total = properties.length + ga4Ids.length;
   let done = 0;
@@ -225,7 +268,10 @@ export async function collect(client: string, operation: Operation = {}): Promis
     try {
       const live = await readLiveVersion(property.alias);
       versions.set(property.alias, live);
-      if (!live) notReviewed.push(`${property.alias}: el contenedor todavía no tiene una versión publicada, o tu cuenta ya no tiene acceso a él.`);
+      if (!live)
+        notReviewed.push(
+          `${property.alias}: el contenedor todavía no tiene una versión publicada, o tu cuenta ya no tiene acceso a él.`
+        );
     } catch (error) {
       operation.signal?.throwIfAborted();
       notReviewed.push(`${property.alias}: ${reasonOf(error)}`);
@@ -243,20 +289,35 @@ export async function collect(client: string, operation: Operation = {}): Promis
     }
     try {
       const dimensions = byRoutes ? ['hostName', 'pagePath', 'eventName'] : ['hostName', 'eventName'];
-      const report = await runFullReport({ propertyId, dateRanges: [{ ...PERIOD }], dimensions, metrics: ['eventCount', 'keyEvents'] }, MAX_ROWS);
+      const report = await runFullReport(
+        { propertyId, dateRanges: [{ ...PERIOD }], dimensions, metrics: ['eventCount', 'keyEvents'] },
+        MAX_ROWS
+      );
       if (report.sampled) notReviewed.push(`GA4 ${propertyId}: Google estimó una parte con una muestra.`);
-      if (report.grouped) notReviewed.push(`GA4 ${propertyId}: Google agrupó valores en «(other)», así que puede faltar algún evento o host.`);
-      if (report.truncated) notReviewed.push(`GA4 ${propertyId}: se leyeron las primeras ${MAX_ROWS} filas y quedaron otras.`);
+      if (report.grouped)
+        notReviewed.push(
+          `GA4 ${propertyId}: Google agrupó valores en «(other)», así que puede faltar algún evento o host.`
+        );
+      if (report.truncated)
+        notReviewed.push(`GA4 ${propertyId}: se leyeron las primeras ${MAX_ROWS} filas y quedaron otras.`);
       const owner = properties.find((property) => property.ga4PropertyId === propertyId);
       const link = owner && ga4LinkOf(owner);
-      const customDimensions = await readCustomDefinitions(link ?? { propertyAlias: '', ga4PropertyId: propertyId, timezone: 'UTC' }).catch((error: unknown) => {
+      const customDimensions = await readCustomDefinitions(
+        link ?? { propertyAlias: '', ga4PropertyId: propertyId, timezone: 'UTC' }
+      ).catch((error: unknown) => {
         notReviewed.push(`GA4 ${propertyId}: no se pudieron leer las dimensiones personalizadas.`);
         ga4Blocked ||= isQuota(error);
         return [];
       });
       ga4.push({
         propertyId,
-        rows: report.rows.map(({ dimensions: values, metrics }) => ({ host: (values[0] ?? '').toLowerCase(), path: byRoutes ? (values[1] ?? '/') : '/', name: values.at(-1) ?? '', count: metrics[0] ?? 0, keyed: metrics[1] ?? 0 })),
+        rows: report.rows.map(({ dimensions: values, metrics }) => ({
+          host: (values[0] ?? '').toLowerCase(),
+          path: byRoutes ? (values[1] ?? '/') : '/',
+          name: values.at(-1) ?? '',
+          count: metrics[0] ?? 0,
+          keyed: metrics[1] ?? 0,
+        })),
         customDimensions,
       });
     } catch (error) {
@@ -269,30 +330,52 @@ export async function collect(client: string, operation: Operation = {}): Promis
   const everyone = await listProperties({ includeDisconnected: true });
   const taken = {
     containers: new Set(everyone.map((property) => property.containerId)),
-    ga4: new Set(everyone.flatMap((property) => [property.ga4PropertyId ?? '', ...property.otherGa4.map((link) => link.propertyId)])),
+    ga4: new Set(
+      everyone.flatMap((property) => [
+        property.ga4PropertyId ?? '',
+        ...property.otherGa4.map((link) => link.propertyId),
+      ])
+    ),
   };
   return { client, properties, roles, versions, ga4, snapshot, taken, notReviewed };
 }
 
 function ownScope(property: GtmPropertyRecord, roles: readonly ContainerRoleRecord[]): ContainerScope {
-  return roles.find((item) => item.propertyAlias === property.alias)?.scope ?? { type: 'domain', host: normalizeHost(property.baseUrl), routes: [] };
+  return (
+    roles.find((item) => item.propertyAlias === property.alias)?.scope ?? {
+      type: 'domain',
+      host: normalizeHost(property.baseUrl),
+      routes: [],
+    }
+  );
 }
 
 /**
  * Sin roles confirmados, una dirección de pruebas igual dice de qué sitio es la propiedad. Salvo que
  * otra ya sea ese sitio: heredar su tráfico haría pasar por producción a la de pruebas.
  */
-function scopeOf(property: GtmPropertyRecord, roles: readonly ContainerRoleRecord[], properties: readonly GtmPropertyRecord[]): ContainerScope {
+function scopeOf(
+  property: GtmPropertyRecord,
+  roles: readonly ContainerRoleRecord[],
+  properties: readonly GtmPropertyRecord[]
+): ContainerScope {
   const scope = ownScope(property, roles);
   const isConfirmed = roles.some((item) => item.propertyAlias === property.alias && item.confirmed);
   if (isConfirmed || scope.type !== 'domain' || !scope.host || classifyHost(scope.host) !== 'test') return scope;
   const host = productionHostOf(scope.host);
-  return properties.some((other) => other !== property && ownScope(other, roles).host === host) ? scope : { ...scope, host };
+  return properties.some((other) => other !== property && ownScope(other, roles).host === host)
+    ? scope
+    : { ...scope, host };
 }
 
 const TEST_NAME = /(^|[^a-z])(staging|stage|test|testing|pruebas|qa|dev|sandbox|uat|preprod)([^a-z]|$)/i;
 
-function environmentOf(property: GtmPropertyRecord, containerName: string, choices: ScopeChoices, hasTraffic: boolean): Environment {
+function environmentOf(
+  property: GtmPropertyRecord,
+  containerName: string,
+  choices: ScopeChoices,
+  hasTraffic: boolean
+): Environment {
   if (choices.production.includes(property.alias)) return 'production';
   if (choices.testing.includes(property.alias)) return 'test';
   const host = normalizeHost(property.baseUrl);
@@ -307,7 +390,10 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
   const notReviewed = [...data.notReviewed];
   const choices = scopeChoicesOf(note);
   const dropped = new Set<string>();
-  const scoped: ScopedProperty[] = properties.map((property) => ({ alias: property.alias, scope: scopeOf(property, roles, properties) }));
+  const scoped: ScopedProperty[] = properties.map((property) => ({
+    alias: property.alias,
+    scope: scopeOf(property, roles, properties),
+  }));
 
   const hosts = new Map<string, Set<string>>(properties.map((property) => [property.alias, new Set()]));
   const received = new Map<string, Map<string, number>>(properties.map((property) => [property.alias, new Map()]));
@@ -332,7 +418,9 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
   }
 
   const containerName = (property: GtmPropertyRecord) =>
-    snapshot?.gtm.find((account) => account.accountId === property.accountId)?.containers.find((item) => item.containerId === property.containerId)?.name ?? '';
+    snapshot?.gtm
+      .find((account) => account.accountId === property.accountId)
+      ?.containers.find((item) => item.containerId === property.containerId)?.name ?? '';
   const generated = new Set<string>();
   /** GA4 a las que envía un tag que toma el nombre del evento de una variable. */
   const forwarded = new Set<string>();
@@ -344,16 +432,21 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     if (!version) return [];
     const found = profileScripts(property.alias, version);
     suspicious += found.suspicious;
-    if (found.omitted > 0) notReviewed.push(`Código de ${property.alias}: ${found.omitted} script(s) quedaron sin revisar o solo en parte.`);
+    if (found.omitted > 0)
+      notReviewed.push(`Código de ${property.alias}: ${found.omitted} script(s) quedaron sin revisar o solo en parte.`);
     return [{ property, version, scripts: found.scripts }];
   });
-  if (suspicious > 0) notReviewed.push(`${suspicious} script(s) traen un texto que parece una instrucción: no se sigue ni se guarda.`);
+  if (suspicious > 0)
+    notReviewed.push(`${suspicious} script(s) traen un texto que parece una instrucción: no se sigue ni se guarda.`);
 
   const styles = properties.map((property): PropertyStyle => {
     const { alias } = property;
     const live = data.versions.get(alias) ?? null;
-    const isOwn = (type: 'tag' | 'trigger' | 'variable', id: string | null | undefined, name: string | null | undefined) =>
-      !isManagedEntity(alias, type, id ?? '') && !(name ?? '').startsWith(`${AGENT_NAME_PREFIX} `);
+    const isOwn = (
+      type: 'tag' | 'trigger' | 'variable',
+      id: string | null | undefined,
+      name: string | null | undefined
+    ) => !isManagedEntity(alias, type, id ?? '') && !(name ?? '').startsWith(`${AGENT_NAME_PREFIX} `);
     const tags = (live?.tag ?? []).filter((tag) => isOwn('tag', tag.tagId, tag.name) && !isSdkInstallTag(tag));
     const own = new Set(tags.map((tag) => tag.tagId));
     const tagsById = new Map((live?.tag ?? []).map((tag) => [tag.tagId, tag]));
@@ -371,23 +464,48 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       const [name] = screen([row.eventName], dropped);
       if (!name || !own.has(row.tagId)) continue;
       if (sdkName) sdkEvents += 1;
-      const event = byEvent.get(name) ?? { parameters: new Set<string>(), platforms: new Set<string>(), triggers: new Set<string>() };
+      const event = byEvent.get(name) ?? {
+        parameters: new Set<string>(),
+        platforms: new Set<string>(),
+        triggers: new Set<string>(),
+      };
       for (const parameter of screen(parameterNamesOf(tag), dropped)) event.parameters.add(parameter);
       event.platforms.add(safeName(row.platform));
       if (row.triggerType) event.triggers.add(canonicalTriggerType(row.triggerType));
       byEvent.set(name, event);
     }
-    const events = [...byEvent.entries()].map(([name, event]) => ({ name, parameters: [...event.parameters], platforms: [...event.platforms], triggers: [...event.triggers] }));
+    const events = [...byEvent.entries()].map(([name, event]) => ({
+      name,
+      parameters: [...event.parameters],
+      platforms: [...event.platforms],
+      triggers: [...event.triggers],
+    }));
     const parameterNames = events.flatMap((event) => event.parameters);
     const triggers = (live?.trigger ?? []).filter((trigger) => isOwn('trigger', trigger.triggerId, trigger.name));
-    const variables = (live?.variable ?? []).filter((variable) => isOwn('variable', variable.variableId, variable.name));
+    const variables = (live?.variable ?? []).filter((variable) =>
+      isOwn('variable', variable.variableId, variable.name)
+    );
     // Los triggers que trae GTM no están en la lista: solo se apartan los del plugin.
-    const fromPlugin = new Set((live?.trigger ?? []).filter((trigger) => !triggers.includes(trigger)).map((trigger) => trigger.triggerId));
+    const fromPlugin = new Set(
+      (live?.trigger ?? []).filter((trigger) => !triggers.includes(trigger)).map((trigger) => trigger.triggerId)
+    );
     const triggerTypes = new Map(triggers.map((trigger) => [trigger.triggerId, canonicalTriggerType(trigger.type)]));
     const style = live
-      ? analyzeTaggingStyle({ ...live, trigger: triggers, tag: (live.tag ?? []).filter((tag) => own.has(tag.tagId) || (isSdkInstallTag(tag) && isOwn('tag', tag.tagId, tag.name))) })
+      ? analyzeTaggingStyle({
+          ...live,
+          trigger: triggers,
+          tag: (live.tag ?? []).filter(
+            (tag) => own.has(tag.tagId) || (isSdkInstallTag(tag) && isOwn('tag', tag.tagId, tag.name))
+          ),
+        })
       : null;
-    const named = (rows: Array<{ name?: string | null }>) => summarizeEntityNames(screen(rows.map((row) => row.name ?? ''), dropped));
+    const named = (rows: Array<{ name?: string | null }>) =>
+      summarizeEntityNames(
+        screen(
+          rows.map((row) => row.name ?? ''),
+          dropped
+        )
+      );
     const traffic = received.get(alias)!;
 
     const sends = live ? measurementIdsOf(live) : [];
@@ -395,7 +513,11 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     const mineGa4 = new Set(
       properties.flatMap((item) =>
         [{ propertyId: item.ga4PropertyId, measurementId: item.measurementId }, ...item.otherGa4].flatMap((link) =>
-          link.propertyId && ((link.measurementId && sends.includes(link.measurementId)) || (item === property && (!link.measurementId || sends.length === 0))) ? [link.propertyId] : []
+          link.propertyId &&
+          ((link.measurementId && sends.includes(link.measurementId)) ||
+            (item === property && (!link.measurementId || sends.length === 0)))
+            ? [link.propertyId]
+            : []
         )
       )
     );
@@ -405,25 +527,39 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       const targets =
         written.length > 0
           ? properties.flatMap((item) =>
-              [{ propertyId: item.ga4PropertyId, measurementId: item.measurementId }, ...item.otherGa4].flatMap((link) =>
-                link.propertyId && (link.measurementId ? written.includes(link.measurementId) : item === property) ? [link.propertyId] : []
+              [{ propertyId: item.ga4PropertyId, measurementId: item.measurementId }, ...item.otherGa4].flatMap(
+                (link) =>
+                  link.propertyId && (link.measurementId ? written.includes(link.measurementId) : item === property)
+                    ? [link.propertyId]
+                    : []
               )
             )
           : // Sin ningún ID escrito y sin GA4 propia, puede ser cualquiera.
-            mineGa4.size > 0 || sends.length > 0 ? [...mineGa4] : data.ga4.map((item) => item.propertyId);
+            mineGa4.size > 0 || sends.length > 0
+            ? [...mineGa4]
+            : data.ga4.map((item) => item.propertyId);
       for (const id of targets) forwarded.add(id);
     }
     const ofGa4 = new Map<string, number>();
     for (const row of data.ga4.filter((item) => mineGa4.has(item.propertyId)).flatMap((item) => item.rows)) {
       // Los que ya son de otra propiedad no dicen dónde está esta.
-      if (hosts.get(alias)!.has(row.host) || unassigned.has(row.host)) ofGa4.set(row.host, (ofGa4.get(row.host) ?? 0) + row.count);
+      if (hosts.get(alias)!.has(row.host) || unassigned.has(row.host))
+        ofGa4.set(row.host, (ofGa4.get(row.host) ?? 0) + row.count);
     }
-    const links = properties.flatMap((item) => [...(item.ga4PropertyId ? [item.measurementId] : []), ...item.otherGa4.map((link) => link.measurementId)]);
-    if (!property.ga4PropertyId) notReviewed.push(`GA4: ${alias} no tiene GA4 vinculado.${sends.length > 0 ? ` Envía a ${sends.join(', ')}.` : ''}`);
+    const links = properties.flatMap((item) => [
+      ...(item.ga4PropertyId ? [item.measurementId] : []),
+      ...item.otherGa4.map((link) => link.measurementId),
+    ]);
+    if (!property.ga4PropertyId)
+      notReviewed.push(
+        `GA4: ${alias} no tiene GA4 vinculado.${sends.length > 0 ? ` Envía a ${sends.join(', ')}.` : ''}`
+      );
     else
       for (const id of sends.filter((item) => !links.includes(item))) {
         // A un vínculo sin ID de medición puede corresponder cualquiera.
-        notReviewed.push(`GA4: ${alias} envía a ${id}${links.includes(null) ? ' y no se puede comprobar que sea de una GA4 vinculada: falta el ID de medición en algún vínculo.' : ', que no está en las GA4 vinculadas.'}`);
+        notReviewed.push(
+          `GA4: ${alias} envía a ${id}${links.includes(null) ? ' y no se puede comprobar que sea de una GA4 vinculada: falta el ID de medición en algún vínculo.' : ', que no está en las GA4 vinculadas.'}`
+        );
       }
 
     return {
@@ -432,7 +568,9 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       containerName: screen([containerName(property)], dropped)[0] ?? '',
       containerVersionId: live?.containerVersionId ?? null,
       read: data.versions.has(alias),
-      ga4Read: [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)].every((id) => !id || data.ga4.some((item) => item.propertyId === id)),
+      ga4Read: [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)].every(
+        (id) => !id || data.ga4.some((item) => item.propertyId === id)
+      ),
       environment: environmentOf(property, containerName(property), choices, hosts.get(alias)!.size > 0),
       installedOn: installedOn({
         person: installedHostsOf(choices, alias),
@@ -441,7 +579,9 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
         registered: normalizeHost(property.baseUrl),
       }),
       hosts: [...hosts.get(alias)!],
-      ga4Properties: [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)].filter((id): id is string => Boolean(id)),
+      ga4Properties: [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)].filter(
+        (id): id is string => Boolean(id)
+      ),
       eventNaming: summarizeNaming(events.map((event) => event.name)),
       parameterNaming: summarizeNaming([...new Set(parameterNames)]),
       style: {
@@ -452,24 +592,49 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       },
       events,
       parameters: tally(parameterNames).slice(0, 15),
-      triggers: tally(tags.filter((tag) => tag.paused !== true).flatMap((tag) => (tag.firingTriggerId ?? []).filter((id) => !fromPlugin.has(id)).map((id) => triggerTypes.get(id) ?? 'integrado'))),
-      dataSources: tally(variables.map((variable) => VARIABLE_LABELS[variable.type ?? ''] ?? `otro (${safeName(variable.type ?? 'sin tipo', 20)})`)),
+      triggers: tally(
+        tags
+          .filter((tag) => tag.paused !== true)
+          .flatMap((tag) =>
+            (tag.firingTriggerId ?? [])
+              .filter((id) => !fromPlugin.has(id))
+              .map((id) => triggerTypes.get(id) ?? 'integrado')
+          )
+      ),
+      dataSources: tally(
+        variables.map(
+          (variable) => VARIABLE_LABELS[variable.type ?? ''] ?? `otro (${safeName(variable.type ?? 'sin tipo', 20)})`
+        )
+      ),
       tagNames: named(tags),
       triggerNames: named(triggers),
       variableNames: named(variables),
-      folders: screen((live?.folder ?? []).map((folder) => folder.name ?? '').filter((name) => name !== AGENT_FOLDER_NAME), dropped),
+      folders: screen(
+        (live?.folder ?? []).map((folder) => folder.name ?? '').filter((name) => name !== AGENT_FOLDER_NAME),
+        dropped
+      ),
       received: screenCounts(traffic, dropped),
     };
   });
 
-  if (sentNames > 0) notReviewed.push(`Nombres de ${sentNames} tag(s): toman el nombre del evento de una variable, así que reenvían eventos que nacen en otro lado.`);
+  if (sentNames > 0)
+    notReviewed.push(
+      `Nombres de ${sentNames} tag(s): toman el nombre del evento de una variable, así que reenvían eventos que nacen en otro lado.`
+    );
 
   const profiles = (list: readonly PropertyStyle[]) =>
     list.map((item): StyleProfile => ({
       alias: item.propertyAlias,
       eventNaming: item.eventNaming.dominant,
       parameterNaming: item.parameterNaming.dominant,
-      style: item.style.sdkEvents > 0 && item.style.nativeEvents > 0 ? 'SDK y nativo' : item.style.sdkEvents > 0 ? 'SDK' : item.events.length > 0 ? 'nativo' : null,
+      style:
+        item.style.sdkEvents > 0 && item.style.nativeEvents > 0
+          ? 'SDK y nativo'
+          : item.style.sdkEvents > 0
+            ? 'SDK'
+            : item.events.length > 0
+              ? 'nativo'
+              : null,
       tagSeparator: item.tagNames.separator,
       events: item.events,
       receivesFrom: roles.find((role) => role.propertyAlias === item.propertyAlias)?.receivesFrom ?? [],
@@ -481,30 +646,64 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
   const askEnvironment = styles.flatMap((item) => {
     if (item.environment !== 'unknown' || item.events.length === 0) return [];
     const without = profiles(real.filter((other) => other !== item));
-    return real.length > 1 && JSON.stringify([commonOf(without), findConflicts(without)]) !== result ? [item.propertyAlias] : [];
+    return real.length > 1 && JSON.stringify([commonOf(without), findConflicts(without)]) !== result
+      ? [item.propertyAlias]
+      : [];
   });
 
-  if (unassigned.size > 0) notReviewed.push(`GA4: ${unassigned.size} host(s) no pertenecen a ninguna propiedad registrada.`);
+  if (unassigned.size > 0)
+    notReviewed.push(`GA4: ${unassigned.size} host(s) no pertenecen a ninguna propiedad registrada.`);
   // Basta con que haya llegado a una GA4 sin reenviador para saber que no salió de GTM.
-  const direct = new Set(data.ga4.filter((item) => !forwarded.has(item.propertyId)).flatMap((item) => item.rows.map((row) => row.name)));
-  const outside = [...allReceived.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name).filter((name) => !generated.has(name) && !AUTOMATIC_GA4.has(name));
-  const notFromContainer = screen(outside.filter((name) => direct.has(name)), dropped);
-  const unknownOrigin = screen(outside.filter((name) => !direct.has(name)), dropped);
-  if (notFromContainer.length > 0 && styles.some((item) => !item.read)) notReviewed.push('Origen de los eventos: falta leer algún contenedor, así que puede que alguno sí salga de ahí.');
+  const direct = new Set(
+    data.ga4.filter((item) => !forwarded.has(item.propertyId)).flatMap((item) => item.rows.map((row) => row.name))
+  );
+  const outside = [...allReceived.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([name]) => name)
+    .filter((name) => !generated.has(name) && !AUTOMATIC_GA4.has(name));
+  const notFromContainer = screen(
+    outside.filter((name) => direct.has(name)),
+    dropped
+  );
+  const unknownOrigin = screen(
+    outside.filter((name) => !direct.has(name)),
+    dropped
+  );
+  if (notFromContainer.length > 0 && styles.some((item) => !item.read))
+    notReviewed.push('Origen de los eventos: falta leer algún contenedor, así que puede que alguno sí salga de ahí.');
 
   const mine = new Set(properties.map((property) => property.accountId));
   // Primero las cuentas donde el cliente ya tiene contenedores: es solo el orden, decide la persona.
-  const accounts = [...(snapshot?.gtm ?? [])].sort((a, b) => Number(mine.has(b.accountId)) - Number(mine.has(a.accountId)));
+  const accounts = [...(snapshot?.gtm ?? [])].sort(
+    (a, b) => Number(mine.has(b.accountId)) - Number(mine.has(a.accountId))
+  );
   const unregistered: ClientAnalysis['unregistered'] = {
     containers: accounts.flatMap((account) =>
       account.containers
-        .filter((container) => !data.taken.containers.has(container.containerId) && !choices.containers.includes(fingerprint(container.containerId)))
-        .map((container) => ({ accountId: account.accountId, accountName: shown(account.name), containerId: container.containerId, publicId: safeName(container.publicId, 20), name: shown(container.name) }))
+        .filter(
+          (container) =>
+            !data.taken.containers.has(container.containerId) &&
+            !choices.containers.includes(fingerprint(container.containerId))
+        )
+        .map((container) => ({
+          accountId: account.accountId,
+          accountName: shown(account.name),
+          containerId: container.containerId,
+          publicId: safeName(container.publicId, 20),
+          name: shown(container.name),
+        }))
     ),
     ga4: (snapshot?.ga4 ?? []).flatMap((account) =>
       account.properties
-        .filter((property) => !data.taken.ga4.has(property.propertyId) && !choices.ga4.includes(fingerprint(property.propertyId)))
-        .map((property) => ({ propertyId: property.propertyId, name: shown(property.name), accountName: shown(account.name) }))
+        .filter(
+          (property) =>
+            !data.taken.ga4.has(property.propertyId) && !choices.ga4.includes(fingerprint(property.propertyId))
+        )
+        .map((property) => ({
+          propertyId: property.propertyId,
+          name: shown(property.name),
+          accountName: shown(account.name),
+        }))
     ),
   };
   const ga4 = data.ga4.map(({ propertyId, rows, customDimensions }) => {
@@ -517,11 +716,26 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       events: screenCounts(totals, dropped),
       customDimensions: customDimensions.flatMap((item) => {
         const [parameterName] = screen([item.parameterName], dropped);
-        return parameterName ? [{ parameterName: parameterName.slice(0, 60), displayName: (screen([item.displayName], dropped)[0] ?? '').slice(0, 60), scope: safeName(item.scope, 20) }] : [];
+        return parameterName
+          ? [
+              {
+                parameterName: parameterName.slice(0, 60),
+                displayName: (screen([item.displayName], dropped)[0] ?? '').slice(0, 60),
+                scope: safeName(item.scope, 20),
+              },
+            ]
+          : [];
       }),
     };
   });
-  const built = buildMap(coded.map(({ property, version, scripts }) => ({ propertyAlias: property.alias, version, scripts, hosts: [...hosts.get(property.alias)!] })));
+  const built = buildMap(
+    coded.map(({ property, version, scripts }) => ({
+      propertyAlias: property.alias,
+      version,
+      scripts,
+      hosts: [...hosts.get(property.alias)!],
+    }))
+  );
   const webs = data.ga4.flatMap(({ propertyId, rows }, index) => {
     const byHost = new Map<string, Map<string, number>>();
     for (const row of rows.filter((item) => classifyHost(item.host) !== 'junk')) {
@@ -529,7 +743,11 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       byHost.set(row.host, events.set(row.name, (events.get(row.name) ?? 0) + row.count));
     }
     const name = ga4[index]?.name || propertyId;
-    return [...byHost].map(([host, events]) => ({ ga4: name, host: safeName(host, 100), events: screenCounts(events, dropped).slice(0, MAX_LIST) }));
+    return [...byHost].map(([host, events]) => ({
+      ga4: name,
+      host: safeName(host, 100),
+      events: screenCounts(events, dropped).slice(0, MAX_LIST),
+    }));
   });
   const webOf = (row: MapRow): string => {
     if (row.platform !== 'Google Analytics 4') return '';
@@ -538,7 +756,9 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     if (!style.ga4Read) return 'sin leer';
     // Con el nombre en una variable o sin mostrar, no se puede buscar entre lo que llegó.
     if (row.event === 'sin dato' || row.event === '(nombre oculto)' || row.event.startsWith('de ')) return 'sin dato';
-    const found = webs.filter((item) => style.hosts.includes(item.host) && item.events.some((event) => event.name === row.event)).map((item) => item.host);
+    const found = webs
+      .filter((item) => style.hosts.includes(item.host) && item.events.some((event) => event.name === row.event))
+      .map((item) => item.host);
     return found.join(', ') || 'sin llegada en 28 días';
   };
   /** GA4 cuenta como clave lo marcado como tal: sin llegada en el período no dice nada. */
@@ -554,10 +774,18 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
   };
   // Lo que creó el plugin sigue en el mapa, porque mide, pero no es el estilo del cliente.
   const own = coded.flatMap(({ property, scripts }) =>
-    scripts.filter((script) => !isManagedEntity(property.alias, script.kind === 'HTML personalizado' ? 'tag' : 'variable', script.id) && !script.name.startsWith(`${AGENT_NAME_PREFIX} `))
+    scripts.filter(
+      (script) =>
+        !isManagedEntity(property.alias, script.kind === 'HTML personalizado' ? 'tag' : 'variable', script.id) &&
+        !script.name.startsWith(`${AGENT_NAME_PREFIX} `)
+    )
   );
-  if (dropped.size > 0) notReviewed.push(`${dropped.size} nombre(s) parecen instrucciones: no se muestran ni se guardan.`);
-  const counted = (map: Map<string, number>) => [...map.entries()].sort((a, b) => b[1] - a[1]).map(([host, events]) => ({ host: isInstructionLike(host) ? '(nombre oculto)' : safeName(host, 100), events }));
+  if (dropped.size > 0)
+    notReviewed.push(`${dropped.size} nombre(s) parecen instrucciones: no se muestran ni se guardan.`);
+  const counted = (map: Map<string, number>) =>
+    [...map.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([host, events]) => ({ host: isInstructionLike(host) ? '(nombre oculto)' : safeName(host, 100), events }));
   return {
     client,
     analyzedAt: now.toISOString().slice(0, 10),
@@ -569,13 +797,20 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     notFromContainer,
     unknownOrigin,
     unassignedHosts: counted(unassigned),
-    otherHosts: counted(others).map((item) => ({ ...item, kind: classifyHost(item.host) as Exclude<HostKind, 'production'> })),
+    otherHosts: counted(others).map((item) => ({
+      ...item,
+      kind: classifyHost(item.host) as Exclude<HostKind, 'production'>,
+    })),
     unregistered,
     askEnvironment,
     corrections: shownCorrections(note),
     notReviewed,
     code: { scripts: own },
-    map: { ...built, rows: built.rows.map((row) => ({ ...row, conversion: conversionOf(row), web: webOf(row) })), webs },
+    map: {
+      ...built,
+      rows: built.rows.map((row) => ({ ...row, conversion: conversionOf(row), web: webOf(row) })),
+      webs,
+    },
   };
 }
 
@@ -586,16 +821,33 @@ export function detailOf(analysis: ClientAnalysis, part: 'code' | 'map', page: {
   if (part === 'code') {
     // Los fragmentos ya van en los patrones: repetirlos por script solo ocupa lugar.
     const items = code.scripts.map(({ fragments: _fragments, id: _id, ...script }) => script);
-    return { client, part, ...paginate(items, page), ...(first ? { patterns: summarizePatterns(code.scripts), notReviewed } : {}) };
+    return {
+      client,
+      part,
+      ...paginate(items, page),
+      ...(first ? { patterns: summarizePatterns(code.scripts), notReviewed } : {}),
+    };
   }
-  return { client, part, ...paginate(map.rows, page), ...(first ? { pieces: map.pieces, relations: map.relations, duplicates: map.duplicates, webs: map.webs, notReviewed } : {}) };
+  return {
+    client,
+    part,
+    ...paginate(map.rows, page),
+    ...(first
+      ? { pieces: map.pieces, relations: map.relations, duplicates: map.duplicates, webs: map.webs, notReviewed }
+      : {}),
+  };
 }
 
 function screenCounts(counts: Map<string, number>, dropped: Set<string>): Array<{ name: string; count: number }> {
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).flatMap(([name, count]) => screen([name], dropped).map((shown) => ({ name: shown, count })));
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .flatMap(([name, count]) => screen([name], dropped).map((shown) => ({ name: shown, count })));
 }
 
-export async function analyzeClient(client: string, operation?: Operation): Promise<{ data: Collected; analysis: ClientAnalysis }> {
+export async function analyzeClient(
+  client: string,
+  operation?: Operation
+): Promise<{ data: Collected; analysis: ClientAnalysis }> {
   const data = await collect(client, operation);
   return { data, analysis: analyze(data, readConventions(client)) };
 }
@@ -604,14 +856,26 @@ export async function analyzeClient(client: string, operation?: Operation): Prom
  * Lo que se devuelve al modelo: los eventos de todas las propiedades juntos, las listas largas recortadas y
  * contadas en `omitted`. `offset` pagina los eventos y lo que falta registrar.
  */
-export function compact(analysis: ClientAnalysis, { offset = 0, limit = 50 }: { offset?: number; limit?: number } = {}) {
+export function compact(
+  analysis: ClientAnalysis,
+  { offset = 0, limit = 50 }: { offset?: number; limit?: number } = {}
+) {
   const { code, map, ...rest } = analysis;
-  const events = new Map<string, { name: string; properties: string[]; parameters: string[]; platforms: string[]; triggers: string[] }>();
+  const events = new Map<
+    string,
+    { name: string; properties: string[]; parameters: string[]; platforms: string[]; triggers: string[] }
+  >();
   const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
   for (const property of analysis.properties) {
     if (property.environment === 'test') continue;
     for (const event of property.events) {
-      const merged = events.get(event.name) ?? { name: event.name, properties: [], parameters: [], platforms: [], triggers: [] };
+      const merged = events.get(event.name) ?? {
+        name: event.name,
+        properties: [],
+        parameters: [],
+        platforms: [],
+        triggers: [],
+      };
       events.set(event.name, {
         name: event.name,
         properties: [...merged.properties, property.propertyAlias],
@@ -646,15 +910,30 @@ export function compact(analysis: ClientAnalysis, { offset = 0, limit = 50 }: { 
       received: cut('properties.received', property.received, 10),
       eventCount: own.length,
     })),
-    ga4: analysis.ga4.map((item) => ({ ...item, events: cut('ga4.events', item.events, 20), customDimensions: cut('ga4.customDimensions', item.customDimensions, MAX_PARAMETERS) })),
-    events: { total: rows.length, items: rows.slice(offset, end), nextOffset: end < Math.max(rows.length, containers.length, ga4.length) ? end : null },
-    common: analysis.common && { ...analysis.common, events: cut('common.events', analysis.common.events), parameters: cut('common.parameters', analysis.common.parameters) },
+    ga4: analysis.ga4.map((item) => ({
+      ...item,
+      events: cut('ga4.events', item.events, 20),
+      customDimensions: cut('ga4.customDimensions', item.customDimensions, MAX_PARAMETERS),
+    })),
+    events: {
+      total: rows.length,
+      items: rows.slice(offset, end),
+      nextOffset: end < Math.max(rows.length, containers.length, ga4.length) ? end : null,
+    },
+    common: analysis.common && {
+      ...analysis.common,
+      events: cut('common.events', analysis.common.events),
+      parameters: cut('common.parameters', analysis.common.parameters),
+    },
     conflicts: cut('conflicts', analysis.conflicts, 20),
     notFromContainer: cut('notFromContainer', analysis.notFromContainer),
     unknownOrigin: cut('unknownOrigin', analysis.unknownOrigin),
     unassignedHosts: cut('unassignedHosts', analysis.unassignedHosts, 20),
     otherHosts: cut('otherHosts', analysis.otherHosts, 20),
-    unregistered: { containers: cut('unregistered.containers', containers, limit, offset), ga4: cut('unregistered.ga4', ga4, limit, offset) },
+    unregistered: {
+      containers: cut('unregistered.containers', containers, limit, offset),
+      ga4: cut('unregistered.ga4', ga4, limit, offset),
+    },
     omitted,
   };
 }

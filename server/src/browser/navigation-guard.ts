@@ -133,7 +133,10 @@ function getEgressProxyUrl(): Promise<string> {
  * `<-loopback>` quita la excepción de Chromium que manda `localhost`, `127.*` y
  * `169.254.*` directo, sin proxy.
  */
-export async function newGuardedContext(browser: Browser, options: BrowserContextOptions = {}): Promise<BrowserContext> {
+export async function newGuardedContext(
+  browser: Browser,
+  options: BrowserContextOptions = {}
+): Promise<BrowserContext> {
   return browser.newContext({
     ...options,
     proxy: { server: await getEgressProxyUrl(), bypass: '<-loopback>' },
@@ -159,7 +162,10 @@ export async function gotoPublicUrl(page: Page, url: string): Promise<void> {
   } catch (error) {
     // Redirección a `file://` y similares: la corta el propio Chromium.
     if (error instanceof Error && error.message.includes('ERR_UNSAFE_REDIRECT')) {
-      throw new AppError('VALIDATION_ERROR', `"${url}" redirige a un protocolo no permitido: solo se admite http/https.`);
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `"${url}" redirige a un protocolo no permitido: solo se admite http/https.`
+      );
     }
     throw error;
   } finally {

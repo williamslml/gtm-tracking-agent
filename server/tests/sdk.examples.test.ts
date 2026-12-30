@@ -6,7 +6,12 @@ import { closeBrowser, defaultLauncher } from '../src/browser/sessions.js';
 import { openSite, type Site, type SiteOptions } from './helpers/sdk-site.js';
 
 const guide = readFileSync(new URL('../../sdk/EXAMPLES.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const examples = new Map(guide.split('\n## ').slice(1).map((part) => [part.slice(0, part.indexOf('\n')), /```js\n([\s\S]*?)```/.exec(part)![1]!]));
+const examples = new Map(
+  guide
+    .split('\n## ')
+    .slice(1)
+    .map((part) => [part.slice(0, part.indexOf('\n')), /```js\n([\s\S]*?)```/.exec(part)![1]!])
+);
 
 interface Case extends Omit<SiteOptions, 'events' | 'pages'> {
   html: string;
@@ -46,7 +51,12 @@ const cases: Record<string, Case> = {
     act: (s) =>
       s.page.evaluate(() => {
         for (const origin of ['https://otro.ejemplo.com', 'https://chat.ejemplo.com']) {
-          window.dispatchEvent(new MessageEvent('message', { origin, data: { payload: { eventType: 'CHAT_STARTED', topic: origin.includes('otro') ? 'ajeno' : 'ventas' } } }));
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              origin,
+              data: { payload: { eventType: 'CHAT_STARTED', topic: origin.includes('otro') ? 'ajeno' : 'ventas' } },
+            })
+          );
         }
       }),
     expected: [{ name: 'chat_start', topic: 'ventas' }],
@@ -54,7 +64,10 @@ const cases: Record<string, Case> = {
   'Pantallas de una aplicación': {
     html: '',
     act: (s) => s.push('/planes'),
-    expected: [{ name: 'screen_view', screen_path: '/' }, { name: 'screen_view', screen_path: '/planes' }],
+    expected: [
+      { name: 'screen_view', screen_path: '/' },
+      { name: 'screen_view', screen_path: '/planes' },
+    ],
   },
   'Solo si se cumple una condición': {
     html: `<span class="cart-total">$ 80</span><button data-action="checkout">Pagar</button>`,
@@ -77,7 +90,10 @@ const cases: Record<string, Case> = {
       await s.page.waitForTimeout(200);
       await s.advance(1_900_000);
     },
-    expected: [{ name: 'purchase_flow_done', item_name: 'zapato' }, { name: 'cart_abandoned', item_name: 'zapato' }],
+    expected: [
+      { name: 'purchase_flow_done', item_name: 'zapato' },
+      { name: 'cart_abandoned', item_name: 'zapato' },
+    ],
   },
   'La tercera vez que algo falla': {
     html: alertPage,
@@ -106,9 +122,14 @@ describe.concurrent('SDK: ejemplos de la guía', { timeout: 120_000 }, () => {
   });
 
   it.for(Object.entries(cases))('%s', async ([title, { html, act, expected, ...options }], { expect }) => {
-    const site = await openSite(browser, { ...options, pages: { '*': `${html}<script>${examples.get(title)}</script>` } });
+    const site = await openSite(browser, {
+      ...options,
+      pages: { '*': `${html}<script>${examples.get(title)}</script>` },
+    });
     if (title === 'Compra') {
-      expect(await site.events()).toMatchObject([{ name: 'purchase', ecommerce: { transaction_id: 'A-991', value: 1250.5, currency: 'USD' } }]);
+      expect(await site.events()).toMatchObject([
+        { name: 'purchase', ecommerce: { transaction_id: 'A-991', value: 1250.5, currency: 'USD' } },
+      ]);
     }
     await act?.(site);
     const sent = await site.events(700);

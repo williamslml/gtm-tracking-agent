@@ -14,7 +14,9 @@ export function rememberAccount(client: string, email: string): void {
 
 /** Anota los clientes cuyos contenedores aparecen en lo que ve la cuenta conectada. */
 export function rememberReachable(gtm: GoogleSnapshot['gtm'], email: string): void {
-  const reachable = new Set(gtm.flatMap((account) => account.containers.map((container) => `${account.accountId}/${container.containerId}`)));
+  const reachable = new Set(
+    gtm.flatMap((account) => account.containers.map((container) => `${account.accountId}/${container.containerId}`))
+  );
   for (const note of listPropertyNotes()) {
     if (reachable.has(`${note.accountId}/${note.containerId}`)) rememberAccount(note.client, email);
   }

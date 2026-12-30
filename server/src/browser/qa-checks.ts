@@ -30,7 +30,8 @@ export async function waitForNetworkMatch(
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
     const hits = networkCalls.flatMap(hitTexts);
-    const someHit = fragments.length === 0 || fragments.some((fragment) => hits.some((text) => text.includes(fragment)));
+    const someHit =
+      fragments.length === 0 || fragments.some((fragment) => hits.some((text) => text.includes(fragment)));
     // Tienen que viajar en el mismo envío: el evento en uno y el parámetro en otro no prueba nada.
     const allHit = required.length === 0 || hits.some((text) => required.every((fragment) => text.includes(fragment)));
     if (someHit && allHit) return;
@@ -67,9 +68,7 @@ export function describePageProblems(pageErrors: string[], failedRequests: strin
     // entienda que el hit pudo haber salido.
     const hosts = [
       ...new Set(
-        failedRequests
-          .map((line) => line.split(' ')[1]?.split('?')[0] ?? '')
-          .filter((host) => host.length > 0)
+        failedRequests.map((line) => line.split(' ')[1]?.split('?')[0] ?? '').filter((host) => host.length > 0)
       ),
     ].slice(0, 3);
     partes.push(
@@ -99,8 +98,7 @@ export function describePayloadProblem(
   item: QaSuiteItem
 ): { problem: string; warnings: string[] } | null {
   const config = item.eventConfig as
-    | { name?: unknown; parameters?: Array<{ key?: unknown; name?: unknown; paramType?: unknown }> }
-    | undefined;
+    { name?: unknown; parameters?: Array<{ key?: unknown; name?: unknown; paramType?: unknown }> } | undefined;
   if (!config || typeof config.name !== 'string') return null;
   const matcher = buildDataLayerMatcher(item.expectedEvent, item.eventConfig);
   const entry = observed.find((candidate) =>
@@ -120,7 +118,9 @@ export function describePayloadProblem(
 
   const declarados = (config.parameters ?? [])
     // Igual que el SDK: sin tipo, el parámetro va en event_data.
-    .filter((parametro) => !parametro.paramType || parametro.paramType === 'event_data' || parametro.paramType === 'other')
+    .filter(
+      (parametro) => !parametro.paramType || parametro.paramType === 'event_data' || parametro.paramType === 'other'
+    )
     .map((parametro) => parametro.key ?? parametro.name)
     .map((name) => (typeof name === 'string' ? name : ''))
     .filter((name) => name.length > 0);

@@ -66,9 +66,7 @@ export function toPascalCaseEventName(value: string): string {
  */
 export function toPlatformEventName(platform: PlatformId, eventName: string): string {
   const naming = PLATFORM_NAMING[platform];
-  return naming.eventNaming === 'snake_case'
-    ? toSnakeCaseEventName(eventName)
-    : toPascalCaseEventName(eventName);
+  return naming.eventNaming === 'snake_case' ? toSnakeCaseEventName(eventName) : toPascalCaseEventName(eventName);
 }
 
 /**
@@ -107,7 +105,8 @@ export const PLATFORM_EVENT_NAME_MODE: Record<PlatformId, EventNameMode> = {
   linkedin: { kind: 'none', reason: 'La conversión se identifica por su ID, no por un nombre.' },
   x_ads: {
     kind: 'none',
-    reason: 'El evento se identifica por su ID de conversión de Ads Manager (`event_id`/`conversion_id`), no por un nombre libre.',
+    reason:
+      'El evento se identifica por su ID de conversión de Ads Manager (`event_id`/`conversion_id`), no por un nombre libre.',
   },
   custom: { kind: 'literal-field', field: 'eventName' },
 };

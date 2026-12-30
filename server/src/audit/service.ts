@@ -23,7 +23,12 @@ export interface AuditReport {
   scope: AuditScope;
   containerPublicId: string | null;
   auditedAt: string;
-  published: { containerVersionId: string; name: string | null; reviewed: { tags: number; triggers: number; variables: number; events: number }; findings: Finding[] } | null;
+  published: {
+    containerVersionId: string;
+    name: string | null;
+    reviewed: { tags: number; triggers: number; variables: number; events: number };
+    findings: Finding[];
+  } | null;
   /** Solo lo que cambiaría respecto de lo publicado. */
   workspace: { workspaceId: string; newFindings: Finding[]; resolved: number } | null;
   /** Lo que no se pudo revisar. No significa que esté bien. */
@@ -31,25 +36,44 @@ export interface AuditReport {
 }
 
 /** Lo que las reglas no alcanzan a ver en esta versión. */
-function blindSpots(version: tagmanager_v2.Schema$ContainerVersion, part: tagmanager_v2.Schema$ContainerVersion): string[] {
-  const active = (content: tagmanager_v2.Schema$ContainerVersion) => (content.tag ?? []).filter((tag) => tag.paused !== true);
+function blindSpots(
+  version: tagmanager_v2.Schema$ContainerVersion,
+  part: tagmanager_v2.Schema$ContainerVersion
+): string[] {
+  const active = (content: tagmanager_v2.Schema$ContainerVersion) =>
+    (content.tag ?? []).filter((tag) => tag.paused !== true);
   // Un nombre que sale de una variable podría ser el de un evento elegido: se avisa con cualquier alcance.
   const dynamic = active(version).filter((tag) => tag.type === 'gaawe' && !extractTagEventName(tag));
-  const customHtml = active(part).filter((tag) => tag.type === 'html' && !isSdkInstallTag(tag) && !extractSdkEventName(tag));
+  const customHtml = active(part).filter(
+    (tag) => tag.type === 'html' && !isSdkInstallTag(tag) && !extractSdkEventName(tag)
+  );
   return [
-    ...(dynamic.length > 0 ? [`Nombre y llegada de ${dynamic.length} evento(s) de GA4: su nombre sale de una variable.`] : []),
-    ...(customHtml.length > 0 ? [`Datos personales en ${customHtml.length} tag(s) de HTML personalizado: solo se miran las variables que usan, no lo que envía su código.`] : []),
+    ...(dynamic.length > 0
+      ? [`Nombre y llegada de ${dynamic.length} evento(s) de GA4: su nombre sale de una variable.`]
+      : []),
+    ...(customHtml.length > 0
+      ? [
+          `Datos personales en ${customHtml.length} tag(s) de HTML personalizado: solo se miran las variables que usan, no lo que envía su código.`,
+        ]
+      : []),
   ];
 }
 
 const reasonOf = (error: unknown) => (error instanceof AppError ? error.message : 'ocurrió un error inesperado.');
 
-export async function auditProperty(propertyAlias: string, options: { scope?: AuditScope; checkSite?: boolean } = {}, operation: Operation = {}): Promise<AuditReport> {
+export async function auditProperty(
+  propertyAlias: string,
+  options: { scope?: AuditScope; checkSite?: boolean } = {},
+  operation: Operation = {}
+): Promise<AuditReport> {
   const property = await getProperty(propertyAlias);
   const { scope = 'all' } = options;
   const watched = new Set(readWatchlist(property).map((event) => event.eventName));
   if (scope === 'monitored' && watched.size === 0) {
-    throw new AppError('VALIDATION_ERROR', 'No hay eventos elegidos en monitoring.md. Audita todo el contenedor o elige antes qué eventos vigilar.');
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'No hay eventos elegidos en monitoring.md. Audita todo el contenedor o elige antes qué eventos vigilar.'
+    );
   }
   const notReviewed: string[] = [];
   const attempt = async <T>(what: string, run: () => Promise<T>): Promise<T | null> => {
@@ -68,17 +92,33 @@ export async function auditProperty(propertyAlias: string, options: { scope?: Au
   const { live } = published;
   const vocabulary = await attempt('Nombres frente a Knowledge', listVocabulary);
   // Los nombres que el cliente ya usa y confirmó no son un error de nomenclatura.
-  const own = (readClientContext(property).conventions?.events ?? []).filter((event) => !vocabulary?.events.some((known) => known.name === event.name));
+  const own = (readClientContext(property).conventions?.events ?? []).filter(
+    (event) => !vocabulary?.events.some((known) => known.name === event.name)
+  );
   const knowledge = vocabulary && {
     ...vocabulary,
-    events: [...vocabulary.events, ...own.map((event) => ({ name: event.name, description: '', protectionLevel: 'custom' as const, parameters: [] }))],
+    events: [
+      ...vocabulary.events,
+      ...own.map((event) => ({
+        name: event.name,
+        description: '',
+        protectionLevel: 'custom' as const,
+        parameters: [],
+      })),
+    ],
   };
   const publishedPart = live && (scope === 'all' ? live : partOf(live, watched));
   const within = (...parts: Array<tagmanager_v2.Schema$ContainerVersion | null>) =>
-    scope === 'all' ? () => true : findingsWithin(parts.filter((part) => part !== null), watched);
+    scope === 'all'
+      ? () => true
+      : findingsWithin(
+          parts.filter((part) => part !== null),
+          watched
+        );
   const all = live ? runRules({ version: live, knowledge }) : [];
   const findings = all.filter(within(publishedPart));
-  if (scope === 'monitored') notReviewed.push('El resto del contenedor: se pidieron solo los eventos elegidos en monitoring.md.');
+  if (scope === 'monitored')
+    notReviewed.push('El resto del contenedor: se pidieron solo los eventos elegidos en monitoring.md.');
   if (knowledge?.events.length === 0) notReviewed.push('Nombres frente a Knowledge: no hay eventos en glossary.md.');
   if (live) notReviewed.push(...blindSpots(live, publishedPart!));
   else notReviewed.push('Versión publicada: este contenedor todavía no publicó ninguna.');
@@ -86,20 +126,29 @@ export async function auditProperty(propertyAlias: string, options: { scope?: Au
   operation.progress?.(1, 4, 'Revisando el workspace');
   const activeWorkspaceId =
     property.activeWorkspaceId ??
-    (await attempt('Cambios del workspace', () => getGtmClient().listWorkspaces(property).then(pickDefaultWorkspaceId))) ??
+    (await attempt('Cambios del workspace', () =>
+      getGtmClient().listWorkspaces(property).then(pickDefaultWorkspaceId)
+    )) ??
     null;
   let workspace: AuditReport['workspace'] = null;
   if (activeWorkspaceId) {
     workspace = await attempt('Cambios del workspace', async () => {
       const client = getGtmClient();
-      const [{ tags, triggers, variables }, builtIn] = await Promise.all([readWorkspace(client, property, activeWorkspaceId), client.listBuiltInVariables(property, activeWorkspaceId)]);
+      const [{ tags, triggers, variables }, builtIn] = await Promise.all([
+        readWorkspace(client, property, activeWorkspaceId),
+        client.listBuiltInVariables(property, activeWorkspaceId),
+      ]);
       const version = { ...live, tag: tags, trigger: triggers, variable: variables, builtInVariable: builtIn };
       const inScope = within(publishedPart, scope === 'all' ? version : partOf(version, watched));
       const after = runRules({ version, knowledge }).filter(inScope);
       // Mismo alcance en los dos lados: un cambio puede sumar a un evento elegido algo que ya existía.
       const before = new Set(all.filter(inScope).map(findingKey));
       const now = new Set(after.map(findingKey));
-      return { workspaceId: activeWorkspaceId, newFindings: after.filter((item) => !before.has(findingKey(item))), resolved: [...before].filter((key) => !now.has(key)).length };
+      return {
+        workspaceId: activeWorkspaceId,
+        newFindings: after.filter((item) => !before.has(findingKey(item))),
+        resolved: [...before].filter((key) => !now.has(key)).length,
+      };
     });
   }
 
@@ -120,9 +169,14 @@ export async function auditProperty(propertyAlias: string, options: { scope?: Au
   if (options.checkSite === false) notReviewed.push('Sitio: no se pidió revisarlo.');
   else if (!property.baseUrl) notReviewed.push('Sitio: falta la dirección de esta propiedad.');
   else {
-    const detection = await attempt('Sitio', () => withCancellableBrowser('validation', operation.signal, () => detectContainerRoles(property.client, [property.baseUrl!])));
+    const detection = await attempt('Sitio', () =>
+      withCancellableBrowser('validation', operation.signal, () =>
+        detectContainerRoles(property.client, [property.baseUrl!])
+      )
+    );
     const failed = detection?.pages.filter((page) => page.error) ?? [];
-    if (failed.length > 0) notReviewed.push(`Sitio: no cargaron ${failed.length} de ${detection!.pages.length} páginas.`);
+    if (failed.length > 0)
+      notReviewed.push(`Sitio: no cargaron ${failed.length} de ${detection!.pages.length} páginas.`);
     for (const warning of (detection?.warnings ?? []).filter((text) => !text.startsWith('No se pudo revisar'))) {
       findings.push({
         rule: 'sitio',
@@ -144,7 +198,9 @@ export async function auditProperty(propertyAlias: string, options: { scope?: Au
       severity: 'alta',
       confidence: 'comprobado',
       entity: { kind: 'evento', id: null, name },
-      evidence: rows.some((row) => row.eventName === name) ? 'Está en monitoring.md y está en pausa en lo publicado.' : 'Está en monitoring.md y ya no está publicado.',
+      evidence: rows.some((row) => row.eventName === name)
+        ? 'Está en monitoring.md y está en pausa en lo publicado.'
+        : 'Está en monitoring.md y ya no está publicado.',
       impact: 'Dejó de medirse.',
       fix: 'Vuelve a publicarlo sin pausa, o quítalo de monitoring.md si ya no hace falta.',
     });
@@ -152,7 +208,9 @@ export async function auditProperty(propertyAlias: string, options: { scope?: Au
   const link = ga4LinkOf(property);
   if (!link) notReviewed.push('Llegada de eventos a GA4: esta propiedad no tiene GA4 vinculado.');
   else {
-    const report = await attempt('Llegada de eventos a GA4', () => monitorProperty(link, rows, scope === 'all' ? {} : { only: [...watched] }));
+    const report = await attempt('Llegada de eventos a GA4', () =>
+      monitorProperty(link, rows, scope === 'all' ? {} : { only: [...watched] })
+    );
     for (const event of report?.events ?? []) {
       const neverArrived = event.count === 0 && event.lastSeen === null;
       if (!neverArrived && event.ga4Health !== 'failed') continue;
@@ -161,12 +219,15 @@ export async function auditProperty(propertyAlias: string, options: { scope?: Au
         severity: 'alta',
         confidence: neverArrived ? 'por revisar' : 'comprobado',
         entity: { kind: 'evento', id: event.tags[0]?.tagId ?? null, name: event.eventName },
-        evidence: neverArrived ? `Está publicado y no llegó a GA4 en las últimas semanas (hasta el ${report!.dataUntil}).` : `Cayó: ${event.count} frente a ${event.previousCount} en el período anterior.`,
+        evidence: neverArrived
+          ? `Está publicado y no llegó a GA4 en las últimas semanas (hasta el ${report!.dataUntil}).`
+          : `Cayó: ${event.count} frente a ${event.previousCount} en el período anterior.`,
         impact: 'Faltan datos en los informes.',
         fix: 'Pruébalo en el sitio con el QA para saber si falla el tag o si nadie hizo esa acción.',
       });
     }
-    if (report && report.notInGa4.length > 0) notReviewed.push(`Llegada a otras plataformas: GA4 no puede confirmar ${report.notInGa4.length} evento(s).`);
+    if (report && report.notInGa4.length > 0)
+      notReviewed.push(`Llegada a otras plataformas: GA4 no puede confirmar ${report.notInGa4.length} evento(s).`);
     for (const warning of report?.warnings ?? []) notReviewed.push(`GA4: ${warning}`);
   }
   // Sin versión publicada no hay tabla de hallazgos: lo que mostró el sitio o GA4 no se pierde.

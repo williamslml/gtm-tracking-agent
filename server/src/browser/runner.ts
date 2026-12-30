@@ -19,7 +19,16 @@ import { installLiveTrafficGuard, withoutGuardFailures } from './live-traffic-gu
 import { contextOptionsFor } from './page-conditions.js';
 import { viewNetworkCall, type NetworkCallView } from './network-view.js';
 import { captureNetwork } from './network-capture.js';
-import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStarted, getSession, closeQaSession, type BrowserLauncher, defaultLauncher } from './sessions.js';
+import {
+  sessions,
+  pendingBrowsers,
+  evictStaleSessions,
+  ensureEvictionTimerStarted,
+  getSession,
+  closeQaSession,
+  type BrowserLauncher,
+  defaultLauncher,
+} from './sessions.js';
 import { describePageProblems, describePayloadProblem } from './qa-checks.js';
 import { runInteractionsWithSdkReady } from './qa-interactions.js';
 import { installSdkWatch } from './sdk-watch.js';
@@ -73,10 +82,17 @@ export async function runQaSuite(
     // Validación en vivo: ningún hit llega a las plataformas y nada con efectos
     // llega al sitio. Va después del retraso de navegación (gana la última ruta).
     // Las plataformas nunca reciben los envíos de una prueba. Los formularios del sitio solo se bloquean en lo publicado.
-    const liveTraffic = await installLiveTrafficGuard(context, networkCalls, { blockSiteWrites: options.live === true, answerSiteWrites: options.answerSiteWrites });
+    const liveTraffic = await installLiveTrafficGuard(context, networkCalls, {
+      blockSiteWrites: options.live === true,
+      answerSiteWrites: options.answerSiteWrites,
+    });
     const preview = options.live
       ? null
-      : await installGtmPreview(context, { authorizationCode: config.authorizationCode, environmentId: config.environmentId }, config.containerConfigs);
+      : await installGtmPreview(
+          context,
+          { authorizationCode: config.authorizationCode, environmentId: config.environmentId },
+          config.containerConfigs
+        );
     const evidence = await watchQaEvidence(page, item, config.baseUrl, !options.live);
     const finalize = async (result: QASuiteResult): Promise<QASuiteResult> => {
       const finalized = await finalizeQaItem(
@@ -87,7 +103,10 @@ export async function runQaSuite(
         ...(await evidence.finish(preview?.check(finalized) ?? finalized)),
         pageErrors: withoutGuardFailures(finalized.pageErrors),
         failedRequests: withoutGuardFailures(finalized.failedRequests),
-        liveTraffic: { blockedPlatformHits: [...liveTraffic.blockedPlatformHits], blockedSiteRequests: [...liveTraffic.blockedSiteRequests] },
+        liveTraffic: {
+          blockedPlatformHits: [...liveTraffic.blockedPlatformHits],
+          blockedSiteRequests: [...liveTraffic.blockedSiteRequests],
+        },
       };
     };
     sessions.set(sessionId, { browser, context, page, networkCalls, lastUsedAt: Date.now(), inUse: true });
@@ -134,7 +153,9 @@ export async function runQaSuite(
         if (foreign) throw new Error(foreign);
       }
       const observed = await readDataLayer(page);
-      const count = observed.filter((entry) => matchesDataLayerEntry(entry, item.expectedEvent, item.eventConfig)).length;
+      const count = observed.filter((entry) =>
+        matchesDataLayerEntry(entry, item.expectedEvent, item.eventConfig)
+      ).length;
       if (item.expectHits !== undefined && item.expectedEvent && count !== item.expectHits) {
         throw new Error(
           `Se esperaban ${item.expectHits} evento(s) "${item.expectedEvent}" en el dataLayer y llegaron ${count}: revisa si el tag dispara de más (duplicados) o de menos.`
@@ -142,7 +163,12 @@ export async function runQaSuite(
       }
       // El evento en el dataLayer no prueba que el tag haya enviado: si la prueba pide un envío, tiene que verse.
       const network = smokeByNetwork
-        ? await runNetworkSmoke(page, { ...item, interactions: [], expectHits: undefined }, networkCalls, defaultTimeoutMs)
+        ? await runNetworkSmoke(
+            page,
+            { ...item, interactions: [], expectHits: undefined },
+            networkCalls,
+            defaultTimeoutMs
+          )
         : null;
       // Forma del payload: nombre en snake_case y parámetros declarados con
       // valor. Sin esto, un evento que llega con el nombre correcto pero sin sus
@@ -186,7 +212,8 @@ export async function runQaSuite(
     // Un evento nativo no pasa por el SDK: sin eventConfig no se espera su
     // motor, no se arma un matcher de dataLayer con él y no se re-dispara un
     // `custom.track` (ver finalizeQaItem); el veredicto sale del hit de red.
-    const item: QaSuiteItem & QaItemSetup = rawItem.taggingStyle === 'native' ? { ...rawItem, eventConfig: undefined } : rawItem;
+    const item: QaSuiteItem & QaItemSetup =
+      rawItem.taggingStyle === 'native' ? { ...rawItem, eventConfig: undefined } : rawItem;
     const runs = Math.max(1, Math.floor(item.runs ?? 1));
     const outcomes: QaEvidenceResult[] = [];
     for (let run = 0; run < runs; run++) {
@@ -206,7 +233,9 @@ export async function runQaSuite(
       passed: false,
       error: `El item es INTERMITENTE: ${pasaron} de ${runs} corridas pasaron (${outcomes
         .map((outcome) => (outcome.passed ? 'ok' : 'falló'))
-        .join(', ')}). Un resultado que no se repite no sirve como QA: revisa los timeouts, el selector o si algo de la página carga a veces.`,
+        .join(
+          ', '
+        )}). Un resultado que no se repite no sirve como QA: revisa los timeouts, el selector o si algo de la página carga a veces.`,
     });
   }
 

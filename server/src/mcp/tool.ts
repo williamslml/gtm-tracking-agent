@@ -68,7 +68,12 @@ function toText(name: string, data: unknown): string {
   const safe = hidePreviewCode(JSON.stringify(name.startsWith('browser_') ? redactDeep(shown) : shown));
   if (safe.length <= MAX_TEXT) return safe;
   const file = saveJsonEvidence(`${name}_${randomUUID()}`, JSON.parse(safe));
-  return JSON.stringify({ tooLong: true, file, note: 'El resultado no cabe aquí y quedó completo en ese archivo. Este es el comienzo.', start: safe.slice(0, 4_000) });
+  return JSON.stringify({
+    tooLong: true,
+    file,
+    note: 'El resultado no cabe aquí y quedó completo en ese archivo. Este es el comienzo.',
+    start: safe.slice(0, 4_000),
+  });
 }
 
 function errorText(name: string, error: unknown, signal: AbortSignal): string {
@@ -77,7 +82,11 @@ function errorText(name: string, error: unknown, signal: AbortSignal): string {
   return `Ocurrió un error inesperado en ${name}. Vuelve a intentarlo; si se repite, usa gtm_diagnose.`;
 }
 
-const removedError = (alias: string) => new AppError('VALIDATION_ERROR', `"${alias}" se quitó del plugin. Regístrala de nuevo con /gtm-tracking:client-context.`);
+const removedError = (alias: string) =>
+  new AppError(
+    'VALIDATION_ERROR',
+    `"${alias}" se quitó del plugin. Regístrala de nuevo con /gtm-tracking:client-context.`
+  );
 
 export async function assertConnected(alias: string) {
   const property = await getProperty(alias);
@@ -92,7 +101,10 @@ export function createRegistrar(server: McpServer) {
     registered.push({
       name,
       access: spec.access,
-      parameters: Object.entries(spec.input).map(([key, schema]) => ({ name: key, optional: (schema as z.ZodTypeAny).isOptional() })),
+      parameters: Object.entries(spec.input).map(([key, schema]) => ({
+        name: key,
+        optional: (schema as z.ZodTypeAny).isOptional(),
+      })),
     });
     const writes = spec.access === 'write' || spec.access === 'delete';
 
@@ -123,7 +135,10 @@ export function createRegistrar(server: McpServer) {
               if (token === undefined || signal.aborted) return;
               last = Math.max(done, last + 0.001);
               void extra
-                .sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: last, total: Math.max(total, last), message } })
+                .sendNotification({
+                  method: 'notifications/progress',
+                  params: { progressToken: token, progress: last, total: Math.max(total, last), message },
+                })
                 .catch(() => undefined);
             },
           },
@@ -137,13 +152,16 @@ export function createRegistrar(server: McpServer) {
             if (pending.length === 0) return;
             const isOne = pending.length === 1;
             const blocks = pending.map(
-              (property) => `Propiedad: ${dialogText(property.alias, 80)}\nContenedor: ${dialogText(property.containerPublicId ?? property.containerId)}\nCuenta de GTM: ${dialogText(property.accountId)}`
+              (property) =>
+                `Propiedad: ${dialogText(property.alias, 80)}\nContenedor: ${dialogText(property.containerPublicId ?? property.containerId)}\nCuenta de GTM: ${dialogText(property.accountId)}`
             );
             await context.ask({
               message:
                 `Es el primer cambio que se hará en ${isOne ? 'este contenedor' : `estos ${pending.length} contenedores`}.\n\n${blocks.join('\n\n')}` +
                 `\nTu cuenta de Google: ${email}\n\nLos cambios quedan en el workspace. Nada se publica sin ti.`,
-              confirm: isOne ? 'Es el contenedor correcto y puedes modificar su workspace' : 'Son los contenedores correctos y puedes modificar sus workspaces',
+              confirm: isOne
+                ? 'Es el contenedor correcto y puedes modificar su workspace'
+                : 'Son los contenedores correctos y puedes modificar sus workspaces',
             });
             for (const property of pending) confirmWrites(property, email);
           },
@@ -158,10 +176,12 @@ export function createRegistrar(server: McpServer) {
             if (typeof raw.workspaceId === 'string') await resolveWorkspaceId(alias, raw.workspaceId);
           }
           const run = () => spec.run(input, context);
-          const result = writes && alias && !spec.ownLock ? await withPropertyLock(alias, run, { signal }) : await run();
+          const result =
+            writes && alias && !spec.ownLock ? await withPropertyLock(alias, run, { signal }) : await run();
           return { content: [{ type: 'text' as const, text: toText(name, result) }] };
         } catch (error) {
-          if (error instanceof AppError || signal.aborted) log.info({ err: error, tool: name }, 'la herramienta no pudo continuar');
+          if (error instanceof AppError || signal.aborted)
+            log.info({ err: error, tool: name }, 'la herramienta no pudo continuar');
           else log.error({ err: error, tool: name }, 'falló una herramienta');
           return { content: [{ type: 'text' as const, text: errorText(name, error, signal) }], isError: true };
         }

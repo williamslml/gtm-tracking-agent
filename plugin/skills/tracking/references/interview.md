@@ -37,7 +37,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 ### setup
 
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | Cuenta de Google | Llegar a los contenedores del cliente | La cuenta conectada y con cuál se trabajó ese cliente | Si no se ve el cliente y no hay dato de su cuenta | Con qué cuenta entra a ese cliente, diciendo cuál está conectada | La configuración del equipo | Sigue la cuenta conectada y se dice qué no se ve |
 | Carpeta de notas | Saber dónde quedan las notas | La carpeta general que encuentre la herramienta, también en unidades compartidas | Si hay varias, o no hay ninguna y puede ser de un equipo o no hay Google Drive | Dónde está cada una, o dónde crearla | La configuración del equipo | No se registra nada que necesite notas; el resto sigue |
 | Nombre anterior de la carpeta | Que todo el equipo use una sola | Lo que devuelve la herramienta | Si solo existe con el nombre anterior | Cambiarle el nombre, y que cambia para quienes la comparten | El diálogo de la herramienta | Se usa con el nombre que tiene |
@@ -45,7 +45,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 ### client-context
 
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | Cliente | No mezclar clientes | El pedido, las propiedades | Si hay varios y no se deduce | Los clientes registrados | No hace falta guardarlo | No se analiza |
 | Contenedores a registrar | Decidir qué se gestiona | El pedido, las propiedades, los contenedores de la conexión | Si no los nombró y hay más de uno | Por nombre y dominio, todos en un mensaje | Una ficha por propiedad | Se registra lo que sí quedó claro |
 | Nombre corto y cliente | Identificar la propiedad y agrupar al cliente | El pedido, las propiedades, el nombre del contenedor | Si el cliente no se deduce; el nombre corto no se pregunta, se propone | «¿De qué cliente es?» | La ficha de la propiedad | El contenedor queda sin registrar |
@@ -65,7 +65,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 ### manage
 
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | Qué medir, cambiar o quitar, y dónde | Todo el trabajo | El pedido, la conversación y, para medir un sitio o unas rutas, su inventario | Si no hay pedido. Con un sitio, una sección o unas rutas no se pregunta antes: se revisa y se propone | «¿Qué quieres medir y en qué sitio?»; con un alcance, la propuesta por ruta con lo recomendado marcado | El registro de cada cambio | No se escribe nada |
 | Propiedad | No tocar otro contenedor | El pedido, la dirección, las propiedades | Si el sitio o el nombre no la definen | Por nombre y dominio | No hace falta guardarlo | No se escribe |
 | Ruta de una página que nombró | Abrir la página correcta | El pedido, los enlaces del sitio, el catálogo | Si no aparece en el sitio o hay dos posibles | Las que encontraste, o la dirección o la ruta con un ejemplo | El registro del cambio | No se crea esa parte |
@@ -91,7 +91,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 ### fix
 
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | Qué está fallando | Saber qué investigar | El pedido, la conversación, las pruebas que fallaron | Si no hay ninguna pista | «¿Qué dejó de funcionar y dónde?», con un ejemplo | El registro del cambio | No se cambia nada |
 | Cuál de varios eventos o tags | No corregir otro | El catálogo, el contenedor | Si varios coinciden | Por qué mide cada uno y dónde | El registro del cambio | Se diagnostican todos y no se cambia ninguno |
 | Si aplicar la corrección | Separar pregunta de pedido | El pedido | Si solo preguntó qué pasa, o la corrección apaga algo que funciona | La causa en una frase y si se aplica | No hace falta guardarlo | Se deja explicado, sin cambios |
@@ -103,7 +103,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 ### publish
 
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | Propiedades y cambios a incluir | Armar la versión | El pedido, los pendientes | No se pregunta: todo lo que pasó la prueba | No se pregunta | La versión preparada | Se prepara lo aprobado |
 | Permiso para pruebas con efectos | No causar efectos reales | El pedido, las decisiones del cliente | Si hay una prueba con efectos | Después de correr las que no tienen efectos y antes de preparar la versión, en un mensaje con lo de todas las propiedades, la página y los datos propuestos | No hace falta guardarlo | Esas quedan sin probar y fuera de la versión |
 | Lo que vio en la vista previa | Aprobar una prueba bloqueada | La respuesta de la persona | Si el sitio bloqueó la prueba | Los pasos, todos juntos; después, un diálogo | El registro de la prueba | Queda en espera |
@@ -113,7 +113,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 ### rollback
 
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | A qué versión volver | Cambiar el sitio real | El pedido, el historial | Si no se deduce | Las últimas, con fecha y qué cambió, primero la anterior | No hace falta guardarlo | No se cambia nada |
 | Qué deshacer: lo publicado o lo del workspace | Volver atrás no toca el workspace | El pedido, lo pendiente | Si hay cambios sin publicar y no queda claro cuál quiere deshacer | Las dos opciones con lo que cambia cada una | No hace falta guardarlo | No se cambia nada |
 | Propiedad, o las dos | No volver atrás de más | El pedido, el historial | Si el evento usa dos y no queda claro | Una o las dos, con qué se perdería | No hace falta guardarlo | No se cambia nada |
@@ -121,7 +121,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 ### events
 
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | Qué consultar | Filtrar el catálogo | El pedido | No se pregunta: sin pedido, resumen de todo | No se pregunta | No hace falta guardarlo | Resumen por propiedad |
 | Significado de un evento o dato | Describirlo | Lo que mide, Knowledge | No se pregunta | No se pregunta: queda sin descripción | Knowledge o el catálogo | Se lista al final |
 | Qué borrar de Knowledge | No perder otra nota | El pedido, Knowledge | Si varios coinciden | Por nombre y significado | Knowledge | No se borra |
@@ -129,7 +129,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 ### health
 
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | Qué eventos vigilar | Revisar lo importante | `monitoring.md`, lo publicado | No se pregunta: se proponen en una línea solo si algo falla | No se pregunta | `monitoring.md`, solo si lo pide | Se prueba lo publicado |
 | Período | Comparar | El pedido | No se pregunta: 7 días o el más cercano | No se pregunta | No hace falta guardarlo | 7 días |
 | Permiso para pruebas con efectos | No causar efectos reales | El pedido, las decisiones del cliente | Si es una prueba con efectos | La página y datos ficticios | Las decisiones del cliente | Se prueba lo demás |
@@ -137,6 +137,6 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 ### audit
 
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | Propiedad | Auditar la correcta | El pedido, las propiedades | Si hay varias y no se deduce | Por nombre y dominio | No hace falta guardarlo | No se audita |
 | Alcance, visitar el sitio o guardar el informe | Ajustar la revisión | El pedido | No se pregunta: todo, con visita y con el informe del sitio | No se pregunta | No hace falta guardarlo | Valores por defecto |

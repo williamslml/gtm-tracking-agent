@@ -2,10 +2,21 @@
  * Herramientas gtm_* de plantillas de la galería, estado de plataformas y SDK de tracking.
  */
 import { getGtmClient, getProperty } from '../../gtm/client.js';
-import { listContainerTemplates, installGalleryTemplate, toContainerTemplateInfo, type ContainerTemplateInfo, type EnsureTemplateInstalledResult } from '../../gtm/template-install.js';
+import {
+  listContainerTemplates,
+  installGalleryTemplate,
+  toContainerTemplateInfo,
+  type ContainerTemplateInfo,
+  type EnsureTemplateInstalledResult,
+} from '../../gtm/template-install.js';
 import { assertPlatformConsent, recordGalleryTemplateId } from '../../gtm/platform-consents.js';
 import { getPlatformsStatus, type PlatformStatus } from '../../gtm/platform-status.js';
-import { baseHasOwnGalleryTemplate, galleryRefFor, getPlatformSpec, platformNeedsGalleryTemplate } from '../../gtm/platform-catalog.js';
+import {
+  baseHasOwnGalleryTemplate,
+  galleryRefFor,
+  getPlatformSpec,
+  platformNeedsGalleryTemplate,
+} from '../../gtm/platform-catalog.js';
 import { recordAgentEntity } from '../../gtm/attribution.js';
 import { AppError } from '../../lib/errors.js';
 import { childLogger } from '../../lib/logger.js';
@@ -19,10 +30,7 @@ const log = childLogger('mcp.gtm.tools');
  * saber si la plataforma ya está lista antes de crear su tag, que lleva el `type` de la plantilla
  * instalada.
  */
-export async function gtm_list_templates(
-  propertyAlias: string,
-  workspaceId: string
-): Promise<ContainerTemplateInfo[]> {
+export async function gtm_list_templates(propertyAlias: string, workspaceId: string): Promise<ContainerTemplateInfo[]> {
   return listContainerTemplates(propertyAlias, workspaceId);
 }
 
@@ -45,11 +53,17 @@ export async function gtm_ensure_template_installed(
   // El consentimiento vale para las plantillas del catálogo, no para cualquiera
   // que nombre quien llama. La revisión también la decide el catálogo.
   const catalog = getPlatformSpec(platform);
-  const allowed = catalog && platformNeedsGalleryTemplate(catalog) ? [galleryRefFor(catalog, 'event'), galleryRefFor(catalog, 'base')].filter((item) => item !== undefined) : [];
+  const allowed =
+    catalog && platformNeedsGalleryTemplate(catalog)
+      ? [galleryRefFor(catalog, 'event'), galleryRefFor(catalog, 'base')].filter((item) => item !== undefined)
+      : [];
   const same = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
   const wantedOwner = galleryOwner ?? consent.galleryOwner;
   const wantedRepository = galleryRepository ?? consent.galleryRepository;
-  const ref = wantedOwner && wantedRepository ? allowed.find((item) => same(item.owner, wantedOwner) && same(item.repository, wantedRepository)) : allowed[0];
+  const ref =
+    wantedOwner && wantedRepository
+      ? allowed.find((item) => same(item.owner, wantedOwner) && same(item.repository, wantedRepository))
+      : allowed[0];
   if (!ref) {
     throw new AppError(
       'VALIDATION_ERROR',
@@ -64,16 +78,12 @@ export async function gtm_ensure_template_installed(
   // (en TikTok la base y los eventos usan plantillas distintas).
   const spec = getPlatformSpec(platform);
   const singleTemplate = spec ? !baseHasOwnGalleryTemplate(spec) : true;
-  const result = await installGalleryTemplate(
-    propertyAlias,
-    workspaceId,
-    {
-      owner: ref.owner,
-      repository: ref.repository,
-      sha: ref.sha,
-      ...(singleTemplate && consent.galleryTemplateId ? { galleryTemplateId: consent.galleryTemplateId } : {}),
-    }
-  );
+  const result = await installGalleryTemplate(propertyAlias, workspaceId, {
+    owner: ref.owner,
+    repository: ref.repository,
+    sha: ref.sha,
+    ...(singleTemplate && consent.galleryTemplateId ? { galleryTemplateId: consent.galleryTemplateId } : {}),
+  });
   if (!result.alreadyExisted) {
     await recordAgentEntity(propertyAlias, 'template', result.template.templateId);
   }
@@ -120,9 +130,6 @@ export async function gtm_get_template(
  * Estado por plataforma de destino (solo lectura): consentimiento, plantilla instalada y tag base creado o
  * publicado. Se consulta antes de crear tags de una plataforma.
  */
-export async function gtm_get_platform_status(
-  propertyAlias: string,
-  workspaceId: string
-): Promise<PlatformStatus[]> {
+export async function gtm_get_platform_status(propertyAlias: string, workspaceId: string): Promise<PlatformStatus[]> {
   return getPlatformsStatus(propertyAlias, workspaceId);
 }

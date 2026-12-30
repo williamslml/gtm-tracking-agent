@@ -95,13 +95,11 @@ describe('bindQaEnvironment (QA)', () => {
 
   it('falla con GTM_API_ERROR si el contenedor no expone un environment `latest` con authorizationCode', async () => {
     const client = fakeClient({
-      listEnvironments: vi.fn().mockResolvedValue([
-        { environmentId: '1', type: 'live', authorizationCode: 'auth-live' },
-      ]),
+      listEnvironments: vi
+        .fn()
+        .mockResolvedValue([{ environmentId: '1', type: 'live', authorizationCode: 'auth-live' }]),
     });
 
-    await expect(bindQaEnvironment(client, property, 'version-1')).rejects.toThrow(
-      /no expone el environment "latest"/
-    );
+    await expect(bindQaEnvironment(client, property, 'version-1')).rejects.toThrow(/no expone el environment "latest"/);
   });
 });

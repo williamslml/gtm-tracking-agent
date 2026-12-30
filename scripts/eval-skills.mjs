@@ -15,7 +15,13 @@ const plugin = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugin');
 const data = mkdtempSync(join(tmpdir(), 'gtm-eval-'));
 const client = new Client({ name: 'eval-skills', version: '1.0.0' });
 try {
-  await client.connect(new StdioClientTransport({ command: 'node', args: [join(plugin, 'server', 'index.mjs')], env: { ...process.env, GTM_AGENT_DATA_DIR: data } }));
+  await client.connect(
+    new StdioClientTransport({
+      command: 'node',
+      args: [join(plugin, 'server', 'index.mjs')],
+      env: { ...process.env, GTM_AGENT_DATA_DIR: data },
+    })
+  );
   const { tools } = await client.listTools();
   writeFileSync(join(plugin, 'evals', 'mocks', 'gtm', '_tools.json'), JSON.stringify({ tools }));
 } finally {

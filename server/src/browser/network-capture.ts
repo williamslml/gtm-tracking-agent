@@ -44,7 +44,9 @@ export async function captureNetwork(
   // veía el hit del tag de GA4. Con un contexto falso (tests) no existe
   // `newCDPSession` y se sigue con el listener de la página.
   try {
-    const cdp = await (context as unknown as { newCDPSession?: (page: Page) => Promise<CdpSession> }).newCDPSession?.(page);
+    const cdp = await (context as unknown as { newCDPSession?: (page: Page) => Promise<CdpSession> }).newCDPSession?.(
+      page
+    );
     if (cdp) {
       await cdp.send('Network.enable');
       cdp.on('Network.requestWillBeSent', (event) => {

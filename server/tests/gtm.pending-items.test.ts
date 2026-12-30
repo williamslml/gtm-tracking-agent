@@ -102,7 +102,12 @@ describe('pending items', () => {
     );
     await updatePendingItemQaResult(id, 'manual_required', { reason: 'bloqueo externo' }, 'huella-1');
 
-    const approved = await approveManually(id, 'Corrí el preview manual y el evento llega bien — el CAPTCHA es del sitio, no del tag.', 'approver@ejemplo.com', 'huella-1');
+    const approved = await approveManually(
+      id,
+      'Corrí el preview manual y el evento llega bien — el CAPTCHA es del sitio, no del tag.',
+      'approver@ejemplo.com',
+      'huella-1'
+    );
 
     expect(approved).toBe(true);
     const item = await getPendingItem(id);
@@ -140,7 +145,12 @@ describe('pending items', () => {
   });
 
   it('approveManually no vale para una configuración distinta de la que probó el QA', async () => {
-    const { id } = await registerPendingItem('demo', 'ws-1', { entityType: 'tag', entityId: 'tag-otra-huella', entityName: 'GA4' }, qaSpec);
+    const { id } = await registerPendingItem(
+      'demo',
+      'ws-1',
+      { entityType: 'tag', entityId: 'tag-otra-huella', entityName: 'GA4' },
+      qaSpec
+    );
     await updatePendingItemQaResult(id, 'manual_required', null, 'huella-1');
     expect(await approveManually(id, 'nota', 'a@ejemplo.com', 'huella-2')).toBe(false);
     expect((await getPendingItem(id)).qaStatus).toBe('manual_required');
@@ -163,12 +173,25 @@ describe('pending items', () => {
   });
 
   it('un QA que termina tarde no cambia un pendiente ya aprobado, y reabrirlo borra la aprobación', async () => {
-    const { id } = await registerPendingItem('demo', 'ws-1', { entityType: 'tag', entityId: 'tag-tarde', entityName: 'GA4' }, qaSpec);
+    const { id } = await registerPendingItem(
+      'demo',
+      'ws-1',
+      { entityType: 'tag', entityId: 'tag-tarde', entityName: 'GA4' },
+      qaSpec
+    );
     await updatePendingItemQaResult(id, 'approved', { passed: true }, 'huella-2');
     await updatePendingItemQaResult(id, 'in_review', { passed: false });
-    expect(await getPendingItem(id)).toMatchObject({ qaStatus: 'approved', lastQaResult: { passed: true }, approvedFingerprint: 'huella-2' });
+    expect(await getPendingItem(id)).toMatchObject({
+      qaStatus: 'approved',
+      lastQaResult: { passed: true },
+      approvedFingerprint: 'huella-2',
+    });
 
     await reopenPendingItem(id);
-    expect(await getPendingItem(id)).toMatchObject({ qaStatus: 'pending', approvedFingerprint: null, reviewedAt: null });
+    expect(await getPendingItem(id)).toMatchObject({
+      qaStatus: 'pending',
+      approvedFingerprint: null,
+      reviewedAt: null,
+    });
   });
 });

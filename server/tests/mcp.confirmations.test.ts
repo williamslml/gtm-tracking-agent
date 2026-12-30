@@ -6,7 +6,9 @@ import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sd
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
-vi.mock('../src/browser/sdk-check.js', () => ({ checkSdkInBrowser: vi.fn(async () => ({ passed: true, problem: null, loadedVersion: '9.9.9', detail: 'Cargado.' })) }));
+vi.mock('../src/browser/sdk-check.js', () => ({
+  checkSdkInBrowser: vi.fn(async () => ({ passed: true, problem: null, loadedVersion: '9.9.9', detail: 'Cargado.' })),
+}));
 
 const { createServer } = await import('../src/mcp/server.js');
 const { fakeGtm, registerTestProperty } = await import('./helpers/fake-gtm.js');
@@ -26,7 +28,10 @@ const accept: ElicitResult = { action: 'accept', content: { confirmo: true } };
 
 async function connect(answer: ElicitResult | null = accept, before?: () => Promise<void>) {
   const { server } = createServer();
-  const client = new Client({ name: 'prueba', version: '1' }, { capabilities: answer ? { elicitation: { form: {}, url: {} } } : {} });
+  const client = new Client(
+    { name: 'prueba', version: '1' },
+    { capabilities: answer ? { elicitation: { form: {}, url: {} } } : {} }
+  );
   const questions: string[] = [];
   if (answer) {
     client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {
@@ -63,7 +68,9 @@ describe('borrar una lista', () => {
   it('un diálogo para la primera escritura y uno solo con toda la lista, en orden', async () => {
     const { container, tagId, triggerId, element } = await setup();
     const { call, questions } = await connect();
-    const { data } = await call('gtm_delete_elements', { elements: [element('trigger', triggerId), element('tag', tagId)] });
+    const { data } = await call('gtm_delete_elements', {
+      elements: [element('trigger', triggerId), element('tag', tagId)],
+    });
     expect(questions).toHaveLength(2);
     expect(questions[1]).toContain('GA4 compra');
     expect(questions[1]).toContain('Evento compra');
@@ -76,7 +83,9 @@ describe('borrar una lista', () => {
     const { container, triggerId, element } = await setup();
     const other = await addEvent(container, 'registro');
     const { call, questions } = await connect();
-    const { data } = await call('gtm_delete_elements', { elements: [element('trigger', triggerId), element('tag', other.tagId)] });
+    const { data } = await call('gtm_delete_elements', {
+      elements: [element('trigger', triggerId), element('tag', other.tagId)],
+    });
     expect(questions[1]).toMatch(/No se borran:[\s\S]*Evento compra[\s\S]*depende/);
     expect(data.excluded).toHaveLength(1);
     expect(container.workspace().trigger.map((item) => item.triggerId)).toContain(triggerId);
@@ -124,7 +133,8 @@ describe('roles de varios contenedores', () => {
 });
 
 describe('los roles y la primera escritura', () => {
-  const write = (call: Awaited<ReturnType<typeof connect>>['call']) => call('gtm_get_or_create_active_workspace', { propertyAlias: 'sitio' });
+  const write = (call: Awaited<ReturnType<typeof connect>>['call']) =>
+    call('gtm_get_or_create_active_workspace', { propertyAlias: 'sitio' });
   const confirm = (call: Awaited<ReturnType<typeof connect>>['call'], roles: string[] = ['builder']) =>
     call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles }] });
   const isConfirmed = async (email = 'persona@empresa.test') => isWriteConfirmed(await getProperty('sitio'), email);
@@ -188,12 +198,18 @@ describe('aprobar a mano varias pruebas', () => {
     const events = [];
     for (const name of names) {
       const event = await addEvent(container, name);
-      await updatePendingItemQaResult(event.itemId, 'manual_required', { passed: false, reason: 'bloqueado' }, fingerprintOf(container, event.tagId));
+      await updatePendingItemQaResult(
+        event.itemId,
+        'manual_required',
+        { passed: false, reason: 'bloqueado' },
+        fingerprintOf(container, event.tagId)
+      );
       events.push(event);
     }
     return { container, events };
   };
-  const approve = (call: Awaited<ReturnType<typeof connect>>['call'], itemIds: string[]) => call('gtm_approve_blocked_qa', { propertyAlias: 'sitio', itemIds });
+  const approve = (call: Awaited<ReturnType<typeof connect>>['call'], itemIds: string[]) =>
+    call('gtm_approve_blocked_qa', { propertyAlias: 'sitio', itemIds });
   const statusOf = async (itemId: string) => (await getPendingItem(itemId)).qaStatus;
 
   it('un diálogo describe cada prueba y deja fuera, con su motivo, lo que no se puede aprobar', async () => {
@@ -206,7 +222,10 @@ describe('aprobar a mano varias pruebas', () => {
     expect(questions[0]).toContain('«compra»');
     expect(questions[0]).toContain('«registro»');
     expect(questions[0]).toMatch(/Quedan fuera:[\s\S]*«contacto»[\s\S]*bloqueó/);
-    expect(data.approved.map((item: { itemId: string }) => item.itemId)).toEqual([events[0]!.itemId, events[1]!.itemId]);
+    expect(data.approved.map((item: { itemId: string }) => item.itemId)).toEqual([
+      events[0]!.itemId,
+      events[1]!.itemId,
+    ]);
     expect(data.excluded).toHaveLength(2);
     expect(await statusOf(events[0]!.itemId)).toBe('approved');
     expect(await statusOf(pending.itemId)).toBe('pending');
@@ -216,8 +235,16 @@ describe('aprobar a mano varias pruebas', () => {
     const { container, events } = await blocked(['compra', 'registro']);
     const [changed, same] = events;
     const { call } = await connect(note, async () => {
-      container.workspace().tag.find((tag) => tag.tagId === changed!.tagId)!.parameter!.push({ type: 'template', key: 'extra', value: 'x' });
-      await updatePendingItemQaResult(changed!.itemId, 'manual_required', { passed: false, reason: 'bloqueado' }, fingerprintOf(container, changed!.tagId));
+      container
+        .workspace()
+        .tag.find((tag) => tag.tagId === changed!.tagId)!
+        .parameter!.push({ type: 'template', key: 'extra', value: 'x' });
+      await updatePendingItemQaResult(
+        changed!.itemId,
+        'manual_required',
+        { passed: false, reason: 'bloqueado' },
+        fingerprintOf(container, changed!.tagId)
+      );
     });
     const { data } = await approve(call, [changed!.itemId, same!.itemId]);
     expect(data.approved.map((item: { itemId: string }) => item.itemId)).toEqual([same!.itemId]);
@@ -247,7 +274,14 @@ describe('aprobar a mano varias pruebas', () => {
   it('cancelar no aprueba ninguna', async () => {
     const { events } = await blocked(['compra', 'registro']);
     const { call } = await connect({ action: 'cancel' });
-    expect((await approve(call, events.map((event) => event.itemId))).error).toBe(true);
+    expect(
+      (
+        await approve(
+          call,
+          events.map((event) => event.itemId)
+        )
+      ).error
+    ).toBe(true);
     for (const { itemId } of events) expect(await statusOf(itemId)).toBe('manual_required');
   });
 
@@ -255,9 +289,14 @@ describe('aprobar a mano varias pruebas', () => {
     const { container, events } = await blocked(['compra', 'registro']);
     const { call } = await connect(note, async () => {
       container.workspace().tag.find((tag) => tag.tagId === events[0]!.tagId)!.name = 'otro';
-      container.workspace().tag.find((tag) => tag.tagId === events[0]!.tagId)!.parameter = [{ type: 'template', key: 'eventName', value: 'cambiado' }];
+      container.workspace().tag.find((tag) => tag.tagId === events[0]!.tagId)!.parameter = [
+        { type: 'template', key: 'eventName', value: 'cambiado' },
+      ];
     });
-    const { data } = await approve(call, events.map((event) => event.itemId));
+    const { data } = await approve(
+      call,
+      events.map((event) => event.itemId)
+    );
     expect(data.approved).toHaveLength(1);
     expect(data.excluded).toMatchObject([{ itemId: events[0]!.itemId, reason: expect.stringMatching(/cambió/) }]);
     expect(await statusOf(events[0]!.itemId)).toBe('manual_required');
@@ -265,7 +304,8 @@ describe('aprobar a mano varias pruebas', () => {
 });
 
 describe('conectar varias plataformas', () => {
-  const connectAll = (call: Awaited<ReturnType<typeof connect>>['call'], platforms: unknown[]) => call('gtm_connect_platform', { propertyAlias: 'sitio', platforms });
+  const connectAll = (call: Awaited<ReturnType<typeof connect>>['call'], platforms: unknown[]) =>
+    call('gtm_connect_platform', { propertyAlias: 'sitio', platforms });
   const active = async () => (await getPlatformConsents('sitio')).map((item) => item.platformId).sort();
   const ga4 = { platform: 'ga4', platformId: 'G-ABC1234' };
   const tiktok = { platform: 'tiktok', platformId: 'CABC123456' };
@@ -314,7 +354,10 @@ describe('cambiar el ID de un destino', () => {
   it('lo confirma la persona; cambiar solo el nombre no pregunta', async () => {
     await registerTestProperty('sitio');
     const { call, questions } = await connect();
-    const connected = await call('gtm_connect_platform', { propertyAlias: 'sitio', platforms: [{ platform: 'ga4', platformId: 'G-ABC1234' }] });
+    const connected = await call('gtm_connect_platform', {
+      propertyAlias: 'sitio',
+      platforms: [{ platform: 'ga4', platformId: 'G-ABC1234' }],
+    });
     const connectionId = connected.data.connected[0].id;
     await call('gtm_update_platform_connection', { connectionId, alias: 'uno' });
     expect(questions).toHaveLength(1);
@@ -335,7 +378,13 @@ describe('lo que pasa mientras el diálogo está abierto', () => {
       raced = true;
       await first.call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'] }] });
     });
-    expect((await second.call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'otra', roles: ['builder'] }] })).error).toBe(true);
+    expect(
+      (
+        await second.call('gtm_confirm_container_roles', {
+          containers: [{ propertyAlias: 'otra', roles: ['builder'] }],
+        })
+      ).error
+    ).toBe(true);
     expect((await getContainerRole('otra')).confirmed).toBe(false);
   });
 
@@ -343,7 +392,13 @@ describe('lo que pasa mientras el diálogo está abierto', () => {
     await registerTestProperty('sitio');
     const { call, questions } = await connect();
     const scope = { type: 'domain', host: 'sitio.test/\n\nPropiedad: otra' };
-    expect((await call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'], scope }] })).error).toBe(true);
+    expect(
+      (
+        await call('gtm_confirm_container_roles', {
+          containers: [{ propertyAlias: 'sitio', roles: ['builder'], scope }],
+        })
+      ).error
+    ).toBe(true);
     expect(questions).toEqual([]);
   });
 });
@@ -352,7 +407,9 @@ describe('borrar cuando algo no se puede', () => {
   it('lo de una propiedad que no está conectada queda fuera y lo demás se borra', async () => {
     const { tagId, element } = await setup();
     const { call } = await connect();
-    const { data } = await call('gtm_delete_elements', { elements: [element('tag', tagId), { propertyAlias: 'no-existe', workspaceId: '1', type: 'tag', id: '9' }] });
+    const { data } = await call('gtm_delete_elements', {
+      elements: [element('tag', tagId), { propertyAlias: 'no-existe', workspaceId: '1', type: 'tag', id: '9' }],
+    });
     expect(data.deleted).toHaveLength(1);
     expect(data.excluded).toMatchObject([{ propertyAlias: 'no-existe' }]);
   });
@@ -364,10 +421,13 @@ describe('borrar con contratiempos', () => {
   it('cancelar a mitad cuenta lo que ya se borró', async () => {
     const { tagId, triggerId, element } = await setup();
     const controller = new AbortController();
-    const result = await deleteElements([element('tag', tagId), element('trigger', triggerId)] as Parameters<typeof deleteElements>[0], {
-      ...deps,
-      operation: { signal: controller.signal, progress: () => controller.abort() },
-    });
+    const result = await deleteElements(
+      [element('tag', tagId), element('trigger', triggerId)] as Parameters<typeof deleteElements>[0],
+      {
+        ...deps,
+        operation: { signal: controller.signal, progress: () => controller.abort() },
+      }
+    );
     expect(result.deleted).toMatchObject([{ type: 'tag' }]);
     expect(result.failed).toMatchObject([{ type: 'trigger', reason: expect.stringMatching(/canceló/) }]);
   });
@@ -377,23 +437,39 @@ describe('borrar con contratiempos', () => {
     vi.spyOn(published, 'readLiveVersion').mockRejectedValue(new Error('sin red'));
     const ask = vi.fn(deps.ask);
     await deleteElements([element('tag', tagId)] as Parameters<typeof deleteElements>[0], { ...deps, ask });
-    expect((ask.mock.calls[0] as unknown as [{ message: string }])[0].message).toContain('No se pudo comprobar qué está publicado.');
+    expect((ask.mock.calls[0] as unknown as [{ message: string }])[0].message).toContain(
+      'No se pudo comprobar qué está publicado.'
+    );
   });
 });
 
 describe('comprobar el SDK', () => {
   const content = 'window.tracker={}';
   const integrity = `sha384-${createHash('sha384').update(content).digest('base64')}`;
-  const release = { repository: 'prueba/sdk', commit: 'a'.repeat(40), version: '9.9.9', file: 'tracking-sdk.min.js', integrity };
+  const release = {
+    repository: 'prueba/sdk',
+    commit: 'a'.repeat(40),
+    version: '9.9.9',
+    file: 'tracking-sdk.min.js',
+    integrity,
+  };
   const withSdk = async () => {
     const container = await registerTestProperty('sitio');
-    container.addTag({ name: 'SDK', type: 'html', parameter: [{ type: 'template', key: 'html', value: buildTrackingSdkTagHtml({ url: sdkUrl()!, integrity }) }], firingTriggerId: ['1'] });
+    container.addTag({
+      name: 'SDK',
+      type: 'html',
+      parameter: [{ type: 'template', key: 'html', value: buildTrackingSdkTagHtml({ url: sdkUrl()!, integrity }) }],
+      firingTriggerId: ['1'],
+    });
     return { container, workspaceId: container.workspace().workspaceId };
   };
 
   beforeEach(() => {
     setSdkReleaseForTests(release);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(content)));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(content))
+    );
   });
   afterEach(() => {
     setSdkReleaseForTests(null);
@@ -437,7 +513,11 @@ describe('apagar algo publicado se pregunta una vez', () => {
     const { call, questions } = await connect({ action: 'cancel' });
     // La primera escritura ya estaba confirmada: solo cuenta el diálogo de cada paso.
     confirmWrites(await getProperty('sitio'), 'persona@empresa.test');
-    const prepared = await call('gtm_prepare_version', { propertyAlias: 'sitio', name: 'Apagar eventos', allowPausingLive: true });
+    const prepared = await call('gtm_prepare_version', {
+      propertyAlias: 'sitio',
+      name: 'Apagar eventos',
+      allowPausingLive: true,
+    });
     expect(prepared.error, prepared.text).toBe(false);
     expect(questions).toEqual([]);
     const versions = [{ propertyAlias: 'sitio', containerVersionId: prepared.data.containerVersionId }];

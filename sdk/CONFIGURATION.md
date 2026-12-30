@@ -20,7 +20,7 @@ Es el objeto que recibe `window.tracker.registerEvent(...)`.
 ## Campos
 
 | Campo | Uso |
-|---|---|
+| --- | --- |
 | `id` | Obligatorio y único en el sitio. Dos eventos con el mismo `id` se pisan |
 | `name` | Obligatorio. Nombre del evento. El SDK lo convierte a snake_case, así que escríbelo ya en ese formato |
 | `trigger` | Qué lo activa, de la lista de abajo. Obligatorio, salvo que el evento use `steps` |
@@ -35,13 +35,13 @@ Es el objeto que recibe `window.tracker.registerEvent(...)`.
 ## Triggers
 
 | `trigger` | Se activa cuando | Necesita |
-|---|---|---|
+| --- | --- | --- |
 | `click` | Hacen clic en el elemento o dentro de él | `selector` |
 | `form-submit` | Se envía el formulario | `selector` del formulario |
 | `change` | Cambia un campo | `selector` |
 | `pointerdown` | Presionan el elemento, antes del clic | `selector` |
 | `element-visible` | El elemento aparece en pantalla, aunque se agregue después | `selector` |
-| `page-view` | Se ve la página. Con `spa: true`, también en cada navegación sin recarga | |
+| `page-view` | Se ve la página. Con `spa: true`, también en cada navegación sin recarga |  |
 | `http-request` | Termina un pedido de red, de cualquier tipo | `xhrConfig` |
 | `postmessage` | Llega un mensaje de otra ventana o de un iframe | `postMessageConfig` |
 | `storage-change` | Cambia un dato guardado por el sitio | `storageChangeConfig` |
@@ -55,7 +55,7 @@ Es el objeto que recibe `window.tracker.registerEvent(...)`.
 | `text-change` | Cambia el texto del elemento | `selector` |
 | `visible-time` | El elemento estuvo a la vista un tiempo seguido | `selector` y `visibleConfig` |
 | `scroll-depth` | Se recorrió una parte de la página. Una vez por ruta | `scrollConfig` |
-| `page-leave` | La persona se va o esconde la pestaña. Una vez por ruta | |
+| `page-leave` | La persona se va o esconde la pestaña. Una vez por ruta |  |
 | `timer` | Pasó un tiempo en la página | `timerConfig` |
 
 `submit` equivale a `form-submit`, `history-change` a `page-view`, y `xhr` y `fetch` a `http-request`. Usa los nombres de la tabla.
@@ -79,35 +79,35 @@ Es el objeto que recibe `window.tracker.registerEvent(...)`.
 Cada uno lleva `key`, `source` y, según la fuente, `value`.
 
 | `source` | Qué lee | `value` |
-|---|---|---|
+| --- | --- | --- |
 | `fixed` | Un valor fijo | El valor |
-| `innerText` | El texto del elemento | |
-| `value` | El valor de un campo | |
+| `innerText` | El texto del elemento |  |
+| `value` | El valor de un campo |  |
 | `data-attribute` | Un atributo `data-*` | El nombre en camelCase, sin `data-`: `data-product-id` es `productId` |
-| `href` | La dirección del enlace | |
-| `src` | La dirección de la imagen o el recurso | |
-| `index` | La posición entre sus hermanos, desde 0 | |
-| `parent`, `grandparent` | El texto del contenedor directo o del siguiente | |
-| `ancestor` | El texto de un contenedor más arriba, según `parentLevel` | |
+| `href` | La dirección del enlace |  |
+| `src` | La dirección de la imagen o el recurso |  |
+| `index` | La posición entre sus hermanos, desde 0 |  |
+| `parent`, `grandparent` | El texto del contenedor directo o del siguiente |  |
+| `ancestor` | El texto de un contenedor más arriba, según `parentLevel` |  |
 | `localStorage`, `sessionStorage`, `cookie` | Un dato guardado | La clave. Si es JSON, `capturedValue` es el camino, como `items[0].price` |
-| `pageUrl`, `pagePath`, `pageHostname` | La dirección, la ruta o el dominio | |
+| `pageUrl`, `pagePath`, `pageHostname` | La dirección, la ruta o el dominio |  |
 | `urlParam` | Un parámetro de la dirección, como `?plan=pro` | El nombre del parámetro |
 | `pathSegment` | Una parte de la ruta | La posición desde 0. Con un número negativo cuenta desde el final: `-1` es la última |
-| `storageChangeDelta` | Cuánto subió o bajó el dato que activó un `storage-change`, sin signo | |
-| `storagePreviousValue` | El valor que tenía ese dato antes del cambio | |
+| `storageChangeDelta` | Cuánto subió o bajó el dato que activó un `storage-change`, sin signo |  |
+| `storagePreviousValue` | El valor que tenía ese dato antes del cambio |  |
 | `generatedId` | Un identificador nuevo en cada evento | Un prefijo opcional, como `rec_` |
 | `attribute` | Cualquier atributo del elemento | El nombre, como `aria-label` |
-| `selectedText` | El texto de la opción elegida en una lista | |
-| `checked` | Si una casilla está marcada: `true` o `false` | |
+| `selectedText` | El texto de la opción elegida en una lista |  |
+| `checked` | Si una casilla está marcada: `true` o `false` |  |
 | `labelValue` | El valor que acompaña a un rótulo, como el número junto a «Costo total» | El texto del rótulo |
 | `count` | Cuántos elementos hay | El selector |
-| `pageTitle`, `referrer`, `viewportWidth` | El título, la página anterior o el ancho de la ventana | |
+| `pageTitle`, `referrer`, `viewportWidth` | El título, la página anterior o el ancho de la ventana |  |
 | `meta` | El contenido de una etiqueta `meta` | Su `name` o `property` |
 | `windowVariable` | Un dato que la aplicación deja a la vista | El camino, como `app.user.plan` |
 | `dataLayer` | Un dato de la capa de datos, del envío más reciente que lo traiga | El camino, como `cart.total` |
 | `remembered` | Un dato recordado con `remember` | El nombre |
-| `computed` | Una cuenta entre datos | |
-| `timestamp`, `flowElapsedMs` | El momento actual, o cuánto pasó desde el primer paso de un flujo, en milisegundos | |
+| `computed` | Una cuenta entre datos |  |
+| `timestamp`, `flowElapsedMs` | El momento actual, o cuánto pasó desde el primer paso de un flujo, en milisegundos |  |
 | `postMessageData` | Un dato del último mensaje recibido | El camino |
 | `httpResponseData`, `httpRequestPayload` | Un dato de la respuesta o del pedido de red | El camino. `httpUrlFilter` elige el pedido por su dirección, y es obligatorio si el trigger no es de red |
 

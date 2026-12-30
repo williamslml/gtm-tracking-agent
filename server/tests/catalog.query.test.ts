@@ -20,7 +20,8 @@ beforeEach(async () => {
   fakeGtm.reset();
   container = await registerTestProperty(ALIAS, { client: 'Cliente' });
 });
-const names = async (filters = {}) => (await queryFilteredCatalog({ propertyAlias: ALIAS, ...filters })).map((row) => row.eventName).sort();
+const names = async (filters = {}) =>
+  (await queryFilteredCatalog({ propertyAlias: ALIAS, ...filters })).map((row) => row.eventName).sort();
 const tag = (tagId: string) => container.workspace().tag.find((item) => item.tagId === tagId)!;
 const removeTag = (tagId: string) => container.workspace().tag.splice(container.workspace().tag.indexOf(tag(tagId)), 1);
 
@@ -29,7 +30,15 @@ describe('eventos publicados', () => {
     await addEvent(container, 'compra', { qa: true });
     await addEvent(container, 'sin_probar');
     expect(await queryFilteredCatalog({ propertyAlias: ALIAS })).toMatchObject([
-      { eventName: 'compra', status: 'pending', statusText: 'Pendiente', isLive: false, health: null, containerVersionId: '', publishedAt: null },
+      {
+        eventName: 'compra',
+        status: 'pending',
+        statusText: 'Pendiente',
+        isLive: false,
+        health: null,
+        containerVersionId: '',
+        publishedAt: null,
+      },
     ]);
   });
 
@@ -61,8 +70,16 @@ describe('eventos publicados', () => {
   it('lee también lo que no creó el plugin, muestra lo pausado y deja fuera bases y el SDK', async () => {
     container.addTag(ga4Event('ajeno'));
     container.addTag({ ...ga4Event('en_pausa'), paused: true });
-    container.addTag({ name: 'Base', type: 'googtag', parameter: [{ type: 'template', key: 'tagId', value: 'G-ABC1234' }] });
-    container.addTag({ name: 'SDK de Tracking', type: 'html', parameter: [{ type: 'template', key: 'html', value: '<script>1</script>' }] });
+    container.addTag({
+      name: 'Base',
+      type: 'googtag',
+      parameter: [{ type: 'template', key: 'tagId', value: 'G-ABC1234' }],
+    });
+    container.addTag({
+      name: 'SDK de Tracking',
+      type: 'html',
+      parameter: [{ type: 'template', key: 'html', value: '<script>1</script>' }],
+    });
     container.publishWorkspace();
     expect(await queryFilteredCatalog({ propertyAlias: ALIAS })).toMatchObject([
       { eventName: 'ajeno', status: 'active', managed: false, qaItemId: null },
@@ -77,7 +94,13 @@ describe('eventos publicados', () => {
     await syncPublished(ALIAS);
     removeTag(gone.tagId);
     container.publishWorkspace();
-    expect((await queryFilteredCatalog({ propertyAlias: ALIAS })).map(({ eventName, status, containerVersionId }) => [eventName, status, containerVersionId])).toEqual([
+    expect(
+      (await queryFilteredCatalog({ propertyAlias: ALIAS })).map(({ eventName, status, containerVersionId }) => [
+        eventName,
+        status,
+        containerVersionId,
+      ])
+    ).toEqual([
       ['compra', 'active', '2'],
       ['viejo', 'deleted', '1'],
     ]);
@@ -119,12 +142,21 @@ describe('eventos publicados', () => {
     other.addTag(ga4Event('dos'));
     container.publishWorkspace();
     other.publishWorkspace();
-    expect((await queryFilteredCatalog({})).map((row) => [row.propertyAlias, row.eventName]).sort()).toEqual([['otro', 'dos'], [ALIAS, 'uno']]);
+    expect((await queryFilteredCatalog({})).map((row) => [row.propertyAlias, row.eventName]).sort()).toEqual([
+      ['otro', 'dos'],
+      [ALIAS, 'uno'],
+    ]);
   });
 });
 
 describe('estados', () => {
-  const rows = async () => (await queryFilteredCatalog({ propertyAlias: ALIAS })).map(({ eventName, status, stateSince, tagId }) => ({ eventName, status, stateSince, tagId }));
+  const rows = async () =>
+    (await queryFilteredCatalog({ propertyAlias: ALIAS })).map(({ eventName, status, stateSince, tagId }) => ({
+      eventName,
+      status,
+      stateSince,
+      tagId,
+    }));
   const at = (day: string) => `${day}T10:00:00.000Z`;
   /** Publica el workspace y fija cuándo lo vio el plugin. */
   const publish = async (day: string) => {
@@ -164,7 +196,12 @@ describe('estados', () => {
     await publish('2026-09-02');
     container.publish('1');
     await seen('2026-09-03');
-    expect((await rows()).find((row) => row.eventName === 'registro')).toEqual({ eventName: 'registro', status: 'deleted', stateSince: at('2026-09-03'), tagId });
+    expect((await rows()).find((row) => row.eventName === 'registro')).toEqual({
+      eventName: 'registro',
+      status: 'deleted',
+      stateSince: at('2026-09-03'),
+      tagId,
+    });
   });
 
   it('un cambio aprobado sin publicar es Pendiente y la fila muestra lo publicado', async () => {
@@ -175,7 +212,13 @@ describe('estados', () => {
     await passQa(container, tagId, 'compra_2');
     const [row, ...rest] = await queryFilteredCatalog({ propertyAlias: ALIAS });
     expect(rest).toEqual([]);
-    expect(row).toMatchObject({ eventName: 'compra', status: 'pending', isLive: true, health: 'no_data', containerVersionId: '1' });
+    expect(row).toMatchObject({
+      eventName: 'compra',
+      status: 'pending',
+      isLive: true,
+      health: 'no_data',
+      containerVersionId: '1',
+    });
     expect(row!.stateSince).not.toBeNull();
     // Si después cambia sin volver a probarse, lo aprobado ya no está en el borrador.
     tag(tagId).parameter![0]!.value = 'compra_3';
@@ -201,7 +244,9 @@ describe('estados', () => {
     await publish('2026-09-01');
     tag(second.tagId).paused = true;
     await publish('2026-09-02');
-    expect((await queryFilteredCatalog({ propertyAlias: ALIAS })).map(({ tagId, status, paused }) => [tagId, status, paused])).toEqual([
+    expect(
+      (await queryFilteredCatalog({ propertyAlias: ALIAS })).map(({ tagId, status, paused }) => [tagId, status, paused])
+    ).toEqual([
       [first.tagId, 'active', false],
       [second.tagId, 'active', true],
     ]);
@@ -218,18 +263,33 @@ describe('estados', () => {
     const again = await addTag('Compra nueva', old.triggerId);
     expect(await rows()).toMatchObject([{ eventName: 'compra', status: 'pending', tagId: again.tagId }]);
     await publish('2026-09-03');
-    expect(await rows()).toMatchObject([{ eventName: 'compra', status: 'active', stateSince: at('2026-09-03'), tagId: again.tagId }]);
+    expect(await rows()).toMatchObject([
+      { eventName: 'compra', status: 'active', stateSince: at('2026-09-03'), tagId: again.tagId },
+    ]);
   });
 });
 
 describe('huella de la configuración', () => {
-  const content = { tag: [{ tagId: '1', ...ga4Event('compra'), firingTriggerId: ['2'] }], trigger: [{ triggerId: '2', ...customEvent('compra') }] };
+  const content = {
+    tag: [{ tagId: '1', ...ga4Event('compra'), firingTriggerId: ['2'] }],
+    trigger: [{ triggerId: '2', ...customEvent('compra') }],
+  };
 
   it('ignora nombre, huella de GTM y orden de las claves; nota cualquier cambio real', () => {
     const base = testedFingerprint(content, '1');
-    const reordered = { firingTriggerId: ['2'], parameter: content.tag[0]!.parameter, type: 'gaawe', name: 'Otro', fingerprint: '9', path: 'x', tagId: '1' };
+    const reordered = {
+      firingTriggerId: ['2'],
+      parameter: content.tag[0]!.parameter,
+      type: 'gaawe',
+      name: 'Otro',
+      fingerprint: '9',
+      path: 'x',
+      tagId: '1',
+    };
     expect(testedFingerprint({ ...content, tag: [reordered] }, '1')).toBe(base);
-    expect(testedFingerprint({ ...content, trigger: [{ triggerId: '2', ...customEvent('otro') }] }, '1')).not.toBe(base);
+    expect(testedFingerprint({ ...content, trigger: [{ triggerId: '2', ...customEvent('otro') }] }, '1')).not.toBe(
+      base
+    );
     expect(testedFingerprint(content, '99')).toBeNull();
   });
 
@@ -238,7 +298,16 @@ describe('huella de la configuración', () => {
     ['propia', 'cvt_500_7', { templateId: '7' }],
   ])('cambia si se edita la plantilla %s que usa el tag, y no con otra plantilla', (_kind, type, template) => {
     const of = (code: string, other = 'x') =>
-      testedFingerprint({ tag: [{ tagId: '1', type }], customTemplate: [{ templateId: '8', templateData: other }, { ...template, templateData: code }] }, '1');
+      testedFingerprint(
+        {
+          tag: [{ tagId: '1', type }],
+          customTemplate: [
+            { templateId: '8', templateData: other },
+            { ...template, templateData: code },
+          ],
+        },
+        '1'
+      );
     expect(of('a\r\nb')).toBe(of('a\nb'));
     expect(of('a', 'y')).toBe(of('a'));
     expect(of('b')).not.toBe(of('a'));
@@ -265,8 +334,13 @@ describe('huella de la configuración', () => {
 
   it('encuentra variables con comillas o barras en el nombre, y no se cuelga si se citan en círculo', () => {
     expect(references({ value: '{{Con "comillas"}} {{a\\b}}' })).toEqual(['Con "comillas"', 'a\\b']);
-    const loop = [{ name: 'A', type: 'v', parameter: [{ value: '{{B}}' }] }, { name: 'B', type: 'v', parameter: [{ value: '{{A}}' }] }];
-    expect(testedFingerprint({ tag: [{ tagId: '1', parameter: [{ value: '{{A}}' }] }], variable: loop }, '1')).toMatch(/^[0-9a-f]{64}$/);
+    const loop = [
+      { name: 'A', type: 'v', parameter: [{ value: '{{B}}' }] },
+      { name: 'B', type: 'v', parameter: [{ value: '{{A}}' }] },
+    ];
+    expect(testedFingerprint({ tag: [{ tagId: '1', parameter: [{ value: '{{A}}' }] }], variable: loop }, '1')).toMatch(
+      /^[0-9a-f]{64}$/
+    );
   });
 });
 
@@ -281,7 +355,10 @@ describe('descripciones', () => {
     saveDescription('Cliente', ALIAS, 'compra', 'currency', 'Moneda');
     saveDescription('Cliente', ALIAS, 'compra', 'value', 'Total final');
     expect(readFileSync(file, 'utf8')).toContain('## Apuntes\n\nNo borrar');
-    expect([...readDescriptions('Cliente', ALIAS)]).toEqual([['compra\ncurrency', 'Moneda'], ['compra\nvalue', 'Total final']]);
+    expect([...readDescriptions('Cliente', ALIAS)]).toEqual([
+      ['compra\ncurrency', 'Moneda'],
+      ['compra\nvalue', 'Total final'],
+    ]);
     const [row] = await queryFilteredCatalog({ propertyAlias: ALIAS });
     expect(row!.parameters.find((parameter) => parameter.name === 'value')?.description).toBe('Total final');
   });
@@ -297,9 +374,15 @@ describe('catálogo completo y exportación', () => {
 
   it('guarda todos los eventos con lo que miden, cuándo se activan y sus datos', async () => {
     saveDescription('Cliente', ALIAS, 'compra', 'currency', 'Moneda del pedido');
-    expect(await saveCatalog(ALIAS)).toEqual({ files: [clientPath('Cliente', 'catalog.md')], events: 2, notUpdated: [] });
+    expect(await saveCatalog(ALIAS)).toEqual({
+      files: [clientPath('Cliente', 'catalog.md')],
+      events: 2,
+      notUpdated: [],
+    });
     const text = inventory();
-    expect(text).toMatch(/\| compra \|.*\| GA4.*Cuando el sitio avisa «compra».*currency: Moneda del pedido.*PEN.*\| Activo \| {2}\| Sin datos \| \d+ \|/);
+    expect(text).toMatch(
+      /\| compra \|.*\| GA4.*Cuando el sitio avisa «compra».*currency: Moneda del pedido.*PEN.*\| Activo \| {2}\| Sin datos \| \d+ \|/
+    );
     expect(text).toContain('| registro |');
     // Los nombres vienen de GTM: no agregan secciones ni muestran correos.
     expect(text.match(/^## .+$/gm)).toEqual([`## ${ALIAS}`]);
@@ -341,8 +424,16 @@ describe('catálogo completo y exportación', () => {
   it('la exportación de todos deja un informe en cada cliente y ninguno común', async () => {
     await registerTestProperty('ajena', { client: 'Otro' }).then((container) => container.publishWorkspace());
     const { files } = await gtm_export_catalog({});
-    expect(files.map((file) => dirname(file)).sort()).toEqual([join(notesRoot(), 'Cliente', 'reports'), join(notesRoot(), 'Otro', 'reports')]);
-    expect(readFileSync(files.find((file) => file.includes('Otro'))!, 'utf8')).not.toContain('| compra |');
+    expect(files.map((file) => dirname(file)).sort()).toEqual([
+      join(notesRoot(), 'Cliente', 'reports'),
+      join(notesRoot(), 'Otro', 'reports'),
+    ]);
+    expect(
+      readFileSync(
+        files.find((file) => file.includes('Otro'))!,
+        'utf8'
+      )
+    ).not.toContain('| compra |');
     expect(existsSync(join(notesRoot(), '_reports'))).toBe(false);
   });
 

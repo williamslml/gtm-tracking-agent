@@ -63,11 +63,17 @@ const defaultEvents = (): KnowledgeEventEntry[] =>
     name: event.name,
     description: event.description,
     protectionLevel: event.protectionLevel,
-    parameters: event.parameters.map((parameter) => ({ name: parameterName(parameter), isOptional: isOptionalParameter(parameter) })),
+    parameters: event.parameters.map((parameter) => ({
+      name: parameterName(parameter),
+      isOptional: isOptionalParameter(parameter),
+    })),
   }));
 
 const defaultParameters = (): KnowledgeParameterEntry[] =>
-  DEFAULT_PARAMETERS.map((parameter) => ({ ...parameter, protectedForEcommerce: REQUIRED_FOR_ECOMMERCE.has(parameter.name) }));
+  DEFAULT_PARAMETERS.map((parameter) => ({
+    ...parameter,
+    protectedForEcommerce: REQUIRED_FOR_ECOMMERCE.has(parameter.name),
+  }));
 
 const eventsTable = (events: KnowledgeEventEntry[]) => ({
   headers: ['Evento', 'Descripción', 'Parámetros'],
@@ -80,10 +86,15 @@ const eventsTable = (events: KnowledgeEventEntry[]) => ({
 
 const parametersTable = (parameters: KnowledgeParameterEntry[]) => ({
   headers: ['Parámetro', 'Descripción', 'Tipo'],
-  rows: parameters.map((parameter) => [`\`${parameter.name}\``, parameter.description, parameter.type ? TYPES[parameter.type] : '']),
+  rows: parameters.map((parameter) => [
+    `\`${parameter.name}\``,
+    parameter.description,
+    parameter.type ? TYPES[parameter.type] : '',
+  ]),
 });
 
-const withEvents = (text: string, events: KnowledgeEventEntry[]) => writeSectionTable(text, 'Eventos', eventsTable(events));
+const withEvents = (text: string, events: KnowledgeEventEntry[]) =>
+  writeSectionTable(text, 'Eventos', eventsTable(events));
 const withParameters = (text: string, parameters: KnowledgeParameterEntry[]) =>
   writeSectionTable(text, 'Parámetros', parametersTable(parameters));
 
@@ -120,7 +131,8 @@ function parse(text: string): Knowledge {
       continue;
     }
     const type = (Object.keys(TYPES) as ParameterType[]).find((key) => same(TYPES[key], rawType)) ?? null;
-    if (rawType && !type) warnings.push(`El tipo "${rawType}" de "${name}" no se reconoce. Usa: ${Object.values(TYPES).join(', ')}.`);
+    if (rawType && !type)
+      warnings.push(`El tipo "${rawType}" de "${name}" no se reconoce. Usa: ${Object.values(TYPES).join(', ')}.`);
     parameters.push({ name, description, type, protectedForEcommerce: REQUIRED_FOR_ECOMMERCE.has(name) });
   }
 
@@ -136,7 +148,8 @@ function parse(text: string): Knowledge {
       const parameter = bare(part.replace(/\(opcional\)/i, ''));
       if (!parameter) continue;
       linked.set(parameter, { name: parameter, isOptional: /\(opcional\)/i.test(part) });
-      if (!parameters.some((item) => item.name === parameter) && !DEFAULT_PARAMETER_NAMES.has(parameter)) warnings.push(`"${name}" usa el parámetro "${parameter}", que no está en la tabla «Parámetros».`);
+      if (!parameters.some((item) => item.name === parameter) && !DEFAULT_PARAMETER_NAMES.has(parameter))
+        warnings.push(`"${name}" usa el parámetro "${parameter}", que no está en la tabla «Parámetros».`);
     }
     events.push({ name, description, protectionLevel: levelOf(name), parameters: [...linked.values()] });
   }
@@ -148,12 +161,16 @@ export async function listKnowledge(): Promise<Knowledge> {
 }
 
 /** La convención del plugin: se usa cuando la persona no da un nombre y Knowledge no tiene uno propio. */
-export const defaultVocabulary = (): Pick<Knowledge, 'events' | 'parameters'> => ({ events: defaultEvents(), parameters: defaultParameters() });
+export const defaultVocabulary = (): Pick<Knowledge, 'events' | 'parameters'> => ({
+  events: defaultEvents(),
+  parameters: defaultParameters(),
+});
 
 /** Todo lo que cuenta como nombre conocido: lo propio manda y la convención por defecto completa lo demás. */
 export async function listVocabulary(): Promise<Knowledge> {
   const own = await listKnowledge();
-  const missing = <T extends { name: string }>(defaults: T[], mine: T[]) => defaults.filter((item) => !mine.some((other) => same(other.name, item.name)));
+  const missing = <T extends { name: string }>(defaults: T[], mine: T[]) =>
+    defaults.filter((item) => !mine.some((other) => same(other.name, item.name)));
   return {
     events: [...own.events, ...missing(defaultEvents(), own.events)],
     parameters: [...own.parameters, ...missing(defaultParameters(), own.parameters)],
@@ -162,7 +179,9 @@ export async function listVocabulary(): Promise<Knowledge> {
 }
 
 /** Lee la nota dentro del turno: un cambio que la persona hizo a mano no se pierde. */
-function change(edit: (knowledge: Knowledge) => { events?: KnowledgeEventEntry[]; parameters?: KnowledgeParameterEntry[] }): void {
+function change(
+  edit: (knowledge: Knowledge) => { events?: KnowledgeEventEntry[]; parameters?: KnowledgeParameterEntry[] }
+): void {
   updateNote(noteFile(), initialNote(), (text) => {
     const next = edit(parse(text));
     let result = text;
@@ -175,7 +194,10 @@ function change(edit: (knowledge: Knowledge) => { events?: KnowledgeEventEntry[]
 function assertName(name: string, what: string): string {
   const clean = name.trim();
   if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(clean)) {
-    throw new AppError('VALIDATION_ERROR', `"${name}" no sirve como nombre de ${what} en GA4: empieza con una letra y usa solo letras, números y guion bajo, hasta 40 caracteres.`);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `"${name}" no sirve como nombre de ${what} en GA4: empieza con una letra y usa solo letras, números y guion bajo, hasta 40 caracteres.`
+    );
   }
   return clean;
 }
@@ -201,8 +223,14 @@ export async function saveKnowledgeEvent(input: KnowledgeEventInput): Promise<Kn
   change(({ events, parameters }) => {
     const existing = events.find((event) => same(event.name, input.name));
     const fixed = [input.name, input.newName ?? ''].find((name) => levelOf(name.trim()) === 'ecommerce');
-    if (fixed) throw new AppError('VALIDATION_ERROR', `"${fixed.trim()}" es parte del estándar de ecommerce y no se puede cambiar.`);
-    const name = input.newName ? assertName(input.newName, 'evento') : (existing?.name ?? assertName(input.name, 'evento'));
+    if (fixed)
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `"${fixed.trim()}" es parte del estándar de ecommerce y no se puede cambiar.`
+      );
+    const name = input.newName
+      ? assertName(input.newName, 'evento')
+      : (existing?.name ?? assertName(input.name, 'evento'));
     if (events.some((event) => event !== existing && same(event.name, name))) {
       throw new AppError('VALIDATION_ERROR', `Ya existe un evento llamado "${name}".`);
     }
@@ -211,14 +239,19 @@ export async function saveKnowledgeEvent(input: KnowledgeEventInput): Promise<Kn
     }
     const linked = input.parameters?.map((item) => {
       const parameter = [...parameters, ...defaultParameters()].find((candidate) => same(candidate.name, item.name));
-      if (!parameter) throw new AppError('VALIDATION_ERROR', `El parámetro "${item.name}" no está en Knowledge ni en la convención por defecto. Agrégalo primero.`);
+      if (!parameter)
+        throw new AppError(
+          'VALIDATION_ERROR',
+          `El parámetro "${item.name}" no está en Knowledge ni en la convención por defecto. Agrégalo primero.`
+        );
       return { name: parameter.name, isOptional: item.isOptional ?? false };
     });
     // Editar un evento de la convención por defecto crea la versión propia a partir de él.
     const base = existing ?? defaultEvents().find((event) => same(event.name, input.name));
     saved = {
       name,
-      description: input.description !== undefined || !base ? assertDescription(input.description ?? '') : base.description,
+      description:
+        input.description !== undefined || !base ? assertDescription(input.description ?? '') : base.description,
       protectionLevel: levelOf(name),
       parameters: linked ?? base?.parameters ?? [],
     };
@@ -232,7 +265,10 @@ export async function deleteKnowledgeEvent(name: string): Promise<void> {
     const existing = events.find((event) => same(event.name, name));
     if (!existing) throw new AppError('VALIDATION_ERROR', `El evento "${name}" no está en Knowledge.`);
     if (existing.protectionLevel === 'ecommerce') {
-      throw new AppError('VALIDATION_ERROR', `"${existing.name}" es parte del estándar de ecommerce y no se puede borrar.`);
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `"${existing.name}" es parte del estándar de ecommerce y no se puede borrar.`
+      );
     }
     return { events: events.filter((event) => event !== existing) };
   });
@@ -247,11 +283,19 @@ export async function saveKnowledgeParameter(input: {
   let saved!: KnowledgeParameterEntry;
   change(({ events, parameters }) => {
     const existing = parameters.find((parameter) => same(parameter.name, input.name));
-    const fixed = [input.name, input.newName ?? ''].map((name) => name.trim()).find((name) => REQUIRED_FOR_ECOMMERCE.has(name));
-    if (fixed) throw new AppError('VALIDATION_ERROR', `"${fixed}" es obligatorio en un evento de ecommerce y no se puede cambiar.`);
+    const fixed = [input.name, input.newName ?? '']
+      .map((name) => name.trim())
+      .find((name) => REQUIRED_FOR_ECOMMERCE.has(name));
+    if (fixed)
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `"${fixed}" es obligatorio en un evento de ecommerce y no se puede cambiar.`
+      );
     // Editar un parámetro de la convención por defecto crea el propio a partir de él.
     const base = existing ?? defaultParameters().find((parameter) => same(parameter.name, input.name));
-    const name = input.newName ? assertName(input.newName, 'parámetro') : (existing?.name ?? assertName(input.name, 'parámetro'));
+    const name = input.newName
+      ? assertName(input.newName, 'parámetro')
+      : (existing?.name ?? assertName(input.name, 'parámetro'));
     if (parameters.some((parameter) => parameter !== existing && same(parameter.name, name))) {
       throw new AppError('VALIDATION_ERROR', `Ya existe un parámetro llamado "${name}".`);
     }
@@ -260,11 +304,14 @@ export async function saveKnowledgeParameter(input: {
     }
     saved = {
       name,
-      description: input.description !== undefined || !base ? assertDescription(input.description ?? '') : base.description,
+      description:
+        input.description !== undefined || !base ? assertDescription(input.description ?? '') : base.description,
       type: input.type !== undefined ? input.type : (base?.type ?? null),
       protectedForEcommerce: false,
     };
-    const next = { parameters: existing ? parameters.map((item) => (item === existing ? saved : item)) : [...parameters, saved] };
+    const next = {
+      parameters: existing ? parameters.map((item) => (item === existing ? saved : item)) : [...parameters, saved],
+    };
     if (!existing || existing.name === name) return next;
     return {
       ...next,
@@ -279,15 +326,25 @@ export async function saveKnowledgeParameter(input: {
 
 export async function deleteKnowledgeParameter(name: string): Promise<void> {
   change(({ events, parameters }) => {
-    if (REQUIRED_FOR_ECOMMERCE.has(name.trim())) throw new AppError('VALIDATION_ERROR', `"${name.trim()}" es obligatorio en un evento de ecommerce y no se puede borrar.`);
+    if (REQUIRED_FOR_ECOMMERCE.has(name.trim()))
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `"${name.trim()}" es obligatorio en un evento de ecommerce y no se puede borrar.`
+      );
     const existing = parameters.find((parameter) => same(parameter.name, name));
     if (!existing) throw new AppError('VALIDATION_ERROR', `El parámetro "${name}" no está en Knowledge.`);
     if (existing.protectedForEcommerce) {
-      throw new AppError('VALIDATION_ERROR', `"${existing.name}" es obligatorio en un evento de ecommerce y no se puede borrar.`);
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `"${existing.name}" es obligatorio en un evento de ecommerce y no se puede borrar.`
+      );
     }
     return {
       parameters: parameters.filter((parameter) => parameter !== existing),
-      events: events.map((event) => ({ ...event, parameters: event.parameters.filter((item) => item.name !== existing.name) })),
+      events: events.map((event) => ({
+        ...event,
+        parameters: event.parameters.filter((item) => item.name !== existing.name),
+      })),
     };
   });
 }

@@ -7,6 +7,9 @@ declare const __SDK_SOURCE__: string | undefined;
 let cached: string | null = null;
 
 export function bundledSdkSource(): string {
-  cached ??= typeof __SDK_SOURCE__ === 'string' ? __SDK_SOURCE__ : readFileSync(new URL('../../../sdk/tracking-sdk.js', import.meta.url), 'utf8');
+  cached ??=
+    typeof __SDK_SOURCE__ === 'string'
+      ? __SDK_SOURCE__
+      : readFileSync(new URL('../../../sdk/tracking-sdk.js', import.meta.url), 'utf8');
   return cached;
 }

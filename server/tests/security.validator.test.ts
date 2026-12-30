@@ -78,18 +78,28 @@ describe('validateCustomHTML', () => {
     '<script>var url = {{Click URL}}; push("{{Page Path}}");</script>',
     '<script async src="https://x.test/a.js"></script><script type="application/ld+json">{"a": 1}</script>',
     '<script>1</script><img alt="uno onerror = dos" src="https://x.test/p.gif">',
-  ])('no confunde con algo peligroso: %s', (html) => expect(validateCustomHTML(html)).toEqual({ valid: true, errors: [], warnings: [] }));
+  ])('no confunde con algo peligroso: %s', (html) =>
+    expect(validateCustomHTML(html)).toEqual({ valid: true, errors: [], warnings: [] })
+  );
 
   it('un <script> sin cerrar se rechaza y una entrada enorme no lo bloquea', () => {
     expect(validateCustomHTML('<script>var a = 1;').errors.join()).toContain('falta cerrar');
     const started = Date.now();
-    for (const html of [`${'<a'.repeat(50_000)}"`, '<script '.repeat(12_000), '<style><title>'.repeat(5_000), 'x'.repeat(300_000)]) expect(validateCustomHTML(html).valid).toBe(false);
+    for (const html of [
+      `${'<a'.repeat(50_000)}"`,
+      '<script '.repeat(12_000),
+      '<style><title>'.repeat(5_000),
+      'x'.repeat(300_000),
+    ])
+      expect(validateCustomHTML(html).valid).toBe(false);
     validateCustomHTML('<!--'.repeat(40_000));
     expect(Date.now() - started).toBeLessThan(2_000);
   });
 
   it('revisa también las variables de JavaScript personalizado', () => {
-    expect(validateCustomJavaScript('function () {\n  return {{Page URL}}.split("?")[0]; // sin parámetros\n}').valid).toBe(true);
+    expect(
+      validateCustomJavaScript('function () {\n  return {{Page URL}}.split("?")[0]; // sin parámetros\n}').valid
+    ).toBe(true);
     expect(validateCustomJavaScript('function() { return eval(x); };').warnings.join()).toContain('eval(');
   });
 

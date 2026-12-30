@@ -14,13 +14,13 @@ Lee completos estos tres archivos al empezar.
 
 ## Estructura
 
-| Carpeta | Contenido |
-|---|---|
-| `plugin/` | Lo que se instala: manifiesto, hooks, skills y `plugin/server/` (generado, no se edita). |
-| `server/` | Servidor MCP en TypeScript y sus pruebas. |
-| `sdk/` | SDK de tracking que corre en los sitios. |
-| `scripts/` | Empaquetado y referencias generadas. |
-| `docs/` | Fuente de verdad del diseño. |
+| Carpeta    | Contenido                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------- |
+| `plugin/`  | Lo que se instala: manifiesto, hooks, skills y `plugin/server/` (generado, no se edita). |
+| `server/`  | Servidor MCP en TypeScript y sus pruebas.                                                |
+| `sdk/`     | SDK de tracking que corre en los sitios.                                                 |
+| `scripts/` | Empaquetado y referencias generadas.                                                     |
+| `docs/`    | Fuente de verdad del diseño.                                                             |
 
 ## Órdenes
 

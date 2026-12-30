@@ -29,7 +29,10 @@ let cachedSource: string | null = null;
 /** Devuelve (y cachea) el source transformado, listo para `page.evaluate`. */
 export function getFinderInjectionSource(): string {
   if (cachedSource) return cachedSource;
-  const raw = typeof __FINDER_SOURCE__ === 'string' ? __FINDER_SOURCE__ : readFileSync(createRequire(import.meta.url).resolve('@medv/finder'), 'utf-8');
+  const raw =
+    typeof __FINDER_SOURCE__ === 'string'
+      ? __FINDER_SOURCE__
+      : readFileSync(createRequire(import.meta.url).resolve('@medv/finder'), 'utf-8');
   cachedSource = `${raw.replace(/^export /gm, '')}\nglobalThis.${FINDER_GLOBAL_NAME} = finder;`;
   return cachedSource;
 }

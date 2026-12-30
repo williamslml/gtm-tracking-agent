@@ -65,13 +65,22 @@ interface Condition {
 }
 
 /** Cuándo se activa, sin nombres de GTM. */
-export function momentOf(trigger: { triggerName: string; triggerType: string | null; triggerConditionDetail: string | null; detection?: string | null }): string {
+export function momentOf(trigger: {
+  triggerName: string;
+  triggerType: string | null;
+  triggerConditionDetail: string | null;
+  detection?: string | null;
+}): string {
   const type = canonicalTriggerType(trigger.triggerType);
-  const detail = trigger.triggerConditionDetail ? (JSON.parse(trigger.triggerConditionDetail) as Condition[] | Record<string, Condition[]>) : [];
-  let conditions = (Array.isArray(detail) ? detail : Object.values(detail).flat()).map(({ type: operator = '', parameter = [] }) => {
-    const value = (key: string) => parameter.find((item) => item.key === key)?.value ?? '';
-    return { subject: value('arg0'), operator, value: value('arg1'), negate: value('negate') === 'true' };
-  });
+  const detail = trigger.triggerConditionDetail
+    ? (JSON.parse(trigger.triggerConditionDetail) as Condition[] | Record<string, Condition[]>)
+    : [];
+  let conditions = (Array.isArray(detail) ? detail : Object.values(detail).flat()).map(
+    ({ type: operator = '', parameter = [] }) => {
+      const value = (key: string) => parameter.find((item) => item.key === key)?.value ?? '';
+      return { subject: value('arg0'), operator, value: value('arg1'), negate: value('negate') === 'true' };
+    }
+  );
   let moment = MOMENTS[type] ?? '';
   if (type === 'customevent') {
     const main = conditions.find((item) => item.subject === '{{_event}}' && item.operator === 'equals' && !item.negate);
@@ -80,11 +89,13 @@ export function momentOf(trigger: { triggerName: string; triggerType: string | n
       conditions = conditions.filter((item) => item !== main);
     } else moment = 'Cuando el sitio avisa un evento';
   }
-  if (!moment) moment = trigger.triggerName === 'sin trigger asociado' ? 'Sin un momento definido' : trigger.triggerName;
+  if (!moment)
+    moment = trigger.triggerName === 'sin trigger asociado' ? 'Sin un momento definido' : trigger.triggerName;
   const { detection } = trigger;
   if (detection && detection !== 'sin dato') moment = SDK_MOMENTS[detection] ?? `Al detectar ${detection}`;
   const rest = conditions.map(
-    (item) => `${SUBJECTS[item.subject] ?? `«${item.subject.replace(/[{}]/g, '')}»`} ${item.negate ? 'no ' : ''}${OPERATORS[item.operator] ?? item.operator} «${item.value}»`
+    (item) =>
+      `${SUBJECTS[item.subject] ?? `«${item.subject.replace(/[{}]/g, '')}»`} ${item.negate ? 'no ' : ''}${OPERATORS[item.operator] ?? item.operator} «${item.value}»`
   );
   return rest.length > 0 ? `${moment}, si ${rest.join(' y ')}` : moment;
 }
@@ -113,7 +124,8 @@ const OUTCOMES: Record<SimulationRule['outcome'], string> = {
   custom: 'responde de una forma concreta',
 };
 
-export const endpointOf = ({ method, path }: SimulationRule): string => `${method ? `${method.toUpperCase()} ` : ''}${cleanRoute(path)}`;
+export const endpointOf = ({ method, path }: SimulationRule): string =>
+  `${method ? `${method.toUpperCase()} ` : ''}${cleanRoute(path)}`;
 
 export const responseOf = (rule: SimulationRule): string =>
   `${endpointOf(rule)} ${OUTCOMES[rule.outcome]}${rule.status ? ` (estado ${rule.status})` : ''}`;

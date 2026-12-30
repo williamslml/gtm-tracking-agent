@@ -16,7 +16,6 @@
  */
 import type { KnowledgeEventProtectionLevel, ParameterType } from './knowledge.js';
 
-
 export interface SeedParameter {
   name: string;
   description: string;

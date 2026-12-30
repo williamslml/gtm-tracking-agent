@@ -1,7 +1,13 @@
 /** Navegador instalado, cierre con límite de tiempo y limpieza de sesiones. */
 import { chromium } from 'playwright';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { closeAllQaSessions, closeBrowser, defaultLauncher, pendingBrowsers, sessions } from '../src/browser/sessions.js';
+import {
+  closeAllQaSessions,
+  closeBrowser,
+  defaultLauncher,
+  pendingBrowsers,
+  sessions,
+} from '../src/browser/sessions.js';
 import { withoutGuardFailures } from '../src/browser/live-traffic-guard.js';
 
 const fakeBrowser = (close: () => Promise<void> = async () => undefined) => {
@@ -17,18 +23,31 @@ afterEach(() => {
 });
 
 describe('defaultLauncher', () => {
-  const missing = (channel: string) => new Error(`browserType.launch: Chromium distribution '${channel}' is not found at C:\\x.exe`);
+  const missing = (channel: string) =>
+    new Error(`browserType.launch: Chromium distribution '${channel}' is not found at C:\\x.exe`);
 
   it('usa Edge; si falta, Chrome; y no muestra la ventana', async () => {
     const browser = fakeBrowser();
-    const launch = vi.spyOn(chromium, 'launch').mockRejectedValueOnce(missing('msedge')).mockResolvedValueOnce(browser as never);
+    const launch = vi
+      .spyOn(chromium, 'launch')
+      .mockRejectedValueOnce(missing('msedge'))
+      .mockResolvedValueOnce(browser as never);
     expect(await defaultLauncher()).toBe(browser);
-    expect(launch.mock.calls.map(([options]) => [options!.channel, options!.headless])).toEqual([['msedge', true], ['chrome', true]]);
+    expect(launch.mock.calls.map(([options]) => [options!.channel, options!.headless])).toEqual([
+      ['msedge', true],
+      ['chrome', true],
+    ]);
   });
 
   it('sin ninguno explica qué instalar', async () => {
-    vi.spyOn(chromium, 'launch').mockRejectedValueOnce(missing('msedge')).mockRejectedValueOnce(missing('chrome')).mockRejectedValueOnce(new Error("Executable doesn't exist at C:\\y.exe"));
-    await expect(defaultLauncher()).rejects.toMatchObject({ code: 'CONFIG_ERROR', message: expect.stringMatching(/Edge.*Chrome/) });
+    vi.spyOn(chromium, 'launch')
+      .mockRejectedValueOnce(missing('msedge'))
+      .mockRejectedValueOnce(missing('chrome'))
+      .mockRejectedValueOnce(new Error("Executable doesn't exist at C:\\y.exe"));
+    await expect(defaultLauncher()).rejects.toMatchObject({
+      code: 'CONFIG_ERROR',
+      message: expect.stringMatching(/Edge.*Chrome/),
+    });
   });
 
   it('un fallo distinto no se oculta probando otro navegador', async () => {

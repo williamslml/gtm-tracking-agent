@@ -1,9 +1,20 @@
 import { z } from 'zod';
 import { getProperty } from '../../gtm/client.js';
-import { defaultVocabulary, deleteKnowledgeEvent, deleteKnowledgeParameter, listKnowledge, saveKnowledgeEvent, saveKnowledgeParameter } from '../../gtm/knowledge.js';
+import {
+  defaultVocabulary,
+  deleteKnowledgeEvent,
+  deleteKnowledgeParameter,
+  listKnowledge,
+  saveKnowledgeEvent,
+  saveKnowledgeParameter,
+} from '../../gtm/knowledge.js';
 import { saveDescription } from '../../catalog/descriptions.js';
 import { gtm_export_catalog, saveCatalog } from '../../catalog/export.js';
-import { IMPLEMENTATION_STATUSES, saveImplementationReport, type ImplementationRow } from '../../catalog/implementation.js';
+import {
+  IMPLEMENTATION_STATUSES,
+  saveImplementationReport,
+  type ImplementationRow,
+} from '../../catalog/implementation.js';
 import { queryFilteredCatalog, readPropertyCatalog } from '../../catalog/query.js';
 import { startCorrection, validateCatalogEvents } from '../../catalog/validation/service.js';
 import { MAX_EVENTS_PER_CORRECTION } from '../../catalog/validation/correction.js';
@@ -16,7 +27,9 @@ const filtersParam = z.object({
   status: z
     .enum(['active', 'paused', 'deleted', 'pending', 'removed'])
     .optional()
-    .describe("active: publicado; paused: publicado y en pausa; deleted: estuvo publicado y ya no; pending: aprobado y sin publicar. removed es el nombre anterior de deleted."),
+    .describe(
+      'active: publicado; paused: publicado y en pausa; deleted: estuvo publicado y ya no; pending: aprobado y sin publicar. removed es el nombre anterior de deleted.'
+    ),
   sinceDate: day.optional(),
   untilDate: day.optional(),
   search: z.string().max(100).optional(),
@@ -27,10 +40,17 @@ const textParam = z.string().trim().max(200);
 const implementationRow = z.object({
   row: nameParam.describe('Cómo se ubica en el archivo: número de fila, hoja, página o título.'),
   event: nameParam,
-  status: z.enum(Object.keys(IMPLEMENTATION_STATUSES) as [ImplementationRow['status'], ...ImplementationRow['status'][]]),
+  status: z.enum(
+    Object.keys(IMPLEMENTATION_STATUSES) as [ImplementationRow['status'], ...ImplementationRow['status'][]]
+  ),
   detail: z.string().trim().max(500).optional().describe('Qué se mide, dónde, con qué datos y a qué plataformas.'),
   tested: z.boolean().optional(),
-  note: z.string().trim().max(300).optional().describe('El motivo, el dato que falta o lo que se cambió respecto del archivo.'),
+  note: z
+    .string()
+    .trim()
+    .max(300)
+    .optional()
+    .describe('El motivo, el dato que falta o lo que se cambió respecto del archivo.'),
 });
 
 export function registerCatalogTools(tool: Registrar): void {
@@ -45,7 +65,8 @@ export function registerCatalogTools(tool: Registrar): void {
 
   tool('gtm_export_catalog', {
     title: 'Exportar el catálogo',
-    description: 'Guarda en un informe .md los eventos que cumplen un filtro, en la carpeta del cliente, y devuelve las rutas en files. Sin propertyAlias, un informe por cliente. Para el listado completo usa gtm_save_catalog.',
+    description:
+      'Guarda en un informe .md los eventos que cumplen un filtro, en la carpeta del cliente, y devuelve las rutas en files. Sin propertyAlias, un informe por cliente. Para el listado completo usa gtm_save_catalog.',
     input: { filters: filtersParam },
     access: 'local',
     run: ({ filters }) => gtm_export_catalog(filters),
@@ -79,8 +100,15 @@ export function registerCatalogTools(tool: Registrar): void {
     run: async ({ propertyAlias, eventName, parameterName, description }) => {
       const property = await getProperty(propertyAlias);
       const { rows } = await readPropertyCatalog(property);
-      if (!rows.some((row) => row.eventName === eventName && row.parameters.some((parameter) => parameter.name === parameterName))) {
-        throw new AppError('VALIDATION_ERROR', `Ningún evento «${eventName}» publicado tiene el parámetro «${parameterName}». Revisa el catálogo.`);
+      if (
+        !rows.some(
+          (row) => row.eventName === eventName && row.parameters.some((parameter) => parameter.name === parameterName)
+        )
+      ) {
+        throw new AppError(
+          'VALIDATION_ERROR',
+          `Ningún evento «${eventName}» publicado tiene el parámetro «${parameterName}». Revisa el catálogo.`
+        );
       }
       saveDescription(property.client, propertyAlias, eventName, parameterName, description);
       return { propertyAlias, eventName, parameterName, description };
@@ -98,7 +126,8 @@ export function registerCatalogTools(tool: Registrar): void {
 
   tool('gtm_start_correction', {
     title: 'Corregir eventos',
-    description: 'Marca eventos publicados como en corrección y devuelve su configuración, su prueba y el último resultado, para saber qué cambiar. No cambia nada en GTM.',
+    description:
+      'Marca eventos publicados como en corrección y devuelve su configuración, su prueba y el último resultado, para saber qué cambiar. No cambia nada en GTM.',
     input: { propertyAlias: aliasParam, tagIds: z.array(idParam).min(1).max(MAX_EVENTS_PER_CORRECTION) },
     access: 'local',
     run: ({ propertyAlias, tagIds }) => startCorrection(propertyAlias, tagIds),
@@ -113,9 +142,13 @@ export function registerCatalogTools(tool: Registrar): void {
     run: async ({ search }) => {
       const { events, parameters } = await listKnowledge();
       const wanted = search?.toLowerCase();
-      const match = (item: { name: string; description: string }) => !wanted || `${item.name} ${item.description}`.toLowerCase().includes(wanted);
+      const match = (item: { name: string; description: string }) =>
+        !wanted || `${item.name} ${item.description}`.toLowerCase().includes(wanted);
       const fallback = defaultVocabulary();
-      const missing = <T extends { name: string; description: string }>(items: T[], own: T[]) => items.filter((item) => match(item) && !own.some((other) => other.name.toLowerCase() === item.name.toLowerCase()));
+      const missing = <T extends { name: string; description: string }>(items: T[], own: T[]) =>
+        items.filter(
+          (item) => match(item) && !own.some((other) => other.name.toLowerCase() === item.name.toLowerCase())
+        );
       return {
         events: events.filter(match),
         parameters: parameters.filter(match),
@@ -126,12 +159,16 @@ export function registerCatalogTools(tool: Registrar): void {
 
   tool('gtm_save_knowledge_event', {
     title: 'Guardar un evento en Knowledge',
-    description: 'Agrega un evento a Knowledge o cambia el que ya existe. Los de ecommerce son fijos. Los tags de GTM no cambian.',
+    description:
+      'Agrega un evento a Knowledge o cambia el que ya existe. Los de ecommerce son fijos. Los tags de GTM no cambian.',
     input: {
       name: nameParam,
       newName: nameParam.optional(),
       description: textParam.optional(),
-      parameters: z.array(z.object({ name: nameParam, isOptional: z.boolean().optional() })).max(50).optional(),
+      parameters: z
+        .array(z.object({ name: nameParam, isOptional: z.boolean().optional() }))
+        .max(50)
+        .optional(),
     },
     access: 'local',
     idempotent: true,
@@ -140,7 +177,8 @@ export function registerCatalogTools(tool: Registrar): void {
 
   tool('gtm_delete_knowledge_event', {
     title: 'Quitar un evento de Knowledge',
-    description: 'Quita un evento propio de Knowledge. Si la convención por defecto tiene uno con ese nombre, vuelve a valer ese. Los tags de GTM no cambian.',
+    description:
+      'Quita un evento propio de Knowledge. Si la convención por defecto tiene uno con ese nombre, vuelve a valer ese. Los tags de GTM no cambian.',
     input: { name: nameParam },
     access: 'local',
     destructive: true,
@@ -152,7 +190,8 @@ export function registerCatalogTools(tool: Registrar): void {
 
   tool('gtm_save_knowledge_parameter', {
     title: 'Guardar un parámetro en Knowledge',
-    description: 'Agrega un parámetro a Knowledge o cambia el que ya existe. Un nombre nuevo se actualiza también en sus eventos.',
+    description:
+      'Agrega un parámetro a Knowledge o cambia el que ya existe. Un nombre nuevo se actualiza también en sus eventos.',
     input: {
       name: nameParam,
       newName: nameParam.optional(),

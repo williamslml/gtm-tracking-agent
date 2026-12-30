@@ -8,8 +8,7 @@ Empieza por lo que necesita atención, de lo más grave a lo menos. Lo sano se r
 - desde cuándo y cuál es el último dato;
 - la causa probable, si hay evidencia, y qué hacer ahora.
 
-> **Compra** está Fallido. No llega desde el 12 de marzo y antes sumaba unas 40 por semana.
-> El tag sigue publicado, así que conviene probarlo en el sitio.
+> **Compra** está Fallido. No llega desde el 12 de marzo y antes sumaba unas 40 por semana. El tag sigue publicado, así que conviene probarlo en el sitio.
 
 Si nada necesita atención, dilo primero y da el total revisado.
 
@@ -17,12 +16,12 @@ Si nada necesita atención, dilo primero y da el total revisado.
 
 `health` es la salud y junta GA4 con la última prueba en el sitio; `ga4Health` es solo GA4.
 
-| Salud | Qué significa |
-|---|---|
-| Correcto | Llega como siempre o pasó la prueba |
+| Salud     | Qué significa                                   |
+| --------- | ----------------------------------------------- |
+| Correcto  | Llega como siempre o pasó la prueba             |
 | Degradado | Llega bastante menos que en el período anterior |
-| Fallido | Dejó de llegar o la prueba falló |
-| Sin datos | No hay con qué comparar ni prueba |
+| Fallido   | Dejó de llegar o la prueba falló                |
+| Sin datos | No hay con qué comparar ni prueba               |
 
 - **Un día sin procesar no es una caída.** GA4 tarda hasta 48 horas. Usa `dataUntil` y `processingNote`, y no concluyas nada con ayer y hoy. `earlySignal` es un aviso temprano: preséntalo así.
 - **Una variación necesita volumen.** Pasar de 2 a 1 es −50 % y no dice nada.
@@ -44,12 +43,12 @@ Si nada necesita atención, dilo primero y da el total revisado.
 2. `gtm_list_publications` y `gtm_query_catalog`: si coincide con una versión, y si el evento sigue publicado.
 3. `gtm_validate_catalog_events`: si el evento se activa hoy en el sitio.
 
-| Lo que ves | Causa más probable |
-|---|---|
-| No se activa en el sitio | Cambió la página: elemento, dirección o flujo |
-| Se activa y GA4 no lo recibe | ID de medición, consentimiento o tag de GA4 |
+| Lo que ves                        | Causa más probable                                       |
+| --------------------------------- | -------------------------------------------------------- |
+| No se activa en el sitio          | Cambió la página: elemento, dirección o flujo            |
+| Se activa y GA4 no lo recibe      | ID de medición, consentimiento o tag de GA4              |
 | Se activa y llega, pero hay menos | Menos tráfico o el alcance ya no cubre todas las páginas |
-| Cae desde el día de una versión | Un cambio de esa versión |
+| Cae desde el día de una versión   | Un cambio de esa versión                                 |
 
 ## Leer la auditoría
 

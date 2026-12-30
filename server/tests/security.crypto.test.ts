@@ -30,9 +30,13 @@ describe('encrypt/decrypt', () => {
 
   it('rechaza un texto cifrado manipulado o con otra forma', async () => {
     const [iv, tag] = (await encrypt('secreto')).split(':');
-    await expect(decrypt([iv, tag, Buffer.from('otro').toString('base64')].join(':'))).rejects.toMatchObject({ code: 'CREDENTIALS_UNREADABLE' });
+    await expect(decrypt([iv, tag, Buffer.from('otro').toString('base64')].join(':'))).rejects.toMatchObject({
+      code: 'CREDENTIALS_UNREADABLE',
+    });
     await expect(decrypt('texto-suelto')).rejects.toMatchObject({ code: 'CREDENTIALS_UNREADABLE' });
-    await expect(decrypt([iv, Buffer.alloc(4).toString('base64'), 'AAAA'].join(':'))).rejects.toMatchObject({ code: 'CREDENTIALS_UNREADABLE' });
+    await expect(decrypt([iv, Buffer.alloc(4).toString('base64'), 'AAAA'].join(':'))).rejects.toMatchObject({
+      code: 'CREDENTIALS_UNREADABLE',
+    });
   });
 });
 
@@ -40,7 +44,10 @@ describe('clave del equipo', () => {
   it('se guarda protegida, una sola vez, y sirve al volver a abrir', async () => {
     const mask = (value: Buffer) => Buffer.from(value.map((byte) => byte ^ 0x5a));
     const seen: Buffer[] = [];
-    const protector = { protect: async (value: Buffer) => (seen.push(value), mask(value)), unprotect: async (value: Buffer) => mask(value) };
+    const protector = {
+      protect: async (value: Buffer) => (seen.push(value), mask(value)),
+      unprotect: async (value: Buffer) => mask(value),
+    };
     setKeyProtectorForTests(protector);
     const payloads = await Promise.all([encrypt('uno'), encrypt('dos')]);
     expect(seen).toHaveLength(1);

@@ -45,9 +45,16 @@ export interface PageObservation {
   routeChanges: string[];
   stored: { localStorage: StoredKey[]; sessionStorage: StoredKey[]; cookies: string[] };
   /** Lo que cambió después de las acciones. Sin acciones queda vacío. */
-  changes: Array<{ where: 'localStorage' | 'sessionStorage' | 'cookie'; key: string; change: 'nuevo' | 'quitado' | 'cambió'; paths: Array<{ path: string; change: PathChange }> }>;
+  changes: Array<{
+    where: 'localStorage' | 'sessionStorage' | 'cookie';
+    key: string;
+    change: 'nuevo' | 'quitado' | 'cambió';
+    paths: Array<{ path: string; change: PathChange }>;
+  }>;
   /** Pedidos al servidor, sin parámetros de la dirección: su forma y, de lo recibido, el resultado. */
-  requests: Array<Omit<ObservedEndpoint, 'path'> & { when: 'al cargar' | 'tras las acciones'; simulated?: SimulationRule['outcome'] }>;
+  requests: Array<
+    Omit<ObservedEndpoint, 'path'> & { when: 'al cargar' | 'tras las acciones'; simulated?: SimulationRule['outcome'] }
+  >;
   /** Mensajes de otras ventanas o de un iframe. */
   messages: Array<{ origin: string; type: string | null; keys: string[]; count: number }>;
   dataLayerEvents: string[];
@@ -72,8 +79,17 @@ function installRecorders(): void {
       }
     }
     const record = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
-    const type = [record.type, record.event, record.eventType, record.action].find((value) => typeof value === 'string') as string | undefined;
-    if (seen.messages.length < 200) seen.messages.push({ origin: event.origin, type: type ? clip(type, 80) : null, keys: Object.keys(record).slice(0, 12).map((key) => clip(key, 40)) });
+    const type = [record.type, record.event, record.eventType, record.action].find(
+      (value) => typeof value === 'string'
+    ) as string | undefined;
+    if (seen.messages.length < 200)
+      seen.messages.push({
+        origin: event.origin,
+        type: type ? clip(type, 80) : null,
+        keys: Object.keys(record)
+          .slice(0, 12)
+          .map((key) => clip(key, 40)),
+      });
   });
   const note = () => {
     if (seen.routes.at(-1) !== location.pathname && seen.routes.length < 50) seen.routes.push(location.pathname);
@@ -86,13 +102,30 @@ function installRecorders(): void {
     };
   }
   globalThis.addEventListener('popstate', note);
-  const NOTICES = '[role="alert"],[role="status"],[role="dialog"],[aria-modal="true"],[data-toast],[class*="toast" i],[class*="snackbar" i],[class*="error" i],[class*="alert" i],[class*="modal" i]';
+  const NOTICES =
+    '[role="alert"],[role="status"],[role="dialog"],[aria-modal="true"],[data-toast],[class*="toast" i],[class*="snackbar" i],[class*="error" i],[class*="alert" i],[class*="modal" i]';
   const describe = (element: Element) => {
     const role = element.getAttribute('role');
-    const dataAttr = [...element.attributes].find((attribute) => attribute.name.startsWith('data-') && attribute.value.length < 30);
-    const className = typeof element.className === 'string' ? element.className.split(/\s+/).find((name) => /toast|snackbar|error|alert|modal/i.test(name)) : undefined;
-    const selector = role ? `[role="${role}"]` : dataAttr ? `[${dataAttr.name}${dataAttr.value ? `="${dataAttr.value}"` : ''}]` : className ? `[class*="${className.replace(/[_-]{1,2}[A-Za-z0-9]{5,}$/, '')}"]` : element.tagName.toLowerCase();
-    const kind = role === 'dialog' || element.getAttribute('aria-modal') === 'true' || /modal/i.test(className ?? '') ? 'ventana' : /error/i.test(className ?? '') ? 'error' : 'aviso';
+    const dataAttr = [...element.attributes].find(
+      (attribute) => attribute.name.startsWith('data-') && attribute.value.length < 30
+    );
+    const className =
+      typeof element.className === 'string'
+        ? element.className.split(/\s+/).find((name) => /toast|snackbar|error|alert|modal/i.test(name))
+        : undefined;
+    const selector = role
+      ? `[role="${role}"]`
+      : dataAttr
+        ? `[${dataAttr.name}${dataAttr.value ? `="${dataAttr.value}"` : ''}]`
+        : className
+          ? `[class*="${className.replace(/[_-]{1,2}[A-Za-z0-9]{5,}$/, '')}"]`
+          : element.tagName.toLowerCase();
+    const kind =
+      role === 'dialog' || element.getAttribute('aria-modal') === 'true' || /modal/i.test(className ?? '')
+        ? 'ventana'
+        : /error/i.test(className ?? '')
+          ? 'error'
+          : 'aviso';
     return { kind, selector, text: clip(element.textContent ?? '', 120) };
   };
   const start = () => {
@@ -127,7 +160,9 @@ function takeSnapshot(): Snapshot {
       out[`${path}.length`] = { type: 'número', mark: value.length };
       if (value.length > 0 && depth < 5) flatten(value[0], `${path}[0]`, out, depth + 1);
     } else if (depth >= 5) out[path] = { type: 'objeto', mark: hash(JSON.stringify(value)) };
-    else for (const [key, item] of Object.entries(value as object).slice(0, 40)) flatten(item, path ? `${path}.${key}` : key, out, depth + 1);
+    else
+      for (const [key, item] of Object.entries(value as object).slice(0, 40))
+        flatten(item, path ? `${path}.${key}` : key, out, depth + 1);
   };
   const read = (storage: Storage): Record<string, Record<string, FlatValue>> => {
     const result: Record<string, Record<string, FlatValue>> = {};
@@ -142,7 +177,10 @@ function takeSnapshot(): Snapshot {
       } catch {
         // No es JSON: se trata como un texto suelto.
       }
-      if (Object.keys(flat).length === 0) flat[''] = /^-?\d+(\.\d+)?$/.test(raw.trim()) ? { type: 'número', mark: Number(raw) } : { type: 'texto', mark: hash(raw) };
+      if (Object.keys(flat).length === 0)
+        flat[''] = /^-?\d+(\.\d+)?$/.test(raw.trim())
+          ? { type: 'número', mark: Number(raw) }
+          : { type: 'texto', mark: hash(raw) };
       result[key.slice(0, 80)] = flat;
     }
     return result;
@@ -162,12 +200,23 @@ const shapeOf = (flat: Record<string, FlatValue>): StoredKey['paths'] =>
     .filter(([path]) => path !== '')
     .map(([path, value]) => ({ path: path.replace(/^\./, ''), type: value.type }));
 
-function diffKey(before: Record<string, FlatValue> | undefined, after: Record<string, FlatValue> | undefined): Array<{ path: string; change: PathChange }> {
+function diffKey(
+  before: Record<string, FlatValue> | undefined,
+  after: Record<string, FlatValue> | undefined
+): Array<{ path: string; change: PathChange }> {
   const paths = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]);
   return [...paths].flatMap((path) => {
     const [old, now] = [before?.[path], after?.[path]];
     if (old && now && old.mark === now.mark) return [];
-    const change: PathChange = !old ? 'nuevo' : !now ? 'quitado' : typeof old.mark === 'number' && typeof now.mark === 'number' ? (now.mark > old.mark ? 'subió' : 'bajó') : 'cambió';
+    const change: PathChange = !old
+      ? 'nuevo'
+      : !now
+        ? 'quitado'
+        : typeof old.mark === 'number' && typeof now.mark === 'number'
+          ? now.mark > old.mark
+            ? 'subió'
+            : 'bajó'
+          : 'cambió';
     return [{ path: path.replace(/^\./, ''), change }];
   });
 }
@@ -181,7 +230,13 @@ export async function observePage(
     viewport,
     consent,
     simulate = [],
-  }: { launchBrowser?: BrowserLauncher; signal?: AbortSignal; viewport?: Viewport; consent?: ConsentChoice; simulate?: readonly SimulationRule[] } = {}
+  }: {
+    launchBrowser?: BrowserLauncher;
+    signal?: AbortSignal;
+    viewport?: Viewport;
+    consent?: ConsentChoice;
+    simulate?: readonly SimulationRule[];
+  } = {}
 ): Promise<PageObservation> {
   await assertPublicHttpUrl(baseUrl);
   assertSimulationRules(simulate);
@@ -199,7 +254,11 @@ export async function observePage(
     const simulation = await applyResponseSimulation(page, simulate);
     const endpoints = recordEndpoints(page, (request) => {
       const simulated = simulation.outcomeOf(request);
-      return { when: phase, ...(simulated ? { simulated } : {}), ...(writes.held.has(request) ? { blocked: true } : {}) };
+      return {
+        when: phase,
+        ...(simulated ? { simulated } : {}),
+        ...(writes.held.has(request) ? { blocked: true } : {}),
+      };
     });
 
     await gotoPublicUrl(page, baseUrl);
@@ -226,18 +285,25 @@ export async function observePage(
       try {
         await performInteraction(page, interaction);
       } catch (error) {
-        notes.push(`No se pudo repetir una acción (${interaction.type}): ${error instanceof Error ? error.message.split('\n')[0]!.slice(0, 160) : 'error desconocido'}. Lo de después no se observó.`);
+        notes.push(
+          `No se pudo repetir una acción (${interaction.type}): ${error instanceof Error ? error.message.split('\n')[0]!.slice(0, 160) : 'error desconocido'}. Lo de después no se observó.`
+        );
         break;
       }
     }
     if (interactions.length > 0) await page.waitForTimeout(SETTLE_MS);
 
-    if (writes.heldMessages > 0) notes.push(`Se detuvieron ${writes.heldMessages} mensajes por WebSocket: lo que dependa de su respuesta no se observó.`);
+    if (writes.heldMessages > 0)
+      notes.push(
+        `Se detuvieron ${writes.heldMessages} mensajes por WebSocket: lo que dependa de su respuesta no se observó.`
+      );
 
     const after = await page.evaluate(takeSnapshot);
     const cookiesAfter = new Map((await context.cookies()).map((cookie) => [cookie.name, cookie.value]));
     const seen = await page.evaluate(() => {
-      const record = (globalThis as unknown as { __pageObserver?: { messages: unknown[]; routes: string[]; appeared: unknown[] } }).__pageObserver;
+      const record = (
+        globalThis as unknown as { __pageObserver?: { messages: unknown[]; routes: string[]; appeared: unknown[] } }
+      ).__pageObserver;
       return record ? { messages: record.messages, routes: record.routes, appeared: record.appeared } : null;
     });
     // Una navegación con recarga empieza otra página: lo anterior ya no está.
@@ -250,12 +316,22 @@ export async function observePage(
         for (const key of new Set([...Object.keys(before[where]), ...Object.keys(after[where])])) {
           const paths = diffKey(before[where][key], after[where][key]);
           if (paths.length === 0) continue;
-          changes.push({ where, key, change: !before[where][key] ? 'nuevo' : !after[where][key] ? 'quitado' : 'cambió', paths: paths.filter((item) => item.path !== '').slice(0, MAX_LIST) });
+          changes.push({
+            where,
+            key,
+            change: !before[where][key] ? 'nuevo' : !after[where][key] ? 'quitado' : 'cambió',
+            paths: paths.filter((item) => item.path !== '').slice(0, MAX_LIST),
+          });
         }
       }
       for (const name of new Set([...cookiesBefore.keys(), ...cookiesAfter.keys()])) {
         if (cookiesBefore.get(name) === cookiesAfter.get(name)) continue;
-        changes.push({ where: 'cookie', key: name.slice(0, 80), change: !cookiesBefore.has(name) ? 'nuevo' : !cookiesAfter.has(name) ? 'quitado' : 'cambió', paths: [] });
+        changes.push({
+          where: 'cookie',
+          key: name.slice(0, 80),
+          change: !cookiesBefore.has(name) ? 'nuevo' : !cookiesAfter.has(name) ? 'quitado' : 'cambió',
+          paths: [],
+        });
       }
     }
 
@@ -274,12 +350,24 @@ export async function observePage(
       startUrl,
       endUrl: page.url(),
       routeChanges: seen?.routes ?? [],
-      stored: { localStorage: list('localStorage'), sessionStorage: list('sessionStorage'), cookies: [...cookiesAfter.keys()].slice(0, MAX_LIST).map((name) => name.slice(0, 80)) },
+      stored: {
+        localStorage: list('localStorage'),
+        sessionStorage: list('sessionStorage'),
+        cookies: [...cookiesAfter.keys()].slice(0, MAX_LIST).map((name) => name.slice(0, 80)),
+      },
       changes: changes.slice(0, MAX_LIST),
       requests: (await endpoints.read()).slice(0, MAX_LIST).map(({ path: _path, ...request }) => request),
       messages: [...messages.values()].slice(0, MAX_LIST),
-      dataLayerEvents: [...new Set(dataLayer.map((entry) => (typeof entry.event === 'string' ? entry.event : '')).filter((name) => name && !name.startsWith('gtm.')))].slice(0, MAX_LIST),
-      appeared: ((seen?.appeared ?? []) as PageObservation['appeared']).slice(interactions.length > 0 ? marks.appeared : 0),
+      dataLayerEvents: [
+        ...new Set(
+          dataLayer
+            .map((entry) => (typeof entry.event === 'string' ? entry.event : ''))
+            .filter((name) => name && !name.startsWith('gtm.'))
+        ),
+      ].slice(0, MAX_LIST),
+      appeared: ((seen?.appeared ?? []) as PageObservation['appeared']).slice(
+        interactions.length > 0 ? marks.appeared : 0
+      ),
       notes,
     };
   } finally {

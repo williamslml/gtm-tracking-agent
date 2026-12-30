@@ -78,7 +78,9 @@ export function assertAllowed(path: StapePath, server: StapeServer, tool: string
   const actions = Object.hasOwn(tools, tool) ? tools[tool] : undefined;
   const action = args.action;
   const allowed =
-    actions === null ? action === undefined : actions !== undefined && typeof action === 'string' && actions.includes(action);
+    actions === null
+      ? action === undefined
+      : actions !== undefined && typeof action === 'string' && actions.includes(action);
   if (!allowed) {
     throw new AppError(
       'GTM_PERMISSION_DENIED',

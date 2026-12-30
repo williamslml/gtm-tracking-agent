@@ -26,10 +26,12 @@ export function registerWorkspaceTools(tool: Registrar): void {
 
   tool('gtm_find_entity_by_name', {
     title: 'Buscar por nombre',
-    description: 'Busca una entidad para reutilizarla antes de crear otra. Si hay varias parecidas, pregunta a la persona cuál es: nunca elijas por ella.',
+    description:
+      'Busca una entidad para reutilizarla antes de crear otra. Si hay varias parecidas, pregunta a la persona cuál es: nunca elijas por ella.',
     input: { ...inWorkspace, type: entityTypeSchema, nameQuery: z.string().min(1).max(200) },
     access: 'read',
-    run: ({ propertyAlias, workspaceId, type, nameQuery }) => gtm.gtm_find_entity_by_name(propertyAlias, workspaceId, type, nameQuery),
+    run: ({ propertyAlias, workspaceId, type, nameQuery }) =>
+      gtm.gtm_find_entity_by_name(propertyAlias, workspaceId, type, nameQuery),
   });
 
   tool('gtm_detect_tagging_style', {
@@ -43,7 +45,8 @@ export function registerWorkspaceTools(tool: Registrar): void {
 
   tool('gtm_sync_agent_folder', {
     title: 'Revisar la carpeta del agente',
-    description: 'Muestra lo que alguien movió a mano a la carpeta del agente en GTM (se incorpora con gtm_adopt_entity) y olvida lo que ya se borró allí.',
+    description:
+      'Muestra lo que alguien movió a mano a la carpeta del agente en GTM (se incorpora con gtm_adopt_entity) y olvida lo que ya se borró allí.',
     input: inWorkspace,
     access: 'local',
     idempotent: true,
@@ -59,7 +62,8 @@ export function registerWorkspaceTools(tool: Registrar): void {
       'Dice qué se afecta al borrar, pausar o editar un tag, un trigger o una variable: qué lo usa, qué tags y eventos alcanza, cuáles están publicados, cuáles se vigilan y qué otra propiedad los usa. Llámala antes de mostrar el plan. No cambia nada.',
     input: { ...inWorkspace, entityType: entityTypeSchema, entityId: idParam },
     access: 'read',
-    run: ({ propertyAlias, workspaceId, entityType, entityId }) => checkImpact(propertyAlias, workspaceId, entityType, entityId),
+    run: ({ propertyAlias, workspaceId, entityType, entityId }) =>
+      checkImpact(propertyAlias, workspaceId, entityType, entityId),
   });
 
   tool('gtm_get_or_create_active_workspace', {
@@ -74,7 +78,11 @@ export function registerWorkspaceTools(tool: Registrar): void {
   tool('gtm_create_isolated_workspace', {
     title: 'Crear un workspace aparte',
     description: 'Crea un workspace separado para publicar un cambio por su cuenta. Solo si la persona lo pide.',
-    input: { propertyAlias: aliasParam, name: z.string().trim().min(1).max(100), reason: z.string().trim().min(1).max(300) },
+    input: {
+      propertyAlias: aliasParam,
+      name: z.string().trim().min(1).max(100),
+      reason: z.string().trim().min(1).max(300),
+    },
     access: 'write',
     run: ({ propertyAlias, name, reason }) => gtm.gtm_create_isolated_workspace(propertyAlias, name, reason),
   });
@@ -103,7 +111,8 @@ export function registerWorkspaceTools(tool: Registrar): void {
     input: { ...inWorkspace, entityType: entityTypeSchema, entityId: idParam, favor: z.enum(['workspace', 'latest']) },
     access: 'write',
     destructive: true,
-    run: ({ propertyAlias, workspaceId, entityType, entityId, favor }) => gtm.gtm_resolve_conflict(propertyAlias, workspaceId, entityType, entityId, favor),
+    run: ({ propertyAlias, workspaceId, entityType, entityId, favor }) =>
+      gtm.gtm_resolve_conflict(propertyAlias, workspaceId, entityType, entityId, favor),
   });
 
   tool('gtm_create_trigger', {
@@ -117,10 +126,12 @@ export function registerWorkspaceTools(tool: Registrar): void {
 
   tool('gtm_update_trigger', {
     title: 'Editar un trigger',
-    description: 'Cambia solo lo que mandas en patch y conserva lo demás. Afecta a todos los tags que lo usan: míralos antes con gtm_check_impact. Si cambias el tipo, se descartan los campos del tipo anterior.',
+    description:
+      'Cambia solo lo que mandas en patch y conserva lo demás. Afecta a todos los tags que lo usan: míralos antes con gtm_check_impact. Si cambias el tipo, se descartan los campos del tipo anterior.',
     input: { ...inWorkspace, triggerId: idParam, patch: triggerConfigSchema.partial() },
     access: 'write',
-    run: ({ propertyAlias, workspaceId, triggerId, patch }) => gtm.gtm_update_trigger(propertyAlias, workspaceId, triggerId, patch),
+    run: ({ propertyAlias, workspaceId, triggerId, patch }) =>
+      gtm.gtm_update_trigger(propertyAlias, workspaceId, triggerId, patch),
   });
 
   tool('gtm_enable_built_in_variables', {
@@ -130,7 +141,8 @@ export function registerWorkspaceTools(tool: Registrar): void {
     input: { ...inWorkspace, types: z.array(z.string().min(1).max(60)).min(1).max(30) },
     access: 'write',
     idempotent: true,
-    run: ({ propertyAlias, workspaceId, types }) => gtm.gtm_enable_built_in_variables(propertyAlias, workspaceId, types),
+    run: ({ propertyAlias, workspaceId, types }) =>
+      gtm.gtm_enable_built_in_variables(propertyAlias, workspaceId, types),
   });
 
   tool('gtm_create_variable', {
@@ -144,7 +156,8 @@ export function registerWorkspaceTools(tool: Registrar): void {
 
   tool('gtm_create_tag', {
     title: 'Crear un tag',
-    description: 'Crea un tag en el workspace, en la carpeta del agente. Después regístralo con gtm_register_pending_item para que pase por el QA.',
+    description:
+      'Crea un tag en el workspace, en la carpeta del agente. Después regístralo con gtm_register_pending_item para que pase por el QA.',
     input: { ...inWorkspace, config: tagConfigSchema },
     access: 'write',
     run: ({ propertyAlias, workspaceId, config }) => gtm.gtm_create_tag(propertyAlias, workspaceId, config),
@@ -152,7 +165,8 @@ export function registerWorkspaceTools(tool: Registrar): void {
 
   tool('gtm_update_tag', {
     title: 'Editar un tag',
-    description: 'Cambia solo lo que mandas en patch. No modifiques un tag que ya existía sin que la persona lo pida. Si cambia su configuración, vuelve a registrarlo para el QA.',
+    description:
+      'Cambia solo lo que mandas en patch. No modifiques un tag que ya existía sin que la persona lo pida. Si cambia su configuración, vuelve a registrarlo para el QA.',
     input: { ...inWorkspace, tagId: idParam, patch: tagConfigSchema.partial() },
     access: 'write',
     run: ({ propertyAlias, workspaceId, tagId, patch }) => gtm.gtm_update_tag(propertyAlias, workspaceId, tagId, patch),
@@ -164,7 +178,8 @@ export function registerWorkspaceTools(tool: Registrar): void {
     input: { ...inWorkspace, tagId: idParam, reason: z.string().trim().min(3).max(300) },
     access: 'write',
     idempotent: true,
-    run: ({ propertyAlias, workspaceId, tagId, reason }) => gtm.gtm_pause_tag(propertyAlias, workspaceId, tagId, reason),
+    run: ({ propertyAlias, workspaceId, tagId, reason }) =>
+      gtm.gtm_pause_tag(propertyAlias, workspaceId, tagId, reason),
   });
 
   tool('gtm_unpause_tag', {
@@ -182,28 +197,37 @@ export function registerWorkspaceTools(tool: Registrar): void {
       'Borra del workspace tags, triggers y variables. Manda en una sola llamada todo lo que se va a borrar, también de varias propiedades: la persona confirma la lista completa en un diálogo. Lo que todavía se usa fuera de la lista queda sin borrar. El sitio no cambia hasta que se publique una versión.',
     input: {
       elements: z
-        .array(z.object({ propertyAlias: aliasParam, workspaceId: workspaceParam, type: entityTypeSchema, id: idParam }))
+        .array(
+          z.object({ propertyAlias: aliasParam, workspaceId: workspaceParam, type: entityTypeSchema, id: idParam })
+        )
         .min(1)
         .max(50),
     },
     access: 'delete',
     ownLock: true,
     run: ({ elements }, context) =>
-      gtm.deleteElements(elements, { ask: (question) => context.ask(question), allowWrites: context.allowWrites, operation: context.operation }),
+      gtm.deleteElements(elements, {
+        ask: (question) => context.ask(question),
+        allowWrites: context.allowWrites,
+        operation: context.operation,
+      }),
   });
 
   tool('gtm_adopt_entity', {
     title: 'Poner bajo gestión',
-    description: 'Pone bajo gestión del plugin algo que ya existía y lo mueve a su carpeta. No cambia su configuración ni su nombre. Desde ahí se puede editar y necesita pasar el QA. Solo si la persona lo pide.',
+    description:
+      'Pone bajo gestión del plugin algo que ya existía y lo mueve a su carpeta. No cambia su configuración ni su nombre. Desde ahí se puede editar y necesita pasar el QA. Solo si la persona lo pide.',
     input: { ...inWorkspace, entityType: entityTypeSchema, entityId: idParam },
     access: 'write',
     idempotent: true,
-    run: ({ propertyAlias, workspaceId, entityType, entityId }) => gtm.gtm_adopt_entity(propertyAlias, workspaceId, entityType, entityId),
+    run: ({ propertyAlias, workspaceId, entityType, entityId }) =>
+      gtm.gtm_adopt_entity(propertyAlias, workspaceId, entityType, entityId),
   });
 
   tool('gtm_validate_custom_html', {
     title: 'Revisar un HTML personalizado',
-    description: 'Revisa la sintaxis, que el JavaScript sea ES5 estricto y los patrones peligrosos (eval, document.write, innerHTML, new Function) antes de guardar. No reemplaza la revisión de una persona.',
+    description:
+      'Revisa la sintaxis, que el JavaScript sea ES5 estricto y los patrones peligrosos (eval, document.write, innerHTML, new Function) antes de guardar. No reemplaza la revisión de una persona.',
     input: { html: z.string().max(100_000) },
     access: 'read',
     run: ({ html }) => gtm.gtm_validate_custom_html(html),

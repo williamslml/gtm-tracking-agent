@@ -1,7 +1,12 @@
 /** Convención por defecto de eventos y parámetros. */
 import { describe, expect, it } from 'vitest';
 import { defaultVocabulary, MAX_KNOWLEDGE_EVENTS, MAX_KNOWLEDGE_PARAMETERS } from '../src/gtm/knowledge.js';
-import { isOptionalParameter as isOptional, DEFAULT_EVENTS, DEFAULT_PARAMETERS, parameterName as nameOf } from '../src/gtm/default-vocabulary.js';
+import {
+  isOptionalParameter as isOptional,
+  DEFAULT_EVENTS,
+  DEFAULT_PARAMETERS,
+  parameterName as nameOf,
+} from '../src/gtm/default-vocabulary.js';
 
 describe('DEFAULT_EVENTS / DEFAULT_PARAMETERS (validación estática de los datos)', () => {
   it('tiene exactamente 55 eventos y 32 parámetros y entra en los topes', () => {
@@ -12,20 +17,14 @@ describe('DEFAULT_EVENTS / DEFAULT_PARAMETERS (validación estática de los dato
   });
 
   it('ninguna descripción lleva frases de ejemplo ni la prosa redundante "Evento simple"', () => {
-    const descriptions = [
-      ...DEFAULT_EVENTS.map((e) => e.description),
-      ...DEFAULT_PARAMETERS.map((p) => p.description),
-    ];
+    const descriptions = [...DEFAULT_EVENTS.map((e) => e.description), ...DEFAULT_PARAMETERS.map((p) => p.description)];
     for (const description of descriptions) {
       expect(description).not.toMatch(/Ejemplo:|\bpor ejemplo\b|\(ej:|Evento simple|[()]/i);
     }
   });
 
   it('ninguna descripción supera los 50 caracteres ni alude a la palabra "evento"', () => {
-    const descriptions = [
-      ...DEFAULT_EVENTS.map((e) => e.description),
-      ...DEFAULT_PARAMETERS.map((p) => p.description),
-    ];
+    const descriptions = [...DEFAULT_EVENTS.map((e) => e.description), ...DEFAULT_PARAMETERS.map((p) => p.description)];
     for (const description of descriptions) {
       expect(description.length).toBeLessThanOrEqual(50);
       expect(description).not.toMatch(/evento/i);
@@ -128,7 +127,9 @@ describe('convención por defecto', () => {
     const { events } = defaultVocabulary();
     const login = events.find((e) => e.name === 'login');
     expect(login?.protectionLevel).toBe('standard');
-    expect((login?.parameters ?? []).map((p) => p.name).sort()).toEqual(['method', 'section', 'status', 'sub_section'].sort());
+    expect((login?.parameters ?? []).map((p) => p.name).sort()).toEqual(
+      ['method', 'section', 'status', 'sub_section'].sort()
+    );
   });
 
   it('item_category/price (obligatorios en purchase y otros eventos ecommerce) quedan protectedForEcommerce', async () => {

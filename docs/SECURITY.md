@@ -33,7 +33,7 @@ Para un límite firme, conecta una cuenta de Google que en GTM no tenga permiso 
 ## Por qué no se puede publicar por error
 
 | Capa | Qué hace |
-|---|---|
+| --- | --- |
 | Una sola herramienta | `gtm_publish_version` publica versiones que ya existen, hasta 10 por llamada. Un solo diálogo muestra por contenedor qué cambia, qué deja de medir, los IDs de destino nuevos y si no pasó por las pruebas; sin confirmación no publica ninguna. No publica versiones de prueba, vuelve a comprobar el QA de una versión preparada, antes de cada una comprueba que lo publicado no haya cambiado, verifica el resultado y se detiene si una falla. |
 | Lista permitida | `stape/policy.ts` rechaza toda acción que no esté escrita ahí. Publicar existe solo en un camino aparte, que usa únicamente esa herramienta. No permite fijar una versión como última, borrar contenedores ni gestionar usuarios. GA4 es de solo lectura. |
 | Hook que niega | Bloquea publicar, revertir o cambiar environments y permisos con otros servidores MCP de GTM o desde la terminal, y editar a mano las pruebas y los permisos guardados. |
@@ -50,12 +50,12 @@ Con el borrado de tags, triggers y variables pasa lo mismo: el único paso de la
 
 ### Hooks por modo de permisos
 
-| Caso | Resultado |
-|---|---|
-| `deny` en `default`, `bypassPermissions`, `dontAsk` y `auto` | Comprobado: bloquea. |
+| Caso                                                               | Resultado                                   |
+| ------------------------------------------------------------------ | ------------------------------------------- |
+| `deny` en `default`, `bypassPermissions`, `dontAsk` y `auto`       | Comprobado: bloquea.                        |
 | Un hook que falla o no responde a tiempo, con `onFailure: "block"` | Comprobado en `bypassPermissions`: bloquea. |
-| Modos `plan` y `acceptEdits` | Sin comprobar. |
-| `ask` en una sesión interactiva | Sin comprobar. |
+| Modos `plan` y `acceptEdits`                                       | Sin comprobar.                              |
+| `ask` en una sesión interactiva                                    | Sin comprobar.                              |
 
 ## Permisos de Claude Code
 
@@ -64,7 +64,7 @@ Cada comando declara en `allowed-tools` las herramientas que usa, así Claude Co
 Se sigue preguntando, además de lo que no sea del plugin:
 
 | Qué | Por qué |
-|---|---|
+| --- | --- |
 | `gtm_delete_version`, `gtm_cleanup_discarded_versions` | Borran sin diálogo del servidor y no se deshacen. |
 | `gtm_delete_knowledge_event`, `gtm_delete_knowledge_parameter` | Borran notas tuyas, sin diálogo. |
 | `gtm_disconnect`, `gtm_disconnect_platform` | Quitan un acceso o un consentimiento. |

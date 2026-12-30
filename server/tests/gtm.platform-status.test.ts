@@ -101,14 +101,32 @@ describe('getPlatformsStatus', () => {
   });
 
   it('reconoce la base de Bing con cualquier nombre; una conversión suya no es la base', async () => {
-    const uet = { tagId: '7', name: 'UET principal', type: 'baut', firingTriggerId: ['2147479553'], parameter: [{ key: 'tagId', value: '900001' }, { key: 'eventType', value: 'PAGE_LOAD' }] };
+    const uet = {
+      tagId: '7',
+      name: 'UET principal',
+      type: 'baut',
+      firingTriggerId: ['2147479553'],
+      parameter: [
+        { key: 'tagId', value: '900001' },
+        { key: 'eventType', value: 'PAGE_LOAD' },
+      ],
+    };
     const bing = async (tag: object) => {
       vi.mocked(getGtmClient).mockReturnValue(fakeClient({ listTags: vi.fn().mockResolvedValue([tag]) }) as never);
       return (await getPlatformsStatus(ALIAS, 'ws1')).find((s) => s.platform === 'bing')?.base?.tagId;
     };
     expect(await bing(uet)).toBe('7');
     expect(await bing({ ...uet, firingTriggerId: ['8'] })).toBe('7');
-    expect(await bing({ ...uet, parameter: [uet.parameter[0]!, { key: 'eventType', value: 'CUSTOM' }, { key: 'customEventAction', value: 'Registro' }] })).toBeNull();
+    expect(
+      await bing({
+        ...uet,
+        parameter: [
+          uet.parameter[0]!,
+          { key: 'eventType', value: 'CUSTOM' },
+          { key: 'customEventAction', value: 'Registro' },
+        ],
+      })
+    ).toBeNull();
   });
 
   it('sin base, queda en not-installed (aunque no necesite consentimiento)', async () => {
@@ -141,9 +159,11 @@ describe('getPlatformsStatus', () => {
           galleryReference: { owner: 'luratic', repository: 'TikTok', galleryTemplateId: '5TN5N' },
         },
       ]),
-      listTags: vi.fn().mockResolvedValue([
-        { tagId: '60', name: 'Base del pixel', type: 'cvt_5TN5N', parameter: [{ key: 'id', value: 'CFICTICIO' }] },
-      ]),
+      listTags: vi
+        .fn()
+        .mockResolvedValue([
+          { tagId: '60', name: 'Base del pixel', type: 'cvt_5TN5N', parameter: [{ key: 'id', value: 'CFICTICIO' }] },
+        ]),
     });
     vi.mocked(getGtmClient).mockReturnValue(client as never);
 

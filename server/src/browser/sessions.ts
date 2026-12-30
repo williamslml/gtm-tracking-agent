@@ -18,7 +18,8 @@ export const CHROME_USER_AGENT =
 
 /** Edge viene con Windows; Chrome y el navegador de Playwright son alternativas. Nunca se descarga ninguno. */
 const CHANNELS = ['msedge', 'chrome', undefined] as const;
-const isMissing = (error: unknown) => /is not found at|Executable doesn't exist|not installed/i.test(String((error as Error)?.message));
+const isMissing = (error: unknown) =>
+  /is not found at|Executable doesn't exist|not installed/i.test(String((error as Error)?.message));
 
 export const defaultLauncher: BrowserLauncher = async () => {
   // Se carga al usarlo: es la mayor parte del paquete y retrasaría el inicio.
@@ -34,7 +35,10 @@ export const defaultLauncher: BrowserLauncher = async () => {
       if (!isMissing(error)) throw error;
     }
   }
-  throw new AppError('CONFIG_ERROR', 'No se encontró Microsoft Edge ni Google Chrome en este equipo. Instala uno de los dos y vuelve a intentarlo.');
+  throw new AppError(
+    'CONFIG_ERROR',
+    'No se encontró Microsoft Edge ni Google Chrome en este equipo. Instala uno de los dos y vuelve a intentarlo.'
+  );
 };
 
 const BROWSER_EXIT_WAIT_MS = 2_000;

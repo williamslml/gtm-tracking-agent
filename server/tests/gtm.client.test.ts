@@ -25,10 +25,21 @@ describe('destino de cada llamada', () => {
     const client = getGtmClient();
     const { containerVersion } = await client.createVersion(property, ws, 'agent-qa-123');
     const containerVersionId = containerVersion!.containerVersionId!;
-    expect(fakeGtm.callsTo('gtm_workspace_write.createVersion')).toEqual([expect.objectContaining({ ...location(), workspaceId: ws, createOrUpdateConfig: expect.objectContaining({ name: 'agent-qa-123' }) })]);
-    expect(await client.getVersion(property, containerVersionId)).toMatchObject({ containerVersionId, name: 'agent-qa-123' });
+    expect(fakeGtm.callsTo('gtm_workspace_write.createVersion')).toEqual([
+      expect.objectContaining({
+        ...location(),
+        workspaceId: ws,
+        createOrUpdateConfig: expect.objectContaining({ name: 'agent-qa-123' }),
+      }),
+    ]);
+    expect(await client.getVersion(property, containerVersionId)).toMatchObject({
+      containerVersionId,
+      name: 'agent-qa-123',
+    });
     await client.deleteVersion(property, containerVersionId);
-    expect(fakeGtm.callsTo('gtm_version_write.remove')).toEqual([expect.objectContaining({ ...location(), containerVersionId })]);
+    expect(fakeGtm.callsTo('gtm_version_write.remove')).toEqual([
+      expect.objectContaining({ ...location(), containerVersionId }),
+    ]);
     expect(container.versions).toEqual([]);
   });
 
@@ -40,7 +51,9 @@ describe('destino de cada llamada', () => {
     await client.resolveConflict(property, ws, { tag });
     expect((await client.syncWorkspace(property, ws)).mergeConflict ?? []).toEqual([]);
     for (const action of ['getStatus', 'resolveConflict', 'sync']) {
-      expect(fakeGtm.callsTo(`gtm_workspace_${action === 'getStatus' ? 'read' : 'write'}.${action}`)).toEqual([expect.objectContaining({ ...location(), workspaceId: ws })]);
+      expect(fakeGtm.callsTo(`gtm_workspace_${action === 'getStatus' ? 'read' : 'write'}.${action}`)).toEqual([
+        expect.objectContaining({ ...location(), workspaceId: ws }),
+      ]);
     }
   });
 
@@ -69,7 +82,11 @@ describe('listados', () => {
   it('cuentas y contenedores, con su ID público', async () => {
     const client = getGtmClient();
     expect(await client.listAccounts()).toEqual([{ accountId: '100', name: 'Cuenta 100' }]);
-    expect(await client.listContainers('100')).toContainEqual({ containerId: container.containerId, name: container.name, publicId: container.publicId });
+    expect(await client.listContainers('100')).toContainEqual({
+      containerId: container.containerId,
+      name: container.name,
+      publicId: container.publicId,
+    });
     fakeGtm.reset();
     expect(await client.listAccounts()).toEqual([]);
   });
@@ -94,7 +111,12 @@ describe('workspaces', () => {
   it('sin «Default Workspace» nunca elige el dedicado a instalar el SDK', () => {
     const sdk = { workspaceId: '1', name: '[Agent] Instalación del SDK' };
     expect(pickDefaultWorkspaceId([sdk, { workspaceId: '2', name: 'Renombrado' }])).toBe('2');
-    expect(pickDefaultWorkspaceId([{ workspaceId: '3', name: 'Otro' }, { workspaceId: '4', name: 'Default Workspace' }])).toBe('4');
+    expect(
+      pickDefaultWorkspaceId([
+        { workspaceId: '3', name: 'Otro' },
+        { workspaceId: '4', name: 'Default Workspace' },
+      ])
+    ).toBe('4');
     expect(pickDefaultWorkspaceId([sdk])).toBeUndefined();
   });
 });

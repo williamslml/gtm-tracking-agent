@@ -5,7 +5,16 @@
  */
 import type { tagmanager_v2 } from 'googleapis';
 import { nativeTriggerFields } from './native-triggers.js';
-import type { ConflictEntity, EntityType, Tag, TagConfig, Trigger, TriggerConfig, Variable, VariableConfig } from './types.js';
+import type {
+  ConflictEntity,
+  EntityType,
+  Tag,
+  TagConfig,
+  Trigger,
+  TriggerConfig,
+  Variable,
+  VariableConfig,
+} from './types.js';
 
 /**
  * GTM inyecta el HTML de un tag `html` como *markup*: solo se ejecutan los elementos `<script>` que
@@ -46,7 +55,11 @@ export const TRACKING_SDK_INSTALL_MARKER = 'SDK de Tracking';
  * (ver `TRACKING_SDK_INSTALL_MARKER`).
  */
 export function isEventTagHtml(html: string | null | undefined): boolean {
-  return typeof html === 'string' && /window\.tracker|\bregisterEvent\s*\(/.test(html) && !html.includes(TRACKING_SDK_INSTALL_MARKER);
+  return (
+    typeof html === 'string' &&
+    /window\.tracker|\bregisterEvent\s*\(/.test(html) &&
+    !html.includes(TRACKING_SDK_INSTALL_MARKER)
+  );
 }
 
 /**

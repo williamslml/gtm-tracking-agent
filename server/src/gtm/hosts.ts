@@ -3,19 +3,28 @@ import { isUrlInScope, normalizeHost, type ContainerScope } from './container-ro
 
 export type HostKind = 'production' | 'local' | 'test' | 'proxy' | 'junk';
 
-const TEST_WORD = /^(staging|stage|stg|dev|develop|test|testing|qa|uat|sandbox|preview|preprod|demo|prueba|pruebas)\d*$/;
+const TEST_WORD =
+  /^(staging|stage|stg|dev|develop|test|testing|qa|uat|sandbox|preview|preprod|demo|prueba|pruebas)\d*$/;
 const TEST_TLD = /\.(test|invalid|example|localhost)$/;
 const TUNNEL = /(\.|^)(ngrok(-free)?\.(io|app|dev)|trycloudflare\.com)$/;
-const PROXY = /(\.|^)(translate\.goog|translate\.googleusercontent\.com|googleweblight\.com|webcache\.googleusercontent\.com|translate\.yandex\.(net|ru|com)|microsofttranslator\.com)$/;
+const PROXY =
+  /(\.|^)(translate\.goog|translate\.googleusercontent\.com|googleweblight\.com|webcache\.googleusercontent\.com|translate\.yandex\.(net|ru|com)|microsofttranslator\.com)$/;
 
 const hasTestWord = (label: string) => label.split('-').some((part) => TEST_WORD.test(part));
 
 /** El dominio registrable (las dos últimas etiquetas, o tres con `.com.pe`) no cuenta como etiqueta de entorno. */
-const registrableSize = (labels: readonly string[]) => (labels.length > 2 && labels.at(-1)!.length === 2 && labels.at(-2)!.length <= 3 ? 3 : 2);
+const registrableSize = (labels: readonly string[]) =>
+  labels.length > 2 && labels.at(-1)!.length === 2 && labels.at(-2)!.length <= 3 ? 3 : 2;
 
 export function classifyHost(value: string): HostKind {
   const host = value.trim().toLowerCase().replace(/\.$/, '');
-  if (host === 'localhost' || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || /^\[?[0-9a-f]*:[0-9a-f:.]+\]?$/.test(host) || host.endsWith('.local')) return 'local';
+  if (
+    host === 'localhost' ||
+    /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
+    /^\[?[0-9a-f]*:[0-9a-f:.]+\]?$/.test(host) ||
+    host.endsWith('.local')
+  )
+    return 'local';
   if (!/^[a-z0-9.-]+$/.test(host) || !host.includes('.')) return 'junk';
   if (PROXY.test(host)) return 'proxy';
   if (TEST_TLD.test(host) || TUNNEL.test(host)) return 'test';
@@ -36,7 +45,8 @@ export interface ScopedProperty {
   scope: ContainerScope;
 }
 
-const rank = ({ type, host }: ContainerScope) => [type === 'routes' ? 3 : type === 'subdomain' ? (host?.startsWith('*.') ? 1 : 2) : 0, host?.length ?? 0] as const;
+const rank = ({ type, host }: ContainerScope) =>
+  [type === 'routes' ? 3 : type === 'subdomain' ? (host?.startsWith('*.') ? 1 : 2) : 0, host?.length ?? 0] as const;
 
 /** Las propiedades a las que pertenece esa página: gana el alcance más específico y un empate se queda todas. */
 export function assignHost(properties: readonly ScopedProperty[], host: string, path: string): string[] {
@@ -45,5 +55,7 @@ export function assignHost(properties: readonly ScopedProperty[], host: string, 
   const url = `https://${clean}${path.startsWith('/') ? path : '/'}`;
   const matching = properties.filter((property) => property.scope.host && isUrlInScope(property.scope, url));
   const best = matching.map((property) => rank(property.scope)).sort((a, b) => b[0] - a[0] || b[1] - a[1])[0];
-  return best ? matching.filter((property) => rank(property.scope).join() === best.join()).map((property) => property.alias) : [];
+  return best
+    ? matching.filter((property) => rank(property.scope).join() === best.join()).map((property) => property.alias)
+    : [];
 }

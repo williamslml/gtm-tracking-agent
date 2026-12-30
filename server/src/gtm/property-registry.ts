@@ -46,7 +46,11 @@ function toRecord(note: PropertyNote, state = readState()): GtmPropertyRecord {
 
 function noteOrThrow(alias: string): PropertyNote {
   const note = findPropertyNote(alias);
-  if (!note) throw new AppError('CONFIG_ERROR', `La propiedad "${alias}" no está registrada. Regístrala con /gtm-tracking:client-context.`);
+  if (!note)
+    throw new AppError(
+      'CONFIG_ERROR',
+      `La propiedad "${alias}" no está registrada. Regístrala con /gtm-tracking:client-context.`
+    );
   return note;
 }
 
@@ -65,13 +69,21 @@ export async function getProperty(alias: string): Promise<GtmPropertyRecord> {
   return toRecord(noteOrThrow(alias));
 }
 
-export async function findPropertyByGtmLocation(accountId: string, containerId: string): Promise<GtmPropertyRecord | null> {
+export async function findPropertyByGtmLocation(
+  accountId: string,
+  containerId: string
+): Promise<GtmPropertyRecord | null> {
   const note = listPropertyNotes().find((item) => item.accountId === accountId && item.containerId === containerId);
   return note ? toRecord(note) : null;
 }
 
 /** Lanza si ese registro chocaría con lo que ya hay. No guarda nada. */
-export async function assertCanRegister(input: { alias: string; client: string; accountId: string; containerId: string }) {
+export async function assertCanRegister(input: {
+  alias: string;
+  client: string;
+  accountId: string;
+  containerId: string;
+}) {
   const alias = assertAlias(input.alias);
   const client = assertClientName(input.client);
   const sameName = findPropertyNote(alias);
@@ -137,7 +149,10 @@ export async function updateProperty(
     try {
       taggingStyles = normalizeTaggingStyles(patch.taggingStyles);
     } catch (error) {
-      throw new AppError('VALIDATION_ERROR', error instanceof Error ? error.message : 'Los estilos de etiquetado no son válidos.');
+      throw new AppError(
+        'VALIDATION_ERROR',
+        error instanceof Error ? error.message : 'Los estilos de etiquetado no son válidos.'
+      );
     }
   }
   patchNote(alias, {
@@ -158,7 +173,8 @@ export async function renameProperty(oldAlias: string, requested: string): Promi
   const newAlias = assertAlias(requested);
   const note = noteOrThrow(oldAlias);
   if (newAlias === oldAlias) return getProperty(oldAlias);
-  if (findPropertyNote(newAlias)) throw new AppError('VALIDATION_ERROR', `Ya existe una propiedad llamada "${newAlias}". Elige otro nombre.`);
+  if (findPropertyNote(newAlias))
+    throw new AppError('VALIDATION_ERROR', `Ya existe una propiedad llamada "${newAlias}". Elige otro nombre.`);
   // Con la propiedad ya copiada, una nota que no se puede reescribir dejaría dos.
   assertRetaggable(note.client);
 
@@ -206,18 +222,27 @@ export async function forgetProperty(alias: string): Promise<void> {
   assertRetaggable(note.client);
   updateState((state) => {
     delete state.properties[alias];
-    const others = <T extends { propertyAlias: string }>(rows: T[]) => rows.filter((row) => row.propertyAlias !== alias);
+    const others = <T extends { propertyAlias: string }>(rows: T[]) =>
+      rows.filter((row) => row.propertyAlias !== alias);
     state.pendingItems = others(state.pendingItems);
-    for (const entity of state.managedEntities) if (entity.propertyAlias === alias) entity.propertyAlias = containerKey(note.containerId);
+    for (const entity of state.managedEntities)
+      if (entity.propertyAlias === alias) entity.propertyAlias = containerKey(note.containerId);
     state.consents = others(state.consents);
     state.rejections = others(state.rejections);
-    state.contracts = state.contracts.filter((item) => item.emitterProperty !== alias && item.receiverProperty !== alias);
-    state.tagPlacement.pairs = state.tagPlacement.pairs.filter((pair) => pair.customHtmlProperty !== alias && pair.listenerProperty !== alias);
+    state.contracts = state.contracts.filter(
+      (item) => item.emitterProperty !== alias && item.receiverProperty !== alias
+    );
+    state.tagPlacement.pairs = state.tagPlacement.pairs.filter(
+      (pair) => pair.customHtmlProperty !== alias && pair.listenerProperty !== alias
+    );
     if (state.tagPlacement.pairs.length === 0) state.tagPlacement.mode = 'independent';
   });
   for (const other of listPropertyNotes()) {
     if (other.alias !== alias && other.receivesFrom.includes(alias)) {
-      saveReceivesFrom(other, other.receivesFrom.filter((item) => item !== alias));
+      saveReceivesFrom(
+        other,
+        other.receivesFrom.filter((item) => item !== alias)
+      );
     }
   }
   retagClientNotes(note.client, alias, null);
@@ -232,7 +257,10 @@ export async function setGa4Link(
   return getProperty(alias);
 }
 
-export async function setOtherGa4(alias: string, links: ReadonlyArray<{ propertyId: string; measurementId: string | null }>): Promise<GtmPropertyRecord> {
+export async function setOtherGa4(
+  alias: string,
+  links: ReadonlyArray<{ propertyId: string; measurementId: string | null }>
+): Promise<GtmPropertyRecord> {
   patchNote(alias, { otherGa4: links.map((link) => [link.propertyId, link.measurementId].filter(Boolean).join(' ')) });
   return getProperty(alias);
 }
@@ -281,6 +309,11 @@ export function isWriteConfirmed(property: GtmPropertyRecord, email: string): bo
 export function confirmWrites(property: GtmPropertyRecord, email: string): void {
   rememberAccount(property.client, email);
   updatePropertyState(property.alias, (state) => {
-    state.writeConfirmed = { accountId: property.accountId, containerId: property.containerId, email, at: new Date().toISOString() };
+    state.writeConfirmed = {
+      accountId: property.accountId,
+      containerId: property.containerId,
+      email,
+      at: new Date().toISOString(),
+    };
   });
 }

@@ -10,7 +10,11 @@ import { toConflictEntities } from './gtm-workspace-sync.tools.js';
 
 const log = childLogger('mcp.gtm.versions');
 
-export async function gtm_create_version(propertyAlias: string, workspaceId: string, name: string): Promise<{ containerVersionId: string }> {
+export async function gtm_create_version(
+  propertyAlias: string,
+  workspaceId: string,
+  name: string
+): Promise<{ containerVersionId: string }> {
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
   const conflicts = toConflictEntities((await client.getWorkspaceStatus(property, workspaceId)).mergeConflict);
@@ -21,8 +25,13 @@ export async function gtm_create_version(propertyAlias: string, workspaceId: str
     );
   }
   const { containerVersion, compilerError } = await client.createVersion(property, workspaceId, name);
-  if (compilerError) throw new AppError('GTM_API_ERROR', `GTM encontró errores al compilar la versión "${name}". Revisa los cambios con gtm_quick_preview_check.`);
-  if (!containerVersion?.containerVersionId) throw new AppError('GTM_API_ERROR', `GTM no confirmó la creación de la versión "${name}".`);
+  if (compilerError)
+    throw new AppError(
+      'GTM_API_ERROR',
+      `GTM encontró errores al compilar la versión "${name}". Revisa los cambios con gtm_quick_preview_check.`
+    );
+  if (!containerVersion?.containerVersionId)
+    throw new AppError('GTM_API_ERROR', `GTM no confirmó la creación de la versión "${name}".`);
 
   // GTM reemplaza el workspace al crear una versión: se sigue trabajando en el nuevo.
   const rotated = await client.listWorkspaces(property).then(pickDefaultWorkspaceId, () => undefined);
@@ -44,10 +53,20 @@ export async function gtm_delete_version(propertyAlias: string, containerVersion
 }
 
 /** Versiones de prueba que ya se pueden borrar. No cambia nada. */
-export async function gtm_list_discarded_versions(propertyAlias: string): Promise<Array<{ containerVersionId: string; name: string }>> {
-  const [versions, kept] = await Promise.all([getGtmClient().listVersions(await getProperty(propertyAlias)), protectedVersionIds(propertyAlias)]);
+export async function gtm_list_discarded_versions(
+  propertyAlias: string
+): Promise<Array<{ containerVersionId: string; name: string }>> {
+  const [versions, kept] = await Promise.all([
+    getGtmClient().listVersions(await getProperty(propertyAlias)),
+    protectedVersionIds(propertyAlias),
+  ]);
   return versions
-    .filter((version) => version.name?.startsWith(QA_VERSION_PREFIX) && version.containerVersionId && !kept.has(version.containerVersionId))
+    .filter(
+      (version) =>
+        version.name?.startsWith(QA_VERSION_PREFIX) &&
+        version.containerVersionId &&
+        !kept.has(version.containerVersionId)
+    )
     .map((version) => ({ containerVersionId: version.containerVersionId!, name: version.name! }));
 }
 
@@ -57,14 +76,22 @@ export async function gtm_cleanup_discarded_versions(propertyAlias: string, vers
   const kept = await protectedVersionIds(propertyAlias);
   const blocked = versionIds.filter((id) => kept.has(id));
   if (blocked.length > 0) {
-    throw new AppError('VALIDATION_ERROR', `No se borró ninguna: estas versiones están publicadas, lo estuvieron o están listas para publicar: ${blocked.join(', ')}.`);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `No se borró ninguna: estas versiones están publicadas, lo estuvieron o están listas para publicar: ${blocked.join(', ')}.`
+    );
   }
   const isTest = new Set(
-    (await client.listVersions(property)).filter((version) => version.name?.startsWith(QA_VERSION_PREFIX)).map((version) => version.containerVersionId)
+    (await client.listVersions(property))
+      .filter((version) => version.name?.startsWith(QA_VERSION_PREFIX))
+      .map((version) => version.containerVersionId)
   );
   const foreign = versionIds.filter((id) => !isTest.has(id));
   if (foreign.length > 0) {
-    throw new AppError('VALIDATION_ERROR', `No se borró ninguna: estas versiones no son de prueba del plugin: ${foreign.join(', ')}. Si ya no sirven, bórralas en GTM.`);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `No se borró ninguna: estas versiones no son de prueba del plugin: ${foreign.join(', ')}. Si ya no sirven, bórralas en GTM.`
+    );
   }
   const deleted: string[] = [];
   const failed: string[] = [];

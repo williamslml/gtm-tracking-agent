@@ -7,11 +7,7 @@ vi.mock('../src/gtm/attribution.js', () => ({
 }));
 
 import { ensureAgentFolder, recordAgentEntity } from '../src/gtm/attribution.js';
-import {
-  resolveEventTagFiringTrigger,
-  isEventTagHtml,
-  EVENT_TAG_TRIGGER_NAME,
-} from '../src/gtm/event-tag-trigger.js';
+import { resolveEventTagFiringTrigger, isEventTagHtml, EVENT_TAG_TRIGGER_NAME } from '../src/gtm/event-tag-trigger.js';
 import type { GtmClient } from '../src/gtm/client.js';
 
 const property = { alias: 'demo', accountId: 'acc1', containerId: 'cont1' } as never;
@@ -112,13 +108,24 @@ describe('resolveEventTagFiringTrigger', () => {
     ['la inicialización del consentimiento', ['2147479572']],
   ])('rechaza un tag de evento con %s', async (_case, ids) => {
     const client = fakeClient({ listTriggers: vi.fn().mockResolvedValue([INIT_TRIGGER, PAGE_VIEW_TRIGGER]) });
-    await expect(resolveEventTagFiringTrigger(client, property, 'demo', 'ws1', EVENT_HTML, ids)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(resolveEventTagFiringTrigger(client, property, 'demo', 'ws1', EVENT_HTML, ids)).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
     expect(client.createTrigger).not.toHaveBeenCalled();
   });
 
   it('rechaza también el que llama a tracker.registerEvent sin window', async () => {
     const client = fakeClient({ listTriggers: vi.fn().mockResolvedValue([INIT_TRIGGER]) });
-    await expect(resolveEventTagFiringTrigger(client, property, 'demo', 'ws1', '<script>tracker.registerEvent({ name: "x" })</script>', ['trg-init'])).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(
+      resolveEventTagFiringTrigger(
+        client,
+        property,
+        'demo',
+        'ws1',
+        '<script>tracker.registerEvent({ name: "x" })</script>',
+        ['trg-init']
+      )
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
   });
 
   it('ignora un Page View con filtros (no es "All Pages") y crea el propio', async () => {

@@ -7,7 +7,12 @@ import { ALIAS } from './helpers/release.js';
 
 const rows: ImplementationRow[] = [
   { row: '1', event: 'button_click', status: 'created', detail: 'option iniciar | portada', tested: true },
-  { row: '2', event: 'lead', status: 'missing', note: 'Pregunta a ana@ejemplo.com por https://ejemplo.com/a.png?token=abc123#x' },
+  {
+    row: '2',
+    event: 'lead',
+    status: 'missing',
+    note: 'Pregunta a ana@ejemplo.com por https://ejemplo.com/a.png?token=abc123#x',
+  },
 ];
 
 describe('resumen de una implementación', () => {
@@ -30,7 +35,9 @@ describe('resumen de una implementación', () => {
   });
 
   it('una dirección conserva su consulta y su ancla', async () => {
-    const { file } = await saveImplementationReport(ALIAS, 'eventos.xlsx', [{ row: '3', event: 'view', status: 'created', detail: 'https://ejemplo.com/p?plan=oro#precios' }]);
+    const { file } = await saveImplementationReport(ALIAS, 'eventos.xlsx', [
+      { row: '3', event: 'view', status: 'created', detail: 'https://ejemplo.com/p?plan=oro#precios' },
+    ]);
     expect(readFileSync(file, 'utf8')).toContain('https://ejemplo.com/p?plan=oro#precios');
   });
 

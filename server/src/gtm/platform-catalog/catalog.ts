@@ -2,7 +2,6 @@
  * Especificación de cada plataforma de destino: base, eventos, plantillas de galería y su detección.
  */
 
-
 export type PlatformId =
   | 'ga4'
   | 'google_ads'
@@ -225,7 +224,8 @@ export const PLATFORM_CATALOG: PlatformSpec[] = [
     },
     events: [{ nameHint: 'TikTok - Evento', tagType: 'gallery', trigger: 'CUSTOM_EVENT_PER_EVENT' }],
     usesDataLayerVariables: true,
-    sourceUrl: 'github.com/tiktok/gtm-template-pixel (exige el Base Code primero) + tagmanager.google.com/gallery/#/owners/luratic/templates/TikTok',
+    sourceUrl:
+      'github.com/tiktok/gtm-template-pixel (exige el Base Code primero) + tagmanager.google.com/gallery/#/owners/luratic/templates/TikTok',
   },
   {
     id: 'bing',
@@ -302,7 +302,8 @@ export const PLATFORM_CATALOG: PlatformSpec[] = [
     },
     events: [{ nameHint: 'X - Evento', tagType: 'gallery', trigger: 'CUSTOM_EVENT_PER_EVENT' }],
     usesDataLayerVariables: true,
-    sourceUrl: 'tagmanager.google.com/gallery/#/owners/twitter/templates/google-tag-manager-base-tag y .../google-tag-manager-event-tag',
+    sourceUrl:
+      'tagmanager.google.com/gallery/#/owners/twitter/templates/google-tag-manager-base-tag y .../google-tag-manager-event-tag',
   },
   {
     id: 'custom',

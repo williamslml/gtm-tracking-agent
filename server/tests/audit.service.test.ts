@@ -14,7 +14,10 @@ import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fak
 import { addEvent, ALIAS, constant, ga4Event } from './helpers/release.js';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
-vi.mock('../src/gtm/container-detection.js', async (original) => ({ ...(await original<object>()), detectContainerRoles: vi.fn() }));
+vi.mock('../src/gtm/container-detection.js', async (original) => ({
+  ...(await original<object>()),
+  detectContainerRoles: vi.fn(),
+}));
 vi.mock('../src/ga4/monitor.js', async (original) => ({ ...(await original<object>()), monitorProperty: vi.fn() }));
 
 const detect = vi.mocked(detectContainerRoles);
@@ -22,7 +25,9 @@ const monitor = vi.mocked(monitorProperty);
 let container: FakeContainer;
 beforeEach(async () => {
   fakeGtm.reset();
-  detect.mockReset().mockResolvedValue({ pages: [{ path: '/' }], containers: [], platforms: [], warnings: [] } as never);
+  detect
+    .mockReset()
+    .mockResolvedValue({ pages: [{ path: '/' }], containers: [], platforms: [], warnings: [] } as never);
   monitor.mockReset();
   container = await registerTestProperty(ALIAS, { client: 'Cliente', baseUrl: 'https://sitio.test' });
 });
@@ -35,7 +40,12 @@ const linkAnalytics = async () => {
 
 describe('lo que no se pudo revisar', () => {
   it('sin publicar: lo dice, y no pierde lo que mostró el sitio', async () => {
-    detect.mockResolvedValue({ pages: [{ path: '/' }], containers: [], platforms: [], warnings: ['Este contenedor no carga en el sitio.'] } as never);
+    detect.mockResolvedValue({
+      pages: [{ path: '/' }],
+      containers: [],
+      platforms: [],
+      warnings: ['Este contenedor no carga en el sitio.'],
+    } as never);
     const report = await auditProperty(ALIAS);
     expect(report.published).toBeNull();
     expect(unreviewed(report)).toMatch(/todavía no publicó ninguna/);
@@ -52,40 +62,84 @@ describe('lo que no se pudo revisar', () => {
     monitor.mockRejectedValue(new Error('ruta interna C:\\secreta'));
     const report = await auditProperty(ALIAS);
     expect(report.published!.findings.length).toBeGreaterThan(0);
-    expect(report.notReviewed).toEqual(expect.arrayContaining(['Sitio: El sitio no respondió.', 'Llegada de eventos a GA4: ocurrió un error inesperado.']));
+    expect(report.notReviewed).toEqual(
+      expect.arrayContaining([
+        'Sitio: El sitio no respondió.',
+        'Llegada de eventos a GA4: ocurrió un error inesperado.',
+      ])
+    );
     expect(unreviewed(report)).not.toContain('secreta');
   });
 
   it('declara lo que no se pidió, lo que falta vincular y lo que las reglas no alcanzan a ver', async () => {
     updatePropertyState(ALIAS, (state) => void (state.activeWorkspaceId = null));
-    container.addTag({ name: 'Dinámico', type: 'gaawe', parameter: [{ type: 'template', key: 'eventName', value: '{{Event}}' }] });
-    container.addTag({ name: 'Código', type: 'html', parameter: [{ type: 'template', key: 'html', value: '<script>x()</script>' }] });
+    container.addTag({
+      name: 'Dinámico',
+      type: 'gaawe',
+      parameter: [{ type: 'template', key: 'eventName', value: '{{Event}}' }],
+    });
+    container.addTag({
+      name: 'Código',
+      type: 'html',
+      parameter: [{ type: 'template', key: 'html', value: '<script>x()</script>' }],
+    });
     container.publishWorkspace();
     const report = await auditProperty(ALIAS, { checkSite: false });
     expect(detect).not.toHaveBeenCalled();
     // Sin workspace activo en el plugin, se revisa el que usa el contenedor.
     expect(report.workspace?.workspaceId).toBe(container.workspace().workspaceId);
-    for (const text of [/Sitio: no se pidió/, /no tiene GA4 vinculado/, /su nombre sale de una variable/, /Datos personales en 1 tag/]) expect(unreviewed(report)).toMatch(text);
+    for (const text of [
+      /Sitio: no se pidió/,
+      /no tiene GA4 vinculado/,
+      /su nombre sale de una variable/,
+      /Datos personales en 1 tag/,
+    ])
+      expect(unreviewed(report)).toMatch(text);
   });
 
   it('las páginas que no cargaron y las limitaciones de GA4 también cuentan', async () => {
     await linkAnalytics();
     container.addTag(ga4Event('compra'));
     container.publishWorkspace();
-    detect.mockResolvedValue({ pages: [{ path: '/' }, { path: '/a', error: 'x' }], containers: [], platforms: [], warnings: ['No se pudo revisar /a: x'] } as never);
+    detect.mockResolvedValue({
+      pages: [{ path: '/' }, { path: '/a', error: 'x' }],
+      containers: [],
+      platforms: [],
+      warnings: ['No se pudo revisar /a: x'],
+    } as never);
     monitor.mockResolvedValue({
       dataUntil: '2026-09-13',
       warnings: ['GA4 entregó una muestra.'],
       notInGa4: [{}],
       events: [
-        { eventName: 'compra', count: 0, previousCount: 0, lastSeen: null, ga4Health: 'no_data', tags: [{ tagId: '1' }] },
+        {
+          eventName: 'compra',
+          count: 0,
+          previousCount: 0,
+          lastSeen: null,
+          ga4Health: 'no_data',
+          tags: [{ tagId: '1' }],
+        },
         { eventName: 'caido', count: 1, previousCount: 90, lastSeen: '2026-09-01', ga4Health: 'failed', tags: [] },
         { eventName: 'bien', count: 5, previousCount: 5, lastSeen: '2026-09-13', ga4Health: 'ok', tags: [] },
       ],
     } as never);
     const report = await auditProperty(ALIAS);
-    expect(report.notReviewed).toEqual(expect.arrayContaining(['Sitio: no cargaron 1 de 2 páginas.', 'GA4: GA4 entregó una muestra.', 'Llegada a otras plataformas: GA4 no puede confirmar 1 evento(s).']));
-    expect(report.published!.findings.filter((item) => item.rule === 'evento-no-llega-a-ga4').map((item) => [item.entity.name, item.confidence])).toEqual([['caido', 'comprobado'], ['compra', 'por revisar']]);
+    expect(report.notReviewed).toEqual(
+      expect.arrayContaining([
+        'Sitio: no cargaron 1 de 2 páginas.',
+        'GA4: GA4 entregó una muestra.',
+        'Llegada a otras plataformas: GA4 no puede confirmar 1 evento(s).',
+      ])
+    );
+    expect(
+      report
+        .published!.findings.filter((item) => item.rule === 'evento-no-llega-a-ga4')
+        .map((item) => [item.entity.name, item.confidence])
+    ).toEqual([
+      ['caido', 'comprobado'],
+      ['compra', 'por revisar'],
+    ]);
     expect(monitor.mock.calls[0]![2]).toEqual({});
     expect(report.published!.findings.some((item) => item.rule === 'sitio')).toBe(false);
   });
@@ -122,16 +176,24 @@ describe('alcance', () => {
 
   it('avisa del mismo destino en dos contenedores del cliente', async () => {
     await registerTestProperty('landing', { client: 'Cliente' });
-    for (const propertyAlias of [ALIAS, 'landing']) await grantPlatformConsent({ propertyAlias, platform: 'ga4', platformId: 'G-ABC1234', consentedBy: 'Ana' });
+    for (const propertyAlias of [ALIAS, 'landing'])
+      await grantPlatformConsent({ propertyAlias, platform: 'ga4', platformId: 'G-ABC1234', consentedBy: 'Ana' });
     container.addTag(ga4Event('compra'));
     container.publishWorkspace();
     const { published } = await auditProperty(ALIAS);
-    expect(published!.findings.filter((item) => item.rule === 'destino-en-varios-contenedores')).toMatchObject([{ confidence: 'por revisar', evidence: expect.stringContaining('landing') }]);
+    expect(published!.findings.filter((item) => item.rule === 'destino-en-varios-contenedores')).toMatchObject([
+      { confidence: 'por revisar', evidence: expect.stringContaining('landing') },
+    ]);
   });
 });
 
 describe('solo los eventos elegidos', () => {
-  const choose = (...names: string[]) => changeWatchlist({ alias: ALIAS, client: 'Cliente' }, names.map((eventName) => ({ eventName })), []);
+  const choose = (...names: string[]) =>
+    changeWatchlist(
+      { alias: ALIAS, client: 'Cliente' },
+      names.map((eventName) => ({ eventName })),
+      []
+    );
   const audit = () => auditProperty(ALIAS, { scope: 'monitored', checkSite: false });
   const found = (report: AuditReport) => report.published!.findings.map((item) => [item.rule, item.entity.name]);
 
@@ -141,7 +203,11 @@ describe('solo los eventos elegidos', () => {
 
   it('muestra los problemas de sus tags y variables, y deja fuera los del resto', async () => {
     await addEvent(container, 'compra', { parameters: { value: '{{Total}}' } });
-    container.addVariable({ name: 'Total', type: 'jsm', parameter: [{ type: 'template', key: 'javascript', value: 'function(){return {{No existe}}}' }] });
+    container.addVariable({
+      name: 'Total',
+      type: 'jsm',
+      parameter: [{ type: 'template', key: 'javascript', value: 'function(){return {{No existe}}}' }],
+    });
     container.addVariable(constant('Sobrante', '1'));
     container.addTag({ ...ga4Event('scroll'), firingTriggerId: ['999'] });
     container.publishWorkspace();
@@ -152,7 +218,9 @@ describe('solo los eventos elegidos', () => {
     expect(found(report).flat()).not.toEqual(expect.arrayContaining(['GA4 scroll']));
     expect(report.published!.reviewed).toEqual({ tags: 1, triggers: 1, variables: 1, events: 1 });
     expect(unreviewed(report)).toContain('El resto del contenedor');
-    expect(found(await auditProperty(ALIAS, { checkSite: false })).flat()).toEqual(expect.arrayContaining(['Sobrante', 'GA4 scroll']));
+    expect(found(await auditProperty(ALIAS, { checkSite: false })).flat()).toEqual(
+      expect.arrayContaining(['Sobrante', 'GA4 scroll'])
+    );
   });
 
   it('ve un problema compartido aunque el hallazgo nombre primero a otro tag', async () => {
@@ -164,12 +232,25 @@ describe('solo los eventos elegidos', () => {
   });
 
   it('incluye el tag base de su destino', async () => {
-    const base = (name: string, id: string) => ({ name, type: 'googtag', firingTriggerId: ['2147479553'], parameter: [{ type: 'template', key: 'tagId', value: id }] });
-    for (const [name, id] of [['Base', 'G-ABC1234'], ['Base copia', 'G-ABC1234'], ['Otra', 'G-OTRA999'], ['Otra copia', 'G-OTRA999']] as const) container.addTag(base(name, id));
+    const base = (name: string, id: string) => ({
+      name,
+      type: 'googtag',
+      firingTriggerId: ['2147479553'],
+      parameter: [{ type: 'template', key: 'tagId', value: id }],
+    });
+    for (const [name, id] of [
+      ['Base', 'G-ABC1234'],
+      ['Base copia', 'G-ABC1234'],
+      ['Otra', 'G-OTRA999'],
+      ['Otra copia', 'G-OTRA999'],
+    ] as const)
+      container.addTag(base(name, id));
     container.addTag({ ...ga4Event('compra'), firingTriggerId: ['2147479553'] });
     container.publishWorkspace();
     choose('compra');
-    expect(found(await audit()).filter(([rule]) => rule === 'destino-duplicado')).toEqual([['destino-duplicado', 'Base']]);
+    expect(found(await audit()).filter(([rule]) => rule === 'destino-duplicado')).toEqual([
+      ['destino-duplicado', 'Base'],
+    ]);
   });
 
   it('avisa si uno dejó de estar publicado y si el workspace lo apaga', async () => {
@@ -190,7 +271,12 @@ describe('solo los eventos elegidos', () => {
     container.publishWorkspace();
     choose('compra');
     const report = await audit();
-    expect(report.published!.findings).toContainEqual(expect.objectContaining({ rule: 'evento-vigilado-sin-publicar', evidence: expect.stringMatching(/en pausa en lo publicado/) }));
+    expect(report.published!.findings).toContainEqual(
+      expect.objectContaining({
+        rule: 'evento-vigilado-sin-publicar',
+        evidence: expect.stringMatching(/en pausa en lo publicado/),
+      })
+    );
   });
 
   it('compara con GA4 solo esos', async () => {
@@ -198,7 +284,13 @@ describe('solo los eventos elegidos', () => {
     container.addTag(ga4Event('compra'));
     container.publishWorkspace();
     choose('compra');
-    monitor.mockResolvedValue({ dataUntil: '2026-09-13', warnings: [], notInGa4: [], notPublished: [], events: [] } as never);
+    monitor.mockResolvedValue({
+      dataUntil: '2026-09-13',
+      warnings: [],
+      notInGa4: [],
+      notPublished: [],
+      events: [],
+    } as never);
     await audit();
     expect(monitor.mock.calls[0]![2]).toEqual({ only: ['compra'] });
   });

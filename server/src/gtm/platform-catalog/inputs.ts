@@ -72,7 +72,13 @@ export const PLATFORM_INPUTS: Record<PlatformId, PlatformInput[]> = {
     // `uetqName` es un campo del tag nativo `baut`, pero NO un dato de la cuenta: casi siempre es `uetq`, así
     // que no se exige y el servidor lo completa. `customEventAction` sí es obligatorio para un evento `CUSTOM`.
     { key: 'uetqName', label: 'Nombre de la cola de UET', hint: 'uetq (el estándar)', required: false },
-    { key: 'customEventAction', label: 'Event action (eventos custom)', hint: 'Ej: RegistroExitoso', required: true, forEvents: true },
+    {
+      key: 'customEventAction',
+      label: 'Event action (eventos custom)',
+      hint: 'Ej: RegistroExitoso',
+      required: true,
+      forEvents: true,
+    },
   ],
   // Clarity es solo la base: un único ID y ningún evento.
   clarity: [{ key: 'projectId', label: 'Project ID', hint: 'abcdefghij', required: true }],

@@ -85,7 +85,9 @@ export interface ContainerContent {
 
 /** Variables que usa un valor. Dentro del JSON el nombre puede llevar comillas o barras escapadas. */
 export const references = (value: unknown): string[] =>
-  [...JSON.stringify(value ?? null).matchAll(/\{\{([^{}]+)\}\}/g)].map((match) => JSON.parse(`"${match[1]!}"`) as string);
+  [...JSON.stringify(value ?? null).matchAll(/\{\{([^{}]+)\}\}/g)].map(
+    (match) => JSON.parse(`"${match[1]!}"`) as string
+  );
 
 /** Triggers que agrupa otro trigger. */
 export const groupedTriggerIds = (trigger: tagmanager_v2.Schema$Trigger | undefined): string[] => {
@@ -124,12 +126,19 @@ export function testedFingerprint(content: ContainerContent, tagId: string): str
   }
   const byName = new Map((content.variable ?? []).map((item) => [item.name, item]));
   const used = new Map<string, unknown>();
-  const sequence = [...(tag.setupTag ?? []), ...(tag.teardownTag ?? [])].map(({ tagName }) => content.tag?.find((item) => item.name === tagName) ?? null);
+  const sequence = [...(tag.setupTag ?? []), ...(tag.teardownTag ?? [])].map(
+    ({ tagName }) => content.tag?.find((item) => item.name === tagName) ?? null
+  );
   const queue = references([tag, triggers, sequence]);
   for (let name = queue.pop(); name !== undefined; name = queue.pop()) {
     const variable = byName.get(name);
     if (!variable || used.has(name)) continue;
-    const config = { type: variable.type, parameter: variable.parameter, formatValue: variable.formatValue, template: templateCode(content, variable.type) };
+    const config = {
+      type: variable.type,
+      parameter: variable.parameter,
+      formatValue: variable.formatValue,
+      template: templateCode(content, variable.type),
+    };
     used.set(name, config);
     queue.push(...references(config));
   }
@@ -139,6 +148,12 @@ export function testedFingerprint(content: ContainerContent, tagId: string): str
     variables: Object.fromEntries(used),
     template: templateCode(content, tag.type),
     // Los tags que corren antes o después también deciden si este dispara.
-    sequence: sequence.length > 0 ? sequence.map((other) => other && { config: eventConfigFingerprint(other, undefined), template: templateCode(content, other.type) }) : undefined,
+    sequence:
+      sequence.length > 0
+        ? sequence.map(
+            (other) =>
+              other && { config: eventConfigFingerprint(other, undefined), template: templateCode(content, other.type) }
+          )
+        : undefined,
   });
 }

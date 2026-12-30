@@ -14,8 +14,21 @@ import { captureNetwork } from './network-capture.js';
 import { installNavigationDelay } from './qa-page-setup.js';
 import { recordEndpoints } from './endpoint-shape.js';
 import { applyResponseSimulation, assertSimulationRules } from './response-simulator.js';
-import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStarted, releaseSession, type BrowserLauncher, defaultLauncher } from './sessions.js';
-import { leaveLastField, performInteraction, waitForTrackerRegistration, waitForTrackerEngine } from './qa-interactions.js';
+import {
+  sessions,
+  pendingBrowsers,
+  evictStaleSessions,
+  ensureEvictionTimerStarted,
+  releaseSession,
+  type BrowserLauncher,
+  defaultLauncher,
+} from './sessions.js';
+import {
+  leaveLastField,
+  performInteraction,
+  waitForTrackerRegistration,
+  waitForTrackerEngine,
+} from './qa-interactions.js';
 
 export const log = childLogger('browser.runner');
 
@@ -23,8 +36,16 @@ export const log = childLogger('browser.runner');
 async function readSdkTrace(page: Page): Promise<NonNullable<QASuiteResult['sdkTrace']>> {
   return page
     .evaluate(() => {
-      const tracker = (globalThis as unknown as { tracker?: { getTrace?: () => Array<{ id: string; reason: string; detail: unknown }> } }).tracker;
-      return (tracker?.getTrace?.() ?? []).map(({ id, reason, detail }) => ({ id: String(id).slice(0, 200), reason: String(reason).slice(0, 40), detail: typeof detail === 'number' ? detail : null }));
+      const tracker = (
+        globalThis as unknown as {
+          tracker?: { getTrace?: () => Array<{ id: string; reason: string; detail: unknown }> };
+        }
+      ).tracker;
+      return (tracker?.getTrace?.() ?? []).map(({ id, reason, detail }) => ({
+        id: String(id).slice(0, 200),
+        reason: String(reason).slice(0, 40),
+        detail: typeof detail === 'number' ? detail : null,
+      }));
     })
     .catch(() => []);
 }

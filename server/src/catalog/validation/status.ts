@@ -12,10 +12,13 @@ export function isCorrectionOpen(input: {
   now?: Date;
 }): boolean {
   const { correction, validation } = input;
-  if (!correction || (input.now ?? new Date()).getTime() - Date.parse(correction.startedAt) >= CORRECTION_TTL_MS) return false;
+  if (!correction || (input.now ?? new Date()).getTime() - Date.parse(correction.startedAt) >= CORRECTION_TTL_MS)
+    return false;
   // Se cierra cuando ese evento cambió en lo publicado y la versión nueva pasó por el sitio.
   if (correction.configFingerprint === input.configFingerprint) return true;
-  return !validation || validation.configFingerprint !== input.configFingerprint || validation.outcome === 'unavailable';
+  return (
+    !validation || validation.configFingerprint !== input.configFingerprint || validation.outcome === 'unavailable'
+  );
 }
 
 export function resolveEventHealth(input: {

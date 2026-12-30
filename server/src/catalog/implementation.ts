@@ -24,7 +24,12 @@ export interface ImplementationRow {
 
 const oneLine = (text: string) => redactSecrets(text).replace(/\s+/g, ' ').trim();
 
-export function renderImplementation(propertyAlias: string, source: string, rows: ImplementationRow[], date: string): string {
+export function renderImplementation(
+  propertyAlias: string,
+  source: string,
+  rows: ImplementationRow[],
+  date: string
+): string {
   const totals = Object.entries(IMPLEMENTATION_STATUSES).flatMap(([status, label]) => {
     const total = rows.filter((item) => item.status === status).length;
     return total > 0 ? [`- ${label}: ${total}`] : [];

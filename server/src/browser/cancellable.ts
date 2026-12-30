@@ -6,7 +6,11 @@ import { closeAllQaSessions } from './sessions.js';
  * al obtener el turno: antes cerraría el navegador de otro trabajo. Lo que haya dado un trabajo
  * cancelado se descarta, porque el navegador se cerró a la mitad.
  */
-export function withCancellableBrowser<T>(priority: BrowserJobPriority, signal: AbortSignal | undefined, job: () => Promise<T>): Promise<T> {
+export function withCancellableBrowser<T>(
+  priority: BrowserJobPriority,
+  signal: AbortSignal | undefined,
+  job: () => Promise<T>
+): Promise<T> {
   return withBrowserLock(priority, async () => {
     signal?.throwIfAborted();
     const stop = () => void closeAllQaSessions();

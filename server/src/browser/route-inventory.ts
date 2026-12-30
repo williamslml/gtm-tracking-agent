@@ -3,7 +3,13 @@
  * qué no se revisó. Recorre por partes y guarda el avance en este equipo para continuar.
  */
 import type { Browser } from 'playwright';
-import { getContainerRole, isUrlInScope, listContainerRoles, normalizeHost, type ContainerScope } from '../gtm/container-roles.js';
+import {
+  getContainerRole,
+  isUrlInScope,
+  listContainerRoles,
+  normalizeHost,
+  type ContainerScope,
+} from '../gtm/container-roles.js';
 import { getProperty } from '../gtm/property-registry.js';
 import { dataPath } from '../lib/data-dir.js';
 import { AppError } from '../lib/errors.js';
@@ -15,7 +21,14 @@ import { groupRoutes, type CommonParts, type RouteGroup } from './route-groups.j
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import type { ConsentChoice, Viewport } from './page-conditions.js';
-import { createExplorer, MAX_ELEMENTS, type Explorer, type FoundElement, type NotPressed, type RouteVisit } from './route-explorer.js';
+import {
+  createExplorer,
+  MAX_ELEMENTS,
+  type Explorer,
+  type FoundElement,
+  type NotPressed,
+  type RouteVisit,
+} from './route-explorer.js';
 import { readSourceRoutes, type SourceRoutes } from './route-sources.js';
 import { closeBrowser, defaultLauncher, pendingBrowsers, type BrowserLauncher } from './sessions.js';
 import type { GtmPropertyRecord } from '../gtm/gtm-client.js';
@@ -93,7 +106,12 @@ async function scopeChecker(property: GtmPropertyRecord, host: string): Promise<
   const scope: ContainerScope = own.scope.host ? own.scope : { ...own.scope, host };
   const rank = (item: ContainerScope) => (item.type === 'routes' ? 2 : item.type === 'subdomain' ? 1 : 0);
   const others = own.roles.includes('builder')
-    ? (await listContainerRoles(property.client)).filter((other) => other.propertyAlias !== own.propertyAlias && other.roles.includes('builder') && rank(other.scope) > rank(scope))
+    ? (await listContainerRoles(property.client)).filter(
+        (other) =>
+          other.propertyAlias !== own.propertyAlias &&
+          other.roles.includes('builder') &&
+          rank(other.scope) > rank(scope)
+      )
     : [];
   return (url) => {
     if (!isUrlInScope(scope, url)) return 'fuera del alcance de la propiedad';
@@ -110,10 +128,15 @@ async function sitemapUrls(browser: Browser, origin: string): Promise<string[]> 
     const read = async (url: string): Promise<string[]> => {
       try {
         // Se lee la respuesta de la propia navegación: así pasa por las mismas guardas que una página.
-        const answer = page.waitForResponse((response) => response.request().isNavigationRequest() && response.url() === new URL(url).href, { timeout: 10_000 });
+        const answer = page.waitForResponse(
+          (response) => response.request().isNavigationRequest() && response.url() === new URL(url).href,
+          { timeout: 10_000 }
+        );
         const [response] = await Promise.all([answer, gotoPublicUrl(page, url)]);
         const text = response.ok() ? await response.text() : '';
-        return [...text.slice(0, 2_000_000).matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((match) => match[1]!.replace(/&amp;/g, '&'));
+        return [...text.slice(0, 2_000_000).matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((match) =>
+          match[1]!.replace(/&amp;/g, '&')
+        );
       } catch {
         return [];
       }
@@ -129,10 +152,18 @@ async function sitemapUrls(browser: Browser, origin: string): Promise<string[]> 
 
 const parentOf = (path: string) => `${path.slice(0, path.lastIndexOf('/'))}/`;
 
-export async function inventoryRoutes(propertyAlias: string, input: InventoryInput = {}, options: InventoryOptions = {}): Promise<Inventory> {
+export async function inventoryRoutes(
+  propertyAlias: string,
+  input: InventoryInput = {},
+  options: InventoryOptions = {}
+): Promise<Inventory> {
   const { signal, progress, launchBrowser = defaultLauncher, sources = readSourceRoutes } = options;
   const property = await getProperty(propertyAlias);
-  if (!property.baseUrl) throw new AppError('CONFIG_ERROR', `"${propertyAlias}" no tiene una dirección registrada. Complétala con gtm_update_property.`);
+  if (!property.baseUrl)
+    throw new AppError(
+      'CONFIG_ERROR',
+      `"${propertyAlias}" no tiene una dirección registrada. Complétala con gtm_update_property.`
+    );
   await assertPublicHttpUrl(property.baseUrl);
   const base = new URL(property.baseUrl);
   const outOfScope = await scopeChecker(property, normalizeHost(base.hostname)!);
@@ -211,18 +242,35 @@ export async function inventoryRoutes(propertyAlias: string, input: InventoryInp
         }
         const texts = JSON.stringify([first.headings, first.elements.map((element) => element.label)]);
         const parent = parentOf(path);
-        const siblings = state.done.filter((item) => item.parent === parent && item.parent !== '/' && item.structure === first.structure);
-        const twin = state.done.some((item) => item.structure === first.structure && item.texts === texts && item.parent === parent);
+        const siblings = state.done.filter(
+          (item) => item.parent === parent && item.parent !== '/' && item.structure === first.structure
+        );
+        const twin = state.done.some(
+          (item) => item.structure === first.structure && item.texts === texts && item.parent === parent
+        );
         const template = siblings.length > 0 ? `${templatePath(parent)}:id` : shown;
         for (const item of siblings) item.route.template = template;
 
-        const visits: Array<{ viewport: Viewport; consent: ConsentChoice; visit: RouteVisit }> = [{ viewport: 'desktop', consent: 'accept', visit: first }];
+        const visits: Array<{ viewport: Viewport; consent: ConsentChoice; visit: RouteVisit }> = [
+          { viewport: 'desktop', consent: 'accept', visit: first },
+        ];
         if (siblings.length < FULL_SAMPLES || !twin) {
-          const combos: Array<[Viewport, ConsentChoice]> = [['mobile', 'accept'], ...(first.banner ? ([['desktop', 'reject'], ['mobile', 'reject']] as Array<[Viewport, ConsentChoice]>) : [])];
+          const combos: Array<[Viewport, ConsentChoice]> = [
+            ['mobile', 'accept'],
+            ...(first.banner
+              ? ([
+                  ['desktop', 'reject'],
+                  ['mobile', 'reject'],
+                ] as Array<[Viewport, ConsentChoice]>)
+              : []),
+          ];
           for (const [viewport, consent] of combos) {
             signal?.throwIfAborted();
             const visit = await (await explorerOf(viewport, consent)).visit(url, (end) => outOfScope(end) === null);
-            if ('skipped' in visit) state.notReviewed.push(`${shown} en ${viewport} ${consent === 'reject' ? 'rechazando' : 'aceptando'} cookies: ${visit.skipped}.`);
+            if ('skipped' in visit)
+              state.notReviewed.push(
+                `${shown} en ${viewport} ${consent === 'reject' ? 'rechazando' : 'aceptando'} cookies: ${visit.skipped}.`
+              );
             else visits.push({ viewport, consent, visit });
           }
         }

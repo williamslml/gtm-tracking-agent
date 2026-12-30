@@ -7,7 +7,7 @@ Registra cada tag que crees o cambies con `gtm_register_pending_item`, también 
 `qaSpec` dice cómo probarlo:
 
 | Campo | Uso |
-|---|---|
+| --- | --- |
 | `baseUrl` | Una página real dentro del alcance |
 | `taggingStyle` | `sdk` o `native` |
 | `interactions` | Lo que hace una persona: `goto`, `click`, `fill`, `wait`. `advance` adelanta el reloj del SDK, para probar un vencimiento sin esperarlo. `fill` también elige en una lista desplegable. Vacío si basta con abrir la página |
@@ -27,7 +27,7 @@ Registra cada tag que crees o cambies con `gtm_register_pending_item`, también 
 - La prueba tiene que buscar lo que envía ese tag, en su plataforma. En `event` va:
 
   | Plataforma | `event` |
-  |---|---|
+  | --- | --- |
   | GA4, Meta, TikTok, Bing | El nombre del evento, igual que en el tag |
   | Google Ads | La etiqueta de conversión, no `conversion`. Remarketing (`sp`) no la lleva: usa `accountId` |
   | Floodlight | La etiqueta de actividad (`cat`) |
@@ -45,12 +45,12 @@ Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada u
 
 `gtm_run_qa` crea una versión de prueba, la abre en un navegador y repite la acción. Reintenta solo. Los envíos a las plataformas se leen y se detienen, así que no ensucian los informes.
 
-| Resultado | Qué hacer |
-|---|---|
-| `approved` | Está listo para una versión |
-| `in_review` | Falló. Lee el motivo, corrige la causa y vuelve a correr |
-| `manual_required` | El sitio bloqueó la prueba. Sigue abajo |
-| `paused` | No se prueba mientras el tag esté pausado |
+| Resultado         | Qué hacer                                                |
+| ----------------- | -------------------------------------------------------- |
+| `approved`        | Está listo para una versión                              |
+| `in_review`       | Falló. Lee el motivo, corrige la causa y vuelve a correr |
+| `manual_required` | El sitio bloqueó la prueba. Sigue abajo                  |
+| `paused`          | No se prueba mientras el tag esté pausado                |
 
 - Corrige según el motivo. Repetir sin cambiar nada no lo resuelve.
 - Si el selector ya no aparece, búscalo otra vez en el sitio. Si falta un dato, revisa su fuente. Si el evento llega y la plataforma no lo recibe, revisa el trigger, las variables y la base.

@@ -45,8 +45,9 @@ export async function ensureAgentFolder(
   }
 }
 
-const isEntity = (propertyAlias: string, gtmEntityId: string) => (item: { propertyAlias: string; gtmEntityId: string }) =>
-  item.propertyAlias === propertyAlias && item.gtmEntityId === gtmEntityId;
+const isEntity =
+  (propertyAlias: string, gtmEntityId: string) => (item: { propertyAlias: string; gtmEntityId: string }) =>
+    item.propertyAlias === propertyAlias && item.gtmEntityId === gtmEntityId;
 
 /** Tags, triggers y variables tienen numeración propia en GTM: el tipo es parte de la identidad. */
 export async function recordAgentEntity(
@@ -55,12 +56,25 @@ export async function recordAgentEntity(
   gtmEntityId: string
 ): Promise<void> {
   updateState((state) => {
-    if (state.managedEntities.some((item) => isEntity(propertyAlias, gtmEntityId)(item) && item.entityType === entityType)) return;
-    state.managedEntities.push({ gtmEntityId, propertyAlias, entityType, createdAt: new Date().toISOString(), pauseReason: null });
+    if (
+      state.managedEntities.some((item) => isEntity(propertyAlias, gtmEntityId)(item) && item.entityType === entityType)
+    )
+      return;
+    state.managedEntities.push({
+      gtmEntityId,
+      propertyAlias,
+      entityType,
+      createdAt: new Date().toISOString(),
+      pauseReason: null,
+    });
   });
 }
 
-export async function deleteAgentEntity(propertyAlias: string, entityType: EntityType, gtmEntityId: string): Promise<void> {
+export async function deleteAgentEntity(
+  propertyAlias: string,
+  entityType: EntityType,
+  gtmEntityId: string
+): Promise<void> {
   updateState((state) => {
     state.managedEntities = state.managedEntities.filter(
       (item) => !(isEntity(propertyAlias, gtmEntityId)(item) && item.entityType === entityType)
@@ -70,7 +84,9 @@ export async function deleteAgentEntity(propertyAlias: string, entityType: Entit
 
 /** Lo que hizo otra persona no se toca hasta que alguien pida incorporarlo: sin registro, su cambio saldría sin pasar por el QA. */
 export const isManagedEntity = (propertyAlias: string, entityType: EntityType, gtmEntityId: string): boolean =>
-  readState().managedEntities.some((item) => isEntity(propertyAlias, gtmEntityId)(item) && item.entityType === entityType);
+  readState().managedEntities.some(
+    (item) => isEntity(propertyAlias, gtmEntityId)(item) && item.entityType === entityType
+  );
 
 export function assertManaged(propertyAlias: string, entityType: EntityType, gtmEntityId: string): void {
   if (isManagedEntity(propertyAlias, entityType, gtmEntityId)) return;
@@ -82,7 +98,9 @@ export function assertManaged(propertyAlias: string, entityType: EntityType, gtm
 
 export async function setPauseReason(propertyAlias: string, tagId: string, reason: string | null): Promise<void> {
   updateState((state) => {
-    const item = state.managedEntities.find((candidate) => isEntity(propertyAlias, tagId)(candidate) && candidate.entityType === 'tag');
+    const item = state.managedEntities.find(
+      (candidate) => isEntity(propertyAlias, tagId)(candidate) && candidate.entityType === 'tag'
+    );
     if (item) item.pauseReason = reason;
   });
 }
@@ -91,7 +109,10 @@ export async function getPauseReasons(propertyAlias: string, tagIds: string[]): 
   const wanted = new Set(tagIds);
   return Object.fromEntries(
     readState().managedEntities.flatMap((item) =>
-      item.propertyAlias === propertyAlias && item.entityType === 'tag' && item.pauseReason && wanted.has(item.gtmEntityId)
+      item.propertyAlias === propertyAlias &&
+      item.entityType === 'tag' &&
+      item.pauseReason &&
+      wanted.has(item.gtmEntityId)
         ? [[item.gtmEntityId, item.pauseReason]]
         : []
     )
@@ -103,7 +124,9 @@ export async function listAgentManagedEntities(
   entityType?: EntityType
 ): Promise<Array<{ gtmEntityId: string; entityType: EntityType }>> {
   return readState().managedEntities.flatMap((item) =>
-    item.propertyAlias === propertyAlias && item.entityType !== 'template' && (!entityType || item.entityType === entityType)
+    item.propertyAlias === propertyAlias &&
+    item.entityType !== 'template' &&
+    (!entityType || item.entityType === entityType)
       ? [{ gtmEntityId: item.gtmEntityId, entityType: item.entityType }]
       : []
   );

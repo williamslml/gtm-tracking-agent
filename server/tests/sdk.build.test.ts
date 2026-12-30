@@ -40,7 +40,10 @@ describe('construcción', () => {
   });
 
   it('la integridad y los tamaños describen el contenido exacto', () => {
-    const built = buildSdk({ source, release: { repository: 'prueba/sdk', published: { version: '3.2.1', commit: COMMIT }, sizeLimits: limits } });
+    const built = buildSdk({
+      source,
+      release: { repository: 'prueba/sdk', published: { version: '3.2.1', commit: COMMIT }, sizeLimits: limits },
+    });
     expect(built.manifest).toMatchObject({
       repository: 'prueba/sdk',
       commit: COMMIT,
@@ -53,7 +56,9 @@ describe('construcción', () => {
   });
 
   it('cabe en el tamaño aprobado', () => {
-    const { sizeLimits } = JSON.parse(readFileSync(join(root, 'sdk', 'release.json'), 'utf8')) as { sizeLimits: typeof limits };
+    const { sizeLimits } = JSON.parse(readFileSync(join(root, 'sdk', 'release.json'), 'utf8')) as {
+      sizeLimits: typeof limits;
+    };
     const { manifest: built } = buildSdk();
     expect(built.bytes).toBeLessThanOrEqual(sizeLimits.bytes * 1.1);
     expect(built.gzipBytes).toBeLessThanOrEqual(sizeLimits.gzipBytes * 1.1);
@@ -68,29 +73,42 @@ describe('construcción', () => {
   });
 
   it('exige versión en la fuente, y un repositorio y un commit bien escritos', () => {
-    expect(() => buildSdk({ source: 'window.x = 1', release: { ...unpublished, sizeLimits: limits } })).toThrow(/versión/);
-    expect(() => buildSdk({ source, release: { ...unpublished, repository: 'sin-usuario', sizeLimits: limits } })).toThrow(/usuario/);
+    expect(() => buildSdk({ source: 'window.x = 1', release: { ...unpublished, sizeLimits: limits } })).toThrow(
+      /versión/
+    );
+    expect(() =>
+      buildSdk({ source, release: { ...unpublished, repository: 'sin-usuario', sizeLimits: limits } })
+    ).toThrow(/usuario/);
     for (const commit of ['main', 'aaaaaaa', 'sdk-v3.2.1']) {
-      expect(() => buildSdk({ source, release: { ...unpublished, published: { version: '3.2.1', commit }, sizeLimits: limits } })).toThrow(/commit/);
+      expect(() =>
+        buildSdk({ source, release: { ...unpublished, published: { version: '3.2.1', commit }, sizeLimits: limits } })
+      ).toThrow(/commit/);
     }
   });
 
   it('una versión nueva no usa el commit de la anterior', () => {
-    expect(buildSdk({ source, release: { ...unpublished, published: { version: '3.2.0', commit: COMMIT }, sizeLimits: limits } }).manifest.commit).toBeNull();
+    expect(
+      buildSdk({
+        source,
+        release: { ...unpublished, published: { version: '3.2.0', commit: COMMIT }, sizeLimits: limits },
+      }).manifest.commit
+    ).toBeNull();
   });
 });
 
 describe('línea de comandos', () => {
   let copy: string;
   const target = () => join(copy, 'server', 'src', 'config', 'sdk-release.json');
-  const run = (...args: string[]) => spawnSync(process.execPath, [join(copy, 'sdk', 'build.cjs'), ...args], { encoding: 'utf8' });
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [join(copy, 'sdk', 'build.cjs'), ...args], { encoding: 'utf8' });
 
   // Sobre una copia: la prueba nunca escribe en el repositorio.
   beforeEach(() => {
     copy = mkdtempSync(join(tmpdir(), 'gtm-agent-sdk-build-'));
     mkdirSync(join(copy, 'sdk'));
     cpSync(join(root, 'sdk', 'releases'), join(copy, 'sdk', 'releases'), { recursive: true });
-    for (const file of ['build.cjs', 'tracking-sdk.js', 'release.json', 'changelog.json', 'README.md']) cpSync(join(root, 'sdk', file), join(copy, 'sdk', file));
+    for (const file of ['build.cjs', 'tracking-sdk.js', 'release.json', 'changelog.json', 'README.md'])
+      cpSync(join(root, 'sdk', file), join(copy, 'sdk', file));
     mkdirSync(join(copy, 'server', 'src', 'config'), { recursive: true });
     cpSync(join(root, 'server', 'src', 'config', 'sdk-release.json'), target());
     symlinkSync(join(root, 'node_modules'), join(copy, 'node_modules'), 'junction');
@@ -103,9 +121,24 @@ describe('línea de comandos', () => {
   const { version } = buildSdk().manifest;
   const built = () => join(copy, 'sdk', 'releases', version, FILE_NAME);
   const publish = (commit: string | null) =>
-    writeFileSync(join(copy, 'sdk', 'release.json'), JSON.stringify({ repository: 'prueba/sdk', published: commit && { version, commit }, sizeLimits: { bytes: 60000, gzipBytes: 19500 } }));
-  const changeSource = () => writeFileSync(join(copy, 'sdk', 'tracking-sdk.js'), `${readFileSync(join(copy, 'sdk', 'tracking-sdk.js'), 'utf8')}\nwindow.__otro = 1;\n`);
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', '-c', 'core.autocrlf=false', ...args], { cwd: copy, encoding: 'utf8' }).trim();
+    writeFileSync(
+      join(copy, 'sdk', 'release.json'),
+      JSON.stringify({
+        repository: 'prueba/sdk',
+        published: commit && { version, commit },
+        sizeLimits: { bytes: 60000, gzipBytes: 19500 },
+      })
+    );
+  const changeSource = () =>
+    writeFileSync(
+      join(copy, 'sdk', 'tracking-sdk.js'),
+      `${readFileSync(join(copy, 'sdk', 'tracking-sdk.js'), 'utf8')}\nwindow.__otro = 1;\n`
+    );
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', '-c', 'core.autocrlf=false', ...args], {
+      cwd: copy,
+      encoding: 'utf8',
+    }).trim();
 
   it('--check acepta el archivo actual', () => {
     expect(run('--check')).toMatchObject({ stderr: '', status: 0 });
@@ -144,7 +177,10 @@ describe('línea de comandos', () => {
   });
 
   it('no construye una versión sin su novedad', () => {
-    writeFileSync(join(copy, 'sdk', 'changelog.json'), JSON.stringify({ versions: [{ version: '1.0.0', level: 'optional', note: 'x' }] }));
+    writeFileSync(
+      join(copy, 'sdk', 'changelog.json'),
+      JSON.stringify({ versions: [{ version: '1.0.0', level: 'optional', note: 'x' }] })
+    );
     expect(run()).toMatchObject({ status: 1, stderr: expect.stringContaining('Falta la novedad') });
   });
 

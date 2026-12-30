@@ -50,7 +50,12 @@ afterAll(async () => {
 
 async function qa(item: Partial<QaSuiteItem & QaItemSetup> & { expectedEvent: string }, path = '/') {
   const [result] = await runQaSuite(
-    { baseUrl: `http://public.test:${site.port}${path}`, authorizationCode: 'a', environmentId: '1', items: [{ itemId: 'i', interactions: [], ...item }] },
+    {
+      baseUrl: `http://public.test:${site.port}${path}`,
+      authorizationCode: 'a',
+      environmentId: '1',
+      items: [{ itemId: 'i', interactions: [], ...item }],
+    },
     shared.launcher
   );
   return result as QaEvidenceResult;
@@ -63,7 +68,12 @@ describe('evidencia del QA', () => {
   it('al pasar captura el elemento, pequeño, en la carpeta de evidencias', async () => {
     const result = await qa({ expectedEvent: 'clic', interactions: click('#btn') });
     expect(result.passed).toBe(true);
-    expect(result.context).toMatchObject({ route: '/', viewport: 'desktop', response: 'none', screenshot: { of: 'element' } });
+    expect(result.context).toMatchObject({
+      route: '/',
+      viewport: 'desktop',
+      response: 'none',
+      screenshot: { of: 'element' },
+    });
     expect(dirname(result.context!.screenshot!.path)).toBe(evidenceFolder());
     expect(isJpeg(result.context!.screenshot!.path)).toBe(true);
   });
@@ -88,7 +98,9 @@ describe('evidencia del QA', () => {
 
   it('en teléfono emula también el táctil y el agente de usuario', async () => {
     const result = await qa({ expectedEvent: 'clic', interactions: click('#btn'), viewport: 'mobile' });
-    expect(result.observedDataLayer).toContainEqual(expect.objectContaining({ ancho: 390, tactil: true, agente: true }));
+    expect(result.observedDataLayer).toContainEqual(
+      expect.objectContaining({ ancho: 390, tactil: true, agente: true })
+    );
     expect(result.context!.viewport).toBe('mobile');
   });
 
@@ -96,7 +108,11 @@ describe('evidencia del QA', () => {
     const real = await qa({ expectedEvent: 'alta', interactions: click('#send') });
     expect(real.context!.response).toBe('real');
     const before = posts;
-    const simulated = await qa({ expectedEvent: 'alta', interactions: click('#send'), simulate: [{ path: '/api/alta', outcome: 'custom', body: '{"ok":"inventada"}' }] });
+    const simulated = await qa({
+      expectedEvent: 'alta',
+      interactions: click('#send'),
+      simulate: [{ path: '/api/alta', outcome: 'custom', body: '{"ok":"inventada"}' }],
+    });
     expect(simulated.observedDataLayer).toContainEqual(expect.objectContaining({ ok: 'inventada' }));
     expect(simulated.context!.response).toBe('simulated');
     expect(posts).toBe(before);

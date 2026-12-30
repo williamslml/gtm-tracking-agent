@@ -56,7 +56,11 @@ export interface RouteVisit {
 export type VisitResult = RouteVisit | { skipped: string; needsSession?: boolean };
 
 /** Un correo o un número largo dentro de un texto visible no hace falta para nombrar el elemento. */
-const cleanLabel = (text: string) => text.replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[correo]').replace(/\d[\d\s.-]{5,}\d/g, '[número]').slice(0, 80);
+const cleanLabel = (text: string) =>
+  text
+    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[correo]')
+    .replace(/\d[\d\s.-]{5,}\d/g, '[número]')
+    .slice(0, 80);
 
 interface Trigger {
   id: number;
@@ -76,9 +80,15 @@ function markTriggers(): Trigger[] {
     const box = element.getBoundingClientRect();
     return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden';
   };
-  const selector = 'button, summary, input[type=submit], input[type=button], input[type=image], input[type=reset], [role=button], [role=tab], [role=switch], [role=menuitem], [aria-expanded], [aria-haspopup], [data-toggle], [data-bs-toggle], [onclick], a[data-method], a[data-turbo-method]';
+  const selector =
+    'button, summary, input[type=submit], input[type=button], input[type=image], input[type=reset], [role=button], [role=tab], [role=switch], [role=menuitem], [aria-expanded], [aria-haspopup], [data-toggle], [data-bs-toggle], [onclick], a[data-method], a[data-turbo-method]';
   for (const element of document.querySelectorAll(selector)) {
-    if (element.hasAttribute('data-gtm-agent-trigger') || element.hasAttribute('data-gtm-agent-consent') || !visible(element)) continue;
+    if (
+      element.hasAttribute('data-gtm-agent-trigger') ||
+      element.hasAttribute('data-gtm-agent-consent') ||
+      !visible(element)
+    )
+      continue;
     const tag = element.tagName.toLowerCase();
     const type = (element.getAttribute('type') ?? '').toLowerCase();
     const role = element.getAttribute('role') ?? '';
@@ -95,14 +105,31 @@ function markTriggers(): Trigger[] {
       /^(dropdown|collapse|tab|pill|modal|offcanvas)$/.test(toggle) ||
       Boolean(controlled && document.getElementById(controlled));
     let reason: string | null = null;
-    if (element.matches('[data-method], [data-turbo-method], [data-confirm], [download]')) reason = 'está marcado para cambiar datos';
-    else if (['submit', 'image', 'reset'].includes(type) || (tag === 'button' && form && !type)) reason = 'envía o cambia un formulario';
-    else if (['switch', 'checkbox', 'radio'].includes(role) || ['checkbox', 'radio'].includes(type)) reason = 'cambia un dato';
+    if (element.matches('[data-method], [data-turbo-method], [data-confirm], [download]'))
+      reason = 'está marcado para cambiar datos';
+    else if (['submit', 'image', 'reset'].includes(type) || (tag === 'button' && form && !type))
+      reason = 'envía o cambia un formulario';
+    else if (['switch', 'checkbox', 'radio'].includes(role) || ['checkbox', 'radio'].includes(type))
+      reason = 'cambia un dato';
     // Un enlace a otra página se recorre como ruta, no se pulsa.
     else if (href && !href.startsWith('#')) continue;
     else if (!opens) reason = 'no consta que solo muestre contenido';
-    else if (element.getAttribute('aria-expanded') === 'true' || element.getAttribute('aria-selected') === 'true' || element.closest('details[open] > summary')) continue;
-    const label = (element.getAttribute('aria-label') || (element as HTMLElement).innerText || element.getAttribute('value') || element.getAttribute('title') || tag).replace(/\s+/g, ' ').trim().slice(0, 80);
+    else if (
+      element.getAttribute('aria-expanded') === 'true' ||
+      element.getAttribute('aria-selected') === 'true' ||
+      element.closest('details[open] > summary')
+    )
+      continue;
+    const label = (
+      element.getAttribute('aria-label') ||
+      (element as HTMLElement).innerText ||
+      element.getAttribute('value') ||
+      element.getAttribute('title') ||
+      tag
+    )
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 80);
     const id = (scope.__gtmAgentTriggers = (scope.__gtmAgentTriggers ?? 0) + 1);
     element.setAttribute('data-gtm-agent-trigger', String(id));
     out.push({ id, label, reason });
@@ -115,13 +142,26 @@ function readPage() {
   const forms = [...document.querySelectorAll('form')].map((form) => {
     const submit = form.querySelector('button:not([type=button]), input[type=submit]');
     return {
-      label: (form.getAttribute('aria-label') || form.querySelector('legend, h1, h2, h3, h4')?.textContent || (submit as HTMLElement | null)?.innerText || submit?.getAttribute('value') || 'formulario').replace(/\s+/g, ' ').trim(),
+      label: (
+        form.getAttribute('aria-label') ||
+        form.querySelector('legend, h1, h2, h3, h4')?.textContent ||
+        (submit as HTMLElement | null)?.innerText ||
+        submit?.getAttribute('value') ||
+        'formulario'
+      )
+        .replace(/\s+/g, ' ')
+        .trim(),
       method: (form.getAttribute('method') ?? 'get').toUpperCase(),
       action: new URL(form.getAttribute('action') ?? location.pathname, location.href).pathname,
-      selector: form.id ? `#${CSS.escape(form.id)}` : form.getAttribute('name') ? `form[name="${form.getAttribute('name')}"]` : 'form',
-      fields: [...form.querySelectorAll('input:not([type=hidden]), select, textarea')]
-        .slice(0, 30)
-        .map((field) => ({ name: (field.getAttribute('name') || field.id || '').slice(0, 40), type: (field.getAttribute('type') ?? (field.tagName === 'INPUT' ? 'text' : field.tagName)).toLowerCase() })),
+      selector: form.id
+        ? `#${CSS.escape(form.id)}`
+        : form.getAttribute('name')
+          ? `form[name="${form.getAttribute('name')}"]`
+          : 'form',
+      fields: [...form.querySelectorAll('input:not([type=hidden]), select, textarea')].slice(0, 30).map((field) => ({
+        name: (field.getAttribute('name') || field.id || '').slice(0, 40),
+        type: (field.getAttribute('type') ?? (field.tagName === 'INPUT' ? 'text' : field.tagName)).toLowerCase(),
+      })),
     };
   });
   const keys = (storage: () => Storage) => {
@@ -134,11 +174,24 @@ function readPage() {
   return {
     forms,
     // Sin parámetros: un enlace que hace algo suele llevarlo ahí.
-    links: [...document.querySelectorAll('a[href]:not([download]):not([data-method]):not([data-turbo-method]):not([data-confirm])')].map((link) => (link as HTMLAnchorElement).href),
-    headings: [...document.querySelectorAll('h1, h2')].slice(0, 10).map((heading) => (heading.textContent ?? '').replace(/\s+/g, ' ').trim()),
-    structure: [...(document.body?.querySelectorAll('h1,h2,h3,form,input,select,textarea,button,nav,table,ul,section,article') ?? [])].map((element) => element.tagName).join(' '),
+    links: [
+      ...document.querySelectorAll(
+        'a[href]:not([download]):not([data-method]):not([data-turbo-method]):not([data-confirm])'
+      ),
+    ].map((link) => (link as HTMLAnchorElement).href),
+    headings: [...document.querySelectorAll('h1, h2')]
+      .slice(0, 10)
+      .map((heading) => (heading.textContent ?? '').replace(/\s+/g, ' ').trim()),
+    structure: [
+      ...(document.body?.querySelectorAll('h1,h2,h3,form,input,select,textarea,button,nav,table,ul,section,article') ??
+        []),
+    ]
+      .map((element) => element.tagName)
+      .join(' '),
     storageKeys: [...keys(() => localStorage), ...keys(() => sessionStorage)],
-    hasPassword: [...document.querySelectorAll('input[type=password]')].some((field) => field.getBoundingClientRect().width > 0),
+    hasPassword: [...document.querySelectorAll('input[type=password]')].some(
+      (field) => field.getBoundingClientRect().width > 0
+    ),
   };
 }
 
@@ -201,12 +254,15 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
       const endpoints = recordEndpoints(page, () => ({}));
       let status = 200;
       page.on('response', (response) => {
-        if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) status = response.status();
+        if (response.request().isNavigationRequest() && response.frame() === page.mainFrame())
+          status = response.status();
       });
       try {
         await gotoPublicUrl(page, url);
       } catch (error) {
-        return { skipped: `no abrió: ${error instanceof Error ? error.message.split('\n')[0]!.slice(0, 120) : 'error'}` };
+        return {
+          skipped: `no abrió: ${error instanceof Error ? error.message.split('\n')[0]!.slice(0, 120) : 'error'}`,
+        };
       }
       if (status === 401 || status === 403) return { skipped: 'exige sesión', needsSession: true };
       if (status >= 400) return { skipped: `responde ${status}` };
@@ -228,20 +284,37 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
       const links = new Set<string>();
       const add = async (current: CollectedPage, revealedBy?: string) => {
         const fresh = current.elements
-          .filter((item) => item.kind !== 'form' && item.visibleText && !elements.has(`${item.kind}|${cleanLabel(item.visibleText)}`))
+          .filter(
+            (item) =>
+              item.kind !== 'form' && item.visibleText && !elements.has(`${item.kind}|${cleanLabel(item.visibleText)}`)
+          )
           .slice(0, MAX_ELEMENTS - elements.size);
         if (fresh.length === 0) return;
-        const described = (await page.evaluate(describeElementsSource(fresh.map((item) => item.index)))) as ElementDescription[];
+        const described = (await page.evaluate(
+          describeElementsSource(fresh.map((item) => item.index))
+        )) as ElementDescription[];
         fresh.forEach((item, index) => {
           const label = cleanLabel(item.visibleText);
-          elements.set(`${item.kind}|${label}`, { kind: item.kind, label, selector: described[index]!.selector, ...(revealedBy ? { revealedBy } : {}) });
+          elements.set(`${item.kind}|${label}`, {
+            kind: item.kind,
+            label,
+            selector: described[index]!.selector,
+            ...(revealedBy ? { revealedBy } : {}),
+          });
         });
       };
       const readForms = (found: typeof info.forms) => {
         for (const form of found) {
           const label = cleanLabel(form.label);
           const action = templatePath(form.action);
-          elements.set(`form|${form.method} ${action}|${label}`, { kind: 'form', label, selector: form.selector, method: form.method, action, fields: form.fields });
+          elements.set(`form|${form.method} ${action}|${label}`, {
+            kind: 'form',
+            label,
+            selector: form.selector,
+            method: form.method,
+            action,
+            fields: form.fields,
+          });
         }
       };
       await add(collected);
@@ -250,7 +323,8 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
 
       const notPressed = new Map<string, NotPressed>();
       const note = (label: string, reason: string) => {
-        if (notPressed.size < MAX_NOT_PRESSED) notPressed.set(`${label}|${reason}`, { label: cleanLabel(label), reason });
+        if (notPressed.size < MAX_NOT_PRESSED)
+          notPressed.set(`${label}|${reason}`, { label: cleanLabel(label), reason });
       };
       let presses = 0;
       const queue = await page.evaluate(markTriggers);
@@ -281,7 +355,8 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
           await page.goBack({ timeout: 5_000 }).catch(() => {});
           continue;
         }
-        if (attempts.length > before) note(trigger.label, `intentó escribir (${attempts.slice(before).join(', ')}); se detuvo`);
+        if (attempts.length > before)
+          note(trigger.label, `intentó escribir (${attempts.slice(before).join(', ')}); se detuvo`);
         await add((await page.evaluate(COLLECT_ELEMENTS)) as CollectedPage, cleanLabel(trigger.label));
         info = await page.evaluate(readPage);
         readForms(info.forms);
@@ -302,7 +377,13 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
           return { ...rest, path: origin === new URL(url).origin ? path : `${origin}${path}` };
         }),
         notPressed: [...notPressed.values()],
-        dataLayerEvents: [...new Set(dataLayer.map((entry) => (typeof entry.event === 'string' ? entry.event : '')).filter((name) => name && !name.startsWith('gtm.')))].slice(0, 30),
+        dataLayerEvents: [
+          ...new Set(
+            dataLayer
+              .map((entry) => (typeof entry.event === 'string' ? entry.event : ''))
+              .filter((name) => name && !name.startsWith('gtm.'))
+          ),
+        ].slice(0, 30),
         storageKeys: info.storageKeys.slice(0, 30).map((key) => templatePath(key).slice(0, 80)),
         headings: info.headings.map((heading) => cleanResultText(heading)),
         structure: info.structure,

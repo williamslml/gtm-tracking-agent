@@ -173,12 +173,14 @@ ${intro}
  */
 
 // \u2500\u2500\u2500 1. DESPACHO \u2014 window.tracker.track / window.tracker.ecommerce \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-;(function (global) {
+(function (global) {
   'use strict';
 
   if (global.__trackingSdkDispatcher) {
     try {
-      console.warn('[tracking-sdk] carga duplicada ignorada (ya activo: v' + (global.__trackingSdkVersion || 'desconocida') + ')');
+      console.warn(
+        '[tracking-sdk] carga duplicada ignorada (ya activo: v' + (global.__trackingSdkVersion || 'desconocida') + ')'
+      );
     } catch (e) {}
     return;
   }
@@ -208,8 +210,17 @@ ${intro}
 
   // Campos que nunca se ponen en min\xFAsculas (ids/referencias) \u2014 se limpian pero conservan su casing.
   var ID_FIELDS = toSet([
-    'id', 'item_id', 'transaction_id', 'sku', 'ref', 'postal_code', 'zip',
-    'coupon', 'affiliation', 'content_ids', 'contents',
+    'id',
+    'item_id',
+    'transaction_id',
+    'sku',
+    'ref',
+    'postal_code',
+    'zip',
+    'coupon',
+    'affiliation',
+    'content_ids',
+    'contents',
   ]);
   // Campos que se fuerzan a may\xFAsculas (c\xF3digos de moneda ISO).
   var CURRENCY_FIELDS = toSet(['currency']);
@@ -275,14 +286,80 @@ ${intro}
   // consumidor), nunca del VALOR: "USD 17" o "S/.20.50" tienen que llegar al
   // dataLayer como 17 y 20.5, no como el texto con la moneda pegada.
   var CURRENCY_SYMBOLS = [
-    'US$', 'R$', 'MX$', 'RD$', 'C$', 'S/.', 'S/', 'Bs.', 'Bs', 'Q.', '\u20A1', '\u20B2', '\u20B4',
-    '\u20B9', '\u20A9', '\u20AA', '\u20BA', '\u20AB', '\u20B1', '\u0E3F', '$', '\u20AC', '\xA3', '\xA5', '\xA4',
+    'US$',
+    'R$',
+    'MX$',
+    'RD$',
+    'C$',
+    'S/.',
+    'S/',
+    'Bs.',
+    'Bs',
+    'Q.',
+    '\u20A1',
+    '\u20B2',
+    '\u20B4',
+    '\u20B9',
+    '\u20A9',
+    '\u20AA',
+    '\u20BA',
+    '\u20AB',
+    '\u20B1',
+    '\u0E3F',
+    '$',
+    '\u20AC',
+    '\xA3',
+    '\xA5',
+    '\xA4',
   ];
   var CURRENCY_CODES = [
-    'USD', 'EUR', 'GBP', 'PEN', 'MXN', 'COP', 'CLP', 'ARS', 'BRL', 'JPY', 'CAD', 'AUD', 'CHF',
-    'CNY', 'UYU', 'PYG', 'BOB', 'VES', 'GTQ', 'HNL', 'NIO', 'CRC', 'PAB', 'DOP', 'CUP', 'SEK',
-    'NOK', 'DKK', 'TRY', 'INR', 'KRW', 'ILS', 'THB', 'VND', 'PHP', 'IDR', 'MYR', 'SGD', 'HKD',
-    'NZD', 'ZAR', 'RUB', 'PLN', 'CZK', 'HUF', 'RON', 'UAH',
+    'USD',
+    'EUR',
+    'GBP',
+    'PEN',
+    'MXN',
+    'COP',
+    'CLP',
+    'ARS',
+    'BRL',
+    'JPY',
+    'CAD',
+    'AUD',
+    'CHF',
+    'CNY',
+    'UYU',
+    'PYG',
+    'BOB',
+    'VES',
+    'GTQ',
+    'HNL',
+    'NIO',
+    'CRC',
+    'PAB',
+    'DOP',
+    'CUP',
+    'SEK',
+    'NOK',
+    'DKK',
+    'TRY',
+    'INR',
+    'KRW',
+    'ILS',
+    'THB',
+    'VND',
+    'PHP',
+    'IDR',
+    'MYR',
+    'SGD',
+    'HKD',
+    'NZD',
+    'ZAR',
+    'RUB',
+    'PLN',
+    'CZK',
+    'HUF',
+    'RON',
+    'UAH',
   ];
 
   /** Car\xE1cter que puede pegarle a un c\xF3digo de moneda sin ser parte de la misma palabra. */
@@ -506,14 +583,14 @@ ${intro}
   function sha256Hex(str) {
     var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
     var K = [
-      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98,
+      0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+      0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8,
+      0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+      0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
+      0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+      0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+      0xc67178f2,
     ];
     var bytes = utf8Bytes(str);
     var bitLenLo = (bytes.length * 8) >>> 0;
@@ -523,21 +600,39 @@ ${intro}
     padded.push(0x80);
     while (padded.length % 64 !== 56) padded.push(0);
     padded.push(
-      (bitLenHi >>> 24) & 0xff, (bitLenHi >>> 16) & 0xff, (bitLenHi >>> 8) & 0xff, bitLenHi & 0xff,
-      (bitLenLo >>> 24) & 0xff, (bitLenLo >>> 16) & 0xff, (bitLenLo >>> 8) & 0xff, bitLenLo & 0xff
+      (bitLenHi >>> 24) & 0xff,
+      (bitLenHi >>> 16) & 0xff,
+      (bitLenHi >>> 8) & 0xff,
+      bitLenHi & 0xff,
+      (bitLenLo >>> 24) & 0xff,
+      (bitLenLo >>> 16) & 0xff,
+      (bitLenLo >>> 8) & 0xff,
+      bitLenLo & 0xff
     );
 
     var w = new Array(64);
     for (var idx = 0; idx < padded.length; idx += 64) {
       for (var t = 0; t < 16; t++) {
-        w[t] = ((padded[idx + t * 4] << 24) | (padded[idx + t * 4 + 1] << 16) | (padded[idx + t * 4 + 2] << 8) | padded[idx + t * 4 + 3]) >>> 0;
+        w[t] =
+          ((padded[idx + t * 4] << 24) |
+            (padded[idx + t * 4 + 1] << 16) |
+            (padded[idx + t * 4 + 2] << 8) |
+            padded[idx + t * 4 + 3]) >>>
+          0;
       }
       for (var t2 = 16; t2 < 64; t2++) {
         var s0 = rotr(w[t2 - 15], 7) ^ rotr(w[t2 - 15], 18) ^ (w[t2 - 15] >>> 3);
         var s1 = rotr(w[t2 - 2], 17) ^ rotr(w[t2 - 2], 19) ^ (w[t2 - 2] >>> 10);
         w[t2] = (w[t2 - 16] + s0 + w[t2 - 7] + s1) >>> 0;
       }
-      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      var a = H[0],
+        b = H[1],
+        c = H[2],
+        d = H[3],
+        e = H[4],
+        f = H[5],
+        g = H[6],
+        h = H[7];
       for (var j = 0; j < 64; j++) {
         var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
         var ch = (e & f) ^ (~e & g);
@@ -545,11 +640,23 @@ ${intro}
         var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
         var maj = (a & b) ^ (a & c) ^ (b & c);
         var temp2 = (S0 + maj) >>> 0;
-        h = g; g = f; f = e; e = (d + temp1) >>> 0; d = c; c = b; b = a;
+        h = g;
+        g = f;
+        f = e;
+        e = (d + temp1) >>> 0;
+        d = c;
+        c = b;
+        b = a;
         a = (temp1 + temp2) >>> 0;
       }
-      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
-      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+      H[0] = (H[0] + a) >>> 0;
+      H[1] = (H[1] + b) >>> 0;
+      H[2] = (H[2] + c) >>> 0;
+      H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0;
+      H[5] = (H[5] + f) >>> 0;
+      H[6] = (H[6] + g) >>> 0;
+      H[7] = (H[7] + h) >>> 0;
     }
 
     var hex = '';
@@ -757,7 +864,7 @@ ${intro}
 })(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : this);
 
 // \u2500\u2500\u2500 2. ENGINE \u2014 registro declarativo de eventos, detecci\xF3n, despacho \u2500\u2500\u2500\u2500\u2500\u2500
-;(function (global) {
+(function (global) {
   'use strict';
 
   // Se guarda antes de interceptar la red: el pedido de novedades no puede contar como uno del sitio.
@@ -797,10 +904,35 @@ ${intro}
     return replayPath !== null ? replayPath : global.location.pathname;
   }
 
-  var DELEGATABLE_TRIGGERS = ['click', 'change', 'submit', 'pointerdown', 'form-submit', 'focusin', 'focusout', 'input', 'keydown', 'mouseover', 'copy', 'paste'];
+  var DELEGATABLE_TRIGGERS = [
+    'click',
+    'change',
+    'submit',
+    'pointerdown',
+    'form-submit',
+    'focusin',
+    'focusout',
+    'input',
+    'keydown',
+    'mouseover',
+    'copy',
+    'paste',
+  ];
   var NETWORK_TRIGGERS = ['http-request', 'xhr', 'fetch'];
   // Se\xF1ales que el motor vigila por su cuenta: no son eventos del DOM y no se enlazan a un elemento.
-  var SELF_OBSERVED_TRIGGERS = ['page-view', 'history-change', 'postmessage', 'storage-change', 'element-removed', 'attribute-change', 'text-change', 'scroll-depth', 'visible-time', 'page-leave', 'timer'];
+  var SELF_OBSERVED_TRIGGERS = [
+    'page-view',
+    'history-change',
+    'postmessage',
+    'storage-change',
+    'element-removed',
+    'attribute-change',
+    'text-change',
+    'scroll-depth',
+    'visible-time',
+    'page-leave',
+    'timer',
+  ];
   var USES_NETWORK = /"(http-request|xhr|fetch|httpResponseData|httpRequestPayload)"/;
 
   /**
@@ -808,7 +940,14 @@ ${intro}
    * (vistas, tiempos, elementos a la vista) espera a que la persona de verdad la abra.
    */
   function whenActivated(work) {
-    if (document.prerendering) document.addEventListener('prerenderingchange', function () { work(); }, { once: true });
+    if (document.prerendering)
+      document.addEventListener(
+        'prerenderingchange',
+        function () {
+          work();
+        },
+        { once: true }
+      );
     else work();
   }
 
@@ -1168,7 +1307,11 @@ ${intro}
 
         if (includes(DELEGATABLE_TRIGGERS, config.trigger)) {
           this._listenFor(config.trigger === 'form-submit' ? 'submit' : config.trigger);
-        } else if (config.selector && !includes(NETWORK_TRIGGERS, config.trigger) && (config.trigger === 'element-visible' || !includes(SELF_OBSERVED_TRIGGERS, config.trigger))) {
+        } else if (
+          config.selector &&
+          !includes(NETWORK_TRIGGERS, config.trigger) &&
+          (config.trigger === 'element-visible' || !includes(SELF_OBSERVED_TRIGGERS, config.trigger))
+        ) {
           this._ensureObserver();
         }
 
@@ -1183,7 +1326,11 @@ ${intro}
             this._setupPostMessage(config);
           } else if (config.trigger === 'storage-change') {
             this._setupStorageChange(config);
-          } else if (config.trigger === 'element-removed' || config.trigger === 'attribute-change' || config.trigger === 'text-change') {
+          } else if (
+            config.trigger === 'element-removed' ||
+            config.trigger === 'attribute-change' ||
+            config.trigger === 'text-change'
+          ) {
             this._setupDomChange(config);
           } else if (config.trigger === 'scroll-depth') {
             this._setupScrollDepth(config);
@@ -1249,7 +1396,12 @@ ${intro}
                 self._handleEvent(config, {}, owner);
               }
             }
-          }).observe(document.documentElement, kind === 'attribute-change' ? { attributes: true, subtree: true, attributeFilter: ac.attribute ? [ac.attribute] : undefined } : { childList: true, subtree: true, characterData: kind === 'text-change' });
+          }).observe(
+            document.documentElement,
+            kind === 'attribute-change'
+              ? { attributes: true, subtree: true, attributeFilter: ac.attribute ? [ac.attribute] : undefined }
+              : { childList: true, subtree: true, characterData: kind === 'text-change' }
+          );
         };
         if (document.documentElement) start();
       },
@@ -1299,7 +1451,13 @@ ${intro}
             }
             if (entry.done) continue;
             var rect = el.getBoundingClientRect();
-            var inView = rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < global.innerHeight && rect.right > 0 && rect.left < global.innerWidth;
+            var inView =
+              rect.width > 0 &&
+              rect.height > 0 &&
+              rect.bottom > 0 &&
+              rect.top < global.innerHeight &&
+              rect.right > 0 &&
+              rect.left < global.innerWidth;
             entry.ms = inView ? entry.ms + STEP : 0;
             if (entry.ms < needed) continue;
             entry.done = true;
@@ -1326,9 +1484,12 @@ ${intro}
       /** \`timer\`: pas\xF3 \`timerConfig.ms\` en la p\xE1gina. */
       _setupTimer: function (config) {
         var self = this;
-        setTimeout(function () {
-          self._handleEvent(config, {}, document.body);
-        }, Math.max(0, Number(config.timerConfig && config.timerConfig.ms) || 0));
+        setTimeout(
+          function () {
+            self._handleEvent(config, {}, document.body);
+          },
+          Math.max(0, Number(config.timerConfig && config.timerConfig.ms) || 0)
+        );
       },
 
       // \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550
@@ -1401,16 +1562,31 @@ ${intro}
       /** Las dem\xE1s se\xF1ales usan el mismo vigilante que un evento de un solo trigger, y avisan a la combinaci\xF3n. */
       _setupSignalMultiTrigger: function (config, mode) {
         var self = this;
-        var signal = { id: config.id + '_' + config._multiTriggerIndex, trigger: config.trigger, selector: config.selector, filters: config.filters, attributeChangeConfig: config.attributeChangeConfig, scrollConfig: config.scrollConfig, visibleConfig: config.visibleConfig, timerConfig: config.timerConfig };
+        var signal = {
+          id: config.id + '_' + config._multiTriggerIndex,
+          trigger: config.trigger,
+          selector: config.selector,
+          filters: config.filters,
+          attributeChangeConfig: config.attributeChangeConfig,
+          scrollConfig: config.scrollConfig,
+          visibleConfig: config.visibleConfig,
+          timerConfig: config.timerConfig,
+        };
         signal._notify = function (event, element) {
           var state = self._multiTriggerState[config.id];
-          if (state && !state.triggered) self._handleMultiTriggerLogic(config, config.id, state, config._multiTriggerIndex, mode, event, element);
+          if (state && !state.triggered)
+            self._handleMultiTriggerLogic(config, config.id, state, config._multiTriggerIndex, mode, event, element);
         };
         if (config.trigger === 'scroll-depth') this._setupScrollDepth(signal);
         else if (config.trigger === 'visible-time') this._setupVisibleTime(signal);
         else if (config.trigger === 'page-leave') this._setupPageLeave(signal);
         else if (config.trigger === 'timer') this._setupTimer(signal);
-        else if (config.trigger === 'element-removed' || config.trigger === 'attribute-change' || config.trigger === 'text-change') this._setupDomChange(signal);
+        else if (
+          config.trigger === 'element-removed' ||
+          config.trigger === 'attribute-change' ||
+          config.trigger === 'text-change'
+        )
+          this._setupDomChange(signal);
       },
 
       /**
@@ -1433,7 +1609,8 @@ ${intro}
             var state = self._multiTriggerState[parentConfigId];
             if (!state || state.triggered) return;
 
-            if (eventType === 'keydown' && config.keyConfig && config.keyConfig.key && e.key !== config.keyConfig.key) return;
+            if (eventType === 'keydown' && config.keyConfig && config.keyConfig.key && e.key !== config.keyConfig.key)
+              return;
             var triggerIndex = config._multiTriggerIndex;
 
             if (config.selector) {
@@ -1456,7 +1633,8 @@ ${intro}
         // Navegadores sin IntersectionObserver: el evento no se detecta, pero
         // el registro no lanza un error en la p\xE1gina del sitio.
         if (typeof IntersectionObserver === 'undefined') {
-          if (this._debug) console.warn('[Tracker]', config.id, 'IntersectionObserver no disponible: element-visible omitido');
+          if (this._debug)
+            console.warn('[Tracker]', config.id, 'IntersectionObserver no disponible: element-visible omitido');
           return;
         }
         var self = this;
@@ -1508,7 +1686,10 @@ ${intro}
           whenActivated(handlePageView);
         };
 
-        if (document.readyState === 'complete' || (document.readyState !== 'loading' && !self._needsRenderedDom(config.parameters))) {
+        if (
+          document.readyState === 'complete' ||
+          (document.readyState !== 'loading' && !self._needsRenderedDom(config.parameters))
+        ) {
           self._fireInitial(fireInitialOnce);
         } else if (!self._needsRenderedDom(config.parameters)) {
           document.addEventListener('DOMContentLoaded', fireInitialOnce);
@@ -1604,14 +1785,23 @@ ${intro}
        * anotado el valor anterior y la diferencia para \`storagePreviousValue\` y \`storageChangeDelta\`.
        */
       _storageChangePasses: function (sc, e) {
-        var before = this._extractPathFromValue(e.oldValue === null || e.oldValue === undefined ? '' : e.oldValue, sc.path);
-        var after = this._extractPathFromValue(e.newValue === null || e.newValue === undefined ? '' : e.newValue, sc.path);
+        var before = this._extractPathFromValue(
+          e.oldValue === null || e.oldValue === undefined ? '' : e.oldValue,
+          sc.path
+        );
+        var after = this._extractPathFromValue(
+          e.newValue === null || e.newValue === undefined ? '' : e.newValue,
+          sc.path
+        );
         var numbers = before !== '' && after !== '' && !isNaN(Number(before)) && !isNaN(Number(after));
         var delta = numbers ? Number(after) - Number(before) : '';
         if (sc.path && String(before) === String(after)) return false;
         if (sc.direction === 'increase' && !(numbers && delta > 0)) return false;
         if (sc.direction === 'decrease' && !(numbers && delta < 0)) return false;
-        this._lastStorageChange = { previous: typeof before === 'object' ? '' : before, delta: delta === '' ? '' : Math.abs(Math.round(delta * 100) / 100) };
+        this._lastStorageChange = {
+          previous: typeof before === 'object' ? '' : before,
+          delta: delta === '' ? '' : Math.abs(Math.round(delta * 100) / 100),
+        };
         return true;
       },
 
@@ -1664,7 +1854,10 @@ ${intro}
         var hasText = !!config.selectorText;
         var hasHref = !!config.selectorHref;
         if (!hasText && !hasHref) return true;
-        if (hasText && this._normalize(el.textContent || el.innerText || '').indexOf(this._normalize(config.selectorText)) !== -1) {
+        if (
+          hasText &&
+          this._normalize(el.textContent || el.innerText || '').indexOf(this._normalize(config.selectorText)) !== -1
+        ) {
           return true;
         }
         if (hasHref && this._normalize(this._getHref(el)).indexOf(this._normalize(config.selectorHref)) !== -1) {
@@ -1760,7 +1953,15 @@ ${intro}
           reason = 'ambiguous_resolved';
         }
 
-        if (dbg) console.debug('[Tracker]', config.id, 'decision=' + reason, 'candidates=' + candidates.length, 'score=' + topScore, winner);
+        if (dbg)
+          console.debug(
+            '[Tracker]',
+            config.id,
+            'decision=' + reason,
+            'candidates=' + candidates.length,
+            'score=' + topScore,
+            winner
+          );
         return winner;
       },
 
@@ -1829,8 +2030,10 @@ ${intro}
         for (var id in this._events) {
           if (!Object.prototype.hasOwnProperty.call(this._events, id)) continue;
           var config = this._events[id];
-          if (config._isMultiTrigger || (only && config !== only && config._flowOf !== only.id) || (done && done[id])) continue;
-          if (type === 'keydown' && config.keyConfig && config.keyConfig.key && e.key !== config.keyConfig.key) continue;
+          if (config._isMultiTrigger || (only && config !== only && config._flowOf !== only.id) || (done && done[id]))
+            continue;
+          if (type === 'keydown' && config.keyConfig && config.keyConfig.key && e.key !== config.keyConfig.key)
+            continue;
 
           if ((config.trigger === 'form-submit' ? 'submit' : config.trigger) !== type || !config.selector) continue;
           if (done) done[id] = true;
@@ -1862,7 +2065,13 @@ ${intro}
           kept.push(item);
           replayPath = typeof item.path === 'string' ? item.path : null;
           try {
-            this._dispatchInteraction(item.type, item.target, { type: item.type, target: item.target }, only, item.done);
+            this._dispatchInteraction(
+              item.type,
+              item.target,
+              { type: item.type, target: item.target },
+              only,
+              item.done
+            );
           } catch (e) {
             // Un clic que no se puede repetir no frena los dem\xE1s.
           } finally {
@@ -1939,7 +2148,8 @@ ${intro}
       _setupElementVisibility: function (config) {
         if (!config.selector) return;
         if (typeof IntersectionObserver === 'undefined') {
-          if (this._debug) console.warn('[Tracker]', config.id, 'IntersectionObserver no disponible: element-visible omitido');
+          if (this._debug)
+            console.warn('[Tracker]', config.id, 'IntersectionObserver no disponible: element-visible omitido');
           return;
         }
         var self = this;
@@ -2024,7 +2234,8 @@ ${intro}
           // Un page-view con \`spa: true\` asume que corre con \`<body>\` ya
           // existente (el motor arranca despu\xE9s del parseo), as\xED que dispara
           // ya: la navegaci\xF3n inicial es una vista m\xE1s.
-          if (needsDom && document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fireInitialOnce);
+          if (needsDom && document.readyState === 'loading')
+            document.addEventListener('DOMContentLoaded', fireInitialOnce);
           else self._fireInitial(fireInitialOnce);
           self._patchHistoryPushState(handlePageView, config.id);
         } else if (!needsDom) {
@@ -2098,7 +2309,8 @@ ${intro}
         try {
           // Restos que dejaron versiones anteriores.
           var leftover = watched.getItem('setItem');
-          if (leftover && leftover.indexOf('function') === 0 && leftover.indexOf('storageArea') !== -1) watched.removeItem('setItem');
+          if (leftover && leftover.indexOf('function') === 0 && leftover.indexOf('storageArea') !== -1)
+            watched.removeItem('setItem');
         } catch (e) {}
 
         var self = this;
@@ -2111,7 +2323,12 @@ ${intro}
           var area = null;
           var prev = null;
           try {
-            area = this === resolveStorage('localStorage') ? 'localStorage' : this === resolveStorage('sessionStorage') ? 'sessionStorage' : null;
+            area =
+              this === resolveStorage('localStorage')
+                ? 'localStorage'
+                : this === resolveStorage('sessionStorage')
+                  ? 'sessionStorage'
+                  : null;
             if (area && self._storageSetItemPatched[area]) prev = this.getItem(k);
             else area = null;
           } catch (e) {
@@ -2120,7 +2337,9 @@ ${intro}
           var result = original.apply(this, arguments);
           if (area && prev !== String(v)) {
             try {
-              global.dispatchEvent(new StorageEvent('storage', { key: String(k), oldValue: prev, newValue: String(v), storageArea: this }));
+              global.dispatchEvent(
+                new StorageEvent('storage', { key: String(k), oldValue: prev, newValue: String(v), storageArea: this })
+              );
             } catch (e) {}
           }
           return result;
@@ -2268,69 +2487,73 @@ ${intro}
         var originalFetch = global.fetch;
         // Sin fetch nativo no se define uno propio: el sitio puede estar
         // comprobando su ausencia para cargar un polyfill.
-        if (typeof originalFetch === 'function') global.fetch = function () {
-          var args = arguments;
-          var input = args[0];
-          var init = args[1];
-          // \`fetch\` tambi\xE9n recibe un Request o un URL: siempre se compara un texto.
-          var isRequest = !!input && typeof input === 'object' && typeof input.url === 'string';
-          var url = isRequest ? input.url : String(input);
-          var method = String((init && init.method) || (isRequest && input.method) || 'GET');
-          var requestPayload = init && init.body;
+        if (typeof originalFetch === 'function')
+          global.fetch = function () {
+            var args = arguments;
+            var input = args[0];
+            var init = args[1];
+            // \`fetch\` tambi\xE9n recibe un Request o un URL: siempre se compara un texto.
+            var isRequest = !!input && typeof input === 'object' && typeof input.url === 'string';
+            var url = isRequest ? input.url : String(input);
+            var method = String((init && init.method) || (isRequest && input.method) || 'GET');
+            var requestPayload = init && init.body;
 
-          var promise = originalFetch.apply(this, args);
-          promise.then(
-            function (res) {
-              var httpData = {
-                url: url,
-                method: method.toUpperCase(),
-                status: res.status,
-                requestPayload: requestPayload,
-                responseHeaders: {},
-              };
-              try {
-                res.headers.forEach(function (value, name) {
-                  httpData.responseHeaders[name] = value;
-                });
-              } catch (e) {}
-
-              if (self._needsResponseBody(url, method, res.status)) {
-                res
-                  .clone()
-                  .json()
-                  .then(function (json) {
-                    var withBody = {};
-                    for (var k in httpData) withBody[k] = httpData[k];
-                    withBody.responseBody = json;
-                    addToHistory(withBody);
-                    self._checkNetworkMatch('fetch', url, httpData);
-                  })
-                  .catch(function () {
-                    res
-                      .clone()
-                      .text()
-                      .then(function (text) {
-                        var withBody = {};
-                        for (var k in httpData) withBody[k] = httpData[k];
-                        withBody.responseBody = text;
-                        addToHistory(withBody);
-                        self._checkNetworkMatch('fetch', url, httpData);
-                      }, function () {
-                        // Sin cuerpo legible igual se registra la petici\xF3n.
-                        addToHistory(httpData);
-                        self._checkNetworkMatch('fetch', url, httpData);
-                      });
+            var promise = originalFetch.apply(this, args);
+            promise.then(
+              function (res) {
+                var httpData = {
+                  url: url,
+                  method: method.toUpperCase(),
+                  status: res.status,
+                  requestPayload: requestPayload,
+                  responseHeaders: {},
+                };
+                try {
+                  res.headers.forEach(function (value, name) {
+                    httpData.responseHeaders[name] = value;
                   });
-              } else {
-                addToHistory(httpData);
-                self._checkNetworkMatch('fetch', url, httpData);
-              }
-            },
-            function () {}
-          );
+                } catch (e) {}
 
-          return promise;
-        };
+                if (self._needsResponseBody(url, method, res.status)) {
+                  res
+                    .clone()
+                    .json()
+                    .then(function (json) {
+                      var withBody = {};
+                      for (var k in httpData) withBody[k] = httpData[k];
+                      withBody.responseBody = json;
+                      addToHistory(withBody);
+                      self._checkNetworkMatch('fetch', url, httpData);
+                    })
+                    .catch(function () {
+                      res
+                        .clone()
+                        .text()
+                        .then(
+                          function (text) {
+                            var withBody = {};
+                            for (var k in httpData) withBody[k] = httpData[k];
+                            withBody.responseBody = text;
+                            addToHistory(withBody);
+                            self._checkNetworkMatch('fetch', url, httpData);
+                          },
+                          function () {
+                            // Sin cuerpo legible igual se registra la petici\xF3n.
+                            addToHistory(httpData);
+                            self._checkNetworkMatch('fetch', url, httpData);
+                          }
+                        );
+                    });
+                } else {
+                  addToHistory(httpData);
+                  self._checkNetworkMatch('fetch', url, httpData);
+                }
+              },
+              function () {}
+            );
+
+            return promise;
+          };
 
         var originalXHROpen = global.XMLHttpRequest.prototype.open;
         global.XMLHttpRequest.prototype.open = function (method, url) {
@@ -2368,8 +2591,10 @@ ${intro}
             // \`responseText\` solo existe con responseType '' o 'text' (con otro
             // tipo lanza InvalidStateError); con 'json' el cuerpo ya viene en \`response\`.
             var responseType = xhr.responseType || '';
-            if (self._needsResponseBody(url, method, xhr.status) &&
-                (responseType === '' || responseType === 'text' || responseType === 'json')) {
+            if (
+              self._needsResponseBody(url, method, xhr.status) &&
+              (responseType === '' || responseType === 'text' || responseType === 'json')
+            ) {
               var withBody = {};
               for (var k in httpData) withBody[k] = httpData[k];
               if (responseType === 'json') {
@@ -2397,8 +2622,10 @@ ${intro}
       _matchesXhrConfig: function (config, url, method, status, type) {
         var xhrConfig = config.xhrConfig || {};
         if (url.indexOf(xhrConfig.endpoint || '') === -1) return false;
-        if (xhrConfig.method && xhrConfig.method !== 'ANY' && xhrConfig.method !== (method || '').toUpperCase()) return false;
-        if (xhrConfig.statusCodes && xhrConfig.statusCodes.length && !includes(xhrConfig.statusCodes, status)) return false;
+        if (xhrConfig.method && xhrConfig.method !== 'ANY' && xhrConfig.method !== (method || '').toUpperCase())
+          return false;
+        if (xhrConfig.statusCodes && xhrConfig.statusCodes.length && !includes(xhrConfig.statusCodes, status))
+          return false;
         return !type || !xhrConfig.requestType || xhrConfig.requestType === type;
       },
 
@@ -2410,7 +2637,8 @@ ${intro}
         for (var id in this._events) {
           if (!Object.prototype.hasOwnProperty.call(this._events, id)) continue;
           var config = this._events[id];
-          var isTrigger = includes(NETWORK_TRIGGERS, config.trigger) && this._matchesXhrConfig(config, url, method, status);
+          var isTrigger =
+            includes(NETWORK_TRIGGERS, config.trigger) && this._matchesXhrConfig(config, url, method, status);
           if (isTrigger && config.xhrConfig && config.xhrConfig.captureResponse) return true;
 
           var parameters = config.parameters || [];
@@ -2429,7 +2657,8 @@ ${intro}
           var config = this._events[id];
           if (config._isMultiTrigger) continue;
           if (!includes(NETWORK_TRIGGERS, config.trigger)) continue;
-          if (this._matchesXhrConfig(config, url, data.method, data.status, type)) this._handleEvent(config, {}, document.body);
+          if (this._matchesXhrConfig(config, url, data.method, data.status, type))
+            this._handleEvent(config, {}, document.body);
         }
 
         for (var multiId in this._events) {
@@ -2466,8 +2695,15 @@ ${intro}
       _handleEvent: function (config, event, element) {
         try {
           var filters = config.filters;
-          if (filters && filters.pageFilter && filters.pageFilter.enabled && !this._checkPageFilter(filters.pageFilter)) return;
-          if (filters && filters.sectionFilter && filters.sectionFilter.enabled && !this._checkSectionFilter(filters.sectionFilter, element)) return;
+          if (filters && filters.pageFilter && filters.pageFilter.enabled && !this._checkPageFilter(filters.pageFilter))
+            return;
+          if (
+            filters &&
+            filters.sectionFilter &&
+            filters.sectionFilter.enabled &&
+            !this._checkSectionFilter(filters.sectionFilter, element)
+          )
+            return;
 
           if (config._notify) return config._notify(event, element);
 
@@ -2475,7 +2711,8 @@ ${intro}
           var triggerId = config._currentTriggerId;
           this._afterWait(config, element, triggerId, function () {
             if (config._flowOf) return self._advanceFlow(config, event, element, triggerId);
-            if (config.when && !self._conditionsPass(config.when, element, triggerId)) return self._note(config.id, 'when');
+            if (config.when && !self._conditionsPass(config.when, element, triggerId))
+              return self._note(config.id, 'when');
             if (!self._frequencyAllows(config)) return self._note(config.id, 'frequency');
             self._emit(config, event, element, triggerId);
           });
@@ -2507,7 +2744,8 @@ ${intro}
           var afterDeletesEco = filterByTiming(deleteStorageConfigs, 'after');
           if (afterDeletesEco.length > 0) this._deleteStorageOnComplete(afterDeletesEco);
 
-          if (config.emit !== false && this._dispatcher) this._dispatcher.ecommerce(name, extracted.eventData, extracted.ecommerce);
+          if (config.emit !== false && this._dispatcher)
+            this._dispatcher.ecommerce(name, extracted.eventData, extracted.ecommerce);
         } else {
           var payload = this._extractParams(element, parameters, triggerId);
           this._saveStorage(storageConfigs, payload);
@@ -2590,7 +2828,9 @@ ${intro}
 
       _toAmount: function (value) {
         if (typeof value === 'number') return value;
-        var text = String(isEmpty(value) ? '' : value).replace(/[^\\d.,-]/g, '').replace(/[.,]+$/, '');
+        var text = String(isEmpty(value) ? '' : value)
+          .replace(/[^\\d.,-]/g, '')
+          .replace(/[.,]+$/, '');
         var dot = text.lastIndexOf('.');
         var comma = text.lastIndexOf(',');
         var decimal = Math.max(dot, comma);
@@ -2598,8 +2838,11 @@ ${intro}
           // Con los dos signos, el \xFAltimo es el decimal. Con uno solo, agrupa miles si se repite o si
           // deja tres cifras detr\xE1s: \xAB1,250\xBB es mil doscientos cincuenta y \xAB0.125\xBB no.
           var groups = text.split(/[.,]/);
-          var thousands = (dot < 0 || comma < 0) && (groups.length > 2 || (groups[1].length === 3 && !/^-?0?$/.test(groups[0])));
-          text = thousands ? groups.join('') : text.slice(0, decimal).replace(/[.,]/g, '') + '.' + text.slice(decimal + 1);
+          var thousands =
+            (dot < 0 || comma < 0) && (groups.length > 2 || (groups[1].length === 3 && !/^-?0?$/.test(groups[0])));
+          text = thousands
+            ? groups.join('')
+            : text.slice(0, decimal).replace(/[.,]/g, '') + '.' + text.slice(decimal + 1);
         }
         return text === '' ? NaN : Number(text);
       },
@@ -2638,7 +2881,8 @@ ${intro}
         if (c.equals !== undefined && !this._sameText(left, right(c.equals))) return false;
         if (c.notEquals !== undefined && this._sameText(left, right(c.notEquals))) return false;
         if (c.contains !== undefined && text.indexOf(this._normalize(String(right(c.contains)))) === -1) return false;
-        if (c.notContains !== undefined && text.indexOf(this._normalize(String(right(c.notContains)))) !== -1) return false;
+        if (c.notContains !== undefined && text.indexOf(this._normalize(String(right(c.notContains)))) !== -1)
+          return false;
         if (c.matches !== undefined) {
           try {
             if (!new RegExp(c.matches, 'i').test(String(isEmpty(left) ? '' : left))) return false;
@@ -2657,7 +2901,8 @@ ${intro}
         if (c.lessThan !== undefined && !(amount < this._toAmount(right(c.lessThan)))) return false;
         if (c.atLeast !== undefined && !(amount >= this._toAmount(right(c.atLeast)))) return false;
         if (c.atMost !== undefined && !(amount <= this._toAmount(right(c.atMost)))) return false;
-        if (c.near !== undefined && !(Math.abs(amount - this._toAmount(right(c.near))) <= (Number(c.tolerance) || 0))) return false;
+        if (c.near !== undefined && !(Math.abs(amount - this._toAmount(right(c.near))) <= (Number(c.tolerance) || 0)))
+          return false;
         return true;
       },
 
@@ -2667,7 +2912,9 @@ ${intro}
 
       _memoryStore: function (scope) {
         try {
-          var store = JSON.parse(storageGet(scope === 'session' ? 'sessionStorage' : 'localStorage', OWN_KEY_PREFIX + 'memory') || '{}');
+          var store = JSON.parse(
+            storageGet(scope === 'session' ? 'sessionStorage' : 'localStorage', OWN_KEY_PREFIX + 'memory') || '{}'
+          );
           return store && typeof store === 'object' ? store : {};
         } catch (err) {
           return {};
@@ -2736,7 +2983,8 @@ ${intro}
           var item = items[i];
           if (!item || !item.as) continue;
           var value;
-          if (item.increment !== undefined) value = (Number(this._memoryGet(item.as)) || 0) + (Number(item.increment) || 0);
+          if (item.increment !== undefined)
+            value = (Number(this._memoryGet(item.as)) || 0) + (Number(item.increment) || 0);
           else value = this._resolve(item, element, triggerId);
           this._memorySet(item.as, value, item.scope || defaultScope, item.expiresMs);
         }
@@ -2765,8 +3013,10 @@ ${intro}
         var items = cleanup.removeStorage || [];
         for (var j = 0; j < items.length; j++) {
           if (!items[j] || !items[j].key) continue;
-          if (items[j].storageType === 'cookie') setCookie(items[j].key + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/');
-          else storageRemove(items[j].storageType === 'sessionStorage' ? 'sessionStorage' : 'localStorage', items[j].key);
+          if (items[j].storageType === 'cookie')
+            setCookie(items[j].key + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/');
+          else
+            storageRemove(items[j].storageType === 'sessionStorage' ? 'sessionStorage' : 'localStorage', items[j].key);
         }
       },
 
@@ -2780,7 +3030,9 @@ ${intro}
         var per = config.frequency.per || 'page';
         if (per === 'page') return this._frequency[config.id] || 0;
         try {
-          var store = JSON.parse(storageGet(per === 'session' ? 'sessionStorage' : 'localStorage', this._frequencyKey(config)) || '{}');
+          var store = JSON.parse(
+            storageGet(per === 'session' ? 'sessionStorage' : 'localStorage', this._frequencyKey(config)) || '{}'
+          );
           return Number(store[config.id]) || 0;
         } catch (err) {
           return 0;
@@ -2954,7 +3206,8 @@ ${intro}
               self._withRun(run, function () {
                 if (otherwise.name && self._dispatcher) {
                   var payload = {};
-                  if (otherwise.parameters) payload = self._extractParams(document.body, otherwise.parameters, undefined);
+                  if (otherwise.parameters)
+                    payload = self._extractParams(document.body, otherwise.parameters, undefined);
                   else {
                     for (var key in run.m) {
                       if (Object.prototype.hasOwnProperty.call(run.m, key)) payload[key] = run.m[key];
@@ -3064,8 +3317,13 @@ ${intro}
       _extractSingleParam: function (element, param, triggerId) {
         var value = this._extractSourceValue(element, param, triggerId);
         var alternatives = param.fallbacks;
-        for (var i = 0; alternatives && i < alternatives.length && (value === '' || value === null || value === undefined); i++) {
-          if (alternatives[i] && alternatives[i].source) value = this._extractSourceValue(element, alternatives[i], triggerId);
+        for (
+          var i = 0;
+          alternatives && i < alternatives.length && (value === '' || value === null || value === undefined);
+          i++
+        ) {
+          if (alternatives[i] && alternatives[i].source)
+            value = this._extractSourceValue(element, alternatives[i], triggerId);
         }
         if (param.transform) value = this._transform(value, param.transform);
         if (isEmpty(value) && param.default !== undefined) value = param.default;
@@ -3087,12 +3345,16 @@ ${intro}
               var found = new RegExp(step.extract, 'i').exec(text);
               value = found ? found[step.group === undefined ? (found.length > 1 ? 1 : 0) : step.group] || '' : '';
             } else if (step.replace !== undefined) {
-              value = text.replace(new RegExp(step.replace.pattern, 'gi'), step.replace.with === undefined ? '' : String(step.replace.with));
+              value = text.replace(
+                new RegExp(step.replace.pattern, 'gi'),
+                step.replace.with === undefined ? '' : String(step.replace.with)
+              );
             } else if (step.map !== undefined) {
               var key = this._normalize(text);
               var mapped;
               for (var name in step.map) {
-                if (Object.prototype.hasOwnProperty.call(step.map, name) && this._normalize(name) === key) mapped = step.map[name];
+                if (Object.prototype.hasOwnProperty.call(step.map, name) && this._normalize(name) === key)
+                  mapped = step.map[name];
               }
               value = mapped !== undefined ? mapped : step.otherwise !== undefined ? step.otherwise : value;
             } else if (step.split !== undefined) {
@@ -3146,7 +3408,17 @@ ${intro}
 
         // El dato puede estar en otro elemento: uno cualquiera de la p\xE1gina (\`targetSelector\`)
         // o uno dentro del contenedor del elemento (\`childSelector\`).
-        if ((param.targetSelector || param.childSelector) && (source === 'innerText' || source === 'value' || source === 'data-attribute' || source === 'href' || source === 'src' || source === 'attribute' || source === 'selectedText' || source === 'checked')) {
+        if (
+          (param.targetSelector || param.childSelector) &&
+          (source === 'innerText' ||
+            source === 'value' ||
+            source === 'data-attribute' ||
+            source === 'href' ||
+            source === 'src' ||
+            source === 'attribute' ||
+            source === 'selectedText' ||
+            source === 'checked')
+        ) {
           var found = null;
           try {
             if (param.targetSelector) found = document.querySelector(param.targetSelector);
@@ -3204,7 +3476,10 @@ ${intro}
           }
           value = this._extractPathFromValue(raw3, paramPath);
         } else if (source === 'index') {
-          var siblings = element && element.parentElement && element.parentElement.children ? Array.prototype.slice.call(element.parentElement.children) : [];
+          var siblings =
+            element && element.parentElement && element.parentElement.children
+              ? Array.prototype.slice.call(element.parentElement.children)
+              : [];
           value = siblings.indexOf(element);
         } else if (source === 'parent' || source === 'grandparent' || source === 'ancestor') {
           var target = element;
@@ -3230,9 +3505,11 @@ ${intro}
             break;
           }
         } else if (source === 'pathSegment') {
-          var segments = currentPath().split('/').filter(function (part) {
-            return part !== '';
-          });
+          var segments = currentPath()
+            .split('/')
+            .filter(function (part) {
+              return part !== '';
+            });
           var position = parseInt(paramValue, 10) || 0;
           value = segments[position < 0 ? segments.length + position : position] || '';
         } else if (source === 'storageChangeDelta') {
@@ -3280,12 +3557,14 @@ ${intro}
           for (var w = 0; w < steps.length && node !== null && node !== undefined; w++) {
             node = typeof node === 'function' ? undefined : node[steps[w]];
           }
-          value = node === null || node === undefined || typeof node === 'object' || typeof node === 'function' ? '' : node;
+          value =
+            node === null || node === undefined || typeof node === 'object' || typeof node === 'function' ? '' : node;
         } else if (source === 'dataLayer') {
           var layer = global.dataLayer;
           for (var d = layer && layer.length ? layer.length - 1 : -1; d >= 0; d--) {
             var entry = layer[d];
-            if (!entry || typeof entry !== 'object' || (param.dataLayerEvent && entry.event !== param.dataLayerEvent)) continue;
+            if (!entry || typeof entry !== 'object' || (param.dataLayerEvent && entry.event !== param.dataLayerEvent))
+              continue;
             var inLayer = this._extractPathFromValue(entry, paramValue);
             if (!isEmpty(inLayer) && typeof inLayer !== 'object') {
               value = inLayer;
@@ -3551,8 +3830,13 @@ ${intro}
     // intercepci\xF3n de red est\xE1n realmente en pie.
     try {
       console.log(
-        '[tracking-sdk] activado v' + global.__trackingSdkVersion +
-          ' (readyState=' + document.readyState + ', body=' + (document.body ? 'si' : 'no') + ')'
+        '[tracking-sdk] activado v' +
+          global.__trackingSdkVersion +
+          ' (readyState=' +
+          document.readyState +
+          ', body=' +
+          (document.body ? 'si' : 'no') +
+          ')'
       );
     } catch (e) {}
 
@@ -3585,7 +3869,9 @@ ${intro}
       if (!nativeFetch || !isGtmPreview()) return;
       nativeFetch
         .call(global, NEWS_URL, { credentials: 'omit', referrerPolicy: 'no-referrer' })
-        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (res) {
+          return res.ok ? res.json() : null;
+        })
         .then(function (list) {
           var current = global.__trackingSdkVersion;
           var newest = null;
@@ -3600,9 +3886,16 @@ ${intro}
           if (!newest) return;
           console.info(
             '%s',
-            '[tracking-sdk] v' + current + ': hay una versi\xF3n nueva, la ' + newest.version + '.\\n' +
-              (reason ? 'Recomendada: ' : 'Opcional: ') + String((reason || newest).note).slice(0, 200) + '\\n' +
-              'C\xF3mo actualizar: ' + NEWS_GUIDE
+            '[tracking-sdk] v' +
+              current +
+              ': hay una versi\xF3n nueva, la ' +
+              newest.version +
+              '.\\n' +
+              (reason ? 'Recomendada: ' : 'Opcional: ') +
+              String((reason || newest).note).slice(0, 200) +
+              '\\n' +
+              'C\xF3mo actualizar: ' +
+              NEWS_GUIDE
           );
         })
         .catch(function () {});

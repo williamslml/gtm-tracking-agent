@@ -27,9 +27,7 @@ const DATA_LAYER_VARIABLE = {
 
 function fakeClient(overrides: Record<string, unknown> = {}) {
   return {
-    createVariable: vi
-      .fn()
-      .mockResolvedValue({ variableId: 'var-1', name: 'DataLayer - section', type: 'v' }),
+    createVariable: vi.fn().mockResolvedValue({ variableId: 'var-1', name: 'DataLayer - section', type: 'v' }),
     ...overrides,
   };
 }
@@ -41,7 +39,11 @@ beforeEach(() => {
 
 describe('gtm_create_variable', () => {
   it('revisa el código de una variable de JavaScript personalizado', async () => {
-    const variable = { name: 'JS', type: 'jsm' as const, parameter: [{ type: 'template' as const, key: 'javascript', value: 'function(){ return eval(x); }' }] };
+    const variable = {
+      name: 'JS',
+      type: 'jsm' as const,
+      parameter: [{ type: 'template' as const, key: 'javascript', value: 'function(){ return eval(x); }' }],
+    };
     await expect(gtm_create_variable('demo', 'ws1', variable)).rejects.toThrow(/JavaScript personalizado rechazado/);
   });
 

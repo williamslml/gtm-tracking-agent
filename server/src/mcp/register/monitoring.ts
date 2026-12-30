@@ -13,9 +13,12 @@ import { AppError } from '../../lib/errors.js';
 import { aliasParam, pageParams, paginate, type Registrar, type ToolContext } from '../tool.js';
 
 const eventParam = z.string().trim().min(1).max(100);
-const daysParam = z.union([z.literal(7), z.literal(14), z.literal(28)]).describe('Días del período: 7 (por defecto), 14 o 28.');
+const daysParam = z
+  .union([z.literal(7), z.literal(14), z.literal(28)])
+  .describe('Días del período: 7 (por defecto), 14 o 28.');
 
-const NOTHING_WATCHED = 'No hay eventos elegidos en monitoring.md. La persona elige cuáles vigilar y se agregan con gtm_set_monitored_events.';
+const NOTHING_WATCHED =
+  'No hay eventos elegidos en monitoring.md. La persona elige cuáles vigilar y se agregan con gtm_set_monitored_events.';
 
 /** Resumen de todas las propiedades. Lo que no se pudo revisar se dice, no se omite. */
 async function monitorAll(days: MonitorPeriod | undefined, { operation }: ToolContext) {
@@ -38,11 +41,27 @@ async function monitorAll(days: MonitorPeriod | undefined, { operation }: ToolCo
       }
       const { rows } = await readPropertyCatalog(property);
       const { events, ...report } = await monitorProperty(link, rows, { days, only });
-      const attention = events.filter((event) => event.health === 'failed' || event.health === 'degraded' || event.count === 0 || event.earlySignal !== null || event.anomalousRise);
-      reviewed.push({ ...report, notInGa4: report.notInGa4.length, totalEvents: events.length, needAttention: attention.length + report.notPublished.length + report.paused.length, attention: attention.slice(0, 10) });
+      const attention = events.filter(
+        (event) =>
+          event.health === 'failed' ||
+          event.health === 'degraded' ||
+          event.count === 0 ||
+          event.earlySignal !== null ||
+          event.anomalousRise
+      );
+      reviewed.push({
+        ...report,
+        notInGa4: report.notInGa4.length,
+        totalEvents: events.length,
+        needAttention: attention.length + report.notPublished.length + report.paused.length,
+        attention: attention.slice(0, 10),
+      });
     } catch (error) {
       operation.signal?.throwIfAborted();
-      notReviewed.push({ propertyAlias: property.alias, reason: error instanceof AppError ? error.message : 'Ocurrió un error inesperado.' });
+      notReviewed.push({
+        propertyAlias: property.alias,
+        reason: error instanceof AppError ? error.message : 'Ocurrió un error inesperado.',
+      });
     }
   }
   return { reviewed: reviewed.sort((a, b) => b.needAttention - a.needAttention), notReviewed };
@@ -58,14 +77,23 @@ export function registerMonitoringTools(tool: Registrar): void {
     title: 'Auditar un contenedor',
     description:
       'Audita lo publicado y, aparte, los cambios del workspace: duplicados, referencias rotas, SDK, HTML personalizado, datos personales, consentimiento, nombres, elementos sin uso y eventos que no llegan. scope monitored muestra solo lo que afecta a los eventos elegidos en monitoring.md; all, todo el contenedor. No modifica nada. notReviewed dice lo que no se pudo revisar: nunca lo presentes como correcto. checkSite false omite la visita al sitio. saveReport guarda además el informe en .md.',
-    input: { propertyAlias: aliasParam, scope: z.enum(['monitored', 'all']), checkSite: z.boolean().optional(), saveReport: z.boolean().optional(), ...pageParams },
+    input: {
+      propertyAlias: aliasParam,
+      scope: z.enum(['monitored', 'all']),
+      checkSite: z.boolean().optional(),
+      saveReport: z.boolean().optional(),
+      ...pageParams,
+    },
     access: 'read',
     run: async ({ propertyAlias, scope, checkSite, saveReport, ...page }, { operation }) => {
       const report = await auditProperty(propertyAlias, { scope, checkSite }, operation);
       return {
         ...report,
         published: report.published && { ...report.published, findings: paginate(report.published.findings, page) },
-        workspace: report.workspace && { ...report.workspace, newFindings: paginate(report.workspace.newFindings, page) },
+        workspace: report.workspace && {
+          ...report.workspace,
+          newFindings: paginate(report.workspace.newFindings, page),
+        },
         file: saveReport ? await exportAudit(report) : null,
       };
     },
@@ -101,11 +129,15 @@ export function registerMonitoringTools(tool: Registrar): void {
 
   tool('gtm_link_ga4', {
     title: 'Vincular GA4',
-    description: 'Vincula una propiedad con su propiedad de GA4 para comparar lo publicado con lo que llega. Elige ga4PropertyId de gtm_list_accounts. Devuelve los ID de medición que usa el contenedor publicado, para confirmar que coincidan. Con additional suma otra GA4 a la que ese contenedor también envía: solo la usa el análisis del cliente, y la principal sigue siendo la que se vigila.',
+    description:
+      'Vincula una propiedad con su propiedad de GA4 para comparar lo publicado con lo que llega. Elige ga4PropertyId de gtm_list_accounts. Devuelve los ID de medición que usa el contenedor publicado, para confirmar que coincidan. Con additional suma otra GA4 a la que ese contenedor también envía: solo la usa el análisis del cliente, y la principal sigue siendo la que se vigila.',
     input: {
       propertyAlias: aliasParam,
       ga4PropertyId: z.string().regex(/^\d{5,15}$/, 'Usa el número de la propiedad de GA4.'),
-      measurementId: z.string().regex(/^G-[A-Z0-9]{4,15}$/, 'El ID de medición tiene la forma G-XXXXXXXXXX.').optional(),
+      measurementId: z
+        .string()
+        .regex(/^G-[A-Z0-9]{4,15}$/, 'El ID de medición tiene la forma G-XXXXXXXXXX.')
+        .optional(),
       additional: z.boolean().optional(),
     },
     access: 'local',
@@ -115,16 +147,33 @@ export function registerMonitoringTools(tool: Registrar): void {
       const published = await publishedMeasurementIds(property);
       const warnings =
         measurementId && published.length > 0 && !published.includes(measurementId)
-          ? [`El contenedor publicado envía a ${published.join(', ')}, no a ${measurementId}. Confirma con la persona que sea la propiedad de GA4 correcta.`]
+          ? [
+              `El contenedor publicado envía a ${published.join(', ')}, no a ${measurementId}. Confirma con la persona que sea la propiedad de GA4 correcta.`,
+            ]
           : [];
-      return { propertyAlias, ga4PropertyId: property.ga4PropertyId, measurementId: property.measurementId, timezone: property.timezone, otherGa4: property.otherGa4, publishedMeasurementIds: published, warnings };
+      return {
+        propertyAlias,
+        ga4PropertyId: property.ga4PropertyId,
+        measurementId: property.measurementId,
+        timezone: property.timezone,
+        otherGa4: property.otherGa4,
+        publishedMeasurementIds: published,
+        warnings,
+      };
     },
   });
 
   tool('gtm_unlink_ga4', {
     title: 'Desvincular GA4',
-    description: 'Quita el vínculo con GA4 en el plugin. Sin ga4PropertyId quita todos; con uno, solo ese. En Google no cambia nada.',
-    input: { propertyAlias: aliasParam, ga4PropertyId: z.string().regex(/^\d{5,15}$/).optional() },
+    description:
+      'Quita el vínculo con GA4 en el plugin. Sin ga4PropertyId quita todos; con uno, solo ese. En Google no cambia nada.',
+    input: {
+      propertyAlias: aliasParam,
+      ga4PropertyId: z
+        .string()
+        .regex(/^\d{5,15}$/)
+        .optional(),
+    },
     access: 'local',
     destructive: true,
     idempotent: true,
@@ -140,21 +189,38 @@ export function registerMonitoringTools(tool: Registrar): void {
       'Agrega o quita eventos de monitoring.md, la lista que revisa gtm_monitor_events, y la devuelve completa. Sin cambios, solo la muestra. Los elige la persona: no agregues todo el catálogo por tu cuenta. notInGa4 son los que GA4 no puede confirmar.',
     input: {
       propertyAlias: aliasParam,
-      add: z.array(z.object({ eventName: eventParam, reason: z.string().trim().min(1).max(300).optional().describe('Por qué importa.') })).max(50).default([]),
+      add: z
+        .array(
+          z.object({
+            eventName: eventParam,
+            reason: z.string().trim().min(1).max(300).optional().describe('Por qué importa.'),
+          })
+        )
+        .max(50)
+        .default([]),
       remove: z.array(eventParam).max(50).default([]),
     },
     access: 'local',
     idempotent: true,
     run: async ({ propertyAlias, add, remove }) => {
       const property = await getProperty(propertyAlias);
-      if (add.length === 0 && remove.length === 0) return { propertyAlias, events: readWatchlist(property), notInGa4: [] };
+      if (add.length === 0 && remove.length === 0)
+        return { propertyAlias, events: readWatchlist(property), notInGa4: [] };
       const { rows } = add.length > 0 ? await readPropertyCatalog(property) : { rows: [] };
-      const missing = add.filter(({ eventName }) => !rows.some((row) => row.eventName === eventName)).map(({ eventName }) => `«${eventName}»`);
-      if (missing.length > 0) throw new AppError('VALIDATION_ERROR', `No están publicados: ${missing.join(', ')}. Revisa los nombres en el catálogo.`);
+      const missing = add
+        .filter(({ eventName }) => !rows.some((row) => row.eventName === eventName))
+        .map(({ eventName }) => `«${eventName}»`);
+      if (missing.length > 0)
+        throw new AppError(
+          'VALIDATION_ERROR',
+          `No están publicados: ${missing.join(', ')}. Revisa los nombres en el catálogo.`
+        );
       return {
         propertyAlias,
         events: changeWatchlist(property, add, remove),
-        notInGa4: add.map(({ eventName }) => eventName).filter((name) => !rows.some((row) => row.eventName === name && row.expectedInGa4)),
+        notInGa4: add
+          .map(({ eventName }) => eventName)
+          .filter((name) => !rows.some((row) => row.eventName === name && row.expectedInGa4)),
       };
     },
   });
@@ -185,7 +251,10 @@ export function registerMonitoringTools(tool: Registrar): void {
     run: async ({ propertyAlias, eventName, days }) => {
       const link = await requireGa4Link(propertyAlias);
       const trend = await eventTrend(link, eventName, { days });
-      return { ...trend, ...(await readEventBreakdown(link, eventName, addDays(trend.dataUntil, -(days ?? 7) + 1), trend.dataUntil)) };
+      return {
+        ...trend,
+        ...(await readEventBreakdown(link, eventName, addDays(trend.dataUntil, -(days ?? 7) + 1), trend.dataUntil)),
+      };
     },
   });
 }

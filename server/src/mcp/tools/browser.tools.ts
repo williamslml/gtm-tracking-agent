@@ -13,12 +13,7 @@ import {
   takeSessionScreenshot,
   type FindElementResult,
 } from '../../browser/runner.js';
-import type {
-  BrowserRunQaSuiteConfig,
-  DataLayerEvent,
-  Interaction,
-  QASuiteResult,
-} from '../../browser/types.js';
+import type { BrowserRunQaSuiteConfig, DataLayerEvent, Interaction, QASuiteResult } from '../../browser/types.js';
 
 export async function browser_run_qa_suite(config: BrowserRunQaSuiteConfig): Promise<QASuiteResult[]> {
   return runQaSuite(config);
@@ -35,7 +30,13 @@ export async function browser_preview_event_config(
   expectedEvent: string,
   simulate?: SimulationRule[]
 ): Promise<QASuiteResult> {
-  return runEventConfigPreview({ baseUrl, eventConfig, interactions, expectedEvent, ...(simulate ? { simulate } : {}) });
+  return runEventConfigPreview({
+    baseUrl,
+    eventConfig,
+    interactions,
+    expectedEvent,
+    ...(simulate ? { simulate } : {}),
+  });
 }
 
 export async function browser_find_element(

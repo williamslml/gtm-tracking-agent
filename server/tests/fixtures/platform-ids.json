@@ -159,17 +159,6 @@
     "TEST00TE02ST3TESTTES",
     "TES00TTE00STT0002E4S"
   ],
-  "clarity": [
-    "t0estt01es",
-    "te0s0tt2es",
-    "tes03ttest",
-    "tes04ttest",
-    "tes0tt0es5",
-    "te0s0tt06e"
-  ],
-  "linkedin": [
-    "9000001",
-    "900002",
-    "900003"
-  ]
+  "clarity": ["t0estt01es", "te0s0tt2es", "tes03ttest", "tes04ttest", "tes0tt0es5", "te0s0tt06e"],
+  "linkedin": ["9000001", "900002", "900003"]
 }

@@ -33,7 +33,9 @@ export function createConnections(authorize: Authorize = auth, call: StapeCall =
     const waiting = open.get(server);
     open.delete(server);
     waiting?.receiver.close();
-    waiting?.abandon(new AppError('VALIDATION_ERROR', 'Se canceló la autorización en curso. Vuelve a conectar cuando quieras.'));
+    waiting?.abandon(
+      new AppError('VALIDATION_ERROR', 'Se canceló la autorización en curso. Vuelve a conectar cuando quieras.')
+    );
   }
 
   async function begin(server: StapeServer): Promise<ConnectionAttempt> {
@@ -75,7 +77,8 @@ export function createConnections(authorize: Authorize = auth, call: StapeCall =
       }
       await authorize(provider, { serverUrl: stapeServerUrl(server) });
       const url = provider.authorizationUrl;
-      if (!url || url.protocol !== 'https:') throw new AppError('EXTERNAL_SERVICE_ERROR', 'Stape no indicó cómo autorizar la conexión.');
+      if (!url || url.protocol !== 'https:')
+        throw new AppError('EXTERNAL_SERVICE_ERROR', 'Stape no indicó cómo autorizar la conexión.');
       return { authorizationUrl: url.href, completed };
     } catch (error) {
       receiver.close();
@@ -88,11 +91,15 @@ export function createConnections(authorize: Authorize = auth, call: StapeCall =
   async function finish(server: StapeServer, redirectUrl: string, state: string, code: string): Promise<string> {
     const provider = new StoredOAuthProvider(server, redirectUrl, state);
     const result = await authorize(provider, { serverUrl: stapeServerUrl(server), authorizationCode: code });
-    if (result !== 'AUTHORIZED') throw new AppError('EXTERNAL_SERVICE_ERROR', 'No se completó la autorización con Stape.');
+    if (result !== 'AUTHORIZED')
+      throw new AppError('EXTERNAL_SERVICE_ERROR', 'No se completó la autorización con Stape.');
     try {
       const email = await authorizedEmail(server);
       if (!email) {
-        throw new AppError(server === 'gtm' ? 'GTM_PERMISSION_DENIED' : 'GA4_PERMISSION_DENIED', 'No se pudo comprobar con qué cuenta de Google autorizaste. Vuelve a conectar.');
+        throw new AppError(
+          server === 'gtm' ? 'GTM_PERMISSION_DENIED' : 'GA4_PERMISSION_DENIED',
+          'No se pudo comprobar con qué cuenta de Google autorizaste. Vuelve a conectar.'
+        );
       }
       await updateRecord((record) => {
         record[server] = { ...record[server], email };
@@ -123,7 +130,11 @@ export function createConnections(authorize: Authorize = auth, call: StapeCall =
     }
     const of = (server: StapeServer) => {
       const credentials = record[server];
-      const state: ConnectionState = credentials?.needsReconnect ? 'reconnect' : credentials?.tokens && credentials.email ? 'connected' : 'disconnected';
+      const state: ConnectionState = credentials?.needsReconnect
+        ? 'reconnect'
+        : credentials?.tokens && credentials.email
+          ? 'connected'
+          : 'disconnected';
       return { state, email: credentials?.email ?? null };
     };
     return { gtm: of('gtm'), ga4: of('ga4') };
@@ -142,7 +153,10 @@ export function createConnections(authorize: Authorize = auth, call: StapeCall =
     if (gtm.state !== 'connected' || !gtm.email) throw reconnectError('gtm');
     if (ga4.state !== 'connected' || !ga4.email) throw reconnectError('ga4');
     if (!sameAccount(gtm.email, ga4.email)) {
-      throw new AppError('VALIDATION_ERROR', `Tag Manager usa ${gtm.email} y Analytics usa ${ga4.email}. Conecta los dos con la misma cuenta de Google para continuar.`);
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Tag Manager usa ${gtm.email} y Analytics usa ${ga4.email}. Conecta los dos con la misma cuenta de Google para continuar.`
+      );
     }
   }
 

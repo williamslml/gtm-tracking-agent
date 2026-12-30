@@ -11,7 +11,8 @@ const contentOf = (container: FakeContainer) => {
   const { tag, trigger, variable } = container.workspace();
   return { tag, trigger, variable };
 };
-export const fingerprintOf = (container: FakeContainer, tagId: string) => testedFingerprint(contentOf(container), tagId)!;
+export const fingerprintOf = (container: FakeContainer, tagId: string) =>
+  testedFingerprint(contentOf(container), tagId)!;
 
 export const ga4Event = (name: string, parameters: Record<string, string> = {}): Tag => ({
   name: `GA4 ${name}`,
@@ -40,10 +41,22 @@ export const ga4Event = (name: string, parameters: Record<string, string> = {}):
 export const customEvent = (name: string) => ({
   name: `Evento ${name}`,
   type: 'customEvent',
-  customEventFilter: [{ type: 'equals', parameter: [{ type: 'template', key: 'arg0', value: '{{_event}}' }, { type: 'template', key: 'arg1', value: name }] }],
+  customEventFilter: [
+    {
+      type: 'equals',
+      parameter: [
+        { type: 'template', key: 'arg0', value: '{{_event}}' },
+        { type: 'template', key: 'arg1', value: name },
+      ],
+    },
+  ],
 });
 
-export const constant = (name: string, value: string): Variable => ({ name, type: 'c', parameter: [{ type: 'template', key: 'value', value }] });
+export const constant = (name: string, value: string): Variable => ({
+  name,
+  type: 'c',
+  parameter: [{ type: 'template', key: 'value', value }],
+});
 
 export const specFor = (eventName: string): QASpec => ({
   baseUrl: 'https://sitio.test/',
@@ -60,7 +73,14 @@ export async function passQa(container: FakeContainer, tagId: string, eventName 
 }
 
 export const registerItem = async (container: FakeContainer, tagId: string, eventName = 'evento') =>
-  (await registerPendingItem(ALIAS, container.workspace().workspaceId, { entityType: 'tag', entityId: tagId, entityName: eventName }, specFor(eventName))).id;
+  (
+    await registerPendingItem(
+      ALIAS,
+      container.workspace().workspaceId,
+      { entityType: 'tag', entityId: tagId, entityName: eventName },
+      specFor(eventName)
+    )
+  ).id;
 
 /** Tag gestionado con su trigger. `qa`: si ya pasó la prueba. */
 export async function addEvent(
@@ -69,7 +89,11 @@ export async function addEvent(
   options: { qa?: boolean; parameters?: Record<string, string>; tag?: Partial<Tag> } = {}
 ): Promise<{ tagId: string; triggerId: string; itemId: string }> {
   const trigger = container.addTrigger(customEvent(name));
-  const tag = container.addTag({ ...ga4Event(name, options.parameters), firingTriggerId: [trigger.triggerId!], ...options.tag });
+  const tag = container.addTag({
+    ...ga4Event(name, options.parameters),
+    firingTriggerId: [trigger.triggerId!],
+    ...options.tag,
+  });
   const tagId = tag.tagId!;
   await recordAgentEntity(ALIAS, 'tag', tagId);
   await recordAgentEntity(ALIAS, 'trigger', trigger.triggerId!);

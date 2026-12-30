@@ -78,7 +78,8 @@ export const xAdsProvider: TrackingProvider = {
   validate(hit) {
     const problems: string[] = [];
     // La carga de la librería no lleva ninguno de los dos.
-    if (hit.event && !hit.accountId) problems.push('El hit de X Ads trae `p_id` (evento de página) pero no el Pixel ID (`txn_id`)');
+    if (hit.event && !hit.accountId)
+      problems.push('El hit de X Ads trae `p_id` (evento de página) pero no el Pixel ID (`txn_id`)');
     if (hit.bodyReadable && !hit.event) problems.push('El hit de X Ads no trae `p_id` (página/evento)');
     return problems;
   },

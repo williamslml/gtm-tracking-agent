@@ -27,7 +27,11 @@ const PATTERNS: ReadonlyArray<[string, RegExp]> = [
 /** Valores literales de un tag; las referencias a variables (`{{…}}`) no son un ID. */
 function textsOf(parameters: tagmanager_v2.Schema$Parameter[] | undefined): string[] {
   return (parameters ?? []).flatMap((parameter) => [
-    ...(parameter.value && !parameter.value.includes('{{') ? [parameter.value] : parameter.value ? [parameter.value.replace(/\{\{[^}]*\}\}/g, '')] : []),
+    ...(parameter.value && !parameter.value.includes('{{')
+      ? [parameter.value]
+      : parameter.value
+        ? [parameter.value.replace(/\{\{[^}]*\}\}/g, '')]
+        : []),
     ...textsOf(parameter.list),
     ...textsOf(parameter.map),
   ]);
@@ -45,25 +49,41 @@ const NATIVE_ACCOUNT: Partial<Record<string, { platform: string; field: string; 
 };
 
 /** Plataforma de un tag `cvt_…`, por la plantilla de la galería que usa. */
-export function platformOfTemplate(type: string, templates: readonly tagmanager_v2.Schema$CustomTemplate[]): string | null {
+export function platformOfTemplate(
+  type: string,
+  templates: readonly tagmanager_v2.Schema$CustomTemplate[]
+): string | null {
   const reference = templates.find(
-    (item) => type === `cvt_${item.galleryReference?.galleryTemplateId}` || (item.templateId && type.endsWith(`_${item.templateId}`))
+    (item) =>
+      type === `cvt_${item.galleryReference?.galleryTemplateId}` ||
+      (item.templateId && type.endsWith(`_${item.templateId}`))
   )?.galleryReference;
   const isSame = (other: GalleryRef | undefined) =>
-    other !== undefined && other.owner.toLowerCase() === reference?.owner?.toLowerCase() && other.repository.toLowerCase() === reference?.repository?.toLowerCase();
-  return PLATFORM_CATALOG.find((spec) => isSame(galleryRefFor(spec, 'base')) || isSame(galleryRefFor(spec, 'event')))?.id ?? null;
+    other !== undefined &&
+    other.owner.toLowerCase() === reference?.owner?.toLowerCase() &&
+    other.repository.toLowerCase() === reference?.repository?.toLowerCase();
+  return (
+    PLATFORM_CATALOG.find((spec) => isSame(galleryRefFor(spec, 'base')) || isSame(galleryRefFor(spec, 'event')))?.id ??
+    null
+  );
 }
 
 /** ID que un tag nativo de Bing o de una plantilla guarda en su propio campo. */
-export function accountField(tag: tagmanager_v2.Schema$Tag, templates: readonly tagmanager_v2.Schema$CustomTemplate[]): [string, string] | null {
+export function accountField(
+  tag: tagmanager_v2.Schema$Tag,
+  templates: readonly tagmanager_v2.Schema$CustomTemplate[]
+): [string, string] | null {
   const native = NATIVE_ACCOUNT[tag.type ?? ''];
   if (native) {
     const id = tag.parameter?.find((item) => item.key === native.field)?.value?.trim() ?? '';
     return /^\d+$/.test(id) ? [native.platform, `${native.prefix}${id}`] : null;
   }
-  const platform = tag.type === 'baut' ? 'bing' : tag.type?.startsWith('cvt_') ? platformOfTemplate(tag.type, templates) : null;
+  const platform =
+    tag.type === 'baut' ? 'bing' : tag.type?.startsWith('cvt_') ? platformOfTemplate(tag.type, templates) : null;
   if (!platform) return null;
-  const id = tag.parameter?.find((item) => (platform === 'bing' ? item.key === 'tagId' : ACCOUNT_FIELD.test(item.key ?? '')))?.value?.trim();
+  const id = tag.parameter
+    ?.find((item) => (platform === 'bing' ? item.key === 'tagId' : ACCOUNT_FIELD.test(item.key ?? '')))
+    ?.value?.trim();
   return id && !id.includes('{{') ? [platform, id] : null;
 }
 

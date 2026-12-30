@@ -16,11 +16,13 @@ import { localServer, REAL_BROWSER_TIMEOUT_MS, sharedBrowser, type LocalServer }
 
 vi.setConfig({ testTimeout: REAL_BROWSER_TIMEOUT_MS * 3, hookTimeout: REAL_BROWSER_TIMEOUT_MS });
 
-const page = (body: string) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>@media (max-width: 500px) { .wide { display: none } } @media (min-width: 501px) { .narrow { display: none } }</style></head><body>${body}</body></html>`;
+const page = (body: string) =>
+  `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>@media (max-width: 500px) { .wide { display: none } } @media (min-width: 501px) { .narrow { display: none } }</style></head><body>${body}</body></html>`;
 const banner = `<div id="cookie-banner" role="dialog">Usamos cookies <button onclick="localStorage.consent=1; fetch('/api/consentimiento', {method:'POST'}); this.parentNode.remove(); ">Aceptar todo</button><button onclick="localStorage.consent=0; this.parentNode.remove(); document.body.insertAdjacentHTML('beforeend','<a href=/tienda/sin-seguimiento>Aviso</a>')">Rechazar</button></div><script>if (localStorage.consent !== undefined) document.getElementById('cookie-banner').remove()</script>`;
 
 const SHOP: Record<string, string> = {
-  '/tienda': page(`${banner}<h1>Tienda</h1><nav><a href="/tienda/producto/1?ref=x">Uno</a> <a href="/tienda/producto/2">Dos</a> <a href="/tienda/producto/3">Tres</a> <a href="/tienda/envios">Envíos</a> <a href="/otra-area">Fuera</a> <a href="https://ajeno.test/">Ajeno</a></nav>
+  '/tienda':
+    page(`${banner}<h1>Tienda</h1><nav><a href="/tienda/producto/1?ref=x">Uno</a> <a href="/tienda/producto/2">Dos</a> <a href="/tienda/producto/3">Tres</a> <a href="/tienda/envios">Envíos</a> <a href="/otra-area">Fuera</a> <a href="https://ajeno.test/">Ajeno</a></nav>
     <button class="wide">Buscar en escritorio</button><button class="narrow" aria-expanded="false" aria-controls="menu" onclick="document.getElementById('menu').hidden=false">Menú</button><ul id="menu" hidden><li><a href="/tienda/ofertas">Ofertas</a></li></ul>
     <button aria-expanded="false" aria-controls="more" onclick="document.getElementById('more').hidden=false; fetch('/api/catalogo?q=1')">Ver más</button><div id="more" hidden><button id="inside">Comparar</button></div>
     <button aria-haspopup="dialog" onclick="fetch('/api/favoritos', {method:'POST', body: JSON.stringify({sku: 'x'})})">Favorito</button>
@@ -32,7 +34,9 @@ const SHOP: Record<string, string> = {
   '/tienda/envios': page(`<h1>Envíos</h1>`),
   '/tienda/desde-el-mapa': page(`<h1>Mapa</h1>`),
   '/tienda/ofertas': page(`<h1>Ofertas</h1>`),
-  '/tienda/cuenta': page(`<h1>Entrar</h1><form method="post"><input type="password" name="clave"><button>Entrar</button></form>`),
+  '/tienda/cuenta': page(
+    `<h1>Entrar</h1><form method="post"><input type="password" name="clave"><button>Entrar</button></form>`
+  ),
   '/tienda/sin-seguimiento': page(''),
   '/sin-seguimiento': page(''),
 };
@@ -44,7 +48,10 @@ const CLINIC: Record<string, string> = {
 };
 
 /** Un foro: la misma plantilla en muchas fichas, con cabecera y pie comunes. */
-const chrome = (body: string) => page(`<nav><a href="/foro">Inicio</a> <a href="/foro/acerca">Acerca</a></nav>${body}<footer><a href="/foro/contacto">Contacto</a></footer>`);
+const chrome = (body: string) =>
+  page(
+    `<nav><a href="/foro">Inicio</a> <a href="/foro/acerca">Acerca</a></nav>${body}<footer><a href="/foro/contacto">Contacto</a></footer>`
+  );
 const card = (id: number, extra = '<button>Votar</button>') =>
   chrome(`<h1>Pregunta sobre el tema ${id}</h1>${extra}<a href="/foro/pregunta/${id + 1}">Ver la ${id + 1}</a>`);
 const FORUM: Record<string, string> = {
@@ -55,7 +62,10 @@ const FORUM: Record<string, string> = {
   '/foro/pregunta/2': card(2),
   '/foro/pregunta/3': card(3),
   '/foro/pregunta/4': card(4, '<button>Reportar</button>'),
-  '/foro/pregunta/5': card(5, '<form action="/api/responder" method="post"><input name="texto"><button>Votar</button></form>'),
+  '/foro/pregunta/5': card(
+    5,
+    '<form action="/api/responder" method="post"><input name="texto"><button>Votar</button></form>'
+  ),
 };
 
 const shared = sharedBrowser();
@@ -69,9 +79,13 @@ const serve = (pages: Record<string, string>, extra: Record<string, () => [numbe
   localServer((request, response) => {
     const path = request.url!.split('?')[0]!;
     requests.push(`${request.method} ${path}`);
-    if (path.startsWith('/api/')) return void response.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true,"items":[{"price":10}]}');
+    if (path.startsWith('/api/'))
+      return void response
+        .writeHead(200, { 'content-type': 'application/json' })
+        .end('{"ok":true,"items":[{"price":10}]}');
     const custom = extra[path]?.();
-    if (custom) return void response.writeHead(custom[0], { location: custom[1], 'content-type': 'text/html' }).end(custom[2]);
+    if (custom)
+      return void response.writeHead(custom[0], { location: custom[1], 'content-type': 'text/html' }).end(custom[2]);
     const found = pages[path];
     response.writeHead(found === undefined ? 404 : 200, { 'content-type': 'text/html' }).end(found ?? '');
   });
@@ -83,7 +97,11 @@ beforeAll(async () => {
   });
   shop = await serve(SHOP, {
     '/tienda/pedidos': () => [302, '/tienda/cuenta', ''],
-    '/sitemap.xml': () => [200, '', `<urlset><url><loc>http://public.test/tienda/desde-el-mapa</loc></url><sitemap><loc>http://public.test:${shop.port}@otro.test:${outside.port}/mapa.xml</loc></sitemap></urlset>`],
+    '/sitemap.xml': () => [
+      200,
+      '',
+      `<urlset><url><loc>http://public.test/tienda/desde-el-mapa</loc></url><sitemap><loc>http://public.test:${shop.port}@otro.test:${outside.port}/mapa.xml</loc></sitemap></urlset>`,
+    ],
   });
   clinic = await serve(CLINIC);
   forum = await serve(FORUM);
@@ -100,11 +118,26 @@ afterAll(async () => {
 });
 
 const register = async (alias: string, baseUrl: string, routes?: string[]) => {
-  await registerProperty({ alias, client: 'Cliente', accountId: '1', containerId: { tienda: '1', consultorio: '2' }[alias] ?? '3', baseUrl });
-  if (routes) await setContainerRole(alias, { roles: ['builder'], scope: { type: 'routes', routes } }, 'persona@ejemplo.com');
+  await registerProperty({
+    alias,
+    client: 'Cliente',
+    accountId: '1',
+    containerId: { tienda: '1', consultorio: '2' }[alias] ?? '3',
+    baseUrl,
+  });
+  if (routes)
+    await setContainerRole(alias, { roles: ['builder'], scope: { type: 'routes', routes } }, 'persona@ejemplo.com');
 };
-const run = (alias: string, input: Parameters<typeof inventoryRoutes>[1] = {}, options: Partial<NonNullable<Parameters<typeof inventoryRoutes>[2]>> = {}) =>
-  inventoryRoutes(alias, input, { launchBrowser: shared.launcher, sources: async () => ({ paths: [], notReviewed: [] }), ...options });
+const run = (
+  alias: string,
+  input: Parameters<typeof inventoryRoutes>[1] = {},
+  options: Partial<NonNullable<Parameters<typeof inventoryRoutes>[2]>> = {}
+) =>
+  inventoryRoutes(alias, input, {
+    launchBrowser: shared.launcher,
+    sources: async () => ({ paths: [], notReviewed: [] }),
+    ...options,
+  });
 
 it('rechaza una propiedad que no está registrada', async () => {
   await expect(run('nadie')).rejects.toThrow(/no está registrada/);
@@ -113,9 +146,21 @@ it('rechaza una propiedad que no está registrada', async () => {
 it('recorre la tienda, abre lo que solo muestra contenido y no pulsa ni deja escribir lo demás', async () => {
   await register('tienda', `http://public.test:${shop.port}/tienda`, ['/tienda/*']);
   const progress = vi.fn();
-  const result = await run('tienda', { limit: 20 }, { progress, sources: async () => ({ paths: ['/tienda/pedidos', '/tienda/envios'], notReviewed: [] }) });
+  const result = await run(
+    'tienda',
+    { limit: 20 },
+    { progress, sources: async () => ({ paths: ['/tienda/pedidos', '/tienda/envios'], notReviewed: [] }) }
+  );
   const paths = result.groups.flatMap((group) => group.paths);
-  expect(paths).toEqual(expect.arrayContaining(['/tienda', '/tienda/envios', '/tienda/ofertas', '/tienda/producto/:id', '/tienda/desde-el-mapa']));
+  expect(paths).toEqual(
+    expect.arrayContaining([
+      '/tienda',
+      '/tienda/envios',
+      '/tienda/ofertas',
+      '/tienda/producto/:id',
+      '/tienda/desde-el-mapa',
+    ])
+  );
   expect(result.needsSession).toEqual(['/tienda/pedidos']);
   expect(requests.filter((line) => !line.startsWith('GET'))).toEqual([]);
   expect(requests).not.toContain('GET /otra-area');
@@ -129,10 +174,21 @@ it('recorre la tienda, abre lo que solo muestra contenido y no pulsa ni deja esc
   const labels = home.elements.map((element) => element.label);
   expect(labels).toEqual(expect.arrayContaining(['Comparar', 'Ofertas', 'Buscar en escritorio', 'Menú', 'Pagar']));
   expect(home.elements.find((element) => element.label === 'Buscar en escritorio')!.viewports).toEqual(['desktop']);
-  expect(home.elements.find((element) => element.kind === 'form')).toMatchObject({ method: 'POST', action: '/api/pagar', fields: [{ name: 'tarjeta', type: 'text' }] });
+  expect(home.elements.find((element) => element.kind === 'form')).toMatchObject({
+    method: 'POST',
+    action: '/api/pagar',
+    fields: [{ name: 'tarjeta', type: 'text' }],
+  });
   expect(home.notPressed.map((item) => item.label)).toEqual(expect.arrayContaining(['Vaciar', 'Pagar', 'Favorito']));
   expect(home.endpoints).toContainEqual(expect.objectContaining({ method: 'GET', path: '/api/catalogo', status: 200 }));
-  expect(home.endpoints).toContainEqual(expect.objectContaining({ method: 'POST', path: '/api/favoritos', blocked: true, sent: [{ key: 'sku', type: 'texto' }] }));
+  expect(home.endpoints).toContainEqual(
+    expect.objectContaining({
+      method: 'POST',
+      path: '/api/favoritos',
+      blocked: true,
+      sent: [{ key: 'sku', type: 'texto' }],
+    })
+  );
 
   const products = result.groups.filter((group) => group.template === '/tienda/producto/:id');
   expect(products.map((group) => group.count).sort()).toEqual([1, 2]);
@@ -147,7 +203,9 @@ it('agrupa las fichas de una plantilla, separa las que ofrecen otra cosa y no re
   const same = cards.find((group) => group.count === 3)!;
   expect(same.elements.find((element) => element.label === 'Votar')!.onlyIn).toBeUndefined();
   expect(same.elements.find((element) => element.label === 'Ver la 3')!.onlyIn).toEqual(['/foro/pregunta/:id']);
-  expect(result.common.elements.map((element) => element.label)).toEqual(expect.arrayContaining(['Inicio', 'Acerca', 'Contacto']));
+  expect(result.common.elements.map((element) => element.label)).toEqual(
+    expect.arrayContaining(['Inicio', 'Acerca', 'Contacto'])
+  );
   expect(result.groups.flatMap((group) => group.elements.map((element) => element.label))).not.toContain('Contacto');
 });
 
@@ -158,17 +216,36 @@ it('si el resultado no cabe, entrega menos rutas y sigue desde ahí', async () =
     template: `/foro/seccion-${index}`,
     viewports: ['desktop'],
     consent: ['accept'],
-    elements: Array.from({ length: 80 }, (_, item) => ({ kind: 'link', label: `Enlace ${item} de la sección ${index}`, selector: `a.enlace-${index}-${item}`, viewports: ['desktop'], consent: ['accept'] })),
+    elements: Array.from({ length: 80 }, (_, item) => ({
+      kind: 'link',
+      label: `Enlace ${item} de la sección ${index}`,
+      selector: `a.enlace-${index}-${item}`,
+      viewports: ['desktop'],
+      consent: ['accept'],
+    })),
     endpoints: [],
     notPressed: [],
     dataLayerEvents: [],
     storageKeys: [],
   });
-  const done = Array.from({ length: 25 }, (_, index) => ({ route: route(index), structure: 'H1', texts: String(index), parent: '/foro/' }));
-  const state = { key: JSON.stringify([`http://public.test:${forum.port}/foro`, null]), pending: [], known: [], done, skipped: [], needsSession: [], notReviewed: [] };
+  const done = Array.from({ length: 25 }, (_, index) => ({
+    route: route(index),
+    structure: 'H1',
+    texts: String(index),
+    parent: '/foro/',
+  }));
+  const state = {
+    key: JSON.stringify([`http://public.test:${forum.port}/foro`, null]),
+    pending: [],
+    known: [],
+    done,
+    skipped: [],
+    needsSession: [],
+    notReviewed: [],
+  };
   writeTextAtomic(dataPath('inventory', 'foro.json'), JSON.stringify(state));
   const seen: string[] = [];
-  for (let offset: number | null = 0; offset !== null; ) {
+  for (let offset: number | null = 0; offset !== null;) {
     const result = await run('foro', { offset, limit: 25 });
     expect(JSON.stringify(result).length).toBeLessThan(60_000);
     seen.push(...result.groups.flatMap((group) => group.paths));
@@ -192,12 +269,17 @@ it('en el consultorio abre pestañas y acordeones, y continúa donde quedó', as
   expect(second.nextOffset).toBeNull();
   expect(requests).not.toContain('GET /');
   expect(requests).not.toContain('GET /baja');
-  expect(second.groups.find((group) => group.paths.includes('/horarios'))!.endpoints[0]).toMatchObject({ path: '/api/horarios', status: 200 });
+  expect(second.groups.find((group) => group.paths.includes('/horarios'))!.endpoints[0]).toMatchObject({
+    path: '/api/horarios',
+    status: 200,
+  });
 });
 
 it('con rutas pedidas revisa solo esas, y fuera del alcance las informa', async () => {
   await register('tienda', `http://public.test:${shop.port}/tienda`, ['/tienda/*']);
   const result = await run('tienda', { routes: ['/tienda/envios', 'https://ajeno.test/x', '/tienda/nada'] });
   expect(result.groups.flatMap((group) => group.paths)).toEqual(['/tienda/envios']);
-  expect(result.skipped.map((item) => item.path)).toEqual(expect.arrayContaining(['https://ajeno.test/x', '/tienda/nada']));
+  expect(result.skipped.map((item) => item.path)).toEqual(
+    expect.arrayContaining(['https://ajeno.test/x', '/tienda/nada'])
+  );
 });

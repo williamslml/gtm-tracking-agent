@@ -1,6 +1,12 @@
 /** Herramientas gtm_* de docs/API.md, con la firma exacta documentada ahí. */
 import { pickDefaultWorkspaceId } from '../../gtm/api/workspaces.js';
-import { getGtmClient, getProperty, setActiveWorkspace, type GtmClient, type GtmPropertyRecord } from '../../gtm/client.js';
+import {
+  getGtmClient,
+  getProperty,
+  setActiveWorkspace,
+  type GtmClient,
+  type GtmPropertyRecord,
+} from '../../gtm/client.js';
 import { bindQaEnvironment, type QaEnvironmentBinding } from '../../gtm/environments.js';
 import { validateCustomHTML } from '../../security/validator.js';
 import { stripAgentPrefix } from '../../gtm/attribution.js';
@@ -10,10 +16,38 @@ import { childLogger } from '../../lib/logger.js';
 import { groupedTriggerIds, references } from '../../catalog/config-fingerprint.js';
 import { detectTaggingStyle, type TaggingStyleDetection } from '../../gtm/tagging-style-detection.js';
 import { isSimilarName } from '../../lib/similarity.js';
-export { gtm_create_trigger, gtm_update_trigger, gtm_enable_built_in_variables, gtm_create_variable, missingExtraBases, ensurePlatformExtraBases, gtm_create_tag, gtm_register_pending_item, gtm_update_tag, gtm_pause_tag, gtm_unpause_tag } from './gtm-write.tools.js';
-export { gtm_delete_tag, gtm_delete_trigger, gtm_delete_variable, deleteElements, gtm_adopt_entity } from './gtm-delete.tools.js';
-export { gtm_list_templates, gtm_ensure_template_installed, gtm_get_template, gtm_get_platform_status } from './gtm-templates.tools.js';
-export { gtm_create_version, gtm_delete_version, gtm_list_discarded_versions, gtm_cleanup_discarded_versions } from './gtm-versions.tools.js';
+export {
+  gtm_create_trigger,
+  gtm_update_trigger,
+  gtm_enable_built_in_variables,
+  gtm_create_variable,
+  missingExtraBases,
+  ensurePlatformExtraBases,
+  gtm_create_tag,
+  gtm_register_pending_item,
+  gtm_update_tag,
+  gtm_pause_tag,
+  gtm_unpause_tag,
+} from './gtm-write.tools.js';
+export {
+  gtm_delete_tag,
+  gtm_delete_trigger,
+  gtm_delete_variable,
+  deleteElements,
+  gtm_adopt_entity,
+} from './gtm-delete.tools.js';
+export {
+  gtm_list_templates,
+  gtm_ensure_template_installed,
+  gtm_get_template,
+  gtm_get_platform_status,
+} from './gtm-templates.tools.js';
+export {
+  gtm_create_version,
+  gtm_delete_version,
+  gtm_list_discarded_versions,
+  gtm_cleanup_discarded_versions,
+} from './gtm-versions.tools.js';
 export { gtm_get_workspace_status, gtm_sync_workspace, gtm_resolve_conflict } from './gtm-workspace-sync.tools.js';
 export { accountIdFromParams } from './gtm-tag-checks.js';
 
@@ -39,9 +73,7 @@ export async function gtm_list_workspace_elements(
   };
 }
 
-export async function gtm_scan_existing_container(
-  propertyAlias: string
-): Promise<{ existingEntityCount: number }> {
+export async function gtm_scan_existing_container(propertyAlias: string): Promise<{ existingEntityCount: number }> {
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
   const workspaceId = property.activeWorkspaceId ?? pickDefaultWorkspaceId(await client.listWorkspaces(property));
@@ -61,9 +93,7 @@ export async function gtm_scan_existing_container(
  * el SDK y cuántos el estilo nativo, con ejemplos de los nativos, más los estilos que la propiedad admite.
  * Sirve para seguir cómo están hechos los eventos parecidos (ver gtm/tagging-style.ts).
  */
-export async function gtm_detect_tagging_style(
-  propertyAlias: string
-): Promise<TaggingStyleDetection> {
+export async function gtm_detect_tagging_style(propertyAlias: string): Promise<TaggingStyleDetection> {
   return detectTaggingStyle(propertyAlias);
 }
 
@@ -130,9 +160,7 @@ export async function gtm_find_entity_by_name(
 
 // --- Workspaces ---
 
-export async function gtm_get_or_create_active_workspace(
-  propertyAlias: string
-): Promise<{ workspaceId: string }> {
+export async function gtm_get_or_create_active_workspace(propertyAlias: string): Promise<{ workspaceId: string }> {
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
   if (property.activeWorkspaceId) return { workspaceId: property.activeWorkspaceId };
@@ -180,13 +208,19 @@ async function notCompiled(client: GtmClient, property: GtmPropertyRecord, works
       if (other) compiled.add(other);
     }
   }
-  const used = new Set([...compiled].flatMap((tag) => [...(tag.firingTriggerId ?? []), ...(tag.blockingTriggerId ?? [])]));
-  for (const id of used) for (const member of groupedTriggerIds(triggers.find((trigger) => trigger.triggerId === id))) used.add(member);
+  const used = new Set(
+    [...compiled].flatMap((tag) => [...(tag.firingTriggerId ?? []), ...(tag.blockingTriggerId ?? [])])
+  );
+  for (const id of used)
+    for (const member of groupedTriggerIds(triggers.find((trigger) => trigger.triggerId === id))) used.add(member);
   const names = new Set(references([[...compiled], triggers.filter((trigger) => used.has(trigger.triggerId ?? ''))]));
-  for (const name of names) for (const other of references(variables.find((variable) => variable.name === name))) names.add(other);
+  for (const name of names)
+    for (const other of references(variables.find((variable) => variable.name === name))) names.add(other);
   return {
     tags: tags.filter((tag) => tag.type === 'html' && !compiled.has(tag)).map((tag) => tag.name ?? ''),
-    variables: variables.filter((variable) => variable.type === 'jsm' && !names.has(variable.name ?? '')).map((variable) => variable.name ?? ''),
+    variables: variables
+      .filter((variable) => variable.type === 'jsm' && !names.has(variable.name ?? ''))
+      .map((variable) => variable.name ?? ''),
   };
 }
 
@@ -197,7 +231,11 @@ async function notCompiled(client: GtmClient, property: GtmPropertyRecord, works
 export async function gtm_quick_preview_check(
   propertyAlias: string,
   workspaceId: string
-): Promise<{ compilerError: boolean; syncStatus: { mergeConflict: boolean; syncError: boolean }; notChecked: NotCompiled | null }> {
+): Promise<{
+  compilerError: boolean;
+  syncStatus: { mergeConflict: boolean; syncError: boolean };
+  notChecked: NotCompiled | null;
+}> {
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
   const result = await client.quickPreview(property, workspaceId);
@@ -241,4 +279,3 @@ export async function gtm_validate_custom_html(
 
 // --- Documentación ---
 export { gtm_export_catalog } from '../../catalog/export.js';
-

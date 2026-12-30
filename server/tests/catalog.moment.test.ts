@@ -7,9 +7,18 @@ const sdkTag = (config: object) => ({
   name: 'Evento de prueba',
   type: 'html',
   firingTriggerId: ['9'],
-  parameter: [{ type: 'template', key: 'html', value: `<script>window.tracker.registerEvent(${JSON.stringify(config)});</script>` }],
+  parameter: [
+    {
+      type: 'template',
+      key: 'html',
+      value: `<script>window.tracker.registerEvent(${JSON.stringify(config)});</script>`,
+    },
+  ],
 });
-const version = (config: object) => ({ tag: [sdkTag(config)], trigger: [{ triggerId: '9', name: 'Todas las páginas', type: 'pageview' }] });
+const version = (config: object) => ({
+  tag: [sdkTag(config)],
+  trigger: [{ triggerId: '9', name: 'Todas las páginas', type: 'pageview' }],
+});
 const moment = (config: object) => momentOf(eventsInVersion('sitio', version(config), new Set(['1']))[0]!);
 
 describe('cuándo se activa un evento del SDK', () => {

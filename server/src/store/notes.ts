@@ -34,7 +34,10 @@ const isNamed = (path: string, name: string) => basename(path).toLowerCase() ===
 /** Las dos ubicaciones que puede tener la carpeta general junto a `folder`, o null si no es ninguna de las dos. */
 export function notesFolderPair(folder: string): { current: string; previous: string } | null {
   if (!isNamed(folder, NOTES_FOLDER_NAME) && !isNamed(folder, PREVIOUS_NOTES_FOLDER_NAME)) return null;
-  return { current: join(dirname(folder), NOTES_FOLDER_NAME), previous: join(dirname(folder), PREVIOUS_NOTES_FOLDER_NAME) };
+  return {
+    current: join(dirname(folder), NOTES_FOLDER_NAME),
+    previous: join(dirname(folder), PREVIOUS_NOTES_FOLDER_NAME),
+  };
 }
 
 export function assertOneNotesFolder(folder: string): void {
@@ -56,7 +59,10 @@ export function notesRoot(): string {
   const renamed = notesFolderPair(configured)?.current;
   if (renamed && isDirectory(renamed)) return setNotesFolder(renamed);
   // Si Drive está cerrado no se empieza de cero en otro lugar.
-  throw new AppError('CONFIG_ERROR', `No se encuentra la carpeta de notas: ${configured}. Abre Google Drive para computadoras o elige otra carpeta.`);
+  throw new AppError(
+    'CONFIG_ERROR',
+    `No se encuentra la carpeta de notas: ${configured}. Abre Google Drive para computadoras o elige otra carpeta.`
+  );
 }
 
 /** Dónde puede haber una unidad de Google Drive para computadoras. */
@@ -90,7 +96,9 @@ export interface NotesFolderSearch {
 /** Busca la carpeta general en la unidad propia y en las compartidas. Solo mira, no crea nada. */
 export function findNotesFolders(bases = driveBases()): NotesFolderSearch {
   const own = bases.flatMap((base) => ['Mi unidad', 'My Drive'].map((name) => join(base, name))).filter(isDirectory);
-  const shared = bases.flatMap((base) => ['Unidades compartidas', 'Shared drives'].flatMap((name) => subfolders(join(base, name))));
+  const shared = bases.flatMap((base) =>
+    ['Unidades compartidas', 'Shared drives'].flatMap((name) => subfolders(join(base, name)))
+  );
   const units = [...own, ...shared];
   const candidates = units.flatMap((unit) => [unit, ...subfolders(unit)]);
   return {
@@ -107,7 +115,11 @@ export function renamePreviousNotesFolder(previous: string, current: string): vo
   } catch (error) {
     // Otro equipo pudo renombrarla a la vez.
     if (!isDirectory(current)) {
-      throw new AppError('CONFIG_ERROR', `No se pudo renombrar ${previous}. Cierra los archivos que tengas abiertos ahí o sigue usándola con ese nombre.`, { cause: error });
+      throw new AppError(
+        'CONFIG_ERROR',
+        `No se pudo renombrar ${previous}. Cierra los archivos que tengas abiertos ahí o sigue usándola con ese nombre.`,
+        { cause: error }
+      );
     }
   }
 }
@@ -130,8 +142,19 @@ const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 export function assertClientName(name: string): string {
   const clean = name.trim();
   const hasControl = [...clean].some((char) => char.charCodeAt(0) < 32);
-  if (!clean || clean.length > 80 || /[<>:"/\\|?*]/.test(clean) || hasControl || /^[._]/.test(clean) || clean.endsWith('.') || RESERVED.test(clean)) {
-    throw new AppError('VALIDATION_ERROR', `"${name}" no sirve como nombre de cliente. Usa letras, números y espacios.`);
+  if (
+    !clean ||
+    clean.length > 80 ||
+    /[<>:"/\\|?*]/.test(clean) ||
+    hasControl ||
+    /^[._]/.test(clean) ||
+    clean.endsWith('.') ||
+    RESERVED.test(clean)
+  ) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `"${name}" no sirve como nombre de cliente. Usa letras, números y espacios.`
+    );
   }
   return clean;
 }
@@ -179,14 +202,22 @@ function adopt(current: string, previous: string, { isFolder = false } = {}): st
   if (!existsSync(previous)) return current;
   if (existsSync(current)) {
     if (isFolder) return current;
-    throw new AppError('CONFIG_ERROR', `Hay dos notas para lo mismo: ${current} y ${previous}. Deja en la primera lo que vale y borra la segunda.`);
+    throw new AppError(
+      'CONFIG_ERROR',
+      `Hay dos notas para lo mismo: ${current} y ${previous}. Deja en la primera lo que vale y borra la segunda.`
+    );
   }
   mkdirSync(dirname(current), { recursive: true });
   try {
     renameSync(previous, current);
   } catch (error) {
     // Otra sesión pudo renombrarla a la vez.
-    if (!existsSync(current)) throw new AppError('CONFIG_ERROR', `No se pudo renombrar ${previous} a ${current}. Cierra el archivo si está abierto e inténtalo nuevamente.`, { cause: error });
+    if (!existsSync(current))
+      throw new AppError(
+        'CONFIG_ERROR',
+        `No se pudo renombrar ${previous} a ${current}. Cierra el archivo si está abierto e inténtalo nuevamente.`,
+        { cause: error }
+      );
   }
   removeIfEmpty(dirname(previous));
   return current;
@@ -228,22 +259,28 @@ export function clientNotePath(client: string, note: ClientNote): string {
   return assertNoCopies(previous ? adopt(current, clientPath(client, ...previous.split('/'))) : current);
 }
 
-export const glossaryPath = (): string => assertNoCopies(adopt(join(notesRoot(), GLOSSARY_NOTE), join(notesRoot(), 'knowledge.md')));
+export const glossaryPath = (): string =>
+  assertNoCopies(adopt(join(notesRoot(), GLOSSARY_NOTE), join(notesRoot(), 'knowledge.md')));
 
 /** Fecha, ticket si lo hay y descripción. Es el nombre de la carpeta y de su nota, y no cambia. */
 export const REQUIREMENT_ID = /^\d{4}-\d{2}-\d{2}_(?:[A-Za-z0-9-]+_)?[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function requirementNotePath(client: string, id: string): string {
-  if (!REQUIREMENT_ID.test(id)) throw new AppError('VALIDATION_ERROR', `"${id}" no es un requerimiento. Búscalo con gtm_get_requirement.`);
+  if (!REQUIREMENT_ID.test(id))
+    throw new AppError('VALIDATION_ERROR', `"${id}" no es un requerimiento. Búscalo con gtm_get_requirement.`);
   return assertNoCopies(clientPath(client, 'work', id, `${id}.md`));
 }
 
 /** Lo que hay en `work/`: los requerimientos y, si Drive las dejó, copias de sus carpetas. Lo demás que haya ahí se ignora. */
 function workEntries(client: string): { ids: string[]; copies: string[] } {
   const folder = clientPath(client, 'work');
-  const names = subfolders(folder).map((path) => basename(path)).sort();
+  const names = subfolders(folder)
+    .map((path) => basename(path))
+    .sort();
   const ids = names.filter((name) => REQUIREMENT_ID.test(name));
-  const copies = names.filter((name) => ids.some((id) => name.startsWith(id) && COPY_SUFFIX.test(name.slice(id.length)))).map((name) => join(folder, name));
+  const copies = names
+    .filter((name) => ids.some((id) => name.startsWith(id) && COPY_SUFFIX.test(name.slice(id.length))))
+    .map((name) => join(folder, name));
   return { ids, copies };
 }
 
@@ -251,7 +288,10 @@ export const listRequirementIds = (client: string): string[] => workEntries(clie
 
 /** Todas las copias en conflicto de la carpeta, para avisarlas sin esperar a que se use cada nota. */
 export function findConflictCopies(): string[] {
-  const notes = [join(notesRoot(), GLOSSARY_NOTE), ...listClients().flatMap((client) => Object.values(CLIENT_NOTES).map(([name]) => clientPath(client, name)))];
+  const notes = [
+    join(notesRoot(), GLOSSARY_NOTE),
+    ...listClients().flatMap((client) => Object.values(CLIENT_NOTES).map(([name]) => clientPath(client, name))),
+  ];
   const requirements = listClients().flatMap((client) => {
     const { ids, copies } = workEntries(client);
     return [...copies, ...ids.flatMap((id) => copiesOf(clientPath(client, 'work', id, `${id}.md`)))];
@@ -273,7 +313,12 @@ function stamp(text: string): string {
 }
 
 /** Relee la nota dentro del turno, aplica el cambio y la guarda solo si cambió. */
-export function updateNote(file: string, template: string, change: (text: string) => string, { isVerified = false } = {}): void {
+export function updateNote(
+  file: string,
+  template: string,
+  change: (text: string) => string,
+  { isVerified = false } = {}
+): void {
   withFileTurn('notes', () => {
     const current = readTextIfExists(file);
     const next = change(current ?? template);

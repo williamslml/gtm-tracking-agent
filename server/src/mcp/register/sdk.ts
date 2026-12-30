@@ -33,7 +33,9 @@ export function registerSdkTools(tool: Registrar): void {
       return {
         published,
         workspace: current && { workspaceId: workspace, ...current },
-        ...(isMissing && blocked === null ? await lookForSiteSdk(propertyAlias, operation) : { site: null, siteNotChecked: null }),
+        ...(isMissing && blocked === null
+          ? await lookForSiteSdk(propertyAlias, operation)
+          : { site: null, siteNotChecked: null }),
         applies: blocked === null,
         reason: blocked && TRACKING_SDK_ROLE_MESSAGES[blocked],
         pluginVersion: version,
@@ -60,12 +62,14 @@ export function registerSdkTools(tool: Registrar): void {
     input: inWorkspace,
     access: 'write',
     idempotent: true,
-    run: ({ propertyAlias, workspaceId }, { ask, operation }) => installTrackingSdkWithConsent(propertyAlias, workspaceId, { ask: (question) => ask(question), operation }),
+    run: ({ propertyAlias, workspaceId }, { ask, operation }) =>
+      installTrackingSdkWithConsent(propertyAlias, workspaceId, { ask: (question) => ask(question), operation }),
   });
 
   tool('gtm_update_tracking_sdk', {
     title: 'Actualizar el SDK',
-    description: 'Cambia el tag del SDK a la versión que trae el plugin. Solo si ya carga desde jsDelivr. Afecta a todos los eventos que lo usan: compruébalo antes de publicar.',
+    description:
+      'Cambia el tag del SDK a la versión que trae el plugin. Solo si ya carga desde jsDelivr. Afecta a todos los eventos que lo usan: compruébalo antes de publicar.',
     input: inWorkspace,
     access: 'write',
     destructive: true,
@@ -75,7 +79,8 @@ export function registerSdkTools(tool: Registrar): void {
 
   tool('gtm_migrate_tracking_sdk', {
     title: 'Migrar el SDK',
-    description: 'Cambia por jsDelivr la dirección desde la que carga el SDK en el workspace. La persona lo confirma. El sitio sigue igual hasta que se publique la versión.',
+    description:
+      'Cambia por jsDelivr la dirección desde la que carga el SDK en el workspace. La persona lo confirma. El sitio sigue igual hasta que se publique la versión.',
     input: inWorkspace,
     access: 'write',
     destructive: true,

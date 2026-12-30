@@ -28,7 +28,11 @@ export async function detectSiteSdk(
     const page = await context.newPage();
     await gotoPublicUrl(page, baseUrl);
     await page
-      .waitForFunction(() => Boolean((globalThis as { __trackingSdkDispatcher?: unknown }).__trackingSdkDispatcher), undefined, { timeout: LOAD_TIMEOUT_MS })
+      .waitForFunction(
+        () => Boolean((globalThis as { __trackingSdkDispatcher?: unknown }).__trackingSdkDispatcher),
+        undefined,
+        { timeout: LOAD_TIMEOUT_MS }
+      )
       .catch(() => undefined);
     const seen = await page.evaluate(() => {
       const scope = globalThis as unknown as Record<string, unknown>;
@@ -39,7 +43,9 @@ export async function detectSiteSdk(
         hasQueue: Array.isArray(scope.trackerQueue),
         version: typeof scope.__trackingSdkVersion === 'string' ? scope.__trackingSdkVersion : null,
         url: document.querySelector<HTMLScriptElement>('script[src*="tracking-sdk"]')?.src ?? null,
-        events: layer.map((item) => (item as { event?: unknown } | null)?.event).filter((event): event is string => typeof event === 'string'),
+        events: layer
+          .map((item) => (item as { event?: unknown } | null)?.event)
+          .filter((event): event is string => typeof event === 'string'),
       };
     });
     // Con la cola de arranque y sin motor, el sitio intenta cargar este mismo SDK y no llegó: no es otra herramienta.
@@ -48,7 +54,10 @@ export async function detectSiteSdk(
       state,
       version: seen.version,
       url: seen.url,
-      dataLayerEvents: [...new Set(seen.events)].filter((event) => !event.startsWith('gtm.')).slice(0, MAX_EVENTS).map((event) => event.slice(0, 100)),
+      dataLayerEvents: [...new Set(seen.events)]
+        .filter((event) => !event.startsWith('gtm.'))
+        .slice(0, MAX_EVENTS)
+        .map((event) => event.slice(0, 100)),
     };
   } finally {
     pendingBrowsers.delete(browser);

@@ -36,9 +36,15 @@ function buildSdk({ source, release } = {}) {
   if (!version) throw new Error('No se encontró la versión en sdk/tracking-sdk.js.');
   const { repository, published } = settings;
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) throw new Error('release.json: el repositorio va como usuario/nombre.');
-  if (published && !/^[0-9a-f]{40}$/.test(published.commit)) throw new Error('release.json: el commit va completo, con 40 caracteres.');
+  if (published && !/^[0-9a-f]{40}$/.test(published.commit))
+    throw new Error('release.json: el commit va completo, con 40 caracteres.');
 
-  const { code: minified } = transformSync(code, { loader: 'js', minify: true, target: 'es2020', legalComments: 'none' });
+  const { code: minified } = transformSync(code, {
+    loader: 'js',
+    minify: true,
+    target: 'es2020',
+    legalComments: 'none',
+  });
   const content = `/*! tracking-sdk ${version} | MIT */\n${minified.trimEnd()}\n`;
   const manifest = {
     repository,
@@ -51,7 +57,9 @@ function buildSdk({ source, release } = {}) {
   };
   for (const key of ['bytes', 'gzipBytes']) {
     if (manifest[key] > settings.sizeLimits[key] * 1.1) {
-      throw new Error(`El SDK creció más de 10 %: ${key} ${manifest[key]} frente a ${settings.sizeLimits[key]} aprobados. Si es a propósito, actualiza sizeLimits en sdk/release.json.`);
+      throw new Error(
+        `El SDK creció más de 10 %: ${key} ${manifest[key]} frente a ${settings.sizeLimits[key]} aprobados. Si es a propósito, actualiza sizeLimits en sdk/release.json.`
+      );
     }
   }
   return { content, manifest };
@@ -59,10 +67,19 @@ function buildSdk({ source, release } = {}) {
 
 /** Cada versión necesita su novedad: de ahí salen el aviso del plugin, el de la vista previa y el de GitHub. */
 function checkChangelog({ versions }, version) {
-  if (versions[0]?.version !== version) throw new Error(`Falta la novedad de la versión ${version} al comienzo de sdk/changelog.json.`);
+  if (versions[0]?.version !== version)
+    throw new Error(`Falta la novedad de la versión ${version} al comienzo de sdk/changelog.json.`);
   for (const item of versions) {
-    const valid = /^\d+\.\d+\.\d+$/.test(item.version) && ['recommended', 'optional'].includes(item.level) && typeof item.note === 'string' && item.note.length > 0 && item.note.length <= 160;
-    if (!valid) throw new Error(`sdk/changelog.json: revisa la versión ${item.version}. Lleva level (recommended u optional) y note, de hasta 160 caracteres.`);
+    const valid =
+      /^\d+\.\d+\.\d+$/.test(item.version) &&
+      ['recommended', 'optional'].includes(item.level) &&
+      typeof item.note === 'string' &&
+      item.note.length > 0 &&
+      item.note.length <= 160;
+    if (!valid)
+      throw new Error(
+        `sdk/changelog.json: revisa la versión ${item.version}. Lleva level (recommended u optional) y note, de hasta 160 caracteres.`
+      );
   }
 }
 
@@ -70,6 +87,7 @@ const INSTALL = /<!-- instalar:inicio -->[\s\S]*<!-- instalar:fin -->/;
 
 /** Lo mismo que hace el tag del plugin (`server/src/gtm/tracking-sdk-install.ts`), escrito para leerlo. */
 const installBlock = ({ repository, commit, version, file, integrity }) => `<!-- instalar:inicio -->
+
 \`\`\`html
 <!-- SDK de tracking ${version} -->
 <script>
@@ -100,6 +118,7 @@ const installBlock = ({ repository, commit, version, file, integrity }) => `<!--
 })();
 </script>
 \`\`\`
+
 <!-- instalar:fin -->`;
 
 const releasePath = (version) => `sdk/releases/${version}/${FILE_NAME}`;
@@ -111,11 +130,17 @@ function main(argv) {
   checkChangelog(JSON.parse(fs.readFileSync(path.join(__dirname, 'changelog.json'), 'utf8')), manifest.version);
   const file = path.join(ROOT, releasePath(manifest.version));
   if (manifest.commit && read(file) !== content) {
-    throw new Error(`La versión ${manifest.version} ya está publicada y su contenido no puede cambiar. Sube __trackingSdkVersion en sdk/tracking-sdk.js.`);
+    throw new Error(
+      `La versión ${manifest.version} ya está publicada y su contenido no puede cambiar. Sube __trackingSdkVersion en sdk/tracking-sdk.js.`
+    );
   }
   if (argv.includes('--release')) {
     if (!manifest.commit) throw new Error(`Falta el commit de la versión ${manifest.version} en sdk/release.json.`);
-    const published = execFileSync('git', ['show', `${manifest.commit}:${releasePath(manifest.version)}`], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const published = execFileSync('git', ['show', `${manifest.commit}:${releasePath(manifest.version)}`], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
     if (published !== content) throw new Error(`El commit ${manifest.commit} no contiene este mismo archivo.`);
   }
   // Sin commit, la guía sigue mostrando la última versión publicada.
@@ -123,14 +148,17 @@ function main(argv) {
   if (!INSTALL.test(guide)) throw new Error('sdk/README.md: faltan las marcas del código de instalación.');
   const readme = manifest.commit ? guide.replace(INSTALL, () => installBlock(manifest)) : guide;
   if (argv.includes('--check')) {
-    if (read(MANIFEST) !== serialize(manifest) || read(file) !== content || readme !== read(README)) throw new Error('El SDK construido no coincide con la fuente. Ejecuta npm run sdk:build.');
+    if (read(MANIFEST) !== serialize(manifest) || read(file) !== content || readme !== read(README))
+      throw new Error('El SDK construido no coincide con la fuente. Ejecuta npm run sdk:build.');
   } else {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, content);
     fs.writeFileSync(MANIFEST, serialize(manifest));
     if (readme !== guide) fs.writeFileSync(README, readme);
   }
-  console.log(`SDK ${manifest.version}: ${manifest.bytes} bytes (${manifest.gzipBytes} comprimido), ${manifest.integrity}`);
+  console.log(
+    `SDK ${manifest.version}: ${manifest.bytes} bytes (${manifest.gzipBytes} comprimido), ${manifest.integrity}`
+  );
 }
 
 if (require.main === module) {

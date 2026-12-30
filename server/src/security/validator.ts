@@ -10,7 +10,8 @@ import { es5Errors } from './es5.js';
 
 const MAX_LENGTH = 200_000;
 /** Todo lo demás se revisa: el navegador acepta nombres viejos de JavaScript y entidades en el tipo. */
-const DATA_TYPE = /^(application\/(ld\+)?json|text\/(template|html|x-template|x-handlebars-template|plain)|importmap|speculationrules)$/i;
+const DATA_TYPE =
+  /^(application\/(ld\+)?json|text\/(template|html|x-template|x-handlebars-template|plain)|importmap|speculationrules)$/i;
 /** Dentro de estas etiquetas el navegador no lee otras, salvo en SVG o sin JavaScript. */
 const RAW_TEXT = /^(style|textarea|title|xmp|iframe|noembed|noframes|noscript)$/;
 /** Sin `type` o con uno de JavaScript: lo que GTM compila al publicar. */
@@ -39,7 +40,10 @@ const decodeEntities = (text: string) =>
       const point = /^x/i.test(code) ? parseInt(code.slice(1), 16) : Number(code);
       return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : '';
     })
-    .replace(/&(colon|sol|tab|newline);/gi, (_all, name: string) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[name.toLowerCase()] ?? '');
+    .replace(
+      /&(colon|sol|tab|newline);/gi,
+      (_all, name: string) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[name.toLowerCase()] ?? ''
+    );
 
 /** Lee una etiqueta como el navegador: una comilla solo encierra algo después de un `=`. */
 function readTag(html: string, start: number): { tag: Tag; end: number } {
@@ -53,7 +57,8 @@ function readTag(html: string, start: number): { tag: Tag; end: number } {
     if (!match || match[0] === '') break;
     if (match[1]) return { tag, end: attribute.lastIndex };
     const key = match[2]!.toLowerCase();
-    if (key && !tag.attributes.has(key)) tag.attributes.set(key, decodeEntities(match[3] ?? match[4] ?? match[6] ?? ''));
+    if (key && !tag.attributes.has(key))
+      tag.attributes.set(key, decodeEntities(match[3] ?? match[4] ?? match[6] ?? ''));
   }
   return { tag, end: html.length };
 }
@@ -61,7 +66,8 @@ function readTag(html: string, start: number): { tag: Tag; end: number } {
 /** Separa etiquetas y código como el navegador: un comentario o un atributo pueden esconder un `<script>`. */
 function readMarkup(html: string, depth = 0): Markup {
   const markup: Markup = { tags: [], scripts: [], problems: [] };
-  if (depth > MAX_NESTING) return { ...markup, problems: ['Error de sintaxis: hay demasiadas etiquetas anidadas para revisarlas.'] };
+  if (depth > MAX_NESTING)
+    return { ...markup, problems: ['Error de sintaxis: hay demasiadas etiquetas anidadas para revisarlas.'] };
   for (let i = html.indexOf('<'); i !== -1; i = html.indexOf('<', i)) {
     if (html.startsWith('<!--', i)) {
       // `<!-->` y `--!>` también cierran el comentario.
@@ -89,10 +95,16 @@ function readMarkup(html: string, depth = 0): Markup {
       if (!DATA_TYPE.test(type)) {
         const isModule = type.toLowerCase() === 'module';
         // Con `src` el navegador no usa lo de adentro, y GTM no compila la librería.
-        markup.scripts.push({ code: content, isModule, compiled: !tag.attributes.has('src') && (isModule || JAVASCRIPT_TYPE.test(type)), line });
+        markup.scripts.push({
+          code: content,
+          isModule,
+          compiled: !tag.attributes.has('src') && (isModule || JAVASCRIPT_TYPE.test(type)),
+          line,
+        });
       }
       // Con las dos cosas adentro, el navegador no cierra el script donde parece.
-      if (content.includes('<!--') && /<script[\s/>]/i.test(content)) markup.problems.push('Error de sintaxis: un <script> tiene otro dentro de un comentario.');
+      if (content.includes('<!--') && /<script[\s/>]/i.test(content))
+        markup.problems.push('Error de sintaxis: un <script> tiene otro dentro de un comentario.');
       if (!close) markup.problems.push('Error de sintaxis: falta cerrar un <script>.');
     } else {
       const inner = readMarkup(content, depth + 1);
@@ -127,7 +139,11 @@ function leadingText(node: AnyNode | undefined): string {
 function isText(node: AnyNode | undefined): boolean {
   if (node?.type === 'TemplateLiteral') return true;
   if (node?.type === 'Literal') return typeof node.value === 'string';
-  return node?.type === 'BinaryExpression' && node.operator === '+' && (isText(node.left as AnyNode) || isText(node.right as AnyNode));
+  return (
+    node?.type === 'BinaryExpression' &&
+    node.operator === '+' &&
+    (isText(node.left as AnyNode) || isText(node.right as AnyNode))
+  );
 }
 
 function dangersOf(node: AnyNode): string[] {
@@ -136,7 +152,8 @@ function dangersOf(node: AnyNode): string[] {
     const name = target.type === 'MemberExpression' ? nameOf(target) : null;
     if (name && HTML_WRITES.has(name)) return [`.${name}=`];
     const value = leadingText(node.right as AnyNode);
-    if (JAVASCRIPT_URL.test(value) && /^(src|href|action|location)$/.test(nameOf(target) ?? '')) return ['javascript: URI'];
+    if (JAVASCRIPT_URL.test(value) && /^(src|href|action|location)$/.test(nameOf(target) ?? ''))
+      return ['javascript: URI'];
     return name === 'src' && INSECURE_URL.test(value) ? ['recurso sin https'] : [];
   }
   if (node.type !== 'CallExpression' && node.type !== 'NewExpression') return [];
@@ -152,7 +169,9 @@ function dangersOf(node: AnyNode): string[] {
   if (name === 'setAttribute') {
     if (/^on/i.test(leadingText(first))) return ['atributo de evento inline (on*=)'];
     if (JAVASCRIPT_URL.test(leadingText(second))) return ['javascript: URI'];
-    return leadingText(first).toLowerCase() === 'src' && INSECURE_URL.test(leadingText(second)) ? ['recurso sin https'] : [];
+    return leadingText(first).toLowerCase() === 'src' && INSECURE_URL.test(leadingText(second))
+      ? ['recurso sin https']
+      : [];
   }
   if (name && TIMERS.has(name) && isText(first)) return [`${name} con código en texto`];
   return [];
@@ -196,9 +215,17 @@ const withoutVariables = (source: string) => {
   return source.replace(/\{\{[^{}]+\}\}/g, () => `gtmVariable${++count}`);
 };
 
-function review(scripts: Markup['scripts'], dangers: string[], errors: string[], es5: boolean): ValidateCustomHtmlResult {
+function review(
+  scripts: Markup['scripts'],
+  dangers: string[],
+  errors: string[],
+  es5: boolean
+): ValidateCustomHtmlResult {
   for (const { code, isModule, compiled, line } of scripts) {
-    if (es5 && compiled && isModule) errors.push(`No es ES5, línea ${line}: \`<script type="module">\`. En ES5, usa \`<script>\` sin \`type\` y sin \`import\`.`);
+    if (es5 && compiled && isModule)
+      errors.push(
+        `No es ES5, línea ${line}: \`<script type="module">\`. En ES5, usa \`<script>\` sin \`type\` y sin \`import\`.`
+      );
     try {
       // Se lee como JavaScript actual para revisar los peligros aunque después no sea ES5.
       const tree = parse(code, { ecmaVersion: 'latest', sourceType: isModule ? 'module' : 'script' });
@@ -212,7 +239,11 @@ function review(scripts: Markup['scripts'], dangers: string[], errors: string[],
   return { valid: errors.length === 0 && warnings.length === 0, errors, warnings };
 }
 
-const TOO_LONG: ValidateCustomHtmlResult = { valid: false, errors: ['El código es demasiado largo para revisarlo.'], warnings: [] };
+const TOO_LONG: ValidateCustomHtmlResult = {
+  valid: false,
+  errors: ['El código es demasiado largo para revisarlo.'],
+  warnings: [],
+};
 
 /** `es5: false` es para leer lo ya publicado. Todo lo que se escribe en GTM es ES5. */
 export function validateCustomHTML(source: string, { es5 = true } = {}): ValidateCustomHtmlResult {
@@ -221,7 +252,9 @@ export function validateCustomHTML(source: string, { es5 = true } = {}): Validat
   const { tags, scripts, problems } = readMarkup(html);
   // Sin ningún `<script>` se trata todo como JavaScript a propósito: GTM nunca lo ejecutaría (ver
   // `ensureScriptWrappedHtml` en `mappers.ts`) y así se informa en vez de pasar en silencio.
-  const code = tags.some((tag) => tag.name === 'script') ? scripts : [{ code: html, isModule: false, compiled: true, line: 1 }];
+  const code = tags.some((tag) => tag.name === 'script')
+    ? scripts
+    : [{ code: html, isModule: false, compiled: true, line: 1 }];
   return review(code, dangersInMarkup(tags), problems, es5);
 }
 
@@ -230,5 +263,10 @@ export function validateCustomJavaScript(source: string): ValidateCustomHtmlResu
   if (source.length > MAX_LENGTH) return TOO_LONG;
   const code = withoutVariables(source);
   const line = code.slice(0, code.length - code.trimStart().length).split('\n').length;
-  return review([{ code: `(${code.trim().replace(/;\s*$/, '')}\n)`, isModule: false, compiled: true, line }], [], [], true);
+  return review(
+    [{ code: `(${code.trim().replace(/;\s*$/, '')}\n)`, isModule: false, compiled: true, line }],
+    [],
+    [],
+    true
+  );
 }

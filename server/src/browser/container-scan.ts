@@ -46,7 +46,10 @@ export function gtmIdFromRequestUrl(raw: string): string | null {
 const DESTINATION_ID: Record<string, string> = { bing_uet: 'bing' };
 
 /** IDs de plataformas de los hits, sin repetir. */
-export function platformIdsFromRequests(requests: TrackingRequest[], firstPartyHost: string | null): Array<{ platform: string; id: string }> {
+export function platformIdsFromRequests(
+  requests: TrackingRequest[],
+  firstPartyHost: string | null
+): Array<{ platform: string; id: string }> {
   const seen = new Map<string, { platform: string; id: string }>();
   for (const hit of analyzeTrackingRequests(requests, { firstPartyHost }).hits) {
     if (!hit.accountId) continue;
@@ -75,11 +78,15 @@ async function scanPage(
   await gotoPublicUrl(page, url);
   await page.waitForLoadState('networkidle', { timeout: 8_000 }).catch(() => undefined);
   const fromWindow = (await page
-    .evaluate(() => Object.keys((window as unknown as { google_tag_manager?: Record<string, unknown> }).google_tag_manager ?? {}))
+    .evaluate(() =>
+      Object.keys((window as unknown as { google_tag_manager?: Record<string, unknown> }).google_tag_manager ?? {})
+    )
     .catch(() => [])) as string[];
   for (const key of fromWindow ?? []) if (GTM_ID.test(key)) ids.add(key);
   const links = (await page
-    .evaluate(() => Array.from(document.querySelectorAll('a[href]')).map((anchor) => (anchor as HTMLAnchorElement).href))
+    .evaluate(() =>
+      Array.from(document.querySelectorAll('a[href]')).map((anchor) => (anchor as HTMLAnchorElement).href)
+    )
     .catch(() => [])) as string[];
   return { ids, links: links ?? [], platforms: platformIdsFromRequests(requests, new URL(url).hostname) };
 }

@@ -11,13 +11,16 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { dataPath } from '../src/lib/data-dir.js';
 import { withProcessLock, withPropertyLock } from '../src/lib/process-lock.js';
 
-const lockFile = (name: string) => dataPath('locks', `${createHash('sha256').update(name).digest('hex').slice(0, 24)}.json`);
-const readLock = (name: string) => JSON.parse(readFileSync(lockFile(name), 'utf8')) as { token: string; pid: number; expiresAt: number };
+const lockFile = (name: string) =>
+  dataPath('locks', `${createHash('sha256').update(name).digest('hex').slice(0, 24)}.json`);
+const readLock = (name: string) =>
+  JSON.parse(readFileSync(lockFile(name), 'utf8')) as { token: string; pid: number; expiresAt: number };
 const plantLock = (name: string, text: string) => {
   mkdirSync(dirname(lockFile(name)), { recursive: true });
   writeFileSync(lockFile(name), text);
 };
-const record = (pid: number, expiresIn: number) => JSON.stringify({ token: 'ajeno', pid, expiresAt: Date.now() + expiresIn });
+const record = (pid: number, expiresIn: number) =>
+  JSON.stringify({ token: 'ajeno', pid, expiresAt: Date.now() + expiresIn });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 afterEach(() => vi.useRealTimers());
@@ -62,7 +65,10 @@ describe('entre procesos', () => {
   });
 
   const start = (...args: string[]) => {
-    const child = spawn(process.execPath, [script, ...args], { env: process.env, stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(process.execPath, [script, ...args], {
+      env: process.env,
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
     children.push(child);
     return child;
   };
@@ -70,7 +76,9 @@ describe('entre procesos', () => {
   it('dos procesos nunca entran a la vez', async () => {
     const counter = join(folder, 'contador.txt');
     writeFileSync(counter, '0');
-    const exits = await Promise.all([start('count', counter, '5'), start('count', counter, '5')].map((child) => once(child, 'exit')));
+    const exits = await Promise.all(
+      [start('count', counter, '5'), start('count', counter, '5')].map((child) => once(child, 'exit'))
+    );
     expect(exits.map(([code]) => code)).toEqual([0, 0]);
     expect(readFileSync(counter, 'utf8')).toBe('10');
     expect(existsSync(lockFile('compartido'))).toBe(false);
@@ -80,7 +88,9 @@ describe('entre procesos', () => {
     const child = start('hold');
     await once(child.stdout!, 'data');
     expect(readLock('compartido').pid).toBe(child.pid);
-    await expect(withProcessLock('compartido', async () => 'no', { waitMs: 300 })).rejects.toMatchObject({ code: 'BUSY' });
+    await expect(withProcessLock('compartido', async () => 'no', { waitMs: 300 })).rejects.toMatchObject({
+      code: 'BUSY',
+    });
 
     child.kill();
     await once(child, 'exit');
@@ -98,7 +108,10 @@ describe('dueño y vencimiento', () => {
   it('respeta uno vigente y dice el motivo que se le pidió', async () => {
     plantLock('x', record(process.pid, 60_000));
     const run = vi.fn(async () => undefined);
-    await expect(withProcessLock('x', run, { waitMs: 0, busyMessage: 'Espera un momento.' })).rejects.toMatchObject({ code: 'BUSY', message: 'Espera un momento.' });
+    await expect(withProcessLock('x', run, { waitMs: 0, busyMessage: 'Espera un momento.' })).rejects.toMatchObject({
+      code: 'BUSY',
+      message: 'Espera un momento.',
+    });
     expect(run).not.toHaveBeenCalled();
     expect(readLock('x').token).toBe('ajeno');
   });
@@ -133,7 +146,9 @@ describe('uso', () => {
   it('es reentrante dentro de la misma operación y se suelta al final', async () => {
     const result = await withProcessLock('x', async () => {
       const outer = readLock('x').token;
-      await withProcessLock('y', () => withProcessLock('x', async () => expect(readLock('x').token).toBe(outer), { waitMs: 0 }));
+      await withProcessLock('y', () =>
+        withProcessLock('x', async () => expect(readLock('x').token).toBe(outer), { waitMs: 0 })
+      );
       // Lo interno no suelta lo externo.
       expect(readLock('x').token).toBe(outer);
       return 'ok';
@@ -172,7 +187,9 @@ describe('uso', () => {
 
   it('cancelada antes de entrar no ejecuta y suelta el cerrojo', async () => {
     const run = vi.fn(async () => undefined);
-    await expect(withProcessLock('x', run, { signal: AbortSignal.abort(new Error('cancelado')) })).rejects.toThrow('cancelado');
+    await expect(withProcessLock('x', run, { signal: AbortSignal.abort(new Error('cancelado')) })).rejects.toThrow(
+      'cancelado'
+    );
     expect(run).not.toHaveBeenCalled();
     expect(existsSync(lockFile('x'))).toBe(false);
   });

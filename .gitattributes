@@ -1,4 +1,7 @@
-# El paquete del plugin y el SDK se comparan byte a byte: git no cambia sus saltos de línea.
+# Todo el texto usa LF en cualquier sistema: Prettier y las comparaciones byte a byte dependen de ello.
+* text=auto eol=lf
+*.png binary
+
+# El paquete del plugin se compara byte a byte: git no cambia sus saltos de línea.
 plugin/server/** -text linguist-generated
-plugin/skills/tracking/references/generated/** text eol=lf linguist-generated
-sdk/** text eol=lf
+plugin/skills/tracking/references/generated/** linguist-generated
