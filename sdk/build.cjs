@@ -56,7 +56,8 @@ function buildSdk({ source, release } = {}) {
   const { code: minified } = transformSync(code, {
     loader: 'js',
     minify: true,
-    target: 'es2020',
+    // La fuente tiene respaldos para navegadores antiguos: con sintaxis posterior no llegarían ni a leerla.
+    target: 'es5',
     legalComments: 'none',
   });
   const content = `/*! tracking-sdk ${version} | MIT */\n${minified.trimEnd()}\n`;

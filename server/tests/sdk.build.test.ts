@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'acorn';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import manifest from '../src/config/sdk-release.json' with { type: 'json' };
 
@@ -34,6 +35,10 @@ const limits = { bytes: 1000, gzipBytes: 1000 };
 describe('construcción', () => {
   it('la misma fuente da los mismos bytes', () => {
     expect(buildSdk()).toEqual(buildSdk());
+  });
+
+  it('conserva la sintaxis que entienden los navegadores antiguos', () => {
+    expect(() => parse(buildSdk().content, { ecmaVersion: 5 })).not.toThrow();
   });
 
   it('el archivo de versión del plugin describe la última publicada, aunque la fuente vaya adelante', () => {
