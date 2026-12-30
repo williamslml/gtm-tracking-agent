@@ -161,6 +161,17 @@ describe('respuestas', () => {
     expect(container.workspace().variable).toEqual([]);
   });
 
+  it('todo cliente que se puede registrar se puede usar en las demás herramientas', async () => {
+    const { client } = await connect();
+    const { tools } = await client.listTools();
+    const limits = tools.flatMap(({ name, inputSchema }) => {
+      const field = inputSchema.properties?.client as { maxLength?: number } | undefined;
+      return field ? [[name, field.maxLength]] : [];
+    });
+    expect(limits.length).toBeGreaterThan(5);
+    expect(limits.filter(([, max]) => max !== 80)).toEqual([]);
+  });
+
   it('ningún parámetro acepta claves desconocidas, salvo los que pasan libres a propósito', async () => {
     const { client } = await connect();
     const { tools } = await client.listTools();

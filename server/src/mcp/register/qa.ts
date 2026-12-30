@@ -117,7 +117,7 @@ export function registerQaTools(tool: Registrar): void {
     description:
       'Abre la carpeta del pedido en las notas del cliente, o retoma una con requirementId. Ábrelo antes de crear o cambiar eventos, sin preguntar la descripción (de tres a cinco palabras).',
     input: {
-      client: z.string().trim().min(1).max(60),
+      client: z.string().trim().min(1).max(80),
       description: z.string().trim().min(3).max(120),
       ticket: z.string().trim().max(40).optional(),
       requestedBy: z.string().trim().max(100).optional(),
@@ -132,7 +132,7 @@ export function registerQaTools(tool: Registrar): void {
     title: 'Ver requerimientos',
     description:
       'Sin requirementId, los requerimientos del cliente. Con él, sus eventos, qué creó, qué cambió y cómo revertirlo.',
-    input: { client: z.string().trim().min(1).max(60), requirementId: z.string().max(120).optional() },
+    input: { client: z.string().trim().min(1).max(80), requirementId: z.string().max(120).optional() },
     access: 'read',
     run: ({ client, requirementId }) => gtm_get_requirement(client, requirementId),
   });
