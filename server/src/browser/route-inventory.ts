@@ -34,6 +34,7 @@ import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type Brows
 import type { GtmPropertyRecord } from '../gtm/gtm-client.js';
 
 export const MAX_ROUTES = 150;
+const MAX_OVER_LIMIT = 1_000;
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;
 /** Bajo el tope de texto de un resultado (`mcp/tool.ts`), con margen para lo que añade al limpiarlo. */
@@ -69,6 +70,8 @@ export interface Inventory {
   total: number;
   nextOffset: number | null;
   notReviewed: string[];
+  /** Cuándo empezó este recorrido. Falta en los guardados antes de anotarla. */
+  inventoriedAt?: string;
 }
 
 interface Done {
@@ -86,6 +89,9 @@ interface State {
   skipped: Inventory['skipped'];
   needsSession: string[];
   notReviewed: string[];
+  /** Rutas encontradas que no entraron por el tope. */
+  overLimit?: string[];
+  startedAt?: string;
 }
 
 export interface InventoryInput {
@@ -193,7 +199,11 @@ export async function inventoryRoutes(
     const reason = outOfScope(`${base.origin}${path}`);
     if (reason) return skip(reason);
     if (NOT_A_PAGE.test(path) || target.known.includes(path)) return;
-    if (target.known.length >= MAX_ROUTES) return skip(`se llegó al tope de ${MAX_ROUTES} rutas`);
+    if (target.known.length >= MAX_ROUTES) {
+      const over = (target.overLimit ??= []);
+      if (!explicit && over.length < MAX_OVER_LIMIT && !over.includes(path)) over.push(path);
+      return skip(`se llegó al tope de ${MAX_ROUTES} rutas`);
+    }
     target.known.push(path);
     target.pending.push(path);
   };
@@ -205,7 +215,16 @@ export async function inventoryRoutes(
     try {
       signal?.throwIfAborted();
       if (!state) {
-        state = { key, pending: [], known: [], done: [], skipped: [], needsSession: [], notReviewed: [] };
+        state = {
+          key,
+          pending: [],
+          known: [],
+          done: [],
+          skipped: [],
+          needsSession: [],
+          notReviewed: [],
+          startedAt: new Date().toISOString(),
+        };
         if (input.routes?.length) {
           for (const route of input.routes) enqueue(state, route, true);
         } else {
@@ -314,7 +333,15 @@ export async function inventoryRoutes(
     writeTextAtomic(file, JSON.stringify(state));
   }
 
-  const { done, pending, skipped, needsSession, notReviewed } = state;
+  const { done, pending, skipped, needsSession, overLimit = [], startedAt } = state;
+  const omitted = overLimit.length >= MAX_OVER_LIMIT ? `más de ${MAX_OVER_LIMIT}` : String(overLimit.length);
+  const notReviewed =
+    overLimit.length > 0
+      ? [
+          ...state.notReviewed,
+          `Quedaron fuera ${omitted} rutas por el tope de ${MAX_ROUTES}. Para revisar alguna, pídela por su ruta.`,
+        ]
+      : state.notReviewed;
   const report = (end: number): Inventory => ({
     ...groupRoutes(done.slice(offset, end)),
     skipped,
@@ -322,6 +349,7 @@ export async function inventoryRoutes(
     total: done.length + pending.length,
     nextOffset: done.length > end || pending.length > 0 ? end : null,
     notReviewed,
+    ...(startedAt ? { inventoriedAt: startedAt } : {}),
   });
   // Si aun agrupado no cabe, se entregan menos rutas y la siguiente llamada sigue desde ahí.
   let end = Math.min(wanted, done.length);
