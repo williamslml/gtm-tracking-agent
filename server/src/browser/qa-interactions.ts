@@ -107,16 +107,18 @@ export async function runInteractionsWithSdkReady(
   page: Page,
   item: QaSuiteItem,
   interactions: Interaction[],
-  timeoutMs: number
+  timeoutMs: number,
+  beforeInteraction?: (interaction: Interaction, index: number) => Promise<void>
 ): Promise<void> {
   // Un evento nativo no pasa por el SDK: no hay registro que esperar, y
   // esperarlo haría fallar el QA en un contenedor que no tiene el SDK.
   let needsRegistrationWait = item.taggingStyle !== 'native';
-  for (const interaction of interactions) {
+  for (const [index, interaction] of interactions.entries()) {
     if (interaction.type !== 'goto' && needsRegistrationWait) {
       await waitForTrackerRegistration(page, item.eventConfig, timeoutMs);
       needsRegistrationWait = false;
     }
+    await beforeInteraction?.(interaction, index);
     await performInteraction(page, interaction);
     if (interaction.type === 'goto') needsRegistrationWait = item.taggingStyle !== 'native';
   }

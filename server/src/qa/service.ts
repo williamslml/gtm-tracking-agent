@@ -7,7 +7,7 @@ import { testedFingerprint } from '../catalog/config-fingerprint.js';
 import { getGtmClient, getProperty } from '../gtm/client.js';
 import { extractTagEventName } from '../gtm/tagging-style.js';
 import { findConfirmedContractForItem } from '../gtm/contracts.js';
-import { approveManually, getPendingItem, listPendingItemsForWorkspace, reopenPendingItem, type PendingItemRecord } from '../gtm/pending-items.js';
+import { approveManually, currentEvidence, getPendingItem, listPendingItemsForWorkspace, reopenPendingItem, type PendingItemRecord } from '../gtm/pending-items.js';
 import { QA_VERSION_PREFIX } from '../gtm/versions.js';
 import { resolveWorkspaceId } from '../gtm/workspace-resolution.js';
 import { dialogText, nameList } from '../lib/dialog.js';
@@ -17,6 +17,7 @@ import { withPropertyLock } from '../lib/process-lock.js';
 import { readWorkspace } from '../approval/workspace-snapshot.js';
 import { gtm_create_version } from '../mcp/tools/gtm-versions.tools.js';
 import type { PendingItem } from '../store/state.js';
+import type { TestEvidence } from './evidence-types.js';
 import { MAX_RETRIES_PER_ITEM } from './failure-classifier.js';
 import { runQaCycleForItem, type QaCycleInput } from './run-qa-cycle.js';
 
@@ -32,6 +33,8 @@ export interface QaRunItem {
   status: PendingItem['qaStatus'];
   reason: string;
   attempts: number;
+  /** Lo que salió en esta prueba, con la ruta de cada captura. */
+  evidence?: TestEvidence[];
 }
 
 export interface QaRunReport {
@@ -64,8 +67,9 @@ export async function runQa(
       throw new AppError('VALIDATION_ERROR', `Estos pendientes ya fueron reemplazados o son de otro workspace: ${outdated.map((item) => item.entityName).join(', ')}. Vuelve a listarlos.`);
     }
   }
-  // Pedido por su nombre se repite siempre; sin elegir, lo que todavía no está aprobado.
-  const items = requested ?? latest.filter((item) => item.qaStatus !== 'approved' && item.qaStatus !== 'paused');
+  // Pedido por su nombre se repite siempre; sin elegir, lo que todavía no está aprobado o dejó de estarlo.
+  const outdatedIds = requested ? new Set<string>() : await withOutdatedEvidence(propertyAlias, latest);
+  const items = requested ?? latest.filter((item) => outdatedIds.has(item.id) || (item.qaStatus !== 'approved' && item.qaStatus !== 'paused'));
   if (items.length === 0) return { containerVersionId: null, items: [] };
 
   const contracts = new Map(await Promise.all(items.map(async (item) => [item.id, await findConfirmedContractForItem(item.id)] as const)));
@@ -114,7 +118,7 @@ export async function runQa(
           const saved = await getPendingItem(item.id);
           for (const tested of partner ? [saved, partner] : [saved]) {
             const { reason } = tested.lastQaResult as { reason: string };
-            report.set(tested.id, { itemId: tested.id, propertyAlias: tested.propertyAlias, entityName: tested.entityName, status: tested.qaStatus, reason, attempts: attempt });
+            report.set(tested.id, { itemId: tested.id, propertyAlias: tested.propertyAlias, entityName: tested.entityName, status: tested.qaStatus, reason, attempts: attempt, ...(tested.evidence ? { evidence: tested.evidence } : {}) });
           }
           break;
         }
@@ -136,6 +140,20 @@ function workspaceReader(propertyAlias: string): (workspaceId: string) => Promis
     read.set(workspaceId, found);
     return found;
   };
+}
+
+/** Los aprobados cuya configuración cambió después de la prueba: su evidencia ya no vale. */
+async function withOutdatedEvidence(propertyAlias: string, items: PendingItem[]): Promise<Set<string>> {
+  const read = workspaceReader(propertyAlias);
+  const outdated = new Set<string>();
+  for (const item of items) {
+    if (item.qaStatus !== 'approved' || !item.evidence?.length) continue;
+    const { tags, triggers, variables, templates } = await read(item.workspaceId);
+    const fingerprint = testedFingerprint({ tag: tags, trigger: triggers, variable: variables, customTemplate: templates }, item.entityId);
+    // Un tag que ya no está no se puede probar.
+    if (fingerprint && currentEvidence(item, fingerprint).length === 0) outdated.add(item.id);
+  }
+  return outdated;
 }
 
 /** Comprueba que se pueda aprobar a mano y describe qué configuración se probó. */

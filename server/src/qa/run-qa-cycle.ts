@@ -9,14 +9,18 @@
 import { gtm_bind_qa_environment } from '../mcp/tools/gtm.tools.js';
 import { browser_run_qa_suite } from '../mcp/tools/browser.tools.js';
 import { runPairedQaSuite } from '../browser/runner.js';
+import type { QaEvidenceResult, QaItemSetup } from '../browser/qa-evidence.js';
 import { getGtmClient, getProperty, resolveContainerPublicId } from '../gtm/client.js';
 import { findConfirmedContractForItem } from '../gtm/contracts.js';
 import { getPendingItem, updatePendingItemQaResult } from '../gtm/pending-items.js';
-import { classifyFailure, type FailureClassification } from './failure-classifier.js';
+import { buildEvidence } from './evidence.js';
+import type { TestEvidence } from './evidence-types.js';
+import { classifyFailure, type FailureCategory, type FailureClassification } from './failure-classifier.js';
 import { testedFingerprint } from '../catalog/config-fingerprint.js';
 import { AppError } from '../lib/errors.js';
 import { saveJsonEvidence } from '../store/evidence.js';
-import type { QASuiteResult } from '../browser/types.js';
+import type { QaSuiteItem, QASuiteResult } from '../browser/types.js';
+import type { PendingItem } from '../store/state.js';
 
 export interface QaCycleInput {
   propertyAlias: string;
@@ -123,28 +127,12 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
       environmentId,
       // Otro contenedor del sitio no recibe el código de este.
       containerConfigs: { [await resolveContainerPublicId(input.propertyAlias)]: { authorizationCode, environmentId } },
-      items: [
-        {
-          itemId: item.id,
-          taggingStyle: item.qaSpec.taggingStyle,
-          interactions: item.qaSpec.interactions,
-          expectedEvent: item.qaSpec.expectedEvent,
-          eventConfig: item.qaSpec.eventConfig,
-          networkMatch: item.qaSpec.networkMatch,
-          networkMatchAll: item.qaSpec.networkMatchAll,
-          expectHits: item.qaSpec.expectHits,
-          runs: item.qaSpec.runs,
-          validatePayload: item.qaSpec.validatePayload,
-        // El contrato por plataforma tiene que viajar al runner: si falta aquí, el item "pasa" ignorando sus
-        // expectativas.
-        platformExpectations: item.qaSpec.platformExpectations,
-        },
-      ],
+      items: [suiteItem(item)],
     });
 
     input.signal?.throwIfAborted();
     await assertStillServed(input.propertyAlias, versionAEjecutar);
-    return persistAndClassify(input.pendingItemId, result, input.attempt, fingerprint);
+    return persistAndClassify(item, result, input.attempt, fingerprint);
   }
 
   // --- QA cruzado: this item es la mitad de un contrato confirmado ---
@@ -209,36 +197,14 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
       [emitterPublicId]: emitterEnv,
       [receiverPublicId]: receiverEnv,
     },
-    emitter: {
-      itemId: emitterItem.id,
-      taggingStyle: emitterItem.qaSpec!.taggingStyle,
-      interactions: emitterItem.qaSpec!.interactions,
-      expectedEvent: emitterItem.qaSpec!.expectedEvent,
-      eventConfig: emitterItem.qaSpec!.eventConfig,
-      // El QA cruzado valida lo MISMO que el camino de un item: contrato por plataforma, forma del payload y
-      // eventos duplicados.
-      networkMatch: emitterItem.qaSpec!.networkMatch,
-      networkMatchAll: emitterItem.qaSpec!.networkMatchAll,
-      expectHits: emitterItem.qaSpec!.expectHits,
-      validatePayload: emitterItem.qaSpec!.validatePayload,
-      platformExpectations: emitterItem.qaSpec!.platformExpectations,
-    },
-    receiver: {
-      itemId: receiverItem.id,
-      taggingStyle: receiverItem.qaSpec!.taggingStyle,
-      interactions: receiverItem.qaSpec!.interactions,
-      expectedEvent: receiverItem.qaSpec!.expectedEvent,
-      // El SDK entrega el evento como `custom.track` y el receptor no lo registra: si espera el mismo
-      // evento, se busca con la configuración del emisor.
-      eventConfig:
-        receiverItem.qaSpec!.eventConfig ??
-        (receiverItem.qaSpec!.expectedEvent === emitterItem.qaSpec!.expectedEvent ? emitterItem.qaSpec!.eventConfig : undefined),
-      networkMatch: receiverItem.qaSpec!.networkMatch,
-      networkMatchAll: receiverItem.qaSpec!.networkMatchAll,
-      expectHits: receiverItem.qaSpec!.expectHits,
-      validatePayload: receiverItem.qaSpec!.validatePayload,
-      platformExpectations: receiverItem.qaSpec!.platformExpectations,
-    },
+    emitter: suiteItem(emitterItem),
+    // El SDK entrega el evento como `custom.track` y el receptor no lo registra: si espera el mismo
+    // evento, se busca con la configuración del emisor.
+    receiver: suiteItem(
+      receiverItem,
+      receiverItem.qaSpec!.eventConfig ??
+        (receiverItem.qaSpec!.expectedEvent === emitterItem.qaSpec!.expectedEvent ? emitterItem.qaSpec!.eventConfig : undefined)
+    ),
   });
 
   // Se guardan los dos lados siempre: el item pareja tiene su propio estado. La escritura es
@@ -248,19 +214,51 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
   await assertStillServed(input.pairedItem.propertyAlias, partnerVersionId);
   const otherResult = input.pendingItemId === emitterItem.id ? receiverResult : emitterResult;
   const fingerprintOf = (itemId: string) => (itemId === emitterItem.id ? emitterFingerprint : receiverFingerprint);
-  await persistAndClassify(otherResult.itemId, otherResult, input.attempt, fingerprintOf(otherResult.itemId));
+  const other = input.pendingItemId === emitterItem.id ? receiverItem : emitterItem;
+  await persistAndClassify(other, otherResult, input.attempt, fingerprintOf(other.id));
 
   const primaryResult = input.pendingItemId === emitterItem.id ? emitterResult : receiverResult;
-  return persistAndClassify(input.pendingItemId, primaryResult, input.attempt, fingerprintOf(input.pendingItemId));
+  return persistAndClassify(item, primaryResult, input.attempt, fingerprintOf(input.pendingItemId));
 }
 
+/** El contrato por plataforma tiene que viajar al runner: si falta, el item "pasa" ignorando sus expectativas. */
+function suiteItem(item: PendingItem, eventConfig = item.qaSpec!.eventConfig): QaSuiteItem & QaItemSetup {
+  const spec = item.qaSpec!;
+  return {
+    itemId: item.id,
+    taggingStyle: spec.taggingStyle,
+    interactions: spec.interactions,
+    expectedEvent: spec.expectedEvent,
+    eventConfig,
+    networkMatch: spec.networkMatch,
+    networkMatchAll: spec.networkMatchAll,
+    expectHits: spec.expectHits,
+    runs: spec.runs,
+    validatePayload: spec.validatePayload,
+    platformExpectations: spec.platformExpectations,
+    viewport: spec.viewport,
+    simulate: spec.simulate,
+  };
+}
+
+/** Por qué no pasó: el sitio lo impidió, la prueba no llegó a correr o falló. */
+const NOT_PASSED: Partial<Record<FailureCategory, TestEvidence['status']>> = {
+  external_block: 'blocked',
+  unattributable: 'blocked',
+  preview_not_served: 'not_run',
+  invalid_test: 'not_run',
+  emitter_failed: 'not_run',
+};
+
 async function persistAndClassify(
-  pendingItemId: string,
-  result: QASuiteResult,
+  item: PendingItem,
+  result: QaEvidenceResult,
   attempt: number,
   fingerprint: string | null
 ): Promise<QaCycleOutcome> {
+  const pendingItemId = item.id;
   const classification = classifyFailure(result, attempt);
+  const status = result.passed ? 'passed' : ((classification.category && NOT_PASSED[classification.category]) ?? 'failed');
   // 'external_block' (CAPTCHA/detección de bot, ver failure-classifier.ts)
   // es la única categoría que no mapea 1:1 a `classification.action` — la
   // automatización nunca pudo determinar el resultado, así que no es un
@@ -286,6 +284,6 @@ async function persistAndClassify(
     testedAt: new Date().toISOString(),
     evidenceFile: saveJsonEvidence(`qa-${pendingItemId}`, result),
   };
-  await updatePendingItemQaResult(pendingItemId, qaStatus, summary, fingerprint);
+  await updatePendingItemQaResult(pendingItemId, qaStatus, summary, fingerprint, buildEvidence(result, item.qaSpec!, status, fingerprint ?? ''));
   return { classification, result };
 }
