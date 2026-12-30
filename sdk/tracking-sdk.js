@@ -1166,7 +1166,9 @@
         var value = this._extractPathFromValue(payload, path, true);
         if (value === '' && path && typeof payload === 'string' && !/^\s*[[{<]/.test(payload))
           value = new URLSearchParams(payload).get(path) || '';
-        return value;
+        // Un `FormData` o un `URLSearchParams` que el sitio envía tal cual.
+        if (value === '' && path && payload && typeof payload.get === 'function') value = payload.get(path);
+        return typeof value === 'string' ? value : '';
       },
 
       /** Query param(s) de una URL completa. Sin `param`, devuelve TODOS como JSON string. */

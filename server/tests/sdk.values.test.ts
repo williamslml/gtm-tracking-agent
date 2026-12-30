@@ -65,12 +65,23 @@ describe('SDK - datos', () => {
     });
     await site.page.evaluate(async () => {
       await fetch('/api/alta', { method: 'POST', body: 'plan=Pro+Anual&clave=secreta-9' });
+      const form = new FormData();
+      form.set('plan', 'Pro Mensual');
+      form.set('clave', 'secreta-9');
+      form.set('otro', new Blob(['secreta-9']));
+      await fetch('/api/alta', { method: 'POST', body: form });
+      await fetch('/api/alta', {
+        method: 'POST',
+        body: new URLSearchParams({ plan: 'Pro Semanal', clave: 'secreta-9' }),
+      });
       await fetch('/api/json', { method: 'POST', body: '{"datos":{"plan":"basico"},"clave":"secreta-9"}' });
       window.postMessage('texto con secreta-9', '*');
     });
     const events = await site.events();
     expect(events.map(({ name, plan }) => [name, plan])).toEqual([
       ['alta', 'pro anual'],
+      ['alta', 'pro mensual'],
+      ['alta', 'pro semanal'],
       ['json', 'basico'],
       ['mensaje', undefined],
     ]);
