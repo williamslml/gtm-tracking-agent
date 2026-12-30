@@ -282,9 +282,16 @@ export async function inventoryRoutes(
                 ] as Array<[Viewport, ConsentChoice]>)
               : []),
           ];
-          for (const [viewport, consent] of combos) {
-            signal?.throwIfAborted();
-            const visit = await (await explorerOf(viewport, consent)).visit(url, (end) => outOfScope(end) === null);
+          signal?.throwIfAborted();
+          // Cada combinación tiene su propio contexto: se miran a la vez.
+          const others = await Promise.all(
+            combos.map(async ([viewport, consent]) => ({
+              viewport,
+              consent,
+              visit: await (await explorerOf(viewport, consent)).visit(url, (end) => outOfScope(end) === null),
+            }))
+          );
+          for (const { viewport, consent, visit } of others) {
             if ('skipped' in visit)
               state.notReviewed.push(
                 `${shown} en ${viewport} ${consent === 'reject' ? 'rechazando' : 'aceptando'} cookies: ${visit.skipped}.`
