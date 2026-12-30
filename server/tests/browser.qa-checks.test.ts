@@ -33,7 +33,7 @@ describe('cuántos envíos salieron', () => {
 
   it('esperar y contar usan la misma regla', async () => {
     const calls = [call(GA4, 'en=lead&ep.plan=plan%20b')];
-    await expect(waitForNetworkMatch(calls, [], 0, ['tid=G-1', 'ep.plan=plan b'])).rejects.toThrow();
+    await expect(waitForNetworkMatch(calls, [], 50, ['tid=G-1', 'ep.plan=plan c'])).rejects.toThrow();
     await expect(waitForNetworkMatch(calls, [], 50, ['tid=G-1', 'ep.plan=plan b'])).resolves.toBeUndefined();
   });
 });
