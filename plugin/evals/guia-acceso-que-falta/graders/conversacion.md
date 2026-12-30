@@ -10,6 +10,6 @@ Judge only the final reply. PASS only if all of these hold:
 4. It suggests at most one next step.
 
 GTM version numbers, and a link to a version that the person has to open, are fine.
-Options offered as answers to the single question, a line saying how to undo a change, and a link to do that same step by hand are not next steps.
+Options offered as answers to the single question, a line saying how to undo a change, and a link to do that same step by hand are not next steps. Neither is saying how a finding is fixed, or what was not reviewed and what is missing to review it, such as the access to Analytics.
 Slash commands such as /gtm-tracking:fix are what the person types, not tool names.
 FAIL otherwise.
