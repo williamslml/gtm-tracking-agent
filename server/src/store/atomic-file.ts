@@ -107,6 +107,23 @@ export function withFileTurn<T>(name: string, run: () => T): T {
   }
 }
 
+/** Lo que la persona puede resolver, dicho con sus palabras. Lo demás sigue como error interno. */
+function explained(file: string, action: 'leer' | 'guardar', error: unknown): unknown {
+  const code = codeOf(error) ?? '';
+  const reason = ['EPERM', 'EBUSY', 'EACCES'].includes(code)
+    ? 'Puede estar abierto en otro programa o ser de solo lectura: ciérralo y revisa sus permisos.'
+    : ['ENOSPC', 'EDQUOT'].includes(code)
+      ? 'No queda espacio en el disco: libera espacio.'
+      : code === 'EROFS'
+        ? 'Esa unidad es de solo lectura: elige otra carpeta.'
+        : null;
+  if (!reason) return error;
+  const kept = action === 'guardar' ? ' El archivo quedó como estaba.' : '';
+  return new AppError('CONFIG_ERROR', `No se pudo ${action} ${file}.${kept} ${reason} Después, inténtalo nuevamente.`, {
+    cause: error,
+  });
+}
+
 export function readTextIfExists(file: string): string | null {
   try {
     return readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
@@ -126,7 +143,7 @@ export function readNoteIfExists(file: string): string | null {
     bytes = readFileSync(file);
   } catch (error) {
     if (codeOf(error) === 'ENOENT') return null;
-    throw error;
+    throw explained(file, 'leer', error);
   }
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -141,9 +158,9 @@ export function readNoteIfExists(file: string): string | null {
 }
 
 export function writeTextAtomic(file: string, text: string): void {
-  mkdirSync(dirname(file), { recursive: true });
   const temporary = join(dirname(file), `.${randomUUID()}.tmp`);
   try {
+    mkdirSync(dirname(file), { recursive: true });
     const handle = openSync(temporary, 'w', 0o600);
     try {
       writeFileSync(handle, text, 'utf8');
@@ -162,6 +179,8 @@ export function writeTextAtomic(file: string, text: string): void {
         Atomics.wait(pause, 0, 0, 50);
       }
     }
+  } catch (error) {
+    throw explained(file, 'guardar', error);
   } finally {
     rmSync(temporary, { force: true });
   }

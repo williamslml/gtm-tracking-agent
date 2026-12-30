@@ -1,6 +1,16 @@
 /** Archivos del plugin: escritura atómica, concurrencia, estado dañado y evidencias. */
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -29,6 +39,25 @@ describe('escritura atómica', () => {
     mkdirSync(join(file, 'dentro'), { recursive: true });
     expect(() => writeTextAtomic(file, 'texto')).toThrow();
     expect(readdirSync(dataDir())).toEqual(['ocupado']);
+  });
+
+  // Solo Windows impide reemplazar un archivo de solo lectura o abierto en otro programa.
+  it.runIf(process.platform === 'win32')('un archivo bloqueado se explica y queda como estaba', () => {
+    const file = dataPath('nota.md');
+    writeTextAtomic(file, 'uno');
+    chmodSync(file, 0o444);
+    try {
+      expect(() => writeTextAtomic(file, 'dos')).toThrow(
+        expect.objectContaining({
+          code: 'CONFIG_ERROR',
+          message: expect.stringMatching(/nota\.md.*quedó como estaba.*abierto en otro programa/s),
+        })
+      );
+      expect(readTextIfExists(file)).toBe('uno');
+      expect(readdirSync(dirname(file))).toEqual(['nota.md']);
+    } finally {
+      chmodSync(file, 0o644);
+    }
   });
 
   it('ignora la marca de orden de bytes que agregan otros editores', () => {
