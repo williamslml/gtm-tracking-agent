@@ -216,7 +216,7 @@ export function createRegistrar(server: McpServer) {
 export type Registrar = ReturnType<typeof createRegistrar>['tool'];
 
 export const aliasParam = z.string().trim().min(1).max(80).describe('Nombre de la propiedad en el plugin.');
-export const workspaceParam = z.string().regex(/^\d+$/, 'Usa el número del workspace.');
+export const workspaceParam = z.string().regex(/^(0|[1-9]\d*)$/, 'Usa el número del workspace.');
 export const idParam = z.string().trim().min(1).max(200);
 export const pageParams = {
   offset: z.number().int().min(0).optional().describe('Desde qué fila (0 es la primera).'),

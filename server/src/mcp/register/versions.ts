@@ -11,7 +11,7 @@ import { dialogText } from '../../lib/dialog.js';
 import { aliasParam, idParam, workspaceParam, type Registrar } from '../tool.js';
 import * as gtm from '../tools/gtm.tools.js';
 
-const versionParam = z.string().regex(/^\d+$/, 'Usa el número de la versión.');
+const versionParam = z.string().regex(/^(0|[1-9]\d*)$/, 'Usa el número de la versión.');
 
 export function registerVersionTools(tool: Registrar): void {
   tool('gtm_review_changes', {

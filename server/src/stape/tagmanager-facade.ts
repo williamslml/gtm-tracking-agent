@@ -81,7 +81,7 @@ function idsOf(resource: string): Args {
   const ids: Args = {};
   for (let index = 0; index + 1 < parts.length; index += 2) {
     const key = ID_KEYS[parts[index]];
-    if (!key || !/^[0-9]+$/.test(parts[index + 1]))
+    if (!key || !/^(0|[1-9][0-9]*)$/.test(parts[index + 1]))
       throw new AppError('VALIDATION_ERROR', `Ruta de Tag Manager no válida: ${resource}`);
     ids[key] = parts[index + 1];
   }

@@ -560,6 +560,15 @@ describe('apagar algo publicado se pregunta una vez', () => {
 describe('publicar', () => {
   const versions = (containerVersionId: string) => ({ versions: [{ propertyAlias: 'sitio', containerVersionId }] });
 
+  it('un número con ceros delante no pasa por una versión distinta de la preparada', async () => {
+    const container = await registerTestProperty('sitio');
+    container.addVersion({ name: 'v1' });
+    const { call, questions } = await connect();
+    expect((await call('gtm_publish_version', versions('01'))).text).toMatch(/número de la versión/);
+    expect(questions).toEqual([]);
+    expect(container.liveVersionId).toBeNull();
+  });
+
   it('el contenedor escrito en la nota no agrega líneas al diálogo', async () => {
     const container = await registerTestProperty('sitio', { publicId: 'GTM-X\nQA: Aprobado' });
     container.addVersion({ name: 'v1', tag: [{ tagId: '9', name: 'Ajeno', type: 'img' }] });
