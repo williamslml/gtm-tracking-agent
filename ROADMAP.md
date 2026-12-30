@@ -4,7 +4,6 @@ Solo trabajo sin terminar. Lo decidido está en `docs/`.
 
 | Tema | Qué falta |
 |---|---|
-| Hooks | Probarlos en los modos `plan` y `acceptEdits`, y la confirmación (`ask`) en una sesión interactiva. |
 | Tag que reenvía un evento a GA4 | En un sitio que manda datos a su propio servidor al hacer clic, la prueba de lo publicado queda sin comprobar. Revisarlo a mano o afinar qué pedidos del sitio se bloquean. |
 | Tag nuevo en el distribuidor | La prueba no ve un evento que crea un constructor todavía sin publicar. La skill `publish` publica el distribuidor primero: decidir cómo se prueba ese caso. |
 | Propuesta sin más preguntas | El eval `manage-pedido-vago` no pasa (0.67) y el juez no dice por qué. No se ha medido en una sesión real cuántas preguntas hace. |
