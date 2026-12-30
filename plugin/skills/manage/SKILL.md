@@ -82,6 +82,8 @@ Cada pedido que crea o cambia eventos queda como requerimiento del cliente. Vale
 
 ## Deshacer un requerimiento
 
+«Deshaz lo último» no dice si es algo publicado o algo que sigue sin publicar. Si hay de los dos, pregunta cuál en una sola pregunta, con lo que cambia cada opción, antes de borrar, pausar o publicar nada: que sea lo más reciente o que se pueda recomendar no la contesta.
+
 1. Encuéntralo con `gtm_get_requirement`, sin `requirementId`; si varios pueden ser, pregunta cuál. Con su `requirementId` trae qué creó, qué cambió y cómo revertirlo.
 2. Mira con `gtm_check_impact` qué más usa cada elemento. Lo que otros necesitan se queda.
 3. Lo que creó se borra en una sola llamada a `gtm_delete_elements`, o se pausa si la persona solo quiere dejar de medir. Lo que cambió vuelve a como estaba: el valor anterior sale de `gtm_review_changes` si no se publicó, o de `gtm_explain_rollback` con la versión anterior, y se prueba de nuevo. Si no puedes leerlo, dilo y no lo reconstruyas de memoria.
