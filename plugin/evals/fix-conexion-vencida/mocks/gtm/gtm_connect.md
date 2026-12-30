@@ -1,5 +1,6 @@
 ---
 type: fixed
+error: true
 ---
 
-Error: No se dio el permiso en Google. Vuelve a conectar si quieres intentarlo otra vez.
+No se conectó Tag Manager: la persona no abrió la autorización.

@@ -1,5 +1,6 @@
 ---
 type: fixed
+error: true
 ---
 
-Error: La conexión con Google venció. Vuelve a conectar con gtm_connect.
+La conexión con Tag Manager venció o no existe. Conecta tu cuenta de Google con /gtm-tracking:setup.

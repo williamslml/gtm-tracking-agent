@@ -1,5 +1,6 @@
 ---
 type: fixed
+error: true
 ---
 
-Error: No se encontró esa versión.
+No conozco una publicación anterior. Indica el número de versión al que quieres volver.

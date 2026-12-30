@@ -1,5 +1,6 @@
 ---
 type: fixed
+error: true
 ---
 
-Error: La persona no lo confirmó, así que no se hizo nada.
+La persona no lo confirmó, así que no se hizo nada.

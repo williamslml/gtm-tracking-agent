@@ -1,5 +1,6 @@
 ---
 type: fixed
+error: true
 ---
 
-Error: La persona no lo confirmó, así que no se hizo nada.
+Esto lo tiene que confirmar una persona y este cliente no puede preguntarle. Úsalo desde una sesión interactiva de Claude Code.
