@@ -1071,6 +1071,7 @@
       _dedupPruneTicks: 0,
       _early: [],
       _listening: {},
+      _directHandlers: {},
       _recentClicks: {},
       _watchingRoutes: false,
       _heldInitial: null,
@@ -1981,20 +1982,20 @@
         if (!config.selector) return;
         var self = this;
         var elements = document.querySelectorAll(config.selector);
-        for (var i = 0; i < elements.length; i++) {
-          var el = elements[i];
-          var attr = 'data-tracker-bound-' + config.id;
-          if (el.hasAttribute(attr)) continue;
-          el.setAttribute(attr, 'true');
-          el.addEventListener(
-            config.trigger,
-            (function (element) {
-              return function (e) {
-                self._handleEvent(config, e, element);
-              };
-            })(el)
-          );
+        var bound = this._directHandlers[config.id];
+        if (!bound || bound.config !== config) {
+          bound = {
+            config: config,
+            handler: function (e) {
+              // Si el `id` se registró otra vez, vale el último, como en los clics.
+              if (self._events[config.id] === config) self._handleEvent(config, e, e.currentTarget);
+            },
+          };
+          this._directHandlers[config.id] = bound;
         }
+        // Agregar la misma función dos veces no hace nada: no hace falta marcar el elemento, y una copia
+        // de un elemento (un carrusel, una plantilla) también queda enlazada.
+        for (var i = 0; i < elements.length; i++) elements[i].addEventListener(config.trigger, bound.handler);
       },
 
       // ═══════════════════════════════════════════════════════════════

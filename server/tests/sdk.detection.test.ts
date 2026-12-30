@@ -409,6 +409,29 @@ describe('SDK - detección', () => {
     await site.close();
   });
 
+  it('un activador que no se delega vale en la copia de un elemento, con cualquier id y sin marcar la página', async () => {
+    const event = (name: string) => ({
+      ...{ id: 'doble clic', eventType: 'custom', trigger: 'dblclick', selector: '.v', name },
+      parameters: [param('t', 'innerText')],
+    });
+    const site = await open({ pages: { '*': '<p class="v">Uno</p>' }, events: [event('primero'), event('segundo')] });
+    await site.page.evaluate(() => {
+      document.body.append(document.createElement('hr'));
+      const copy = document.querySelector('.v')!.cloneNode(true) as Element;
+      copy.id = 'copia';
+      copy.textContent = 'Dos';
+      document.body.append(copy);
+    });
+    await site.page.dblclick('.v');
+    await site.page.dblclick('#copia');
+    expect(await site.events()).toEqual([
+      { name: 'segundo', t: 'uno' },
+      { name: 'segundo', t: 'dos' },
+    ]);
+    expect(await site.page.evaluate(() => document.querySelector('.v')!.getAttributeNames())).toEqual(['class']);
+    await site.close();
+  });
+
   it('lo que se registra en el <head> ve la página que llega después, y también un <body> que el sitio cambia entero', async () => {
     const site = await open({ pages: { '*': '<button id="go">Ir</button><p class="aviso">Uno</p>' } });
     await site.page.addInitScript(() => {
