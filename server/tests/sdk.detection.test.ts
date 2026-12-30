@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeBrowser, defaultLauncher } from '../src/browser/sessions.js';
 import { openSite, ORIGIN, type SiteOptions } from './helpers/sdk-site.js';
 
+const click = { eventType: 'custom', trigger: 'click', selector: '#go' };
 const param = (key: string, source: string, rest: object = {}) => ({ key, source, ...rest });
 
 describe('SDK - detección', () => {
@@ -202,6 +203,39 @@ describe('SDK - detección', () => {
     await site.page.click('#go');
     await site.set('pedido', '1');
     expect(await site.names(1000)).toEqual(['espera']);
+    await site.close();
+  });
+
+  it('un filtro de red lee solo el pedido que coincide, con dirección corta o completa', async () => {
+    const site = await open({
+      api: { '/api/otro': { body: '{"total":999}' }, '/api/pedido': { body: '{"total":50}' } },
+      events: [
+        {
+          ...click,
+          id: 'c',
+          name: 'clic',
+          parameters: [
+            param('corto', 'httpResponseData', { value: 'total', httpUrlFilter: '/api/pedido' }),
+            param('completo', 'httpResponseData', { value: 'total', httpUrlFilter: `${ORIGIN}/api/pedido` }),
+          ],
+        },
+        {
+          id: 'r',
+          name: 'red',
+          eventType: 'custom',
+          trigger: 'http-request',
+          xhrConfig: { endpoint: '/api/otro', captureResponse: true },
+        },
+      ],
+    });
+    await site.page.evaluate(() => fetch('/api/otro'));
+    expect(await site.names()).toEqual(['red']);
+    await site.page.click('#go');
+    expect((await site.events())[1]).toEqual({ name: 'clic' });
+    await site.page.evaluate(() => fetch('/api/pedido'));
+    await site.page.waitForTimeout(2100); // Dos eventos iguales en menos de dos segundos cuentan como uno.
+    await site.page.click('#go');
+    expect((await site.events())[2]).toEqual({ name: 'clic', corto: 50, completo: 50 });
     await site.close();
   });
 });

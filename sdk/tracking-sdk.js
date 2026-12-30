@@ -868,6 +868,16 @@
     else work();
   }
 
+  /** El sitio puede pedir `/api/x` y el filtro traer la dirección completa. */
+  function urlContains(url, filter) {
+    if (url.indexOf(filter) !== -1) return true;
+    try {
+      return new URL(url, document.baseURI).href.indexOf(filter) !== -1;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function includes(arr, value) {
     for (var i = 0; i < arr.length; i++) {
       if (arr[i] === value) return true;
@@ -1141,9 +1151,9 @@
       _getHTTPData: function (filter) {
         if (!filter) return this._lastHTTPData;
         for (var i = 0; i < this._networkHistory.length; i++) {
-          if (this._networkHistory[i].url.indexOf(filter) !== -1) return this._networkHistory[i];
+          if (urlContains(this._networkHistory[i].url, filter)) return this._networkHistory[i];
         }
-        return this._lastHTTPData;
+        return null;
       },
 
       // ═══════════════════════════════════════════════════════════════
@@ -2518,7 +2528,7 @@
           for (var i = 0; i < parameters.length; i++) {
             if (parameters[i].source !== 'httpResponseData') continue;
             var filter = parameters[i].httpUrlFilter;
-            if (filter ? url.indexOf(filter) !== -1 : isTrigger) return true;
+            if (filter ? urlContains(url, filter) : isTrigger) return true;
           }
         }
         return false;
