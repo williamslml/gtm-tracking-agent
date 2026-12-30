@@ -314,4 +314,46 @@ describe('SDK - detección', () => {
     ]);
     await site.close();
   });
+
+  it('con el almacenamiento bloqueado o lleno, la frecuencia limita y los flujos avanzan', async () => {
+    for (const before of [
+      () => {
+        for (const name of ['localStorage', 'sessionStorage'])
+          Object.defineProperty(window, name, {
+            get() {
+              throw new DOMException('bloqueado', 'SecurityError');
+            },
+          });
+      },
+      () => {
+        Storage.prototype.setItem = () => {
+          throw new DOMException('lleno', 'QuotaExceededError');
+        };
+      },
+    ]) {
+      const site = await open({
+        before,
+        events: [
+          { ...click, id: 'u', name: 'una', frequency: { max: 1, per: 'user' } },
+          {
+            id: 'f',
+            name: 'flujo',
+            eventType: 'custom',
+            steps: [
+              { trigger: 'click', selector: '#go' },
+              { trigger: 'postmessage', postMessageConfig: { messageType: 'fin' } },
+            ],
+          },
+        ],
+      });
+      await site.page.click('#go');
+      await site.page.waitForTimeout(2100);
+      await site.page.click('#go');
+      expect(await site.names()).toEqual(['una']);
+      expect(await site.reasons('u')).toEqual(['emitted', 'frequency']);
+      await site.page.evaluate(() => window.postMessage({ type: 'fin' }, '*'));
+      await expect.poll(() => site.names(0)).toEqual(['una', 'flujo']);
+      await site.close();
+    }
+  });
 });

@@ -912,7 +912,15 @@
     }
   }
 
+  // Lo propio que el navegador no dejó guardar vale al menos mientras dure la página.
+  var unsaved = {};
+  function unsavedKey(type, key) {
+    return type + '|' + key;
+  }
+
   function storageGet(type, key) {
+    var kept = unsaved[unsavedKey(type, key)];
+    if (kept !== undefined) return kept;
     var storage = resolveStorage(type);
     if (!storage) return null;
     try {
@@ -923,17 +931,16 @@
   }
 
   function storageSet(type, key, value) {
-    var storage = resolveStorage(type);
-    if (!storage) return false;
+    delete unsaved[unsavedKey(type, key)];
     try {
-      storage.setItem(key, value);
-      return true;
+      resolveStorage(type).setItem(key, value);
     } catch (e) {
-      return false;
+      if (String(key).indexOf(OWN_KEY_PREFIX) === 0) unsaved[unsavedKey(type, key)] = value;
     }
   }
 
   function storageRemove(type, key) {
+    delete unsaved[unsavedKey(type, key)];
     var storage = resolveStorage(type);
     if (!storage) return;
     try {
@@ -3628,32 +3635,13 @@
         var scopeSuffix = dc.scope === 'page' ? '_' + currentPath() : '';
         var key = 'tracker_dedup_' + config.id + scopeSuffix;
         var now = Date.now();
-        var lastFired = 0;
-
-        // Con persistencia en storage, si el navegador lo bloquea (o la cuota
-        // está llena) la lectura vuelve vacía: ahí cae al registro en memoria
-        // de esta página, que es el que se escribe cuando el setItem falla.
-        var persisted = 0;
-        if (dc.persistence === 'localStorage') {
-          persisted = parseInt(storageGet('localStorage', key) || '0', 10) || 0;
-        } else if (dc.persistence === 'sessionStorage') {
-          persisted = parseInt(storageGet('sessionStorage', key) || '0', 10) || 0;
-        }
-        lastFired = persisted || this._dedupMap[key] || 0;
-
+        var type = dc.persistence;
+        var persists = type === 'localStorage' || type === 'sessionStorage';
+        var lastFired = persists ? parseInt(storageGet(type, key) || '0', 10) || 0 : this._dedupMap[key] || 0;
         if (now - lastFired < dc.timeout) return true;
 
-        if (dc.persistence === 'localStorage') {
-          // Si el storage está bloqueado o lleno, la dedup sigue funcionando
-          // en memoria durante esta página. Antes, un throw acá abortaba el
-          // evento entero: nunca llegaba al dataLayer.
-          if (!storageSet('localStorage', key, String(now))) this._dedupMap[key] = now;
-        } else if (dc.persistence === 'sessionStorage') {
-          if (!storageSet('sessionStorage', key, String(now))) this._dedupMap[key] = now;
-        } else {
-          this._dedupMap[key] = now;
-        }
-
+        if (persists) storageSet(type, key, String(now));
+        else this._dedupMap[key] = now;
         return false;
       },
 
