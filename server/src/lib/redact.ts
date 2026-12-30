@@ -50,6 +50,11 @@ const PATTERNS: ReadonlyArray<[RegExp, string]> = [
   [/(:\/\/[^\s/?#:@"'<>]{0,200}:)[^\s/?#@"'<>]{1,200}(?=@)/g, `$1${HIDDEN}`],
   [/\bAIza[\w-]{30,}/g, HIDDEN],
   [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, HIDDEN],
+  // «El token es …», «Invalid token …»: solo con un tramo largo de letras y números, que un nombre no lleva.
+  [
+    /(?<!\p{L})((?:token|clave|contrase[ñn]a|password|secreto?|api[ _-]?key)(?:\s+(?:es|is|era|was))?\s*:?\s+["'«`]?)(?=[\w.~+/=-]*[A-Za-z0-9]{16})(?=[\w.~+/=-]*\d)(?=[\w.~+/=-]*[A-Za-z])[\w.~+/=-]+/giu,
+    `$1${HIDDEN}`,
+  ],
   // Claves de acceso que se reconocen por su prefijo. Se exige un número para no tomar un nombre común.
   [/\b(?:whsec|ghp|gho|ghu|ghs|ghr|github_pat|glpat|shpat|xox[abprs])[_-](?=[\w-]{0,200}\d)[\w-]{8,}/g, HIDDEN],
   // Estos prefijos también empiezan nombres de eventos (`pk_evento_2024`). Una clave tiene un tramo largo sin
