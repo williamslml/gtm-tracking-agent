@@ -195,6 +195,9 @@ describe('progreso y cancelación', () => {
     pendingBrowsers.set({ close, contexts: () => [] } as never, Date.now());
     const controller = new AbortController();
     const check = checkTrackingSdk('sitio', 'published', { signal: controller.signal });
+    // Se cancela con el trabajo ya en la cola del navegador, no antes de llegar a ella.
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 100));
     controller.abort(new Error('cancelado'));
     release();
     await other;
