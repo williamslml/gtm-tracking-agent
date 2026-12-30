@@ -81,8 +81,8 @@ También puedes pedir lo mismo sin comandos.
 ## Dónde quedan los datos
 
 - **Notas** (propiedades, roles, Knowledge, catálogo de eventos, eventos que vigilas e informes): archivos `.md`, y las capturas de cada pedido, en la carpeta que elijas, normalmente en Google Drive.
-- **Datos locales** (acceso cifrado, pendientes, resultados de QA, consentimientos y evidencias): `%USERPROFILE%\.claude\plugins\data\gtm-tracking-gtm-tracking-agent`.
-- **Lo publicado y las métricas** no se guardan: se leen de GTM y de GA4 cada vez.
+- **Datos locales** (acceso cifrado, pendientes, resultados de QA, consentimientos, evidencias y una copia cifrada de las versiones ya leídas): `%USERPROFILE%\.claude\plugins\data\gtm-tracking-gtm-tracking-agent`.
+- **Las métricas** no se guardan: se leen de GA4 cada vez. Lo publicado se lee de GTM; las versiones ya leídas quedan cifradas en los datos locales para no pedirlas otra vez.
 
 Mientras no elijas una carpeta, las notas están en los datos locales y se borran con ellos. Detalle en [docs/DATA.md](docs/DATA.md).
 
