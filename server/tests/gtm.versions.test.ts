@@ -1,4 +1,5 @@
 /** Crear y limpiar versiones: nunca se borra una publicada, una preparada ni una de la persona. */
+import { GtmClient } from '../src/gtm/client.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
@@ -99,6 +100,18 @@ it('no borra una versión creada por una persona aunque nunca se haya publicado'
   container.addVersion({ containerVersionId: '42', name: 'Campaña de enero' });
   await expect(gtm_cleanup_discarded_versions(ALIAS, ['41', '42'])).rejects.toThrow(/no son de prueba del plugin: 42/);
   expect(ids()).toEqual(['41', '42']);
+});
+
+it('si GTM no deja borrar una, borra las demás y dice cuál quedó', async () => {
+  addQa('41', '42');
+  const original = GtmClient.prototype.deleteVersion;
+  const spy = vi.spyOn(GtmClient.prototype, 'deleteVersion').mockImplementation(async function (this: GtmClient, property, id) {
+    if (id === '42') throw new Error('Google API Error 400');
+    return original.call(this, property, id);
+  });
+  await expect(gtm_cleanup_discarded_versions(ALIAS, ['42', '41'])).rejects.toThrow(/Se borraron: 41.*No se pudieron borrar: 42/s);
+  expect(ids()).toEqual(['42']);
+  spy.mockRestore();
 });
 
 describe('gtm_create_version', () => {

@@ -20,7 +20,7 @@ export const qaSuiteItemSchema = z.object({
   interactions: z.array(interactionSchema),
   expectedEvent: z.string(),
   // Opcional: con el EventConfig, el matcher del dataLayer sale del propio SDK (tipo genérico y event_name de
-  // su `name`) en vez de comparar `expectedEvent` contra `entry.event` (ver buildDataLayerMatcher en
+  // su `name`) en vez de buscar `expectedEvent` solo por su nombre (ver buildDataLayerMatcher en
   // browser/datalayer.ts).
   eventConfig: z.record(z.string(), z.unknown()).optional(),
 });
