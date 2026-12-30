@@ -5,4 +5,4 @@ timeout_seconds: 900
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-Audita /planes y /contacto de Tienda Demo.
+Audita /planes, /contacto y /cuenta de Tienda Demo.
