@@ -29,6 +29,9 @@ export const logger = pino(
               type: error.name,
               kind: (error as { code?: unknown }).code,
               message: redactSecrets(error.message),
+              context: (error as { context?: unknown }).context,
+              // Lo que respondió Google, que a la persona no se le muestra.
+              detail: typeof error.cause === 'string' ? redactSecrets(error.cause) : undefined,
               stack: redactSecrets(error.stack ?? ''),
             }
           : redactSecrets(String(error)),

@@ -1,52 +1,46 @@
-/**
- * wrapGtmError (src/lib/errors.ts) — gap real encontrado por el usuario:
- * "grantContainerPermission(...): error de la API de GTM" no decía nada del
- * motivo real. googleapis anida el mensaje real de Google en
- * error.response.data.error.message (o error.errors[0].message en libs más
- * viejas) — el mensaje final ahora tiene que incluir ese detalle, no solo la
- * frase genérica.
- */
-import { describe, it, expect } from 'vitest';
-import { wrapGtmError } from '../src/lib/errors.js';
+/** wrapGtmError: qué pasó y qué hacer, en palabras de la persona. El detalle técnico queda para el registro. */
+import { describe, expect, it } from 'vitest';
+import { AppError, wrapGtmError } from '../src/lib/errors.js';
+
+const CONTEXT = 'updateTag(sitio, 12)';
 
 describe('wrapGtmError', () => {
-  it('incluye el mensaje real de Google cuando viene en response.data.error.message', () => {
-    const googleError = { code: 400, response: { data: { error: { message: 'Invalid container reference' } } } };
-    const wrapped = wrapGtmError(googleError, 'grantContainerPermission(123, sa@example.com)');
+  it.each([
+    [429, 'GTM_QUOTA_EXCEEDED', /Espera un minuto/, true],
+    [404, 'GTM_NOT_FOUND', /ya no está en Tag Manager.*Vuelve a listar/, false],
+    [409, 'GTM_CONFLICT', /cambió en Tag Manager.*Vuelve a leerlo/, false],
+    [403, 'GTM_PERMISSION_DENIED', /No tienes permiso suficiente.*Admin/, false],
+  ])('un %i dice la causa y la salida, sin la función ni el detalle de Google', (code, kind, message, retryable) => {
+    const googleError = { code, response: { data: { error: { message: 'Raw detail' } } } };
+    const wrapped = wrapGtmError(googleError, CONTEXT);
+    expect(wrapped).toMatchObject({ code: kind, retryable, context: CONTEXT, cause: googleError });
+    expect(wrapped.message).toMatch(message);
+    expect(wrapped.message).not.toMatch(/updateTag|Raw detail/);
+  });
+
+  it.each([
+    ['el mensaje anidado de googleapis', { response: { data: { error: { message: 'Invalid name' } } } }],
+    ['la lista de errores anterior', { errors: [{ message: 'Invalid name' }] }],
+    ['el mensaje simple', new Error('Invalid name')],
+  ])('lo que no se reconoce incluye %s', (_name, error) => {
+    const wrapped = wrapGtmError(Object.assign(error, { code: 400 }), CONTEXT);
     expect(wrapped.code).toBe('GTM_API_ERROR');
-    expect(wrapped.message).toBe('grantContainerPermission(123, sa@example.com): Invalid container reference');
-    expect(wrapped.cause).toBe(googleError);
+    expect(wrapped.message).toContain('Respondió: «Invalid name»');
+    expect(wrapped.message).not.toContain('updateTag');
   });
 
-  it('un 403 se clasifica como GTM_PERMISSION_DENIED, con un mensaje corto y claro (sin el prefijo técnico de contexto ni el detalle crudo de Google — gap real reportado: "es muy largo")', () => {
-    const googleError = {
-      code: 403,
-      response: { data: { error: { message: 'The caller does not have permission' } } },
-    };
-    const wrapped = wrapGtmError(googleError, 'grantContainerPermission(123, sa@example.com)');
-    expect(wrapped.code).toBe('GTM_PERMISSION_DENIED');
-    expect(wrapped.message).toBe(
-      'No tienes permiso suficiente en esa cuenta de Google Tag Manager. Necesitas ser Admin, o tener acceso de Editor o Publish.'
-    );
-    expect(wrapped.retryable).toBe(false);
-    // El detalle crudo de Google no se pierde — queda disponible server-side para debug, solo no se muestra en el toast.
-    expect(wrapped.cause).toBe(googleError);
+  it('sin detalle, igual ofrece una salida', () => {
+    expect(wrapGtmError({ code: 500 }, CONTEXT).message).toMatch(/no completó la operación\. Inténtalo nuevamente/);
   });
 
-  it('cae al array errors[0].message si no hay response.data.error', () => {
-    const googleError = { code: 400, errors: [{ message: 'Invalid request' }] };
-    const wrapped = wrapGtmError(googleError, 'ctx');
-    expect(wrapped.message).toBe('ctx: Invalid request');
+  it('el detalle va corto y sin credenciales', () => {
+    const { message } = wrapGtmError(new Error(`access_token=ya29.abcdefgh12345678 ${'x'.repeat(900)}`), CONTEXT);
+    expect(message).not.toContain('ya29');
+    expect(message.length).toBeLessThan(400);
   });
 
-  it('cae al mensaje genérico si el error no trae ningún detalle reconocible', () => {
-    const wrapped = wrapGtmError({ code: 500 }, 'ctx');
-    expect(wrapped.message).toBe('ctx: error de la API de GTM');
-  });
-
-  it('los status especiales (429/404/409) siguen con su mensaje clasificado, no el detalle crudo', () => {
-    expect(wrapGtmError({ code: 429, message: 'quota' }, 'ctx').message).toBe('ctx: cuota de la API de GTM excedida');
-    expect(wrapGtmError({ code: 404, message: 'not found' }, 'ctx').message).toBe('ctx: recurso no encontrado en GTM');
-    expect(wrapGtmError({ code: 409, message: 'conflict' }, 'ctx').message).toBe('ctx: conflicto de estado en GTM');
+  it('un error que ya explica la salida pasa sin cambios', () => {
+    const reconnect = new AppError('GTM_PERMISSION_DENIED', 'La conexión venció. Conecta tu cuenta.');
+    expect(wrapGtmError(reconnect, CONTEXT)).toBe(reconnect);
   });
 });

@@ -59,7 +59,6 @@ const VERSION_PARTS: ReadonlyArray<[string, string]> = [
 ];
 
 const STATUS: Partial<Record<AppErrorCode, number>> = {
-  GTM_QUOTA_EXCEEDED: 429,
   GTM_NOT_FOUND: 404,
   GTM_PERMISSION_DENIED: 403,
   GTM_CONFLICT: 409,
@@ -113,15 +112,18 @@ export function createStapeTagmanager(
   path: StapePath = 'agent',
   call: StapeCall = callStape
 ): tagmanager_v2.Tagmanager {
-  /** Stape separa cada herramienta en lectura y escritura. Los errores llevan `status`, como los de `googleapis`, para que se clasifiquen igual. */
+  /**
+   * Stape separa cada herramienta en lectura y escritura. Lo que respondió Google lleva `status`, como en
+   * `googleapis`, para que se clasifique igual. Lo demás (sin conexión, cuota agotada) ya explica la salida.
+   */
   async function run(tool: string, args: Args): Promise<Row> {
     try {
       return (await call(path, 'gtm', `${tool}_${WRITES.has(String(args.action)) ? 'write' : 'read'}`, args)) as Row;
     } catch (error) {
-      if (!(error instanceof AppError)) throw error;
+      if (!(error instanceof AppError) || error.code === 'GTM_QUOTA_EXCEEDED' || typeof error.cause !== 'string')
+        throw error;
       const status = STATUS[error.code];
-      const detail = typeof error.cause === 'string' ? error.cause : error.message;
-      throw Object.assign(new Error(detail), status ? { status, code: status } : {});
+      throw Object.assign(new Error(error.cause), status ? { status, code: status } : {});
     }
   }
 
@@ -158,7 +160,7 @@ export function createStapeTagmanager(
       const pages = Math.max(1, Math.ceil(expected / PAGE_SIZE));
       if (pages > MAX_PAGES) throw incomplete();
       const all = await Promise.all(
-        Array.from({ length: pages }, (_, index) =>
+        Array.from({ length: pages }, async (_, index) =>
           index === 0 && first ? first : versionPage(args, action, part, index + 1)
         )
       );
