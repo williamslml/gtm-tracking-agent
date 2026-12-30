@@ -2,13 +2,12 @@ import { z } from 'zod';
 import { withCancellableBrowser } from '../../browser/cancellable.js';
 import { markPendingItemsRejected, recordRejection } from '../../approval/rejections.js';
 import { getProperty } from '../../gtm/client.js';
-import { findConfirmedContractForItem } from '../../gtm/contracts.js';
 import { getPendingItem, listPendingItemsForWorkspace } from '../../gtm/pending-items.js';
 import { resolveWorkspaceId } from '../../gtm/workspace-resolution.js';
 import { dialogText } from '../../lib/dialog.js';
 import { AppError } from '../../lib/errors.js';
 import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
-import { approveBlockedItems, describeBlockedItems, runQa } from '../../qa/service.js';
+import { approveBlockedItems, describeBlockedItems, qaPartners, runQa } from '../../qa/service.js';
 import { gtm_get_requirement, gtm_open_requirement, onQaApproved } from '../../requirements/index.js';
 import type { PendingItem } from '../../store/state.js';
 import { hideCode, revealCode } from '../preview-access.js';
@@ -134,9 +133,7 @@ export function registerQaTools(tool: Registrar): void {
     run: async ({ propertyAlias, workspaceId, itemIds }, context) => {
       const workspace = await resolveWorkspaceId(propertyAlias, workspaceId);
       const items = itemIds ?? (await listPendingItemsForWorkspace(propertyAlias, workspace)).map((item) => item.id);
-      const contracts = await Promise.all(items.map(findConfirmedContractForItem));
-      const partners = new Set(contracts.flatMap((contract) => (contract ? [contract.emitterProperty, contract.receiverProperty] : [])));
-      await context.allowWrites(propertyAlias, ...partners);
+      await context.allowWrites(propertyAlias, ...(await qaPartners(propertyAlias, items)));
       const report = await runQa(propertyAlias, { workspaceId: workspace, itemIds }, context.operation);
       const approved = report.items.filter((item) => item.status === 'approved').map((item) => item.itemId);
       return approved.length > 0 ? { ...report, notes: await onQaApproved(approved) } : report;

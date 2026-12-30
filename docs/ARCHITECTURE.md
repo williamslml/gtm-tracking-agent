@@ -126,7 +126,7 @@ Por qué así:
 - **La vista previa va en la petición de `gtm.js`**, no en la dirección de la página, porque una SPA puede perder esos parámetros. Solo la recibe el contenedor que se prueba. Si la página no lo carga desde `www.googletagmanager.com`, corrió lo publicado: la prueba no pasa y queda para revisión manual.
 - **`quick_preview` solo comprueba que compile.** No reemplaza la prueba en el navegador.
 
-Un evento nativo se prueba por el envío a la plataforma, con su nombre y sus parámetros. No basta con ver tráfico de la plataforma, porque la base sola ya lo genera. Con un constructor y un distribuidor, la prueba cruzada comprueba que el evento pase de uno a otro.
+Un evento nativo se prueba por el envío a la plataforma, con su nombre y sus parámetros. No basta con ver tráfico de la plataforma, porque la base sola ya lo genera. Con un constructor y un distribuidor, la prueba cruzada comprueba que el evento pase de uno a otro. Sin un acuerdo registrado entre los dos pendientes, un evento nuevo que el constructor no publicó no está en el sitio: la prueba del distribuidor carga también la versión de prueba del constructor si su evento está aprobado, y si no, dice que se pruebe primero.
 
 Hay hasta 3 intentos por tag. Si el sitio bloquea la prueba, no se insiste: queda para que una persona la compruebe y la apruebe con una nota.
 

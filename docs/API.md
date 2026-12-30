@@ -182,6 +182,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 - `latest` sirve la última versión creada, no la publicada. Por eso el QA crea una versión `agent-qa-…` justo antes y comprueba que contenga el tag.
 - `qaSpec` nativo: sin `eventConfig` y con `platformExpectations` (evento y parámetros clave) o `networkMatchAll`. Un `networkMatch` suelto no alcanza, porque lo cumple la base.
 - En una prueba cruzada, el reporte trae los dos lados, cada uno con su propiedad, y se reintenta si falla cualquiera.
+- Sin contrato, si el evento lo crea un constructor de `receivesFrom` en un tag que todavía no publicó y ya está aprobado, `gtm_run_qa` crea también su versión de prueba, la carga en la misma página y toma de su prueba las acciones y el `eventConfig` que falten; `reason` lo dice. Sin aprobar no se carga y, si la prueba falla, `reason` pide probar primero el constructor, sin reintentos.
 - `expectHits` detecta duplicados; `runs` repite la prueba, salvo en un evento que usa dos propiedades.
 - No hay tráfico real a las plataformas: los envíos se leen y se detienen.
 - `blocked` indica que el sitio impidió la prueba. No se reintenta contra la misma dirección.

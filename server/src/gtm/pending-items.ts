@@ -142,6 +142,15 @@ export async function listPendingItemsForWorkspace(propertyAlias: string, worksp
   return [...latest.values()];
 }
 
+/** El último pendiente vigente de cada tag de la propiedad, en cualquier workspace. */
+export async function listLatestTagItems(propertyAlias: string): Promise<PendingItemRecord[]> {
+  const latest = new Map<string, PendingItemRecord>();
+  for (const item of newestFirst(readState().pendingItems)) {
+    if (item.propertyAlias === propertyAlias && item.entityType === 'tag' && !latest.has(item.entityId)) latest.set(item.entityId, item);
+  }
+  return [...latest.values()].filter((item) => !item.rejectedAt);
+}
+
 export async function getMostRecentPendingItemForEntity(propertyAlias: string, entityId: string): Promise<PendingItemRecord | null> {
   return newestFirst(readState().pendingItems).find((item) => item.propertyAlias === propertyAlias && item.entityId === entityId) ?? null;
 }
