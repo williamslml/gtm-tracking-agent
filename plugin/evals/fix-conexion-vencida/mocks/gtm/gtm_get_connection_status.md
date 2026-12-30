@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"gtm":{"state":"expired","email":"ana@ejemplo.com"},"ga4":{"state":"expired","email":"ana@ejemplo.com"}}
+{"gtm":{"state":"reconnect","email":"ana@example.com"},"ga4":{"state":"reconnect","email":"ana@example.com"},"warning":null,"clients":[]}

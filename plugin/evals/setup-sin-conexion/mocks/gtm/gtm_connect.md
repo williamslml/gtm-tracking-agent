@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"status": "waiting", "message": "Se abrió el navegador. La persona tiene que autorizar el acceso con su cuenta de Google."}
+{"connected":false,"authorizationUrl":"https://accounts.example/autorizar?codigo=demo","nextStep":"Muestra esta dirección a la persona para que la abra y autorice. Vale 10 minutos. Después consulta gtm_get_connection_status."}

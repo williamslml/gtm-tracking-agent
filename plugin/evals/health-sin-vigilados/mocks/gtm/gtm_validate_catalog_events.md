@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"validated":[{"propertyAlias":"Tienda Demo","tagId":"2","eventName":"cotizar_click","status":"ok","reason":"El evento salió con sus datos."}],"withoutTest":[{"tagId":"1","eventName":"purchase"}]}
+{"results":[{"tagId":"2","eventName":"cotizar_click","outcome":"passed","reason":"El evento llegó al repetir la acción en el sitio publicado.","checkedVia":"network","evidence":{"pageUrl":"https://tienda.example/","observedEvents":[],"platformHits":[{"platform":"ga4","event":"cotizar_click","accountId":"G-DEMO12345"}],"pageErrors":[],"failedRequests":[],"technicalDetail":null},"validatedAt":"2026-12-29T12:00:00Z","configFingerprint":"huella-2"}],"withoutTest":[{"tagId":"1","eventName":"purchase"}]}

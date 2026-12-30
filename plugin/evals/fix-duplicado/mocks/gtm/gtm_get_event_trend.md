@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"eventName":"cotizar_click","dataUntil":"2026-12-22","days":[{"date":"2026-12-17","count":130},{"date":"2026-12-18","count":0},{"date":"2026-12-22","count":0}],"note":null}
+{"eventName":"{{input.eventName}}","health":"failed","note":null,"count":260,"previousCount":905,"variationPct":-71.3,"since":"2026-12-18","lastSeen":"2026-12-17","anomalousRise":false,"dataUntil":"2026-12-22","daily":[{"day":"2026-12-16","count":130},{"day":"2026-12-17","count":130},{"day":"2026-12-18","count":0},{"day":"2026-12-19","count":0},{"day":"2026-12-20","count":0},{"day":"2026-12-21","count":0},{"day":"2026-12-22","count":0}],"byDevice":[],"byPlatform":[],"sampled":false}
