@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildCorrectionMessage } from '../src/catalog/validation/correction.js';
+import { normalizeTriggerType } from '../src/gtm/native-triggers.js';
 import { NOTES_FOLDER_NAME } from '../src/store/notes.js';
 
 const server = fileURLToPath(new URL('../', import.meta.url));
@@ -163,5 +164,22 @@ describe('evals: los mocks dicen lo que diría el servidor', () => {
         answer.checks.map((item) => item.name),
         place
       ).toEqual(names);
+  });
+
+  it('los graders de tipos de trigger reconocen todo lo que el servidor convierte', () => {
+    const banned = files('graders').filter((grader) => /input_match: .*"type".*formSubmission/.test(grader.text));
+    expect(banned.length).toBeGreaterThan(0);
+    const spellings = ['click', 'CLICK', 'All Elements', 'linkClick', 'LINK_CLICK', 'Link Click', 'justLinks'];
+    spellings.push('formSubmission', 'FORM_SUBMISSION', 'Form Submission', 'formSubmit', 'form-submit');
+    const converted = ['click', 'linkClick', 'formSubmission'];
+    for (const type of spellings) expect(converted, type).toContain(normalizeTriggerType(type));
+    for (const { place, text } of banned) {
+      const pattern = new RegExp(/^input_match: '(.*)'$/m.exec(text)![1]!);
+      // Solo el caso del SDK propio prohíbe también la visibilidad.
+      const all =
+        place === 'rubro-saas-sdk-propio' ? [...spellings, 'elementVisibility', 'Element Visibility'] : spellings;
+      for (const type of all) expect(pattern.test(JSON.stringify({ type })), `${place}: ${type}`).toBe(true);
+      expect(pattern.test(JSON.stringify({ type: 'CUSTOM_EVENT' })), place).toBe(false);
+    }
   });
 });
