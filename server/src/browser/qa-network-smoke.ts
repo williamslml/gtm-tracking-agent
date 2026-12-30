@@ -2,7 +2,7 @@
  * Validación por red de tags base y de eventos medidos por sus hits (modo smoke del QA).
  */
 import type { Page } from 'playwright';
-import type { NetworkCall, QaSuiteItem } from './types.js';
+import type { Interaction, NetworkCall, QaSuiteItem } from './types.js';
 import { waitForNetworkMatch } from './qa-checks.js';
 import { runInteractionsWithSdkReady } from './qa-interactions.js';
 
@@ -69,13 +69,14 @@ export async function runNetworkSmoke(
   page: Page,
   item: QaSuiteItem,
   networkCalls: NetworkCall[],
-  defaultTimeoutMs: number
+  defaultTimeoutMs: number,
+  beforeInteraction?: (interaction: Interaction, index: number) => Promise<void>
 ): Promise<{ matchedNetworkFragments: string[]; hitCount: number }> {
   // Un tag de EVENTO validado por red necesita que las interacciones corran ANTES de esperar el request, y
   // que el motor del SDK ya tenga el listener: si no, el clic se pierde y parece que el tag no disparó.
   // Con `eventConfig` se espera además el registro del evento.
   if (item.interactions.length > 0) {
-    await runInteractionsWithSdkReady(page, item, item.interactions, defaultTimeoutMs);
+    await runInteractionsWithSdkReady(page, item, item.interactions, defaultTimeoutMs, beforeInteraction);
   }
 
   // Margen para la capa de tracking: los tags de plataforma emiten su hit unos cientos de ms DESPUÉS del

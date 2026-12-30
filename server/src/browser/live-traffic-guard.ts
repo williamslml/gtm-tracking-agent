@@ -27,6 +27,7 @@
  * redirección: un recurso del sitio que redirige a una plataforma sí llega.
  */
 import type { BrowserContext, Request, Route } from 'playwright';
+import { knownThirdPartyVendor } from '../tracking/catalog.js';
 import { TRACKING_PROVIDERS } from '../tracking/providers/index.js';
 import { hostnameOf, pathnameOf } from '../tracking/providers/shared.js';
 import type { NetworkCall } from './types.js';
@@ -86,6 +87,10 @@ export interface LiveTrafficLog {
   blockedPlatformHits: Array<{ method: string; url: string }>;
   /** Requests con posibles efectos en el sitio, abortados. Solo origen y ruta: sin query ni cuerpo. */
   blockedSiteRequests: Array<{ method: string; url: string }>;
+  /** Lo pone quien prueba al empezar las acciones: lo que el sitio envía al cargar lo envía con cualquier visita. */
+  isActing: boolean;
+  /** Desde entonces salió un envío que no se cortó ni se simuló. Las herramientas de análisis no cuentan. */
+  sentToSite: boolean;
 }
 
 function withoutQuery(url: string): string {
@@ -131,7 +136,7 @@ export async function installLiveTrafficGuard(
   networkCalls: NetworkCall[],
   { blockSiteWrites = true, answerSiteWrites = false }: { blockSiteWrites?: boolean; answerSiteWrites?: boolean } = {}
 ): Promise<LiveTrafficLog> {
-  const log: LiveTrafficLog = { blockedPlatformHits: [], blockedSiteRequests: [] };
+  const log: LiveTrafficLog = { blockedPlatformHits: [], blockedSiteRequests: [], isActing: false, sentToSite: false };
   await context.addInitScript(routeBeaconsThroughFetch);
 
   await context.route('**/*', async (route: Route) => {
@@ -175,6 +180,8 @@ export async function installLiveTrafficGuard(
       return;
     }
 
+    if (log.isActing && isSideEffectRequest(method) && !knownThirdPartyVendor(hostnameOf(url) ?? ''))
+      log.sentToSite = true;
     await route.fallback();
   });
 

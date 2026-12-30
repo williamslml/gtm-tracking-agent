@@ -68,6 +68,22 @@ function retryOrGiveUp(
  * @param attempt número de intento actual, 1-based (el primero es 1).
  */
 export function classifyFailure(result: QASuiteResult, attempt: number): FailureClassification {
+  const classification = classify(result, result.sentToSite ? MAX_RETRIES_PER_ITEM : attempt);
+  if (result.passed && result.stoppedAfterSending) {
+    return {
+      ...classification,
+      reason: `${classification.reason} No se repitió porque la prueba hizo un envío real al sitio.`,
+    };
+  }
+  if (result.passed || !result.sentToSite) return classification;
+  return {
+    ...classification,
+    reason: `${classification.reason} La prueba hizo un envío real al sitio: volver a probar lo haría otra vez.`,
+  };
+}
+
+function classify(result: QASuiteResult, attempt: number): FailureClassification {
+  const tries = result.sentToSite ? '' : ` después de ${MAX_RETRIES_PER_ITEM} intentos`;
   if (result.passed) {
     const reason = result.expectedEvent
       ? 'El evento esperado llegó al dataLayer.'
@@ -139,7 +155,7 @@ export function classifyFailure(result: QASuiteResult, attempt: number): Failure
       attempt,
       'selector_not_found',
       'Todavía no se encontró el elemento en la página. Se vuelve a intentar.',
-      'No se encontró el elemento en la página después de 3 intentos. Revisa si cambió, corrige el selector y vuelve a probar.'
+      `No se encontró el elemento en la página${tries}. Revisa si cambió, corrige el selector y vuelve a probar.`
     );
   }
 
@@ -152,7 +168,7 @@ export function classifyFailure(result: QASuiteResult, attempt: number): Failure
       attempt,
       'misconfigured_trigger_or_dynamic_render',
       'El evento esperado todavía no llegó. Se vuelve a intentar.',
-      'El evento esperado no llegó después de 3 intentos. Revisa el trigger, corrígelo y vuelve a probar.'
+      `El evento esperado no llegó${tries}. Revisa el trigger, corrígelo y vuelve a probar.`
     );
   }
 

@@ -229,6 +229,17 @@ describe('reintentos', () => {
     expect(report.items[0]!.reason).toMatch(/después de 3 intentos/);
   });
 
+  it('no repite sola una prueba que ya hizo un envío real al sitio', async () => {
+    await addEvent('sitio', container, 'Uno');
+    suite.mockImplementation(async (config) =>
+      config.items.map((item) => ({ ...result(item.itemId, NOT_FOUND), sentToSite: true }))
+    );
+    const report = await runQa('sitio');
+    expect(suite).toHaveBeenCalledTimes(1);
+    expect(report.items).toMatchObject([{ status: 'in_review', attempts: 1 }]);
+    expect(report.items[0]!.reason).toMatch(/hizo un envío real al sitio/);
+  });
+
   it('un bloqueo del sitio no se reintenta: queda para comprobar a mano', async () => {
     await addEvent('sitio', container, 'Uno');
     answer(BLOCKED);

@@ -415,6 +415,46 @@ describe('runQaSuite', () => {
     }
   });
 
+  it('runs: no repite una prueba que hizo un envío real al sitio', async () => {
+    const page = fakePage();
+    const { launcher, context } = fakeLauncher(page);
+    page.click = vi.fn(async () => {
+      const pass = vi.fn(async () => undefined);
+      for (const [matcher, handler] of context.route.mock.calls as unknown as Array<
+        [unknown, (route: unknown) => void]
+      >)
+        if (matcher === '**/*')
+          await handler({
+            request: () => ({
+              url: () => 'https://ejemplo.com/api/pedido',
+              method: () => 'POST',
+              resourceType: () => 'fetch',
+              isNavigationRequest: () => false,
+            }),
+            fallback: pass,
+          });
+    }) as unknown as typeof page.click;
+    const [result] = await runQaSuite(
+      {
+        baseUrl: 'https://ejemplo.com',
+        authorizationCode: 'a',
+        environmentId: '1',
+        items: [
+          {
+            itemId: 'x',
+            interactions: [{ type: 'click', selector: '#pagar' }],
+            expectedEvent: 'generate_lead',
+            taggingStyle: 'native',
+            runs: 3,
+          },
+        ],
+      },
+      launcher
+    );
+    expect(launcher).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ passed: true, sentToSite: true, stoppedAfterSending: true });
+  });
+
   it('runs: corre el item N veces y falla si el resultado no se repite (intermitencia)', async () => {
     const resultados = [true, false];
     let corrida = 0;

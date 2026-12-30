@@ -51,6 +51,10 @@ export interface QASuiteResult {
   requests?: Array<ObservedEndpoint & { simulated?: SimulationRule['outcome'] }>;
   /** Decisiones del SDK cuando la prueba falla: por qué el evento no salió. */
   sdkTrace?: Array<{ id: string; reason: string; detail: unknown }>;
+  /** La prueba dejó salir un envío, registro o compra real: repetirla lo haría otra vez. */
+  sentToSite?: boolean;
+  /** No se hicieron todas las corridas pedidas, para no repetir ese envío. */
+  stoppedAfterSending?: boolean;
   /** Qué fragmentos de red se verificaron (evidencia de lo probado, no solo passed=true). */
   matchedNetworkFragments?: string[];
   /** Cuántos hits/eventos se contaron (con `expectHits` decide el pase). */

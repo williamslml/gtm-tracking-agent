@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { installGtmPreview } from './route-interceptor.js';
 import { matchesDataLayerEntry, buildDataLayerMatcher, readDataLayer, waitForDataLayerEvent } from './datalayer.js';
-import type { BrowserRunQaSuiteConfig, NetworkCall, QaSuiteItem, QASuiteResult } from './types.js';
+import type { BrowserRunQaSuiteConfig, Interaction, NetworkCall, QaSuiteItem, QASuiteResult } from './types.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard, withoutGuardFailures } from './live-traffic-guard.js';
 import { contextOptionsFor } from './page-conditions.js';
@@ -95,6 +95,10 @@ export async function runQaSuite(
           config.containerConfigs
         );
     const evidence = await watchQaEvidence(page, item, config.baseUrl, !options.live);
+    const beforeInteraction = async (interaction: Interaction, index: number): Promise<void> => {
+      if (interaction.type !== 'goto') liveTraffic.isActing = true;
+      await evidence.beforeInteraction(interaction, index);
+    };
     const finalize = async (result: QASuiteResult): Promise<QASuiteResult> => {
       const finalized = await finalizeQaItem(
         { page, item, sessionId, baseUrl: config.baseUrl, networkCalls, abortedUrls, settleNetwork },
@@ -104,6 +108,7 @@ export async function runQaSuite(
         ...(await evidence.finish(preview?.check(finalized) ?? finalized)),
         pageErrors: withoutGuardFailures(finalized.pageErrors),
         failedRequests: withoutGuardFailures(finalized.failedRequests),
+        sentToSite: liveTraffic.sentToSite,
         liveTraffic: {
           blockedPlatformHits: [...liveTraffic.blockedPlatformHits],
           blockedSiteRequests: [...liveTraffic.blockedSiteRequests],
@@ -119,7 +124,7 @@ export async function runQaSuite(
       // dataLayer. Ver `runNetworkSmoke`.
       const smokeByNetwork = (item.networkMatch?.length ?? 0) > 0 || (item.networkMatchAll?.length ?? 0) > 0;
       if (smokeByNetwork && !item.expectedEvent) {
-        const evidencia = await runNetworkSmoke(page, item, networkCalls, defaultTimeoutMs);
+        const evidencia = await runNetworkSmoke(page, item, networkCalls, defaultTimeoutMs, beforeInteraction);
         return finalize({
           itemId: item.itemId,
           sessionId,
@@ -144,7 +149,7 @@ export async function runQaSuite(
           );
         }
       }
-      await runInteractionsWithSdkReady(page, item, item.interactions, defaultTimeoutMs, evidence.beforeInteraction);
+      await runInteractionsWithSdkReady(page, item, item.interactions, defaultTimeoutMs, beforeInteraction);
       // Un item que solo declara `platformExpectations` no espera un evento en el dataLayer: sin esta guarda el
       // matcher queda `undefined` y la espera falla.
       const dataLayerMatcher = buildDataLayerMatcher(item.expectedEvent, item.eventConfig);
@@ -220,11 +225,13 @@ export async function runQaSuite(
     for (let run = 0; run < runs; run++) {
       outcomes.push(await runItemOnce(item));
       throwIfJobCancelled();
+      if (outcomes.at(-1)!.sentToSite) break;
     }
     const pasaron = outcomes.filter((outcome) => outcome.passed).length;
-    if (runs === 1 || pasaron === 0 || pasaron === runs) {
+    if (pasaron === 0 || pasaron === outcomes.length) {
       // Resultado estable: vale la última corrida (es la que tiene la evidencia).
-      results.push(outcomes[outcomes.length - 1]);
+      const stoppedAfterSending = outcomes.length < runs;
+      results.push({ ...outcomes[outcomes.length - 1]!, ...(stoppedAfterSending ? { stoppedAfterSending } : {}) });
       continue;
     }
     // Intermitente: no sirve como veredicto.
@@ -233,7 +240,7 @@ export async function runQaSuite(
     results.push({
       ...last,
       passed: false,
-      error: `El item es INTERMITENTE: ${pasaron} de ${runs} corridas pasaron (${outcomes
+      error: `El item es INTERMITENTE: ${pasaron} de ${outcomes.length} corridas pasaron (${outcomes
         .map((outcome) => (outcome.passed ? 'ok' : 'falló'))
         .join(
           ', '

@@ -96,6 +96,22 @@ describe('classifyFailure', () => {
     });
   });
 
+  it('si la prueba hizo un envío real no la reintenta, y lo dice', () => {
+    const r = result({ error: 'waiting for selector "#btn-demo" failed: timeout', sentToSite: true });
+    const { action, category, reason } = classifyFailure(r, 1);
+    expect([action, category]).toEqual(['in_review', 'selector_not_found']);
+    expect(reason).toMatch(/hizo un envío real al sitio/);
+    expect(reason).not.toMatch(/3 intentos/);
+  });
+
+  it('aprueba con una sola corrida si repetir haría otro envío, y lo dice', () => {
+    const r = result({ passed: true, sentToSite: true, stoppedAfterSending: true });
+    expect(classifyFailure(r, 1)).toMatchObject({
+      action: 'approved',
+      reason: expect.stringMatching(/No se repitió porque la prueba hizo un envío real/),
+    });
+  });
+
   it('nunca reintenta un parámetro vacío/undefined — va directo a needs_review', () => {
     const r = result({ error: 'El parámetro "monto" llegó undefined' });
     expect(classifyFailure(r, 1)).toMatchObject({ action: 'in_review', category: 'empty_parameter' });

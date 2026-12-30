@@ -70,7 +70,7 @@ async function runPairedSession(
   const networkCalls: NetworkCall[] = [];
   const settleNetwork = await captureNetwork(context, page, networkCalls, sessionId);
   await installNavigationDelay(context, page);
-  await installLiveTrafficGuard(context, networkCalls, { blockSiteWrites: false });
+  const liveTraffic = await installLiveTrafficGuard(context, networkCalls, { blockSiteWrites: false });
   // Igual que en la prueba de un solo elemento: un envío cancelado no tiene cuerpo legible.
   const abortedUrls = new Set<string>();
   collectPageProblems(page, [], [], abortedUrls);
@@ -89,6 +89,8 @@ async function runPairedSession(
 
   sessions.set(sessionId, { browser, context, page, networkCalls, lastUsedAt: Date.now(), inUse: true });
   pendingBrowsers.delete(browser);
+
+  const withSent = (result: QASuiteResult): QASuiteResult => ({ ...result, sentToSite: liveTraffic.sentToSite });
 
   function failBoth(reason: string, observedDataLayer: DataLayerEvent[] = []): [QASuiteResult, QASuiteResult] {
     return [
@@ -120,7 +122,10 @@ async function runPairedSession(
       config.emitter,
       config.emitter.interactions,
       defaultTimeoutMs,
-      evidence.beforeInteraction
+      async (interaction, index) => {
+        if (interaction.type !== 'goto') liveTraffic.isActing = true;
+        await evidence.beforeInteraction(interaction, index);
+      }
     );
     await waitForDataLayerEvent(
       page,
@@ -140,7 +145,7 @@ async function runPairedSession(
       error instanceof Error ? error.message : 'error desconocido durante el QA',
       observedDataLayer
     );
-    return [preview.check(emitter), preview.check(receiver)];
+    return [withSent(preview.check(emitter)), withSent(preview.check(receiver))];
   }
 
   const emitterResult: QASuiteResult = {
@@ -228,7 +233,7 @@ async function runPairedSession(
   };
 
   return [
-    await evidence.finish(preview.check(await aplicarValidaciones(emitterResult, config.emitter))),
-    await evidence.finish(preview.check(await aplicarValidaciones(receiverResult, config.receiver))),
+    withSent(await evidence.finish(preview.check(await aplicarValidaciones(emitterResult, config.emitter)))),
+    withSent(await evidence.finish(preview.check(await aplicarValidaciones(receiverResult, config.receiver)))),
   ];
 }

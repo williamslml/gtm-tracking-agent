@@ -79,20 +79,20 @@ describe('isSideEffectRequest', () => {
   });
 });
 
-describe('installLiveTrafficGuard', () => {
-  function fakeRoute(url: string, method: string, resourceType: string, postData: string | null = null) {
-    return {
-      request: () => ({
-        url: () => url,
-        method: () => method,
-        resourceType: () => resourceType,
-        postData: () => postData,
-      }),
-      abort: vi.fn().mockResolvedValue(undefined),
-      fallback: vi.fn().mockResolvedValue(undefined),
-    };
-  }
+function fakeRoute(url: string, method: string, resourceType: string, postData: string | null = null) {
+  return {
+    request: () => ({
+      url: () => url,
+      method: () => method,
+      resourceType: () => resourceType,
+      postData: () => postData,
+    }),
+    abort: vi.fn().mockResolvedValue(undefined),
+    fallback: vi.fn().mockResolvedValue(undefined),
+  };
+}
 
+describe('installLiveTrafficGuard', () => {
   it('captura el hit con su cuerpo y lo aborta; aborta los envíos al sitio; deja pasar el resto', async () => {
     let handler!: (route: ReturnType<typeof fakeRoute>) => Promise<void>;
     const context = {
@@ -129,6 +129,28 @@ describe('installLiveTrafficGuard', () => {
       { method: 'POST', url: 'https://region1.google-analytics.com/g/collect' },
     ]);
   });
+});
+
+it('anota un envío real al sitio solo si salió durante las acciones', async () => {
+  let handler!: (route: ReturnType<typeof fakeRoute>) => Promise<void>;
+  const context = {
+    addInitScript: vi.fn().mockResolvedValue(undefined),
+    route: vi.fn(async (_pattern: string, cb: typeof handler) => {
+      handler = cb;
+    }),
+  };
+  const log = await installLiveTrafficGuard(context as never, [], { blockSiteWrites: false });
+  await handler(fakeRoute('https://tienda.com/api/visita', 'POST', 'fetch'));
+  expect(log.sentToSite).toBe(false);
+
+  log.isActing = true;
+  await handler(fakeRoute('https://tienda.com/productos', 'GET', 'document'));
+  await handler(fakeRoute('https://region1.google-analytics.com/g/collect', 'POST', 'ping'));
+  await handler(fakeRoute('https://o1.ingest.sentry.io/api/1/envelope/', 'POST', 'fetch'));
+  expect(log.sentToSite).toBe(false);
+
+  await handler(fakeRoute('https://tienda.com/api/pedido', 'POST', 'fetch'));
+  expect(log.sentToSite).toBe(true);
 });
 
 describe('accountForBlockedSideEffects', () => {
