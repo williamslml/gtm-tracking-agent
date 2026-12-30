@@ -136,7 +136,9 @@ function collectElements(): {
     for (const attribute of ['data-testid', 'data-test', 'data-action', 'aria-label', 'title', 'name']) {
       const value = el.getAttribute(attribute);
       if (!value || value.length > 60) continue;
-      const selector = `${tag}[${attribute}="${value.replace(/["\\]/g, '\\$&')}"]`;
+      // Un salto de línea dentro de una cadena CSS la invalida.
+      const quoted = value.replace(/["\\]/g, '\\$&').replace(/[\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `);
+      const selector = `${tag}[${attribute}="${quoted}"]`;
       if (countOf(selector) > 1) found.push({ name: value, selector, instances: countOf(selector) });
     }
     let ancestor = el.parentElement;
@@ -230,7 +232,8 @@ function collectElements(): {
 function describeElements(indexes: number[]): ElementDescription[] {
   const scope = globalThis as unknown as PageScope;
   const escape = (value: string) => scope.CSS.escape(value);
-  const quote = (value: string) => `"${value.replace(/["\\]/g, '\\$&')}"`;
+  const quote = (value: string) =>
+    `"${value.replace(/["\\]/g, '\\$&').replace(/[\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"`;
   const isGenerated = (value: string) =>
     /\d{4,}|[0-9a-f]{8,}|[:«»]|^(radix|headlessui|ember|mui|react|yui|ext)\b/i.test(value);
   const FRAMEWORK_DATA =
@@ -243,7 +246,7 @@ function describeElements(indexes: number[]): ElementDescription[] {
     if (node.id && !isGenerated(node.id)) steps.push(`#${escape(node.id)}`);
     for (const { name, value } of Array.from(node.attributes)) {
       if (name.startsWith('data-') && value && value.length < 60 && !FRAMEWORK_DATA.test(name) && !/^[[{]/.test(value))
-        steps.push(`[${name}=${quote(value)}]`);
+        steps.push(`[${escape(name)}=${quote(value)}]`);
     }
     for (const name of ['name', 'aria-label', 'placeholder', 'title', 'action', 'href', 'alt']) {
       const value = node.getAttribute(name);

@@ -77,6 +77,14 @@ describe('lectura de la página', () => {
     expect((await read(html))[0]!.selector).toBe(expected);
   });
 
+  it('un atributo con dos puntos o punto, o un valor de varias líneas, no rompe la lectura', async () => {
+    const elements = await read(
+      '<div data-x.y="1"><button data-on:click="abrir">Abrir</button></div><button title="Una&#10;Dos">Ver</button><button title="Una&#10;Dos">Ver</button>'
+    );
+    expect(elements).toHaveLength(3);
+    for (const { selector } of elements) expect(await page.locator(selector).count()).toBe(1);
+  });
+
   it('todos los selectores señalan un solo elemento', async () => {
     const elements = await read(
       '<ul>' + '<li><div><a href="#">Ver</a><button>Agregar</button></div></li>'.repeat(4) + '</ul>'
