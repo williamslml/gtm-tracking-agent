@@ -4,6 +4,29 @@ import tseslint from 'typescript-eslint';
 const unused = { argsIgnorePattern: '^_', varsIgnorePattern: '^_' };
 const node = ['scripts/*.mjs', 'plugin/scripts/*.mjs', 'sdk/build.cjs', '*.mjs'];
 
+/** Lo único del navegador que usa el SDK: otro nombre es un error de escritura o una dependencia nueva. */
+const browser = Object.fromEntries(
+  [
+    'document',
+    'globalThis',
+    'history',
+    'IntersectionObserver',
+    'location',
+    'MutationObserver',
+    'Node',
+    'Promise',
+    'Proxy',
+    'Reflect',
+    'setInterval',
+    'setTimeout',
+    'Storage',
+    'URL',
+    'URLSearchParams',
+    'window',
+    'console',
+  ].map((name) => [name, 'readonly'])
+);
+
 export default tseslint.config(
   // Lo generado y lo publicado se comprueba comparándolo con su fuente.
   { ignores: ['plugin/server/', 'plugin/evals/', 'sdk/dist/', 'sdk/releases/'] },
@@ -34,9 +57,8 @@ export default tseslint.config(
   {
     // Se publica tal cual y corre en navegadores antiguos: ES5 a propósito, con `var`, `this` guardado y `catch (e)`.
     files: ['sdk/tracking-sdk.js'],
-    languageOptions: { sourceType: 'script', ecmaVersion: 5 },
+    languageOptions: { sourceType: 'script', ecmaVersion: 5, globals: browser },
     rules: {
-      'no-undef': 'off',
       'no-var': 'off',
       'no-empty': ['error', { allowEmptyCatch: true }],
       '@typescript-eslint/no-this-alias': 'off',
