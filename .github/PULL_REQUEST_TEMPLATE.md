@@ -8,8 +8,7 @@
 
 ## Lista
 
-- [ ] Pasan los tipos, ESLint y las pruebas (`docs/TESTING.md`)
-- [ ] `plugin/server/` y las referencias generadas están al día
+- [ ] Pasa `npm run check` (`docs/DEVELOPMENT.md`)
 - [ ] Si cambia una herramienta, `docs/API.md` tiene la firma exacta
 - [ ] Si cambia lo que se guarda, `docs/DATA.md` lo explica
 - [ ] Si toca algo de `.claude/rules/security.md`, pasé su lista y lo indico abajo
