@@ -13,6 +13,8 @@ import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStart
 import { describePayloadProblem } from './qa-checks.js';
 import { runNetworkSmoke } from './qa-network-smoke.js';
 import { runInteractionsWithSdkReady } from './qa-interactions.js';
+import { installSdkWatch } from './sdk-watch.js';
+import { attributionProblem } from './attribution.js';
 import { finalizeQaItem } from './qa-finalize.js';
 import { collectPageProblems, installNavigationDelay, installQaJsHooksIfEnabled } from './qa-page-setup.js';
 
@@ -52,6 +54,7 @@ async function runPairedSession(
   pendingBrowsers.set(browser, Date.now());
   const context = await newGuardedContext(browser);
   await installQaJsHooksIfEnabled(context);
+  await installSdkWatch(context);
   const page = await context.newPage();
   const networkCalls: NetworkCall[] = [];
   const settleNetwork = await captureNetwork(context, page, networkCalls, sessionId);
@@ -97,6 +100,8 @@ async function runPairedSession(
       buildDataLayerMatcher(config.emitter.expectedEvent, config.emitter.eventConfig),
       defaultTimeoutMs
     );
+    const foreign = await attributionProblem(page, config.emitter.eventConfig, config.emitter.expectedEvent, defaultTimeoutMs);
+    if (foreign) throw new Error(foreign);
   } catch (error) {
     const observedDataLayer = await readDataLayer(page).catch(() => []);
     const [emitter, receiver] = failBoth(error instanceof Error ? error.message : 'error desconocido durante el QA', observedDataLayer);
@@ -118,6 +123,12 @@ async function runPairedSession(
       buildDataLayerMatcher(config.receiver.expectedEvent, config.receiver.eventConfig),
       defaultTimeoutMs
     );
+    // El receptor reacciona al envío del emisor, ya atribuido; solo un evento distinto es suyo.
+    const matcherOf = (item: QaSuiteItem) => JSON.stringify(buildDataLayerMatcher(item.expectedEvent, item.eventConfig));
+    if (matcherOf(config.receiver) !== matcherOf(config.emitter)) {
+      const foreign = await attributionProblem(page, config.receiver.eventConfig, config.receiver.expectedEvent, defaultTimeoutMs);
+      if (foreign) throw new Error(foreign);
+    }
     receiverResult = {
       itemId: config.receiver.itemId,
       sessionId,

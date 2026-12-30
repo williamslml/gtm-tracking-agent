@@ -20,6 +20,8 @@ import { captureNetwork } from './network-capture.js';
 import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStarted, getSession, closeQaSession, type BrowserLauncher, defaultLauncher } from './sessions.js';
 import { describePageProblems, describePayloadProblem } from './qa-checks.js';
 import { runInteractionsWithSdkReady } from './qa-interactions.js';
+import { installSdkWatch } from './sdk-watch.js';
+import { attributionProblem } from './attribution.js';
 import { runNetworkSmoke } from './qa-network-smoke.js';
 import { finalizeQaItem } from './qa-finalize.js';
 import { collectPageProblems, installNavigationDelay, installQaJsHooksIfEnabled } from './qa-page-setup.js';
@@ -54,6 +56,7 @@ export async function runQaSuite(
     pendingBrowsers.set(browser, Date.now());
     const context = await newGuardedContext(browser);
     await installQaJsHooksIfEnabled(context);
+    await installSdkWatch(context);
     const page = await context.newPage();
     const networkCalls: NetworkCall[] = [];
     const pageErrors: string[] = [];
@@ -123,6 +126,8 @@ export async function runQaSuite(
       const dataLayerMatcher = buildDataLayerMatcher(item.expectedEvent, item.eventConfig);
       if (dataLayerMatcher) {
         await waitForDataLayerEvent(page, dataLayerMatcher, defaultTimeoutMs);
+        const foreign = await attributionProblem(page, item.eventConfig, item.expectedEvent, defaultTimeoutMs);
+        if (foreign) throw new Error(foreign);
       }
       const observed = await readDataLayer(page);
       const count = observed.filter((entry) => matchesDataLayerEntry(entry, item.expectedEvent, item.eventConfig)).length;
@@ -225,13 +230,16 @@ export async function runLiveCheck(
 }
 
 export async function getSessionDataLayer(sessionId: string) {
-  return readDataLayer(getSession(sessionId).page);
+  const { page, isolation } = getSession(sessionId);
+  const entries = await readDataLayer(page);
+  return isolation ? isolation.dataLayer(entries) : entries;
 }
 
 export function getSessionNetworkCalls(sessionId: string, filter: string): NetworkCall[] {
-  const { networkCalls } = getSession(sessionId);
-  if (!filter) return networkCalls;
-  return networkCalls.filter((call) => call.url.includes(filter));
+  const { networkCalls, isolation } = getSession(sessionId);
+  const calls = isolation ? isolation.network(networkCalls) : networkCalls;
+  if (!filter) return calls;
+  return calls.filter((call) => call.url.includes(filter));
 }
 
 /**

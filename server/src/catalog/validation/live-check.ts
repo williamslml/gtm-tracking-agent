@@ -25,6 +25,7 @@
  */
 import type { QASuiteResult, QaSuiteItem } from '../../browser/types.js';
 import { runLiveCheck } from '../../browser/runner.js';
+import { NOT_EMITTED_BY_CONFIG, UNATTRIBUTABLE } from '../../browser/attribution.js';
 import { looksLikeExternalBlock } from '../../browser/external-block.js';
 import { PAGE_PROBLEMS_SEPARATOR } from '../../browser/qa-checks.js';
 import { getContainerRole, isUrlInScope, type ContainerRoleRecord } from '../../gtm/container-roles.js';
@@ -149,6 +150,12 @@ export function explainLiveFailure(result: QASuiteResult): { outcome: Validation
   }
   if (/net::ERR_|page\.goto/i.test(browserError)) {
     return { outcome: 'unavailable', reason: 'No se pudo abrir la página. Revisa que el sitio esté en línea y vuelve a validar.' };
+  }
+  if (browserError.startsWith(UNATTRIBUTABLE)) {
+    return { outcome: 'unavailable', reason: browserError };
+  }
+  if (browserError.startsWith(NOT_EMITTED_BY_CONFIG)) {
+    return { outcome: 'failed', reason: 'El nombre del evento llegó, pero no lo envió este tag. Puede que ya no cargue o no dispare.' };
   }
   if (/contrato por plataforma/i.test(message)) {
     return {
