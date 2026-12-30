@@ -47,7 +47,7 @@ Los nombres de herramientas y parámetros se escriben como código y no se tradu
 - **Vacío:** «Todavía no hay …».
 - **Éxito:** el hecho, sin «exitosamente» ni «correctamente».
 - **Sin comprobar:** se dice. Nunca se presenta como si estuviera bien.
-- **Confirmación:** la propiedad, qué va a cambiar y qué no. Empieza por la pregunta, sigue con una línea por dato (`Etiqueta: valor`), solo los que tienen algo, y usa valores de dos palabras como máximo. Sin listas de nombres, salvo al publicar y al borrar: al publicar, hasta 5 nombres por línea y «y N más», salvo lo que deja de medir, que va completo; al borrar, la lista completa.
+- **Confirmación:** la propiedad, qué va a cambiar y qué no. Empieza por la pregunta, sigue con una línea por dato (`Etiqueta: valor`), solo los que tienen algo, y usa valores de dos palabras como máximo. Sin listas de nombres, salvo al publicar y al borrar: al publicar, hasta 5 nombres por línea (20 en los destinos nuevos) y «y N más», salvo lo que deja de medir, que va completo; al borrar, la lista completa.
 
 ## Respuestas
 
