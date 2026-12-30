@@ -39,6 +39,9 @@ describe('lo que se escribe en el catálogo compartido', () => {
     expect(values('enlace', 'https://x.test/p?email=ana%40example.com')).toBe('https://x.test/p');
     expect(values('enlace', 'https://x.test/dni/45678901?plan=oro')).toBe('https://x.test/dni/:id?plan=oro');
     expect(values('enlace', 'https://ana:clave@x.test/p')).toBe('https://x.test/p');
+    expect(values('page_path', '/gracias?dni=45678901')).toBe('/gracias');
+    expect(values('page_path', '/dni/45678901?plan=oro')).toBe('/dni/:id?plan=oro');
+    expect(values('page_path', '/planes/oro')).toBe('/planes/oro');
     expect(values('dato', 'ana%40example.com')).toBe(UNCONFIRMED);
     expect(values('plan', 'oro')).toBe('oro');
     expect(values('descuento', '10%')).toBe('10%');

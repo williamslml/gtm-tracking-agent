@@ -166,10 +166,19 @@ function safeAddress(url: string): string {
   return `${origin}${cleanRoute(url)}${query.includes('[') ? '' : query}`;
 }
 
+/** `/gracias?dni=…` se limpia como la dirección completa a la que lleva. */
+const BASE = 'https://sitio.invalid';
+const isRoute = (value: string) => /^\/(?!\/)\S*$/.test(value);
+
 /** Lo que se puede escribir de un valor: sin credenciales, correos ni textos que parezcan órdenes. */
 function safeValue(name: string, value: string): string | null {
+  const text = value.trim();
   const clean = String(
-    /^https?:\/\//i.test(value.trim()) ? safeAddress(value.trim()) : cleanValue(name, decoded(value))
+    /^https?:\/\//i.test(text)
+      ? safeAddress(text)
+      : isRoute(text)
+        ? safeAddress(`${BASE}${text}`).slice(BASE.length)
+        : cleanValue(name, decoded(value))
   )
     .replace(/\s+/g, ' ')
     .trim()
