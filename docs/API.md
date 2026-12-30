@@ -257,7 +257,7 @@ Guardar en Knowledge cambia solo la fila pedida: el resto de la nota queda igual
 
 `rows` tiene de 1 a 200 elementos `{ row, event, status, detail?, tested?, note? }`. `status` es `created`, `existing`, `extended`, `failed` o `missing`, y el informe los muestra como creada, ya existía, extendida, no se pudo y falta un dato. `source` es el nombre del archivo. El informe guarda el texto de las filas tal como llega, con direcciones y correos completos; solo se ocultan las credenciales con una forma conocida. Uno nuevo no reemplaza a otro.
 
-`filters`: `propertyAlias`, `status` (`active`, `paused`, `deleted` o `pending`; `removed` se entiende como `deleted`), `sinceDate`, `untilDate`, `search` y `missingDescription`. Cada fila trae `status`, `statusText`, `stateSince`, `paused`, `isLive`, `health`, `healthText` y `correcting`. `gtm_monitor_events` devuelve `health` y `ga4Health` y, aparte, lo pausado en `paused`.
+`sinceDate` y `untilDate` son días de este equipo. `filters`: `propertyAlias`, `status` (`active`, `paused`, `deleted` o `pending`; `removed` se entiende como `deleted`), `sinceDate`, `untilDate`, `search` y `missingDescription`. Cada fila trae `status`, `statusText`, `stateSince`, `paused`, `isLive`, `health`, `healthText` y `correcting`. `gtm_monitor_events` devuelve `health` y `ga4Health` y, aparte, lo pausado en `paused`.
 
 ## Convenciones y contexto del cliente
 

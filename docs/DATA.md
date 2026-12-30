@@ -105,21 +105,23 @@ Una sección por propiedad:
 | Zona horaria | America/Lima |
 ```
 
-También admite Descripción, Rutas, Recibe eventos de, ID de medición y Otras propiedades de GA4 (cada una como `300000001 G-XXXXXXXXXX`). Las listas se separan con un punto medio entre espacios. Las filas y columnas que agregues se conservan. El nombre de la propiedad es único entre todos los clientes, tiene hasta 60 caracteres y no lleva `#`, `|`, `·`, `,` ni `;`.
+También admite Descripción, Rutas, Recibe eventos de, ID de medición y Otras propiedades de GA4 (cada una como `300000001 G-XXXXXXXXXX`). Las listas se separan con un punto medio entre espacios. Las filas y columnas que agregues se conservan. También las celdas de más y las otras tablas: el plugin encuentra la suya por sus títulos, aunque haya otra antes, una columna al medio o falte la línea de guiones. Una sección termina en el siguiente título `#` o `##`. Si ya hay una carpeta de cliente que solo cambia en mayúsculas o en cómo se guardó la tilde (macOS), se usa esa. El nombre de la propiedad es único entre todos los clientes, tiene hasta 60 caracteres y no lleva `#`, `|`, `·`, `,` ni `;`.
+
+Al renombrar una propiedad se actualizan los títulos de todas las notas del cliente y las secciones de sus requerimientos, y su ficha pasa entera, con lo que escribiste en ella. Al olvidarla, lo que se vigila, los parámetros descritos y el catálogo quedan marcados « · olvidada »: otra con el mismo nombre no los recibe.
 
 Puedes editarlo a mano. Si cambias el contenedor o los roles, el plugin vuelve a pedir la confirmación antes de escribir en GTM.
 
 ### parameters.md
 
-Una sección por propiedad con la tabla `Evento | Parámetro | Descripción`. Describe lo que significa cada parámetro en ese sitio.
+Una sección por propiedad con la tabla `Evento | Parámetro | Descripción`. Describe lo que significa cada parámetro en ese sitio. Las columnas que agregues se conservan.
 
 ### catalog.md
 
-Todos los eventos del cliente publicados o aprobados en borrador, una sección por propiedad: `Evento | Qué mide | Plataforma | Tag | Se activa con | Datos | Valores posibles | Estado | Fecha de cambio | Salud | Versión | Requerimiento`. Con constructor y distribuidor hay una sola fila, en la tabla del constructor; la relación sale de «Recibe eventos de». Se actualiza al aprobar una prueba, después de publicar y con `gtm_save_catalog`. Al regenerar desde otro equipo se conservan las filas eliminadas y pendientes y los valores que ese equipo no sabe; la nota nunca decide una aprobación ni una publicación. Lo que mide cada evento sale de `glossary.md` y el significado de cada dato, de `parameters.md`. Un valor que no se sabe figura `sin confirmar` y una lista incompleta, con `ejemplos`.
+Todos los eventos del cliente publicados o aprobados en borrador, una sección por propiedad: `Evento | Qué mide | Plataforma | Tag | Se activa con | Datos | Valores posibles | Estado | Fecha de cambio | Salud | Versión | Requerimiento`. Con constructor y distribuidor hay una sola fila, en la tabla del constructor; la relación sale de «Recibe eventos de». Se actualiza al aprobar una prueba, después de publicar y con `gtm_save_catalog`. Al regenerar desde otro equipo se conservan las filas eliminadas y pendientes y los valores que ese equipo no sabe; la nota nunca decide una aprobación ni una publicación. Lo que mide cada evento sale de `glossary.md` y el significado de cada dato, de `parameters.md`. Una columna que agregues sigue con su evento al regenerar. Un valor que no se sabe figura `sin confirmar` y una lista incompleta, con `ejemplos`.
 
 ### monitoring.md
 
-Los eventos que la persona eligió vigilar, una sección por propiedad: `Evento | Por qué importa`. El monitoreo revisa solo estos; la auditoría, estos o todo el catálogo, según lo que se pida. Se cambia con `gtm_set_monitored_events` o a mano. No guarda resultados: se leen de GA4 en cada consulta.
+Los eventos que la persona eligió vigilar, una sección por propiedad: `Evento | Por qué importa`. El monitoreo revisa solo estos; la auditoría, estos o todo el catálogo, según lo que se pida. Se cambia con `gtm_set_monitored_events` o a mano. No guarda resultados: se leen de GA4 en cada consulta. Las columnas que agregues y las filas sin evento se conservan.
 
 ### conventions.md
 
