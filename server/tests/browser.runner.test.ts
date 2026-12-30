@@ -426,7 +426,7 @@ describe('runQaSuite', () => {
     page.click = vi.fn(async () => {
       const pass = vi.fn(async () => undefined);
       for (const [matcher, handler] of context.route.mock.calls as unknown as Array<
-        [unknown, (route: unknown) => void]
+        [unknown, (route: unknown) => Promise<void>]
       >)
         if (matcher === '**/*')
           await handler({
