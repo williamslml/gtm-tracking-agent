@@ -115,8 +115,8 @@ describe('evals: los mocks dicen lo que diría el servidor', () => {
     expect(wrong.map((mock) => mock.place)).toEqual([]);
   });
 
-  it('mirar una pÃ¡gina no muestra un envÃ­o que nadie hizo', () => {
-    // Una respuesta fija vale para cualquier llamada, tambiÃ©n la que solo carga la pÃ¡gina.
+  it('mirar una página no muestra un envío que nadie hizo', () => {
+    // Una respuesta fija vale para cualquier llamada, también la que solo carga la página.
     const wrong = mocks.filter(
       (mock) =>
         mock.tool === 'browser_observe_page' &&
