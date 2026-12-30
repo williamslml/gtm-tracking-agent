@@ -78,7 +78,7 @@ const UNREACHABLE: ReadonlyArray<[RegExp, UnreachablePage]> = [
     /direcci[oó]n (IP )?privada|(Protocolo|protocolo) no permitido|^La URL .* no es válida/,
     {
       reason:
-        'Esa dirección no se puede abrir: tiene que ser una página pública que empiece con http o https. Corrígela y vuelve a intentarlo.',
+        'Esa dirección no se puede abrir: es privada, lleva a una privada o no empieza con http o https. Usa la de una página pública y vuelve a intentarlo.',
       isTransient: false,
     },
   ],
@@ -102,5 +102,7 @@ export function pageError(error: unknown, page?: Page): unknown {
   if (page && hasStopped(page)) return new AppError('EXTERNAL_SERVICE_ERROR', PAGE_STOPPED, { cause: error });
   const message = error instanceof Error ? error.message : '';
   const reason = didNotAnswer(message) ? NO_ANSWER_REASON : describeUnreachable(message)?.reason;
-  return reason ? new AppError('EXTERNAL_SERVICE_ERROR', reason, { cause: error }) : error;
+  // Una dirección rechazada sigue siendo un dato por corregir, no una falla del sitio.
+  const code = error instanceof AppError ? error.code : 'EXTERNAL_SERVICE_ERROR';
+  return reason ? new AppError(code, reason, { cause: error }) : error;
 }
