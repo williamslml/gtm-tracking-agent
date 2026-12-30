@@ -332,6 +332,61 @@ describe('huella de la configuración', () => {
     expect(of('a', 'b')).not.toBe(of('a'));
   });
 
+  describe('secuencias y variables programadas', () => {
+    const inSequence = (change: { nested?: string; variable?: object } = {}) => ({
+      tag: [
+        {
+          tagId: '1',
+          type: 'gaawe',
+          parameter: [
+            { key: 'eventName', value: 'compra' },
+            { key: 'x', value: '{{A}}' },
+          ],
+          firingTriggerId: ['5'],
+          setupTag: [{ tagName: 'Antes' }],
+        },
+        {
+          tagId: '2',
+          name: 'Antes',
+          type: 'html',
+          parameter: [{ key: 'html', value: '{{B}}' }],
+          ...(change.nested ? { setupTag: [{ tagName: 'Primero' }] } : {}),
+        },
+        {
+          tagId: '3',
+          name: 'Primero',
+          type: 'html',
+          parameter: [{ key: 'html', value: change.nested }],
+          setupTag: [{ tagName: 'Antes' }],
+        },
+      ],
+      trigger: [{ triggerId: '5', type: 'click' }],
+      variable: [
+        { name: 'A', type: 'v', parameter: [{ key: 'name', value: 'a' }], ...change.variable },
+        { name: 'B', type: 'c', parameter: [{ key: 'value', value: 'b' }] },
+      ],
+    });
+    const of = (change?: Parameters<typeof inSequence>[0]) => testedFingerprint(inSequence(change), '1');
+
+    it('lo ya aprobado sin nada de eso conserva su huella', () => {
+      const today = 'af114ea6bda2a71ad5df785720a0aab146b94cd5ce39d059762e4f6909e48ae0';
+      expect(of()).toBe(today);
+      expect(of({ variable: { enablingTriggerId: [], disablingTriggerId: null, scheduleEndMs: undefined } })).toBe(
+        today
+      );
+    });
+
+    it('cambia si se edita el tag que llama otro de la secuencia, aunque se llamen en círculo', () => {
+      expect(of({ nested: 'uno' })).toBe(of({ nested: 'uno' }));
+      expect(of({ nested: 'dos' })).not.toBe(of({ nested: 'uno' }));
+    });
+
+    it.each([[{ scheduleStartMs: '1' }], [{ scheduleEndMs: '1' }], [{ enablingTriggerId: ['5'] }], [{ disablingTriggerId: ['5'] }]])(
+      'cambia si la variable queda con %j',
+      (variable) => expect(of({ variable })).not.toBe(of())
+    );
+  });
+
   it('encuentra variables con comillas o barras en el nombre, y no se cuelga si se citan en círculo', () => {
     expect(references({ value: '{{Con "comillas"}} {{a\\b}}' })).toEqual(['Con "comillas"', 'a\\b']);
     const loop = [
