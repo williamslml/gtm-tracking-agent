@@ -9,7 +9,8 @@ import { prepareRelease, releaseHistory } from '../src/approval/release.js';
 import * as state from '../src/store/state.js';
 import { gtm_create_version } from '../src/mcp/tools/gtm-versions.tools.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
-import { addEvent, ALIAS } from './helpers/release.js';
+import { recordAgentEntity } from '../src/gtm/attribution.js';
+import { addEvent, ALIAS, customEvent } from './helpers/release.js';
 
 let container: FakeContainer;
 let ask: ReturnType<typeof vi.fn<(question: { message: string; confirm: string }) => Promise<unknown>>>;
@@ -58,10 +59,23 @@ describe('publicar una versión preparada', () => {
     await addEvent(container, 'compra', { qa: true });
     container.publishWorkspace();
     await publish((await prepareRelease(ALIAS, { name: 'Sin cambios' })).containerVersionId);
-    expect(ask.mock.calls[0]![0].message).toContain('No cambia ningún tag.');
+    expect(ask.mock.calls[0]![0].message).toContain('No cambia ningún tag.\nQA: No hay eventos que probar');
     container.findTag('GA4 compra')!.name = 'Compra web';
     await publish((await prepareRelease(ALIAS, { name: 'Nombre nuevo' })).containerVersionId);
     expect(ask.mock.calls[1]![0].message).toContain('Renombra: GA4 compra → Compra web');
+  });
+
+  it('no da por aprobado lo que nadie probó: solo un trigger o el tag que vincula conversiones', async () => {
+    await addEvent(container, 'compra', { qa: true });
+    container.publishWorkspace();
+    const trigger = container.addTrigger(customEvent('nuevo'));
+    await recordAgentEntity(ALIAS, 'trigger', trigger.triggerId!);
+    await publish((await prepareRelease(ALIAS, { name: 'Solo un trigger' })).containerVersionId);
+    expect(ask.mock.calls[0]![0].message).toMatch(/También cambia: Evento nuevo\nQA: No hay eventos que probar$/);
+    const linker = container.addTag({ name: 'Vinculación', type: 'gclidw', parameter: [] });
+    await recordAgentEntity(ALIAS, 'tag', linker.tagId!);
+    await publish((await prepareRelease(ALIAS, { name: 'Vinculación' })).containerVersionId);
+    expect(ask.mock.calls[1]![0].message).toMatch(/Agrega: Vinculación\n[^]*QA: No hay eventos que probar$/);
   });
 
   it('si la persona no confirma, o no se le puede preguntar, no publica', async () => {

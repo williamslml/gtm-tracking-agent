@@ -19,6 +19,7 @@ import { assertConnected } from '../mcp/tool.js';
 import { callStape } from '../stape/gateway.js';
 import { propertyState, updatePropertyState } from '../store/state.js';
 import { ALL_KINDS, listChanges } from './changes.js';
+import { LINKER_TYPE } from './publish-split.js';
 import { assertVersionIsPublishable, managedKeys } from './release.js';
 
 export type PublishKind = 'prepared' | 'published-before' | 'unknown';
@@ -131,6 +132,8 @@ function describe(live: Version | null, version: Version, managed: ReadonlySet<s
   const fresh = [...destinations(version)].filter((id) => !known.has(id));
   // Una versión preparada ya comprobó el QA de lo que gestiona el plugin; lo demás no pasó por él.
   const untested = kind === 'prepared' ? [...added, ...changed].filter((tag) => !managed.has(`tag:${tag.tagId}`)) : [];
+  // El que vincula conversiones no envía nada, así que no pasa por una prueba.
+  const tested = [...added, ...changed].filter((tag) => tag.type !== LINKER_TYPE);
   const qa =
     kind === 'published-before'
       ? 'Ya publicada'
@@ -138,7 +141,9 @@ function describe(live: Version | null, version: Version, managed: ReadonlySet<s
         ? 'Sin probar'
         : addedPaused.length + stopped.length + untested.length > 0 || isForeign
           ? 'Con pendientes'
-          : 'Aprobado';
+          : tested.length > 0
+            ? 'Aprobado'
+            : 'No hay eventos que probar';
   const rows: Array<[string, string[], number?]> = [
     ['Agrega', added.map(nameOf)],
     ['Cambia', changed.map(nameOf)],
