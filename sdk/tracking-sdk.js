@@ -1521,31 +1521,31 @@
             wrappedConfig._currentTriggerId = triggerConfig.id;
 
             self._events[config.id + '_' + idx] = wrappedConfig;
-            self._setupMultiTriggerListener(wrappedConfig, multiTriggerMode, sequenceConfig);
+            self._setupMultiTriggerListener(wrappedConfig);
           })(triggers[index], index);
         }
       },
 
-      _setupMultiTriggerListener: function (config, mode, sequenceConfig) {
+      _setupMultiTriggerListener: function (config) {
         var trigger = config.trigger;
 
         if (includes(DELEGATABLE_TRIGGERS, trigger)) {
-          this._setupDelegatedMultiTrigger(config, mode);
+          this._setupDelegatedMultiTrigger(config);
         } else if (trigger === 'element-visible') {
-          this._setupElementVisibilityMultiTrigger(config, mode);
+          this._setupElementVisibility(config);
         } else if (trigger === 'page-view' || trigger === 'history-change') {
-          this._setupPageViewMultiTrigger(config, mode, sequenceConfig);
+          this._setupPageViewMultiTrigger(config);
         } else if (trigger === 'postmessage') {
-          this._setupPostMessageMultiTrigger(config, mode);
+          this._setupPostMessage(config);
         } else if (trigger === 'storage-change') {
-          this._setupStorageChangeMultiTrigger(config, mode);
+          this._setupStorageChange(config);
         } else {
-          this._setupSignalMultiTrigger(config, mode);
+          this._setupSignalMultiTrigger(config);
         }
       },
 
       /** Las demás señales usan el mismo vigilante que un evento de un solo trigger, y avisan a la combinación. */
-      _setupSignalMultiTrigger: function (config, mode) {
+      _setupSignalMultiTrigger: function (config) {
         var self = this;
         var signal = {
           id: config.id + '_' + config._multiTriggerIndex,
@@ -1558,9 +1558,7 @@
           timerConfig: config.timerConfig,
         };
         signal._notify = function (event, element) {
-          var state = self._multiTriggerState[config.id];
-          if (state && !state.triggered)
-            self._handleMultiTriggerLogic(config, config.id, state, config._multiTriggerIndex, mode, event, element);
+          self._fire(config, event, element);
         };
         if (config.trigger === 'scroll-depth') this._setupScrollDepth(signal);
         else if (config.trigger === 'visible-time') this._setupVisibleTime(signal);
@@ -1581,7 +1579,7 @@
        * `config.trigger` de verdad — decisión explícita, ver conversación:
        * no tiene sentido reproducir un bug ajeno a propósito.
        */
-      _setupDelegatedMultiTrigger: function (config, mode) {
+      _setupDelegatedMultiTrigger: function (config) {
         var self = this;
         var eventType = config.trigger === 'form-submit' ? 'submit' : config.trigger;
         document.addEventListener(
@@ -1590,13 +1588,8 @@
             var target = e.target;
             if (!target) return;
 
-            var parentConfigId = config.id;
-            var state = self._multiTriggerState[parentConfigId];
-            if (!state || state.triggered) return;
-
             if (eventType === 'keydown' && config.keyConfig && config.keyConfig.key && e.key !== config.keyConfig.key)
               return;
-            var triggerIndex = config._multiTriggerIndex;
 
             if (config.selector) {
               var candidates = self._gatherCandidates(target, config.selector).filter(function (el) {
@@ -1606,58 +1599,25 @@
               if (!matchedEl) return;
               if (self._isRecentDuplicate(config, matchedEl)) return;
 
-              self._handleMultiTriggerLogic(config, parentConfigId, state, triggerIndex, mode, e, matchedEl);
+              self._fire(config, e, matchedEl);
             }
           },
           true // Captura: ver _listenFor.
         );
       },
 
-      _setupElementVisibilityMultiTrigger: function (config, mode) {
-        if (!config.selector) return;
-        // Navegadores sin IntersectionObserver: el evento no se detecta, pero
-        // el registro no lanza un error en la página del sitio.
-        if (typeof IntersectionObserver === 'undefined') {
-          if (this._debug)
-            console.warn('[Tracker]', config.id, 'IntersectionObserver no disponible: element-visible omitido');
-          return;
-        }
+      _setupPageViewMultiTrigger: function (config) {
         var self = this;
-        var parentConfigId = config.id;
-
-        config._visibilityObserver = new IntersectionObserver(
-          function (entries) {
-            var state = self._multiTriggerState[parentConfigId];
-            if (!state || state.triggered) return;
-
-            for (var i = 0; i < entries.length; i++) {
-              if (!entries[i].isIntersecting) continue;
-              var triggerIndex = config._multiTriggerIndex;
-              self._handleMultiTriggerLogic(config, parentConfigId, state, triggerIndex, mode, {}, entries[i].target);
-            }
-          },
-          { threshold: VISIBILITY_THRESHOLD }
-        );
-        this._observeVisibilityTargets(config);
-      },
-
-      _setupPageViewMultiTrigger: function (config, mode, sequenceConfig) {
-        var self = this;
-        var parentConfigId = config.id;
         var isSPA = config.filters && config.filters.pageFilter && config.filters.pageFilter.spa;
 
         var initialFired = false;
 
         var handlePageView = function () {
-          var state = self._multiTriggerState[parentConfigId];
-          if (!state || state.triggered) return;
-
           if (config.filters && config.filters.pageFilter && config.filters.pageFilter.enabled) {
             if (!self._checkPageFilter(config.filters.pageFilter)) return;
           }
 
-          var triggerIndex = config._multiTriggerIndex;
-          self._handleMultiTriggerLogic(config, parentConfigId, state, triggerIndex, mode, {}, document.body);
+          self._fire(config, {}, document.body);
         };
 
         // Mismo criterio que `_setupPageView`: la vista inicial se dispara una sola vez. Si ningún
@@ -1688,30 +1648,6 @@
         }
       },
 
-      _setupPostMessageMultiTrigger: function (config, mode) {
-        var self = this;
-        var parentConfigId = config.id;
-        global.addEventListener('message', function (e) {
-          var state = self._multiTriggerState[parentConfigId];
-          if (!state || state.triggered) return;
-          var message = self._readMessage(config.postMessageConfig, e);
-          if (!message) return;
-
-          self._lastPostMessageData = message.data;
-          var triggerIndex = config._multiTriggerIndex;
-          self._handleMultiTriggerLogic(config, parentConfigId, state, triggerIndex, mode, e, document.body);
-        });
-      },
-
-      _setupStorageChangeMultiTrigger: function (config, mode) {
-        var self = this;
-        this._onStorageChange(config.storageChangeConfig, function (e) {
-          var state = self._multiTriggerState[config.id];
-          if (!state || state.triggered) return;
-          self._handleMultiTriggerLogic(config, config.id, state, config._multiTriggerIndex, mode, e, document.body);
-        });
-      },
-
       /**
        * Con `path`, el cambio cuenta solo si cambió ese dato dentro del valor guardado. Con
        * `direction`, solo si es un número que subió (`increase`) o bajó (`decrease`). Deja
@@ -1738,7 +1674,16 @@
         return true;
       },
 
-      _handleMultiTriggerLogic: function (config, parentConfigId, state, triggerIndex, mode, event, element) {
+      /** Avisa que se cumplió un activador: directo al evento, o a la combinación de la que forma parte. */
+      _fire: function (config, event, element) {
+        if (!config._isMultiTrigger) return this._handleEvent(config, event, element);
+        var state = this._multiTriggerState[config.id];
+        if (state && !state.triggered) this._handleMultiTriggerLogic(config, state, event, element);
+      },
+
+      _handleMultiTriggerLogic: function (config, state, event, element) {
+        var mode = config._multiTriggerMode;
+        var triggerIndex = config._multiTriggerIndex;
         var self = this;
         // Mientras decide queda cerrada, para no salir dos veces. Si el evento no sale, se vuelve a abrir.
         var complete = function (reopen) {
@@ -2087,7 +2032,7 @@
         config._visibilityObserver = new IntersectionObserver(
           function (entries) {
             for (var i = 0; i < entries.length; i++) {
-              if (entries[i].isIntersecting) self._handleEvent(config, {}, entries[i].target);
+              if (entries[i].isIntersecting) self._fire(config, {}, entries[i].target);
             }
           },
           { threshold: VISIBILITY_THRESHOLD }
@@ -2189,7 +2134,7 @@
           var message = self._readMessage(config.postMessageConfig, e);
           if (!message) return;
           self._lastPostMessageData = message.data;
-          self._handleEvent(config, e, document.body);
+          self._fire(config, e, document.body);
         });
       },
 
@@ -2279,15 +2224,8 @@
 
       _setupStorageChange: function (config) {
         var self = this;
-        this._onStorageChange(config.storageChangeConfig, function (e) {
-          self._handleEvent(config, e, document.body);
-        });
-      },
-
-      /** Vigila el almacenamiento o las cookies y llama a `fire` con cada cambio que cumple la configuración. */
-      _onStorageChange: function (sc, fire) {
+        var sc = config.storageChangeConfig;
         if (!sc || !sc.storageType) return;
-        var self = this;
         var key = sc.key;
 
         if (sc.storageType === 'cookie') {
@@ -2297,7 +2235,7 @@
             if (current === lastValue) return;
             var prev = lastValue;
             lastValue = current;
-            if (!key || readCookie(prev, key) !== readCookie(current, key)) fire({});
+            if (!key || readCookie(prev, key) !== readCookie(current, key)) self._fire(config, {}, document.body);
           }, STORAGE_POLL_MS);
           return;
         }
@@ -2307,7 +2245,7 @@
           if (e.storageArea !== storageObj) return;
           if (key && e.key !== key) return;
           if (!key && e.key && String(e.key).indexOf(OWN_KEY_PREFIX) === 0) return;
-          if (self._storageChangePasses(sc, e)) fire(e);
+          if (self._storageChangePasses(sc, e)) self._fire(config, e, document.body);
         };
         // El evento nativo cuenta lo que cambia otra pestaña; `_watchStorage`, lo que cambia esta.
         global.addEventListener('storage', check);
@@ -2447,15 +2385,9 @@
                 } catch (e) {}
 
                 var finish = function (text) {
-                  if (text !== undefined) {
-                    var withBody = {};
-                    for (var k in httpData) withBody[k] = httpData[k];
-                    withBody.responseBody = parseBody(text);
-                    addToHistory(withBody);
-                  } else {
-                    // Sin cuerpo legible igual se registra la petición.
-                    addToHistory(httpData);
-                  }
+                  // Sin cuerpo legible igual se registra la petición.
+                  if (text !== undefined) httpData.responseBody = parseBody(text);
+                  addToHistory(httpData);
                   self._checkNetworkMatch('fetch', url, httpData);
                 };
                 // La copia se hace una sola vez y ahora: cuando el sitio lea el cuerpo ya no se puede.
@@ -2518,14 +2450,7 @@
               self._needsResponseBody(httpData.url, httpData.method, xhr.status) &&
               (responseType === '' || responseType === 'text' || responseType === 'json')
             ) {
-              var withBody = {};
-              for (var k in httpData) withBody[k] = httpData[k];
-              if (responseType === 'json') {
-                withBody.responseBody = xhr.response;
-              } else {
-                withBody.responseBody = parseBody(xhr.responseText);
-              }
-              return withBody;
+              httpData.responseBody = responseType === 'json' ? xhr.response : parseBody(xhr.responseText);
             }
             return httpData;
           };
@@ -2594,20 +2519,9 @@
           if (!multiConfig._isMultiTrigger) continue;
           if (!includes(NETWORK_TRIGGERS, multiConfig.trigger)) continue;
 
-          var multiState = this._multiTriggerState[multiConfig.id];
-          if (!multiState || multiState.triggered) continue;
-
           if (!this._matchesXhrConfig(multiConfig, url, data.method, data.status, type)) continue;
 
-          this._handleMultiTriggerLogic(
-            multiConfig,
-            multiConfig.id,
-            multiState,
-            multiConfig._multiTriggerIndex,
-            multiConfig._multiTriggerMode,
-            {},
-            document.body
-          );
+          this._fire(multiConfig, {}, document.body);
         }
       },
 
@@ -2668,26 +2582,21 @@
         var initDeletes = filterByTiming(deleteStorageConfigs, 'init');
         if (initDeletes.length > 0) this._deleteStorageItems(initDeletes);
 
-        if (eventType === 'ecommerce') {
-          var extracted = this._extractEcommerceParams(element, parameters, triggerId);
-          var merged = {};
-          for (var k1 in extracted.eventData) merged[k1] = extracted.eventData[k1];
-          for (var k2 in extracted.ecommerce) merged[k2] = extracted.ecommerce[k2];
-          this._saveStorage(storageConfigs, merged);
+        var isEcommerce = eventType === 'ecommerce';
+        var data = isEcommerce
+          ? this._extractEcommerceParams(element, parameters, triggerId)
+          : { eventData: this._extractParams(element, parameters, triggerId) };
+        var saved = {};
+        for (var k1 in data.eventData) saved[k1] = data.eventData[k1];
+        for (var k2 in data.ecommerce) saved[k2] = data.ecommerce[k2];
+        this._saveStorage(storageConfigs, saved);
 
-          var afterDeletesEco = filterByTiming(deleteStorageConfigs, 'after');
-          if (afterDeletesEco.length > 0) this._deleteStorageOnComplete(afterDeletesEco);
+        var afterDeletes = filterByTiming(deleteStorageConfigs, 'after');
+        if (afterDeletes.length > 0) this._deleteStorageOnComplete(afterDeletes);
 
-          if (config.emit !== false && this._dispatcher)
-            this._dispatcher.ecommerce(name, extracted.eventData, extracted.ecommerce);
-        } else {
-          var payload = this._extractParams(element, parameters, triggerId);
-          this._saveStorage(storageConfigs, payload);
-
-          var afterDeletes = filterByTiming(deleteStorageConfigs, 'after');
-          if (afterDeletes.length > 0) this._deleteStorageOnComplete(afterDeletes);
-
-          if (config.emit !== false && this._dispatcher) this._dispatcher.track(name, payload);
+        if (config.emit !== false) {
+          if (isEcommerce) this._dispatcher.ecommerce(name, data.eventData, data.ecommerce);
+          else this._dispatcher.track(name, data.eventData);
         }
         this._countFrequency(config);
         this._applyMemory(config.remember, element, triggerId, 'user');
@@ -2946,14 +2855,7 @@
           } else ids = cleanup.reset;
           for (var i = 0; i < ids.length; i++) this._writeRuns(ids[i], []);
         }
-        var items = cleanup.removeStorage || [];
-        for (var j = 0; j < items.length; j++) {
-          if (!items[j] || !items[j].key) continue;
-          if (items[j].storageType === 'cookie')
-            setCookie(items[j].key + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/');
-          else
-            storageRemove(items[j].storageType === 'sessionStorage' ? 'sessionStorage' : 'localStorage', items[j].key);
-        }
+        this._deleteStorageItems(cleanup.removeStorage || []);
       },
 
       // ─── Frecuencia ───────────────────────────────────────────────────
@@ -3367,26 +3269,22 @@
           elementSelector = null;
         }
 
+        var own = elementSelector && element && element.closest ? element.closest(elementSelector) : element;
         if (source === 'fixed') {
           value =
             triggerId && param.triggerValues && param.triggerValues[triggerId] !== undefined
               ? param.triggerValues[triggerId]
               : param.value || '';
         } else if (source === 'innerText') {
-          var t1 = elementSelector && element.closest ? element.closest(elementSelector) : element;
-          value = (t1 && t1.innerText && t1.innerText.trim()) || '';
+          value = (own && own.innerText && own.innerText.trim()) || '';
         } else if (source === 'value') {
-          var t2 = elementSelector && element.closest ? element.closest(elementSelector) : element;
-          value = (t2 && t2.value) || '';
+          value = (own && own.value) || '';
         } else if (source === 'data-attribute') {
-          var t3 = elementSelector && element.closest ? element.closest(elementSelector) : element;
-          value = (t3 && t3.dataset && t3.dataset[paramValue]) || '';
+          value = (own && own.dataset && own.dataset[paramValue]) || '';
         } else if (source === 'href') {
-          var t4 = elementSelector && element.closest ? element.closest(elementSelector) : element;
-          value = (t4 && t4.href) || '';
+          value = (own && own.href) || '';
         } else if (source === 'src') {
-          var t5 = elementSelector && element.closest ? element.closest(elementSelector) : element;
-          value = (t5 && t5.src) || '';
+          value = (own && own.src) || '';
         } else if (source === 'localStorage') {
           // `storageGet` devuelve null si el navegador bloquea el storage: el
           // parámetro queda vacío, pero el evento se sigue enviando.
@@ -3453,15 +3351,12 @@
         } else if (source === 'computed') {
           value = this._compute(param, element, triggerId);
         } else if (source === 'attribute') {
-          var t6 = elementSelector && element.closest ? element.closest(elementSelector) : element;
-          value = (t6 && t6.getAttribute && t6.getAttribute(paramValue)) || '';
+          value = (own && own.getAttribute && own.getAttribute(paramValue)) || '';
         } else if (source === 'selectedText') {
-          var t7 = elementSelector && element.closest ? element.closest(elementSelector) : element;
-          var option = t7 && t7.options && t7.selectedIndex >= 0 ? t7.options[t7.selectedIndex] : null;
+          var option = own && own.options && own.selectedIndex >= 0 ? own.options[own.selectedIndex] : null;
           value = option ? (option.text || '').replace(/^\s+|\s+$/g, '') : '';
         } else if (source === 'checked') {
-          var t8 = elementSelector && element.closest ? element.closest(elementSelector) : element;
-          value = t8 && typeof t8.checked === 'boolean' ? String(t8.checked) : '';
+          value = own && typeof own.checked === 'boolean' ? String(own.checked) : '';
         } else if (source === 'pageTitle') {
           value = document.title || '';
         } else if (source === 'referrer') {
@@ -3660,15 +3555,9 @@
       },
 
       _deleteStorageOnComplete: function (deleteStorageConfigs) {
+        var self = this;
         var cleanup = function () {
-          for (var i = 0; i < deleteStorageConfigs.length; i++) {
-            var cfg = deleteStorageConfigs[i];
-            if (cfg.storageType === 'cookie') {
-              setCookie(cfg.key + '=;path=/;expires=Thu, 01 Jan 1970 00:00:00 GMT');
-              continue;
-            }
-            storageRemove(cfg.storageType, cfg.key);
-          }
+          self._deleteStorageItems(deleteStorageConfigs);
           document.removeEventListener('pointerdown', cleanup);
         };
         document.addEventListener('pointerdown', cleanup);
@@ -3677,11 +3566,9 @@
       _deleteStorageItems: function (deleteStorageConfigs) {
         for (var i = 0; i < deleteStorageConfigs.length; i++) {
           var cfg = deleteStorageConfigs[i];
-          if (cfg.storageType === 'cookie') {
-            setCookie(cfg.key + '=;path=/;expires=Thu, 01 Jan 1970 00:00:00 GMT');
-            continue;
-          }
-          storageRemove(cfg.storageType, cfg.key);
+          if (!cfg || !cfg.key) continue;
+          if (cfg.storageType === 'cookie') setCookie(cfg.key + '=;path=/;expires=Thu, 01 Jan 1970 00:00:00 GMT');
+          else storageRemove(cfg.storageType || 'localStorage', cfg.key);
         }
       },
     };

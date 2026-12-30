@@ -70,8 +70,8 @@ describe('construcción', () => {
       sizeLimits: typeof limits;
     };
     const { manifest: built } = buildSdk();
-    expect(built.bytes).toBeLessThanOrEqual(sizeLimits.bytes * 1.1);
-    expect(built.gzipBytes).toBeLessThanOrEqual(sizeLimits.gzipBytes * 1.1);
+    expect(built.bytes).toBeLessThanOrEqual(sizeLimits.bytes);
+    expect(built.gzipBytes).toBeLessThanOrEqual(sizeLimits.gzipBytes);
   });
 
   it('se detiene si crece más de 10 % sobre lo aprobado', () => {
