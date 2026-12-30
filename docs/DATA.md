@@ -19,7 +19,7 @@ Claude Code la asigna: `%USERPROFILE%\.claude\plugins\data\gtm-tracking-gtm-trac
 | `state.json` | Estado local (abajo). |
 | `google.enc` | Tokens de Stape y lista de cuentas, cifrados con AES-256-GCM. |
 | `credentials.key` | Llave de ese cifrado, protegida por Windows (DPAPI) para tu usuario. No sirve en otro equipo ni con otro usuario. |
-| `evidence/` | Resultados y capturas del QA, y respuestas demasiado largas. Se borran a los 90 días. |
+| `evidence/` | Resultados del QA, con los datos personales ocultos, sus capturas, que son imágenes y no se limpian, y respuestas demasiado largas. Se borran a los 90 días. |
 | `inventory/` | Avance del inventario de rutas de cada propiedad, con las rutas tal como se abrieron. |
 | `locks/` | Turnos para que dos sesiones no se pisen. |
 | `notas/` | Notas, solo mientras no elijas una carpeta. |

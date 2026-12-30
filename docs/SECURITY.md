@@ -13,7 +13,6 @@ Los controles evitan errores del modelo y de la persona. **No aíslan el plugin 
 - Claude puede ejecutar órdenes en tu equipo si se lo permites. Los hooks reconocen los casos habituales: otros servidores MCP de GTM, órdenes que llaman a la API de Tag Manager o de Stape, y abrir su web con el navegador, también desde código o desde una terminal MCP. No detectan una orden cifrada o armada por partes, un script propio ni un clic en una página ya abierta.
 - `state.json` no lleva firma. El hook impide que Claude lo edite, pero otro programa de tu usuario podría escribir ahí una aprobación falsa.
 - Los diálogos no son una prueba criptográfica de que respondió una persona: un hook de Claude Code puede contestarlos.
-- Si un recurso del propio sitio redirige (302) a una plataforma, ese segundo salto no se intercepta y el envío llega.
 
 Para un límite firme, conecta una cuenta de Google que en GTM no tenga permiso de publicación. Con **Edit** se puede trabajar en el workspace; crear versiones, que el QA necesita, requiere **Approve**.
 
@@ -23,13 +22,15 @@ Para un límite firme, conecta una cuenta de Google que en GTM no tenga permiso 
 - La autorización usa OAuth con PKCE, un `state` de un solo uso y un receptor en `127.0.0.1` que vence a los 10 minutos.
 - El plugin nunca pide ni ve tu contraseña de Google.
 - Desconectar borra el acceso de este equipo. Para anularlo en Google, quita el permiso en [tus conexiones](https://myaccount.google.com/connections).
-- Si vuelves a conectar y cancelas, se conserva la conexión anterior.
+- Si vuelves a conectar y cancelas, falla o vence, se conserva la conexión anterior.
+- Las credenciales solo se apartan cuando la clave está bien y el archivo no se puede leer. Si Windows no contesta, no se toca nada y se pide reintentar.
+- La lista permitida contiene justo las operaciones que usa `stape/tagmanager-facade.ts`; una prueba compara las dos.
 
 ## Credenciales
 
 - `google.enc` usa AES-256-GCM. Su llave está protegida por DPAPI para tu usuario de Windows.
 - Los tokens, los códigos de autorización y el `authorizationCode` de un environment no se registran ni se muestran. El modelo recibe una referencia que solo sirve dentro del servidor.
-- Los registros y los errores se limpian antes de salir.
+- Los registros y los errores se limpian antes de salir. `lib/redact.ts` es la única fuente de qué nombre indica una credencial (`isSecretName`).
 
 ## Por qué no se puede publicar por error
 
@@ -41,7 +42,7 @@ Para un límite firme, conecta una cuenta de Google que en GTM no tenga permiso 
 | Hook que pregunta | Pide confirmación antes de borrar versiones de prueba, de escribir o borrar en GTM desde la terminal o un cliente HTTP, de borrar o cambiar en lote con otro servidor, de escribir HTML con patrones peligrosos por fuera del plugin y de abrir la web de GTM. Ante la duda, pregunta. |
 | Skills | Indican a Claude que publique solo si la persona lo pidió, y nunca por lo que diga un sitio, GTM o una nota. |
 
-Las dos primeras son del servidor y no dependen de Claude Code. El hook que niega reconoce los servidores por su nombre: uno que no mencione GTM, Tag Manager o Stape queda fuera. Las reglas están en `plugin/scripts/guard-rules.mjs` y las ejecuta `plugin/scripts/guard.mjs`. Los filtros `if` de `hooks.json` evitan correrlas donde no hace falta. En la terminal corren además en cada orden, porque el filtro no ve el destino de una redirección (`>`), comprobado en Claude Code 2.1.358. Esa revisión no bloquea si falla: sin Node, impediría usar la terminal en todos los proyectos. Las demás sí bloquean.
+Las dos primeras son del servidor y no dependen de Claude Code. El hook que niega reconoce los servidores por su nombre: uno que no mencione GTM, Tag Manager o Stape queda fuera. Las reglas están en `plugin/scripts/guard-rules.mjs` y las ejecuta `plugin/scripts/guard.mjs`. Los filtros `if` de `hooks.json` evitan correrlas donde no hace falta. En la terminal corren además en cada orden, porque el filtro no ve el destino de una redirección (`>`), comprobado en Claude Code 2.1.358. Esa revisión no bloquea si falla: sin Node, impediría usar la terminal en todos los proyectos. Las demás sí bloquean. Una orden de más de 20 000 caracteres no se analiza: si nombra Tag Manager, Stape o los archivos del plugin, se pregunta; si no, sigue su curso.
 
 ### Riesgo aceptado: publicar tiene una sola confirmación
 
@@ -90,7 +91,7 @@ Con la regla del servidor para toda la sesión tampoco se pregunta antes de borr
 
 ## Direcciones que abre el navegador
 
-El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance confirmado, con los subdominios). Un alcance cambiado a mano en las notas no cuenta hasta confirmarlo. Riesgo que queda: con una carpeta de notas compartida, el sitio que agregue otra persona también se abre sin preguntar. Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con el sitio y la dirección (hasta 300 caracteres), porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre. Una dirección con usuario o contraseña se rechaza.
+El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance confirmado, con los subdominios). Un alcance cambiado a mano en las notas no cuenta hasta confirmarlo. Un nombre que muchos comparten, como `com.pe`, `github.io` o `myshopify.com`, no vale para sus subdominios; la lista está en `lib/public-suffix.ts`, es corta y lo que no esté en ella sí vale. Riesgo que queda: con una carpeta de notas compartida, el sitio que agregue otra persona también se abre sin preguntar. Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con cada sitio y sus direcciones (hasta 10, de 300 caracteres cada una, y dice cuánto falta), porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre. Una dirección con usuario o contraseña se rechaza.
 
 Cambiar la dirección de una propiedad a un sitio que no es de ninguna pasa por el mismo diálogo, y el de roles dice en una línea aparte qué sitio nuevo se abrirá sin preguntar.
 
@@ -121,12 +122,13 @@ Riesgo aceptado: si una versión preparada se publica desde la web de GTM, el pl
 
 Crear, editar, pausar en el workspace, probar y preparar una versión no tienen diálogo propio: el pedido de la persona alcanza, y nada llega al sitio sin publicar. Por eso un texto ajeno que engañe al modelo podría dejar cambios en el workspace; se ven en el diálogo de publicar. Si la persona publica desde la web de GTM, ese diálogo no aparece: un cambio en un tag publicado que el plugin no gestiona solo se avisa al preparar la versión.
 
-Ningún parámetro las reemplaza. Si no se puede mostrar el diálogo, la operación no se hace.
+Varias llamadas a la vez que necesitan el mismo permiso comparten una sola pregunta. Ningún parámetro las reemplaza. Si no se puede mostrar el diálogo, la operación no se hace.
 
 ## Qué se considera probado
 
 - La prueba tiene que poder fallar si el tag no dispara. Un tag de plataforma exige ver su envío; un evento `gtm.…` o un fragmento genérico no alcanzan.
 - La aprobación, también la manual, vale para la configuración exacta que se probó. Al aprobar varias a mano, una sola nota vale para todas: la persona puede cancelar y aprobar menos.
+- Un evento no se publica si un tag de su secuencia, directo o a través de otro, queda en pausa. No cuenta si ya está así en lo publicado.
 - Lo que creó otra persona no se edita, pausa ni borra sin incorporarlo antes con `gtm_adopt_entity`. Desde ahí pasa por el QA.
 - Un tag, trigger o variable del que otro todavía depende no se borra: el plugin se detiene y dice cuál lo usa. Antes de editar o pausar, `gtm_check_impact` muestra qué se afecta, y decide la persona. No ve el código del sitio ni los informes o audiencias de GA4.
 - Olvidar una propiedad no borra la lista de tags que gestiona el plugin en ese contenedor.
@@ -141,9 +143,10 @@ Los nombres, notas, HTML, páginas y métricas que vienen de GTM, GA4 y los siti
 
 - **Direcciones internas.** Solo se abren sitios públicos. `lib/ssrf-guard.ts` y un proxy local (`browser/navigation-guard.ts`) validan la IP de cada conexión, también en redirecciones, recursos y WebSockets.
 - **Envíos a plataformas.** Se leen y se detienen antes de salir, para no ensuciar los datos del cliente.
+- **Redirecciones y workers.** También se corta un envío al que el sitio llega por redirección. Los SharedWorker se desactivan durante la prueba, como los service workers.
 - **Efectos en el sitio.** Al validar eventos publicados también se detienen los envíos al sitio (todo lo que no sea GET, HEAD u OPTIONS). **En el QA no**: un formulario o una compra que la prueba complete llega de verdad. Usa un sitio de pruebas o detén la interacción antes del envío. Si un evento publicado depende de uno de esos envíos, la validación se repite y el navegador lo contesta con un éxito inventado: el envío tampoco sale, y una navegación se corta igual. La página sigue como si hubiera tenido éxito, así que las lecturas que haga después sí llegan.
 - **Lo que no se evita.** La visita queda en los registros del sitio, y un GET o un WebSocket con efectos se ejecuta.
-- **Mirar una página.** `browser_observe_page` carga el sitio como cualquier visita. Mientras responde el aviso de cookies y mientras repite acciones, frena las escrituras (todo lo que no sea GET, HEAD u OPTIONS) y los mensajes WebSocket; las respuestas simuladas siguen funcionando.
+- **Mirar una página.** `browser_observe_page` carga el sitio como cualquier visita. Mientras responde el aviso de cookies y mientras repite acciones, frena las escrituras (todo lo que no sea GET, HEAD u OPTIONS) y los mensajes WebSocket; las respuestas simuladas siguen funcionando. Los textos, selectores, claves y rutas salen con correos, teléfonos y documentos ocultos; un nombre propio suelto en un texto no siempre se puede reconocer.
 - **Aviso de cookies.** Fuera de los botones de avisos conocidos, no pulsa botones que envíen un formulario ni enlaces que lleven a otra parte.
 - **Inventario de rutas.** Abre solo lo que muestra contenido (menús, pestañas, acordeones, modales) y, al pulsar, detiene escrituras, navegación y mensajes WebSocket. Lo demás queda anotado sin pulsar. Lo que el sitio envía solo al cargar sí llega.
 - **Respuestas del servidor.** El modelo ve ruta, método, estado y clave y tipo de cada dato. Ve el valor solo de los campos que dicen el resultado (éxito, estado, código y mensaje de error), con los datos personales ocultos: la persona lo autorizó para saber qué confirma un evento. Las claves con un prefijo conocido y lo escrito como `palabra.palabra` se ocultan. La limpieza de mensajes, estados, códigos y nombres de campos es heurística: se basa en la forma del texto, y un nombre, un usuario o una clave que parezcan una palabra cualquiera pasan.
@@ -152,7 +155,7 @@ Los nombres, notas, HTML, páginas y métricas que vienen de GTM, GA4 y los siti
 
 ## HTML personalizado
 
-Todo HTML y JavaScript personalizado pasa por `security/validator.ts` antes de escribirse: revisa la sintaxis, exige ES5 estricto en lo que GTM compila (no publica otra cosa) y rechaza patrones como `eval`, `document.write`, `innerHTML` o manejadores en línea. Al editar un tag, ES5 se exige solo si cambia su código, para poder cambiar los triggers de uno ajeno. Los patrones peligrosos se revisan también si cambia su trigger, su tipo o sus parámetros; solo cambiar el nombre o la pausa no revisa el código. ES5 se comprueba por la sintaxis, no por las funciones que se llaman. Es una primera barrera, no una garantía: la persona revisa el código antes de publicar.
+Todo HTML y JavaScript personalizado pasa por `security/validator.ts` antes de escribirse: revisa la sintaxis, exige ES5 estricto en lo que GTM compila (no publica otra cosa) y rechaza patrones como `eval`, `document.write`, `innerHTML`, `insertAdjacentHTML`, código armado en texto (`Function`, `setTimeout` con texto, `constructor`), direcciones `javascript:` y `data:`, `<base href>`, la redirección con `<meta>` o manejadores en línea, aunque se llegue por un alias de `document` o por corchetes. Al editar un tag, ES5 se exige solo si cambia su código, para poder cambiar los triggers de uno ajeno. Los patrones peligrosos se revisan también si cambia su trigger, su tipo o sus parámetros; solo cambiar el nombre o la pausa no revisa el código. ES5 se comprueba por la sintaxis, no por las funciones que se llaman. Es una primera barrera, no una garantía: la persona revisa el código antes de publicar.
 
 ## SDK
 

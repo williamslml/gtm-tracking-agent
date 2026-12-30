@@ -43,7 +43,7 @@ Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada u
 
 ## Correr
 
-`gtm_run_qa` crea una versión de prueba, la abre en un navegador y repite la acción. Reintenta solo. Los envíos a las plataformas se leen y se detienen, así que no ensucian los informes.
+`gtm_run_qa` crea una versión de prueba, la abre en un navegador y repite la acción. Reintenta solo si la prueba no envió nada real al sitio. Los envíos a las plataformas se leen y se detienen, así que no ensucian los informes.
 
 | Resultado         | Qué hacer                                                |
 | ----------------- | -------------------------------------------------------- |
