@@ -7,6 +7,7 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import { isPlatformHitRequest, installLiveTrafficGuard, isSideEffectRequest } from './live-traffic-guard.js';
 import { COLLECT_ELEMENTS, describeElementsSource, type CollectedPage } from './element-collector.js';
 import { readDataLayer } from './datalayer.js';
+import { hideEmails } from '../lib/email.js';
 import { cleanResultText, recordEndpoints, templatePath, type ObservedEndpoint } from './endpoint-shape.js';
 import { hasStopped } from './responsiveness.js';
 import { looksLikeBlockPage, pageError } from './external-block.js';
@@ -60,8 +61,7 @@ export type VisitResult = RouteVisit | { skipped: string; needsSession?: boolean
 
 /** Un correo o un número largo dentro de un texto visible no hace falta para nombrar el elemento. */
 const cleanLabel = (text: string) =>
-  text
-    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[correo]')
+  hideEmails(text)
     .replace(/\d[\d\s.-]{5,}\d/g, '[número]')
     .slice(0, 80);
 

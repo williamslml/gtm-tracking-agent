@@ -70,7 +70,9 @@ export function cleanPairs(text: string, separator = '&'): string {
       const at = pair.indexOf('=');
       if (at < 0) return cleanText(pair);
       const value = decoded(pair.slice(at + 1));
-      const clean = String(cleanValue(decoded(pair.slice(0, at)), value));
+      const whole = String(cleanValue(decoded(pair.slice(0, at)), value));
+      // Un objeto entero en un parámetro: cada dato se juzga además por su propio nombre.
+      const clean = whole === value && /^\s*[[{]/.test(value) ? cleanBody(value) : whole;
       return clean === value ? cleanText(pair) : `${pair.slice(0, at)}=${clean}`;
     })
     .join(separator);

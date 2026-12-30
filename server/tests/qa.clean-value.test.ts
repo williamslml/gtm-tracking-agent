@@ -28,6 +28,15 @@ describe('datos personales en rutas y con varias codificaciones', () => {
     }
   });
 
+  it('un objeto que viaja entero en un parámetro', () => {
+    const packed = encodeURIComponent('{"telefono":"987654321","plan":"oro"}');
+    expect(cleanPairs(`ev=Lead&cd=${packed}`)).toBe('ev=Lead&cd={"telefono":"[oculto]","plan":"oro"}');
+    expect(cleanAddress(`https://plataforma.com/tr?cd=${packed}`)).not.toContain('987654321');
+    const plain = `cd=${encodeURIComponent('{"plan":"oro"}')}`;
+    expect(cleanPairs(plain)).toBe(plain);
+    expect(cleanPairs('cd={a={b={telefono=987654321')).not.toContain('987654321');
+  });
+
   it('no toca una página ni la dirección de una plataforma', () => {
     expect(cleanValue('dl', 'https://sitio.com/blog/2025/guia-de-10-pasos')).toBe(
       'https://sitio.com/blog/2025/guia-de-10-pasos'

@@ -35,12 +35,14 @@ const SHOWS: Array<[string, string]> = [
   ['aria-haspopup="menu"', 'Comprar por categoría'],
   ['role="tab"', 'Comprar'],
 ];
+/** Un correo escrito para que no lo lea un robot. */
+const EMAIL = 'Hola, ana&#x200B;@ejemplo.com';
 
 beforeAll(async () => {
   site = await localServer((request, response) => {
     requests.push(`${request.method} ${decodeURIComponent(request.url!)}`);
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(
-      `<div id="panel">Panel</div>${[...ACTS, ...SHOWS].map(([attributes, text]) => button(attributes, text)).join('')}
+      `<div id="panel">Panel</div><button type="button">${EMAIL}</button>${[...ACTS, ...SHOWS].map(([attributes, text]) => button(attributes, text)).join('')}
         <script>addEventListener('pagehide', () => fetch('/al-cerrar', { method: 'POST', keepalive: true, body: 'x' }))</script>`
     );
   });
@@ -66,4 +68,5 @@ it('abre los menús, no pulsa lo que actúa y no deja salir lo pendiente al cerr
     expect.arrayContaining(ACTS.map(([, text]) => (text === '×' ? 'Delete item' : text)))
   );
   expect(requests).not.toContain('POST /al-cerrar');
+  expect(visit.elements.map((element) => element.label)).toContain('Hola, [correo]');
 });
