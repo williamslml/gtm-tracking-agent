@@ -82,6 +82,17 @@ describe('getPlatformsStatus', () => {
     expect(meta?.template).toMatchObject({ needed: true, detectable: true, installed: false });
   });
 
+  it('si no se puede leer lo publicado, no dice que falta publicar', async () => {
+    const client = fakeClient({
+      listTags: vi.fn().mockResolvedValue([GA4_BASE]),
+      getLiveVersion: vi.fn().mockRejectedValue(new Error('sin respuesta')),
+    });
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+    const ga4 = (await getPlatformsStatus(ALIAS, 'ws1')).find((s) => s.platform === 'ga4');
+    expect(ga4).toMatchObject({ state: 'publication-unknown', base: { tagId: '45', inLive: null } });
+    expect(client.listTemplates).toHaveBeenCalledTimes(1);
+  });
+
   it('detecta la base por tipo + prefijo del ID (aunque la renombren) y distingue publicada de sin publicar', async () => {
     const renamedBase = { ...GA4_BASE, name: 'Un nombre que le puso alguien' };
     const client = fakeClient({
