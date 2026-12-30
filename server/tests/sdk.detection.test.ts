@@ -1079,4 +1079,31 @@ describe('SDK - detección', () => {
     expect(await site.names()).toHaveLength(360);
     await site.close();
   });
+
+  it('el texto con el que carga la página y un atributo que queda igual no son un cambio', async () => {
+    const attributeChangeConfig = { attribute: 'aria-hidden', value: 'true' };
+    const events = [
+      { id: 't', name: 'texto', eventType: 'custom', trigger: 'text-change', selector: '#t' },
+      {
+        id: 'a',
+        name: 'atributo',
+        eventType: 'custom',
+        trigger: 'attribute-change',
+        selector: '#a',
+        attributeChangeConfig,
+      },
+    ];
+    // Se registran mientras la página todavía se está leyendo.
+    const early = `<script>${JSON.stringify(events)}.forEach((e) => tracker.registerEvent(e))</script>`;
+    const site = await open({ pages: { '*': `${early}<p id="t">S/ 10</p><div id="a" aria-hidden="true"></div>` } });
+    const set = (value: string) =>
+      site.page.evaluate((v) => document.querySelector('#a')!.setAttribute('aria-hidden', v), value);
+    await set('true');
+    expect(await site.names()).toEqual([]);
+    await set('false');
+    await set('true');
+    await site.page.evaluate(() => (document.querySelector('#t')!.textContent = 'S/ 20'));
+    expect(await site.names()).toEqual(['atributo', 'texto']);
+    await site.close();
+  });
 });

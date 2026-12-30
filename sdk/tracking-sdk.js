@@ -1342,6 +1342,12 @@
           }
         };
         var start = function () {
+          if (kind === 'text-change') {
+            // El texto de partida: volver a escribir el mismo no es un cambio.
+            var present = document.querySelectorAll(config.selector);
+            for (var p = 0; p < present.length && p < WATCHED_MAX; p++)
+              entryFor(lastText, present[p], present[p].textContent || '');
+          }
           new MutationObserver(function (mutations) {
             for (var i = 0; i < mutations.length; i++) {
               var mutation = mutations[i];
@@ -1354,6 +1360,7 @@
               } else if (kind === 'attribute-change') {
                 var changed = mutation.type === 'attributes' ? matching(mutation.target) : null;
                 if (changed !== mutation.target) continue;
+                if (changed.getAttribute(mutation.attributeName) === mutation.oldValue) continue;
                 if (ac.value !== undefined && changed.getAttribute(ac.attribute) !== String(ac.value)) continue;
                 self._handleEvent(config, {}, changed);
               } else {
@@ -1369,18 +1376,20 @@
           }).observe(
             document.documentElement,
             kind === 'attribute-change'
-              ? { attributes: true, subtree: true, attributeFilter: ac.attribute ? [ac.attribute] : undefined }
+              ? {
+                  attributes: true,
+                  attributeOldValue: true,
+                  subtree: true,
+                  attributeFilter: ac.attribute ? [ac.attribute] : undefined,
+                }
               : { childList: true, subtree: true, characterData: kind === 'text-change' }
           );
         };
         if (!document.documentElement) return;
-        if (kind === 'text-change') {
-          // El texto de partida: volver a escribir el mismo no es un cambio.
-          var present = document.querySelectorAll(config.selector);
-          for (var p = 0; p < present.length && p < WATCHED_MAX; p++)
-            entryFor(lastText, present[p], present[p].textContent || '');
-        }
-        start();
+        // Mientras la página se lee, el texto que llega es el inicial.
+        if (kind === 'text-change' && document.readyState === 'loading')
+          document.addEventListener('DOMContentLoaded', start);
+        else start();
       },
 
       /** `scroll-depth`: una vez por página, al pasar `scrollConfig.percent` del alto. */
