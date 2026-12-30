@@ -9,7 +9,7 @@ vi.mock('../src/gtm/client.js', async () => {
 import { getGtmClient, getProperty, setActiveWorkspace } from '../src/gtm/client.js';
 import { grantPlatformConsent } from '../src/gtm/platform-consents.js';
 import { registerPendingItem } from '../src/gtm/pending-items.js';
-import { recordAgentEntity } from '../src/gtm/attribution.js';
+import { isManagedEntity, recordAgentEntity } from '../src/gtm/attribution.js';
 import { propertyState, readState } from '../src/store/state.js';
 import {
   gtm_create_tag,
@@ -46,7 +46,6 @@ function fakeClient(overrides: Record<string, unknown> = {}) {
     getTrigger: vi.fn().mockResolvedValue({ triggerId: 'trg-1', type: 'CLICK' }),
     getVariable: vi.fn().mockResolvedValue({ variableId: 'var-1', type: 'c' }),
     updateTrigger: vi.fn().mockResolvedValue({ triggerId: 'trg-1', name: '[Agent] trigger' }),
-    updateVariable: vi.fn().mockResolvedValue({ variableId: 'var-1', name: '[Agent] variable' }),
     createVersion: vi.fn().mockResolvedValue({ containerVersion: { containerVersionId: 'v1' } }),
     getWorkspaceStatus: vi.fn().mockResolvedValue({ mergeConflict: [] }),
     // GTM BORRA la workspace al crear la version y deja una default nueva:
@@ -185,8 +184,6 @@ describe('gtm_create_tag — type de plantilla de galería', () => {
       galleryTemplateId: '5RM3Q',
     },
   };
-
-  beforeEach(async () => {});
 
   it('resuelve el sentinel al type real y el tag se crea con `cvt_<galleryTemplateId>`', async () => {
     await grantPlatformConsent({
@@ -431,9 +428,12 @@ describe('gtm_delete_tag / gtm_delete_trigger / gtm_delete_variable', () => {
     const client = fakeClient();
     vi.mocked(getGtmClient).mockReturnValue(client as never);
 
+    expect(isManagedEntity('demo', 'tag', 't1')).toBe(true);
     await gtm_delete_tag('demo', 'ws1', 't1');
 
     expect(client.deleteTag).toHaveBeenCalledWith(property, 'ws1', 't1');
+    expect(isManagedEntity('demo', 'tag', 't1')).toBe(false);
+    expect(isManagedEntity('demo', 'tag', 't9')).toBe(true);
   });
 
   it('gtm_delete_tag descarta los pending items del tag (no quedan huérfanos apuntando a la nada)', async () => {
@@ -551,7 +551,7 @@ describe('gtm_adopt_entity: mueve a la carpeta del agente y registra, sin cambia
     expect(client.moveEntityToFolder).toHaveBeenCalledWith(property, 'ws1', 'folder-1', { triggerId: ['trg-1'] });
   });
 
-  it('adopta una variable: usa getVariable/updateVariable', async () => {
+  it('adopta una variable sin cambiarla: solo la registra y la mueve a la carpeta', async () => {
     const client = fakeClient({
       getVariable: vi.fn().mockResolvedValue({ variableId: 'var-1', name: 'variable suelta' }),
     });
@@ -559,7 +559,7 @@ describe('gtm_adopt_entity: mueve a la carpeta del agente y registra, sin cambia
 
     await gtm_adopt_entity('demo', 'ws1', 'variable', 'var-1');
 
-    expect(client.updateVariable).not.toHaveBeenCalled();
+    expect(isManagedEntity('demo', 'variable', 'var-1')).toBe(true);
     expect(client.moveEntityToFolder).toHaveBeenCalledWith(property, 'ws1', 'folder-1', { variableId: ['var-1'] });
   });
 });

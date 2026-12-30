@@ -67,7 +67,7 @@ describe('gtm_create_variable', () => {
     });
   });
 
-  it('no duplica el prefijo si el nombre ya lo trae', async () => {
+  it('respeta un nombre que ya trae el prefijo antiguo', async () => {
     const client = fakeClient({
       createVariable: vi.fn().mockResolvedValue({ variableId: 'var-2', name: '[Agent] DataLayer - option', type: 'v' }),
     });

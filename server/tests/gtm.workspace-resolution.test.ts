@@ -8,9 +8,6 @@ vi.mock('../src/gtm/client.js', async (importOriginal) => ({
   getGtmClient: vi.fn(),
   getProperty: vi.fn(),
 }));
-vi.mock('../src/gtm/credentials.js', () => ({
-  resolveAgentCredential: vi.fn(async () => ({ source: 'service_account' })),
-}));
 
 const listWorkspaces = vi.fn(async () => [{ workspaceId: '5' }, { workspaceId: '9' }]);
 
