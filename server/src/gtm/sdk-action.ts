@@ -5,7 +5,8 @@
  */
 import { isInstructionLike, safeName } from './style.js';
 import { scrub } from './code-style.js';
-import { UNREADABLE, type SdkConfig } from './tagging-style.js';
+import type { tagmanager_v2 } from 'googleapis';
+import { UNREADABLE, readSdkEvents, type SdkConfig } from './tagging-style.js';
 
 export const plain = (value: string) => (isInstructionLike(value) ? '(oculto)' : safeName(scrub(value), 100));
 
@@ -117,3 +118,29 @@ export function describeSdkAction(config: SdkConfig | null): { action: string; d
   if (flow && config.otherwise !== undefined) action += `; si no termina, envía «${nameOf(isObject(config.otherwise) ? config.otherwise.name : UNREADABLE)}»`;
   return { action, detection: signals.map((signal) => signal.label).join(joiner) };
 }
+
+/** Lo que distingue a un evento de otro: cómo se llama, qué mira, dónde y sus valores fijos. El `id` no. */
+const IDENTITY = ['name', 'selector', 'selectorText', 'selectorHref', 'filters', 'when', 'steps', 'triggers', 'multiTriggerMode', 'xhrConfig', 'postMessageConfig', 'storageChangeConfig', 'scrollConfig', 'timerConfig'];
+
+/** El mismo objeto escrito en otro orden es el mismo. */
+const sorted = (_key: string, value: unknown) => {
+  if (value === UNREADABLE) throw new Error(NO_DATA);
+  return isObject(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value;
+};
+
+function identityOf(config: SdkConfig): string | null {
+  const parameters = config.parameters ?? [];
+  if (!Array.isArray(parameters) || !parameters.every(isObject)) return null;
+  const fixed = parameters.filter((item) => item.source === 'fixed' || item.source === UNREADABLE);
+  const trigger = typeof config.trigger === 'string' ? (ALIASES[config.trigger] ?? config.trigger) : config.trigger;
+  try {
+    const values = fixed.map((item) => JSON.stringify([item.source, item.key, item.value], sorted)).sort();
+    return JSON.stringify([trigger, ...IDENTITY.map((key) => config[key]), values], sorted);
+  } catch {
+    // Algo no está escrito tal cual: no se puede afirmar que sea el mismo.
+    return null;
+  }
+}
+
+/** Una clave por cada evento del SDK que registra el tag: dos tags con la misma lo miden dos veces. */
+export const sdkEventKeys = (tag: tagmanager_v2.Schema$Tag): string[] => readSdkEvents(tag).flatMap((event) => (event.config && identityOf(event.config)) || []);

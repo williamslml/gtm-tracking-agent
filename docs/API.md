@@ -76,7 +76,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | `gtm_update_trigger(propertyAlias, workspaceId, triggerId, patch)` | G | Edita un trigger. Lo que no se manda se conserva. |
 | `gtm_enable_built_in_variables(propertyAlias, workspaceId, types)` | G | Habilita variables integradas. |
 | `gtm_create_variable(propertyAlias, workspaceId, config)` | G | Crea una variable. |
-| `gtm_create_tag(propertyAlias, workspaceId, config)` | G | Crea un tag. Con Ads o Floodlight agrega «Vinculación de conversiones» si falta y lo dice en `alsoCreated`. |
+| `gtm_create_tag(propertyAlias, workspaceId, config)` | G | Crea un tag. Con Ads o Floodlight agrega «Vinculación de conversiones» si falta y lo dice en `alsoCreated`. Si otro tag activo ya registra el mismo evento del SDK sobre lo mismo, lo crea y lo dice en `warnings`. |
 | `gtm_update_tag(propertyAlias, workspaceId, tagId, patch)` | G | Edita un tag. |
 | `gtm_pause_tag(propertyAlias, workspaceId, tagId, reason)` | G | Pausa un tag y guarda el motivo. |
 | `gtm_unpause_tag(propertyAlias, workspaceId, tagId)` | G | Reactiva un tag. |
@@ -102,7 +102,9 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 - Un dato del evento se lee con una variable de capa de datos: `type: 'v'`, `name: 'event_data.<parámetro>'`, `dataLayerVersion: '2'`, y se usa como `{{DataLayer - <parámetro>}}`.
 - `parameter` acepta listas y mapas anidados.
 - El JavaScript que GTM compila (los `<script>` de un `html` sin `type` o con `type` de JavaScript, y la variable `jsm`) es ES5 con las reglas del modo estricto, sin agregar `"use strict"` a lo guardado. No se exige a lo que se carga con `src` ni a `<script>` de otro tipo. El código de un `<script type="module">` se rechaza. Si no lo es, no se escribe y el error dice qué sobra, en qué línea y cómo escribirlo. `gtm_update_tag` lo revisa solo cuando cambia el código.
-- En un tag de evento, el servidor envuelve el código en `<script>` si falta y cambia Initialization por Page View, porque en Init el SDK todavía no existe.
+- En un tag de evento (el que llama a `registerEvent` o usa `window.tracker`), el servidor envuelve el código en `<script>` si falta. `gtm_create_tag` y `gtm_update_tag` lo rechazan con un trigger de inicialización o de consentimiento, porque en ese momento el SDK todavía no existe; sin trigger, pone Page View. El tag del SDK no entra en esta regla. La auditoría marca los que ya están así.
+- `gtm_create_tag` y `gtm_update_tag` rechazan un dato personal escrito como valor fijo, sea un parámetro de un evento del SDK (`source: 'fixed'`) o de un tag de GA4 o de píxel: un correo en cualquier campo, o un teléfono, documento, nombre, dirección o fecha de nacimiento en un campo que lo nombra. No cuentan las variables `{{...}}`. El error nombra los campos, sin el valor. La auditoría los marca como comprobados.
+- Un evento del SDK está repetido cuando otro tag tiene el mismo nombre, trigger, selector, filtros de ruta y sección y valores fijos, aunque cambie su `id`. No se afirma de lo que no está escrito tal cual. La auditoría lo marca como `evento-duplicado`.
 - `type: 'gallery'` con `platform` y `tagRole` (`base` o `event`) usa la plantilla instalada de esa plataforma. El modelo nunca escribe el tipo `cvt_`.
 
 ## Plataformas de destino

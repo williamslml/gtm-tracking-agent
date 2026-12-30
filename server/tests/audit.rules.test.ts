@@ -170,6 +170,29 @@ describe('duplicados', () => {
     expect(of(two(base, { ...code(''), parameter: html('<script src="https://www.googletagmanager.com/gtag/js?id=G-ABC1234"></script>') }), 'destino-duplicado')).toHaveLength(1);
   });
 
+  const event = (config: object, triggerId = '10'): Tag => ({ type: 'html', firingTriggerId: [triggerId], parameter: html(`<script>window.tracker.registerEvent(${JSON.stringify(config)});</script>`) });
+  const cta = { id: 'a', name: 'cta_click', trigger: 'click', selector: '#cta', filters: { pageFilter: { matchType: 'exact', paths: ['/'] } }, parameters: [{ key: 'section', source: 'fixed', value: 'hero' }] };
+
+  it('dos tags del SDK que registran lo mismo, con otro id, son un evento duplicado', () => {
+    const again = { ...cta, id: 'b', parameters: [{ value: 'hero', source: 'fixed', key: 'section' }] };
+    expect(of(two(event(cta), event(again)), 'evento-duplicado')).toMatchObject([{ severity: 'alta', confidence: 'comprobado', tagIds: ['1', '2'], evidence: expect.stringContaining('«cta_click»') }]);
+    expect(of(two(event(cta), event(again, '11')), 'evento-duplicado')).toMatchObject([{ severity: 'media', confidence: 'por revisar' }]);
+  });
+
+  it.each([
+    ['el nombre', { name: 'otro' }],
+    ['el selector', { selector: '#otro' }],
+    ['la ruta', { filters: { pageFilter: { matchType: 'exact', paths: ['/otra'] } } }],
+    ['un valor fijo', { parameters: [{ key: 'section', source: 'fixed', value: 'footer' }] }],
+  ])('no es duplicado si cambia %s', (_what, change) => {
+    expect(of(two(event(cta), event({ ...cta, id: 'b', ...change })), 'evento-duplicado')).toEqual([]);
+  });
+
+  it('no afirma nada de una configuración que no se puede leer entera', () => {
+    const code: Tag = { type: 'html', firingTriggerId: ['10'], parameter: html("<script>window.tracker.registerEvent({ name: 'cta_click', trigger: 'click', selector: cual });</script>") };
+    expect(of(two(code, code), 'evento-duplicado')).toEqual([]);
+  });
+
   it('un tag en pausa no cuenta', () => {
     const base: Tag = { type: 'googtag', firingTriggerId: ['10'], parameter: [template('tagId', 'G-ABC1234')] };
     expect(of(two(base, { ...base, paused: true }), 'destino-duplicado')).toEqual([]);
@@ -195,12 +218,21 @@ describe('referencias', () => {
 describe('datos personales', () => {
   const event = (parameters: Record<string, string>) => audit({ tag: [{ tagId: '1', ...ga4Event('x', parameters), firingTriggerId: [ALL_PAGES] }], variable: Object.values(parameters).map((value) => ({ name: value.slice(2, -2), type: 'v' })) });
 
-  it.each([{ email: '{{A}}' }, { x: '{{DLV - user_email}}' }, { phone: '{{B}}' }, { x: '{{dlv.telefono}}' }, { x: 'ana@example.com' }])('pide revisar %j', (parameters) => {
+  it.each([{ email: '{{A}}' }, { x: '{{DLV - user_email}}' }, { phone: '{{B}}' }, { x: '{{dlv.telefono}}' }])('pide revisar %j', (parameters) => {
     expect(of(event(parameters as unknown as Record<string, string>), 'datos-personales')).toMatchObject([{ severity: 'alta', confidence: 'por revisar' }]);
   });
 
   it.each([{ item_name: '{{Producto}}' }, { method: '{{Método}}' }, { email_type: '{{Tipo}}' }])('no acusa a %j', (parameters) => {
     expect(of(event(parameters as unknown as Record<string, string>), 'datos-personales')).toEqual([]);
+  });
+
+  it.each([{ x: 'ana@example.com' }, { phone: '999888777' }])('un dato escrito como valor fijo queda comprobado: %j', (parameters) => {
+    expect(of(event(parameters as unknown as Record<string, string>), 'datos-personales')).toMatchObject([{ severity: 'alta', confidence: 'comprobado', evidence: expect.stringContaining('valor fijo') }]);
+  });
+
+  it('lo marca en un evento del SDK', () => {
+    const tag: Tag = { tagId: '1', name: 'Alta', type: 'html', firingTriggerId: [ALL_PAGES], parameter: html("<script>window.tracker.registerEvent({ name: 'alta', parameters: [{ key: 'email', source: 'fixed', value: 'ana@example.com' }] });</script>") };
+    expect(of(audit({ tag: [tag] }), 'datos-personales')).toMatchObject([{ confidence: 'comprobado', evidence: expect.stringContaining('«email»') }]);
   });
 
   it('no repite el correo encontrado en la evidencia', () => {
@@ -216,6 +248,11 @@ describe('datos personales', () => {
 });
 
 describe('SDK', () => {
+  it.each(['2147479573', '2147479572', '10'])('marca un tag que registra eventos al iniciar (trigger %s)', (triggerId) => {
+    const findings = audit({ tag: [{ tagId: '1', name: 'Registro', type: 'html', firingTriggerId: [triggerId], parameter: sdkEvent('registro') }, sdkTag(sdkUrl('2.0.0'))], trigger: [{ triggerId: '10', name: 'Inicio', type: 'init' }] });
+    expect(of(findings, 'sdk')).toMatchObject([{ severity: 'alta', confidence: 'comprobado', entity: { id: '1' } }]);
+  });
+
   const event: Tag = { tagId: '1', name: 'Registro', type: 'html', firingTriggerId: ['10'], parameter: sdkEvent('registro') };
   const sdk = (...tag: Tag[]) => of(audit({ tag, trigger: [click('10')] }), 'sdk');
 

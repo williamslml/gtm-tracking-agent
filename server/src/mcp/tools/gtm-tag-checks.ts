@@ -1,7 +1,10 @@
 /**
  * Comprobaciones previas a escribir tags y triggers en Tag Manager.
  */
+import type { tagmanager_v2 } from 'googleapis';
 import { type GtmClient, type GtmPropertyRecord } from '../../gtm/client.js';
+import { fixedPersonalData } from '../../gtm/personal-data.js';
+import { plain } from '../../gtm/sdk-action.js';
 import { GALLERY_TAG_TYPE_PREFIX, GALLERY_TAG_TYPE_SENTINEL, assertInstalledGalleryTagType, resolveGalleryTagType } from '../../gtm/gallery-tag-type.js';
 import { getPlatformSpec, PLATFORM_INPUTS, type PlatformId } from '../../gtm/platform-catalog.js';
 import { validateCustomHTML, validateCustomJavaScript } from '../../security/validator.js';
@@ -35,6 +38,13 @@ export function assertCustomHtmlIsSafe(tag: {
       `Custom HTML rechazado por el validador: ${[...result.errors, ...result.warnings].join('; ')}`
     );
   }
+}
+
+/** Un dato personal escrito en un tag viaja en cada envío y queda a la vista en el contenedor. */
+export function assertNoFixedPersonalData(tag: tagmanager_v2.Schema$Tag): void {
+  const fields = fixedPersonalData(tag);
+  if (fields.length === 0) return;
+  throw new AppError('VALIDATION_ERROR', `Hay un dato personal escrito como valor fijo en: ${fields.map(plain).join(', ')}. No se guarda en el tag: quítalo o usa un dato que no identifique a nadie.`);
 }
 
 /** Una variable de JavaScript personalizado ejecuta código en el sitio, igual que un Custom HTML. */
