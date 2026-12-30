@@ -29,6 +29,7 @@ import {
   assertCustomHtmlIsSafe,
   assertCustomJavaScriptIsSafe,
   assertEventNameFilters,
+  assertNoFixedPersonalData,
   assertTagAllowedForTaggingStyles,
   assertVariableReferencesExist,
   resolveTagTypeForWrite,
@@ -256,6 +257,7 @@ export async function gtm_create_tag(
   const payload = tagConfigToPayload({ ...config, type, name: config.name });
   assertTagAllowedForTaggingStyles(property, payload);
   assertCustomHtmlIsSafe(payload);
+  assertNoFixedPersonalData(payload);
   await assertVariableReferencesExist(client, property, workspaceId, payload.parameter ?? []);
   const trigger = await resolveEventTagFiringTrigger(
     client,
@@ -381,6 +383,7 @@ export async function gtm_update_tag(
   const isCodeChanged = htmlCode(merged) !== htmlCode(current);
   const isRunChanged = [patch.type, patch.parameter, patch.firingTriggerId].some((value) => value !== undefined);
   if (isCodeChanged || (isRunChanged && !isSdkInstallTag(current))) assertCustomHtmlIsSafe(merged, { es5: isCodeChanged });
+  assertNoFixedPersonalData(merged);
   await assertVariableReferencesExist(client, property, workspaceId, merged.parameter ?? []);
   const trigger = await resolveEventTagFiringTrigger(
     client,

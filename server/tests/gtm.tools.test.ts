@@ -108,6 +108,32 @@ describe('gtm_create_tag — validación de Custom HTML', () => {
   });
 });
 
+describe('gtm_create_tag / gtm_update_tag — datos personales como valor fijo', () => {
+  const code = "<script>window.tracker.registerEvent({ name: 'alta', parameters: [{ key: 'email', source: 'fixed', value: 'ana@example.com' }] });</script>";
+  const sdkEvent = { type: 'html', parameter: [{ type: 'template', key: 'html', value: code }] };
+  const ga4 = { type: 'gaawe', parameter: [{ type: 'template', key: 'email', value: 'ana@example.com' }] };
+
+  it.each([sdkEvent, ga4])('rechaza crearlo, sin repetir el dato: $type', async (config) => {
+    const client = fakeClient();
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+
+    const failure = await gtm_create_tag('demo', 'ws1', { name: 'alta', ...config }).catch((error: Error) => error);
+
+    expect(failure).toMatchObject({ code: 'VALIDATION_ERROR', message: expect.stringContaining('email') });
+    expect((failure as Error).message).not.toContain('ana@example.com');
+    expect(client.createTag).not.toHaveBeenCalled();
+  });
+
+  it('rechaza editar un tag para ponerlo', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+    await recordAgentEntity('demo', 'tag', 't1');
+
+    await expect(gtm_update_tag('demo', 'ws1', 't1', { parameter: ga4.parameter })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(client.updateTag).not.toHaveBeenCalled();
+  });
+});
+
 describe('gtm_create_tag — type de plantilla de galería', () => {
   // `cvt_<id>` solo lo conoce GTM: el modelo manda `gallery` + `platform` y se resuelve aquí.
   const GALLERY_ALIAS = `demo-gallery-${Math.random()}`;

@@ -7,12 +7,14 @@ import { groupedTriggerIds, references } from '../catalog/config-fingerprint.js'
 import { readSdkSource } from '../config/sdk-release.js';
 import type { Knowledge } from '../gtm/knowledge.js';
 import { suggestPlatforms } from '../gtm/platform-suggestions.js';
+import { PERSONAL, fixedPersonalData } from '../gtm/personal-data.js';
 import { isBaseTag } from '../gtm/tagging-style-qa.js';
 import { mapGtmParameters } from '../gtm/parameter-mapper.js';
 import { canonicalTriggerType, extractSdkEventName, extractTagEventName, isSdkInstallTag } from '../gtm/tagging-style.js';
 import { stripAgentPrefix } from '../gtm/attribution.js';
 import { firesBeforeSdk } from '../gtm/event-tag-trigger.js';
 import { isEventTagHtml } from '../gtm/mappers.js';
+import { plain as plainText } from '../gtm/sdk-action.js';
 import { levenshteinDistance } from '../lib/similarity.js';
 import { validateCustomHTML } from '../security/validator.js';
 
@@ -321,9 +323,6 @@ function customHtml({ version }: AuditContent): Finding[] {
   });
 }
 
-const PERSONAL = /^(e?mail|correo|user_?email|phone|tel(efono|éfono)?|celular|m[oó]vil|dni|rut|cpf|curp|cedula|documento|passport|pasaporte|(first|last|full)_?name|nombres?|apellidos?|address|direcci[oó]n|birth(_?date|day)?|fecha_nacimiento)$/i;
-const EMAIL = /[\w.+-]+@[\w-]+\.[a-z]{2,}/i;
-
 /** «DLV - user_email» → «user_email». */
 const lastPart = (name: string) => name.split(/[\s.:-]+/).at(-1) ?? '';
 
@@ -336,15 +335,15 @@ function personalData({ version }: AuditContent): Finding[] {
       if (PERSONAL.test(name)) suspicious.add(name);
     }
     for (const name of referencesIn(tag.parameter)) if (PERSONAL.test(lastPart(name))) suspicious.add(name);
-    const literal = flatten(tag.parameter).some((item) => item.key !== 'html' && EMAIL.test(item.value ?? ''));
-    if (suspicious.size === 0 && !literal) return [];
+    const literal = fixedPersonalData(tag).map(plainText);
+    if (suspicious.size === 0 && literal.length === 0) return [];
     return [
       {
         rule: 'datos-personales',
         severity: 'alta',
-        confidence: 'por revisar',
+        confidence: literal.length > 0 ? 'comprobado' : 'por revisar',
         entity: tagEntity(tag),
-        evidence: literal ? 'Tiene escrita una dirección de correo.' : `Envía campos que suelen ser datos personales: ${listNames([...suspicious])}.`,
+        evidence: literal.length > 0 ? `Tiene un dato personal escrito como valor fijo en: ${listNames(literal)}.` : `Envía campos que suelen ser datos personales: ${listNames([...suspicious])}.`,
         impact: 'Las plataformas pueden prohibir recibir datos personales sin cifrar, y puede requerir consentimiento.',
         fix: 'Confirma qué valor llega. Si identifica a una persona, quítalo o envíalo como la plataforma lo exige.',
       } satisfies Finding,

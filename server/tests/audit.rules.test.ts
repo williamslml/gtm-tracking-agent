@@ -195,12 +195,21 @@ describe('referencias', () => {
 describe('datos personales', () => {
   const event = (parameters: Record<string, string>) => audit({ tag: [{ tagId: '1', ...ga4Event('x', parameters), firingTriggerId: [ALL_PAGES] }], variable: Object.values(parameters).map((value) => ({ name: value.slice(2, -2), type: 'v' })) });
 
-  it.each([{ email: '{{A}}' }, { x: '{{DLV - user_email}}' }, { phone: '{{B}}' }, { x: '{{dlv.telefono}}' }, { x: 'ana@example.com' }])('pide revisar %j', (parameters) => {
+  it.each([{ email: '{{A}}' }, { x: '{{DLV - user_email}}' }, { phone: '{{B}}' }, { x: '{{dlv.telefono}}' }])('pide revisar %j', (parameters) => {
     expect(of(event(parameters as unknown as Record<string, string>), 'datos-personales')).toMatchObject([{ severity: 'alta', confidence: 'por revisar' }]);
   });
 
   it.each([{ item_name: '{{Producto}}' }, { method: '{{Método}}' }, { email_type: '{{Tipo}}' }])('no acusa a %j', (parameters) => {
     expect(of(event(parameters as unknown as Record<string, string>), 'datos-personales')).toEqual([]);
+  });
+
+  it.each([{ x: 'ana@example.com' }, { phone: '999888777' }])('un dato escrito como valor fijo queda comprobado: %j', (parameters) => {
+    expect(of(event(parameters as unknown as Record<string, string>), 'datos-personales')).toMatchObject([{ severity: 'alta', confidence: 'comprobado', evidence: expect.stringContaining('valor fijo') }]);
+  });
+
+  it('lo marca en un evento del SDK', () => {
+    const tag: Tag = { tagId: '1', name: 'Alta', type: 'html', firingTriggerId: [ALL_PAGES], parameter: html("<script>window.tracker.registerEvent({ name: 'alta', parameters: [{ key: 'email', source: 'fixed', value: 'ana@example.com' }] });</script>") };
+    expect(of(audit({ tag: [tag] }), 'datos-personales')).toMatchObject([{ confidence: 'comprobado', evidence: expect.stringContaining('«email»') }]);
   });
 
   it('no repite el correo encontrado en la evidencia', () => {

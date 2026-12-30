@@ -178,15 +178,20 @@ function literalOf(node: Node | undefined, depth = 0): unknown {
   return Object.fromEntries(entries);
 }
 
-/** El primer `tracker.registerEvent({...})` de un Custom HTML con el nombre escrito tal cual. */
-export function readSdkEvent(tag: tagmanager_v2.Schema$Tag): { name: string; config: SdkConfig | null } | null {
-  if (tag.type !== 'html') return null;
+interface SdkEvent {
+  name: string;
+  config: SdkConfig | null;
+}
+
+/** Cada `tracker.registerEvent({...})` de un Custom HTML con el nombre escrito tal cual. */
+export function readSdkEvents(tag: tagmanager_v2.Schema$Tag): SdkEvent[] {
+  if (tag.type !== 'html') return [];
+  const events: SdkEvent[] = [];
   const html = tag.parameter?.find((parameter) => parameter.key === 'html')?.value ?? '';
   for (const [, script = ''] of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)) {
     if (!script.includes('registerEvent')) continue;
-    let found: { name: string; config: SdkConfig | null } | null = null;
     const visit = (node: unknown): void => {
-      if (found || node === null || typeof node !== 'object') return;
+      if (node === null || typeof node !== 'object') return;
       if (Array.isArray(node)) return node.forEach(visit);
       const item = node as { type?: string; callee?: { property?: { name?: string } }; arguments?: Node[] };
       const argument = item.arguments?.[0];
@@ -197,7 +202,7 @@ export function readSdkEvent(tag: tagmanager_v2.Schema$Tag): { name: string; con
           if ((property.key?.name ?? property.key?.value) === 'name' && typeof value === 'string' && !value.includes('{{')) name = value;
         }
         const config = literalOf(argument);
-        if (name) found = { name, config: config === UNREADABLE ? null : (config as SdkConfig) };
+        if (name) events.push({ name, config: config === UNREADABLE ? null : (config as SdkConfig) });
       }
       Object.values(item).forEach(visit);
     };
@@ -206,10 +211,12 @@ export function readSdkEvent(tag: tagmanager_v2.Schema$Tag): { name: string; con
     } catch {
       // Un script con variables de GTM sueltas no es JavaScript válido: no se puede saber el evento.
     }
-    if (found) return found;
   }
-  return null;
+  return events;
 }
+
+/** El primero: el que da nombre al tag. */
+export const readSdkEvent = (tag: tagmanager_v2.Schema$Tag): SdkEvent | null => readSdkEvents(tag)[0] ?? null;
 
 /** Nombre del evento que registra un Custom HTML con `tracker.registerEvent({...})`. */
 export function extractSdkEventName(tag: tagmanager_v2.Schema$Tag): string | null {
