@@ -67,7 +67,7 @@ export function registerQaTools(tool: Registrar): void {
       parameterValues: z
         .record(
           z.string(),
-          z.object({
+          z.strictObject({
             values: z.array(z.string().max(200)).max(50),
             coverage: z.enum(['all', 'examples', 'unconfirmed']),
           })

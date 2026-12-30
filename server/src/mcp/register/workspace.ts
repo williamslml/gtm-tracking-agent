@@ -198,7 +198,12 @@ export function registerWorkspaceTools(tool: Registrar): void {
     input: {
       elements: z
         .array(
-          z.object({ propertyAlias: aliasParam, workspaceId: workspaceParam, type: entityTypeSchema, id: idParam })
+          z.strictObject({
+            propertyAlias: aliasParam,
+            workspaceId: workspaceParam,
+            type: entityTypeSchema,
+            id: idParam,
+          })
         )
         .min(1)
         .max(50),

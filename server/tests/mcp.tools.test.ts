@@ -132,6 +132,40 @@ describe('respuestas', () => {
     expect(fakeGtm.calls.length).toBe(before);
   });
 
+  it('una clave que no existe se rechaza también dentro de un objeto, y en español', async () => {
+    const container = await registerTestProperty();
+    const { call } = await connect(accept);
+    const { config } = variable('plan');
+    const { parameter, ...rest } = config;
+    for (const wrong of [
+      { ...rest, parameters: parameter },
+      { ...config, parameter: [{ ...parameter[0], valor: 'x' }] },
+    ]) {
+      const { error, text } = await call('gtm_create_variable', { ...variable('plan'), config: wrong });
+      expect(error).toBe(true);
+      expect(text).toMatch(/Llave desconocida: \\?"(parameters|valor)/);
+    }
+    const wrongType = await call('gtm_create_variable', { ...variable('plan'), workspaceId: 1 });
+    expect(wrongType.text).toMatch(/se esperaba texto, recibido número/);
+    expect(container.workspace().variable).toEqual([]);
+  });
+
+  it('ningún parámetro acepta claves desconocidas, salvo los que pasan libres a propósito', async () => {
+    const { client } = await connect();
+    const { tools } = await client.listTools();
+    const open: string[] = [];
+    const visit = (schema: unknown, path: string): void => {
+      if (schema === null || typeof schema !== 'object') return;
+      const { type, additionalProperties } = schema as { type?: unknown; additionalProperties?: unknown };
+      if (type === 'object' && additionalProperties !== false) open.push(path);
+      for (const [key, value] of Object.entries(schema)) visit(value, `${path}.${key}`);
+    };
+    for (const tool of tools) visit(tool.inputSchema, tool.name);
+    const free =
+      /eventConfig$|\.params$|parameterDescriptions$|parameters$|parameterValues$|parametersSchema$|containerConfigs$/;
+    expect(open.filter((path) => !free.test(path))).toEqual([]);
+  });
+
   it('un resultado enorme se guarda completo en un archivo', async () => {
     const container = await registerTestProperty();
     for (let index = 0; index < 900; index++)

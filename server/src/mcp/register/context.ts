@@ -38,7 +38,7 @@ export function registerContextTools(tool: Registrar): void {
     input: {
       client: clientParam,
       containers: z
-        .array(z.object({ accountId: idParam, containerId: idParam }))
+        .array(z.strictObject({ accountId: idParam, containerId: idParam }))
         .min(1)
         .max(10),
       ga4: z
@@ -57,7 +57,7 @@ export function registerContextTools(tool: Registrar): void {
     input: {
       client: clientParam,
       rules: z
-        .array(z.object({ propertyAlias: aliasParam.optional(), text: noteText }))
+        .array(z.strictObject({ propertyAlias: aliasParam.optional(), text: noteText }))
         .max(20)
         .optional(),
     },
@@ -80,7 +80,9 @@ export function registerContextTools(tool: Registrar): void {
       testProperties: z.array(aliasParam).max(30).optional(),
       productionProperties: z.array(aliasParam).max(30).optional(),
       installedOn: z
-        .array(z.object({ propertyAlias: aliasParam, urls: z.array(z.string().trim().min(3).max(200)).min(1).max(10) }))
+        .array(
+          z.strictObject({ propertyAlias: aliasParam, urls: z.array(z.string().trim().min(3).max(200)).min(1).max(10) })
+        )
         .max(30)
         .optional(),
     },

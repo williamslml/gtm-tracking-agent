@@ -22,7 +22,7 @@ import { AppError } from '../../lib/errors.js';
 import { aliasParam, idParam, pageParams, paginate, type Registrar } from '../tool.js';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD.');
-const filtersParam = z.object({
+const filtersParam = z.strictObject({
   propertyAlias: aliasParam.optional(),
   status: z
     .enum(['active', 'paused', 'deleted', 'pending', 'removed'])
@@ -37,7 +37,7 @@ const filtersParam = z.object({
 });
 const nameParam = z.string().trim().min(1).max(100);
 const textParam = z.string().trim().max(200);
-const implementationRow = z.object({
+const implementationRow = z.strictObject({
   row: nameParam.describe('Cómo se ubica en el archivo: número de fila, hoja, página o título.'),
   event: nameParam,
   status: z.enum(
@@ -166,7 +166,7 @@ export function registerCatalogTools(tool: Registrar): void {
       newName: nameParam.optional(),
       description: textParam.optional(),
       parameters: z
-        .array(z.object({ name: nameParam, isOptional: z.boolean().optional() }))
+        .array(z.strictObject({ name: nameParam, isOptional: z.boolean().optional() }))
         .max(50)
         .optional(),
     },

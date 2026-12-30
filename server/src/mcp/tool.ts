@@ -5,6 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import es from 'zod/v4/locales/es.js';
 import { confirmWrites, getProperty, isWriteConfirmed } from '../gtm/client.js';
 import { resolveWorkspaceId } from '../gtm/workspace-resolution.js';
 import { dialogText } from '../lib/dialog.js';
@@ -19,6 +20,9 @@ import { saveJsonEvidence } from '../store/evidence.js';
 import { askInTurn, askPerson, type Question } from './ask.js';
 
 export const log = childLogger('mcp.server');
+
+/** Lo que se rechaza en la entrada de una herramienta también lo lee la persona. */
+z.config(es());
 
 /** `read` no cambia nada, `local` cambia datos del plugin, `write` y `delete` cambian el workspace de GTM. */
 export type Access = 'read' | 'local' | 'write' | 'delete';

@@ -47,7 +47,7 @@ const isPrintable = (text: string) => /^[^\p{Cc}\p{Cf}\u2028\u2029]*$/u.test(tex
 const NOT_PRINTABLE = 'No uses saltos de línea ni caracteres invisibles.';
 
 export const scopeParam = z
-  .object({
+  .strictObject({
     type: z.enum(['domain', 'subdomain', 'routes']),
     host: z.string().max(253).refine(isPrintable, NOT_PRINTABLE).nullish(),
     routes: z.array(z.string().max(300).refine(isPrintable, NOT_PRINTABLE)).max(50).optional(),
@@ -104,7 +104,7 @@ export function registerPropertyTools(tool: Registrar): void {
       client: z.string().trim().min(1).max(80).describe('Cliente al que pertenecen: agrupa sus contenedores y notas.'),
       properties: z
         .array(
-          z.object({
+          z.strictObject({
             alias: z.string().trim().min(1).max(80).describe('Nombre corto y único.'),
             accountId: idParam,
             containerId: idParam,
@@ -269,7 +269,7 @@ export function registerPropertyTools(tool: Registrar): void {
     input: {
       containers: z
         .array(
-          z.object({
+          z.strictObject({
             propertyAlias: aliasParam,
             roles: z.array(z.enum(['builder', 'tracking'])).max(2),
             scope: scopeParam.optional(),

@@ -109,7 +109,7 @@ export function registerMonitoringTools(tool: Registrar): void {
       coverage: z.array(z.string().trim().min(1).max(300)).min(1).max(60),
       rows: z
         .array(
-          z.object({
+          z.strictObject({
             route: z.string().trim().min(1).max(300),
             action: z.string().trim().min(1).max(200),
             when: z.string().trim().max(300),
@@ -191,7 +191,7 @@ export function registerMonitoringTools(tool: Registrar): void {
       propertyAlias: aliasParam,
       add: z
         .array(
-          z.object({
+          z.strictObject({
             eventName: eventParam,
             reason: z.string().trim().min(1).max(300).optional().describe('Por qué importa.'),
           })

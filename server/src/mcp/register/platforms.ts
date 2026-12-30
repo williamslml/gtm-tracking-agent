@@ -182,7 +182,7 @@ export function registerPlatformTools(tool: Registrar): void {
       propertyAlias: aliasParam,
       platforms: z
         .array(
-          z.object({
+          z.strictObject({
             platform: platformParam,
             platformId: idParam,
             alias: shortName.optional(),
