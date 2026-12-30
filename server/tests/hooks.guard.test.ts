@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createServer } from '../src/mcp/server.js';
@@ -9,7 +11,7 @@ const script = fileURLToPath(new URL('scripts/guard.mjs', plugin));
 const { hooks } = JSON.parse(readFileSync(new URL('hooks/hooks.json', plugin), 'utf8')) as {
   hooks: { PreToolUse: Array<{ matcher: string; hooks: Array<Record<string, unknown>> }> };
 };
-const { decide } = (await import(new URL('scripts/guard.mjs', plugin).href)) as {
+const { decide } = (await import(new URL('scripts/guard-rules.mjs', plugin).href)) as {
   decide(name: string, input: unknown, dataDir?: string): { permissionDecision: string } | null;
 };
 const matched = (name: string) => hooks.PreToolUse.some(({ matcher }) => new RegExp(matcher).test(name));
@@ -210,6 +212,21 @@ describe('ejecución', () => {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
     });
+  });
+
+  it('decide igual cuando la carpeta del plugin es un enlace', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'guard-'));
+    try {
+      const link = join(folder, 'plugin');
+      symlinkSync(fileURLToPath(plugin), link, 'junction');
+      const { stdout } = spawnSync(process.execPath, [join(link, 'scripts/guard.mjs')], {
+        input: JSON.stringify({ tool_name: 'mcp__gtm__publish', tool_input: {} }),
+        encoding: 'utf8',
+      });
+      expect(stdout).toContain('"deny"');
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it('si no entiende la llamada, falla y Claude Code la bloquea', () => {
