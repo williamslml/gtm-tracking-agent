@@ -5,7 +5,7 @@
 import { dirname } from 'node:path';
 import { isInstructionLike } from '../gtm/style.js';
 import { redactSecrets } from '../lib/redact.js';
-import { listSections, parseTable, readSection, renderTable, writeSectionTable, type MarkdownTable } from '../store/markdown.js';
+import { inertText, listSections, parseTable, readSection, renderTable, writeSectionTable, type MarkdownTable } from '../store/markdown.js';
 import { readNote, requirementNotePath } from '../store/notes.js';
 
 export const REQUEST = 'Pedido';
@@ -32,7 +32,7 @@ export interface EventSection {
 
 const WARNING = 'Aviso: la captura puede mostrar datos personales. Revísala antes de compartir.';
 
-export const headingOf = (propertyAlias: string, event: string) => `${propertyAlias} · ${event.replace(/\s+/g, ' ').trim()}`;
+export const headingOf = (propertyAlias: string, event: string) => inertText(`${propertyAlias} · ${event.replace(/\s+/g, ' ')}`);
 
 const lines = (cell = '') => cell.split('\n').filter(Boolean);
 
@@ -40,7 +40,7 @@ function fieldsOf(text: string): Map<string, string> {
   return new Map((parseTable(text)?.rows ?? []).map(([name = '', value = '']) => [name, value]));
 }
 
-const fieldTable = (header: string, fields: Array<[string, string]>): MarkdownTable => ({ headers: [header, 'Valor'], rows: fields.map(([name, value]) => [name, value]) });
+const fieldTable = (header: string, fields: Array<[string, string]>): MarkdownTable => ({ headers: [header, 'Valor'], rows: fields.map(([name, value]) => [name, inertText(value)]) });
 
 export interface Request {
   title: string;
@@ -106,7 +106,7 @@ export const eventHeadings = (text: string) => listSections(text).filter((headin
 export const readEvents = (text: string): EventSection[] => eventHeadings(text).map((heading) => readEvent(text, heading)!);
 
 function renderEvent(section: EventSection): string {
-  const alt = section.event.replace(/[[\]]/g, '');
+  const alt = inertText(section.event).replace(/[[\]]/g, '');
   const fields: Array<[string, string]> = [
     ['Momento', section.moment.join('\n')],
     ['Endpoint', section.endpoint.join('\n')],
@@ -120,7 +120,7 @@ function renderEvent(section: EventSection): string {
   return [
     `## ${headingOf(section.propertyAlias, section.event)}`,
     renderTable(fieldTable('Dato', fields)),
-    ...(section.parameters.length > 0 ? [renderTable({ headers: ['Parámetro', 'Valores posibles'], rows: section.parameters })] : []),
+    ...(section.parameters.length > 0 ? [renderTable({ headers: ['Parámetro', 'Valores posibles'], rows: section.parameters.map((row) => row.map(inertText)) })] : []),
     ...section.images.map((image) => `![${alt}](${image})`),
     ...(section.isSensitive ? [WARNING] : []),
   ].join('\n\n');

@@ -5,7 +5,6 @@ import { stripAgentPrefix } from '../gtm/attribution.js';
 import { getGtmClient, getProperty, listProperties, type GtmPropertyRecord } from '../gtm/client.js';
 import { listVocabulary } from '../gtm/knowledge.js';
 import { AppError } from '../lib/errors.js';
-import { cleanForReport } from '../lib/redact.js';
 import { readState } from '../store/state.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
 import { parseTable, readSection, renderTable, writeSectionTable, type MarkdownTable } from '../store/markdown.js';
@@ -13,7 +12,7 @@ import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes
 import { listPropertyNotes } from '../store/properties.js';
 import { reportPath } from '../store/reports.js';
 import type { ContainerContent } from './config-fingerprint.js';
-import { cellsOf, draftFinder, HEADERS, lineOf, mergeLine, mergeTable, noteRows, sortRows, type Current, type Line } from './note.js';
+import { cellsOf, draftFinder, HEADERS, lineOf, mergeLine, mergeTable, noteRows, sortRows, written, writtenCell, type Current, type Line } from './note.js';
 import { EVENT_STATE_LABEL } from './states.js';
 import { queryFilteredCatalog, readPropertyCatalog, type CatalogFilters, type CatalogRow } from './query.js';
 
@@ -30,7 +29,7 @@ async function tableOf(rows: readonly CatalogRow[], withProperty = false): Promi
     headers: [...(withProperty ? ['Propiedad'] : []), ...HEADERS],
     rows: table.map((cells) => {
       const alias = cells.pop()!;
-      return [...(withProperty ? [alias] : []), ...cells].map(cleanForReport);
+      return [...(withProperty ? [alias] : []), ...cells].map(writtenCell);
     }),
   };
 }
@@ -119,7 +118,7 @@ async function tablesOf(group: readonly Read[], builders: ReadonlyMap<string, st
   }
 
   const aliases = group.map(({ property }) => property.alias);
-  const liveTags = new Set(group.flatMap(({ live }) => (live?.tag ?? []).map((tag) => stripAgentPrefix(tag.name ?? ''))));
+  const liveTags = new Set(group.flatMap(({ live }) => (live?.tag ?? []).map((tag) => written(stripAgentPrefix(tag.name ?? '')))));
   const hasPending = aliases.some((alias) => noteRows(parseTable(readSection(note, alias) ?? '')).some((row) => row.Estado === EVENT_STATE_LABEL.pending));
   const drafts = hasPending
     ? await Promise.all(group.map(async ({ property, live }) => draftFinder(live, await readDrafts(property))))
@@ -128,7 +127,7 @@ async function tablesOf(group: readonly Read[], builders: ReadonlyMap<string, st
     liveTags,
     isDraft: (eventName, tags) => drafts.some((isDraft) => isDraft(eventName, tags)),
     isKnown: (eventName) =>
-      readState().pendingItems.some((item) => aliases.includes(item.propertyAlias) && item.entityType === 'tag' && (item.qaSpec?.expectedEvent ?? item.entityName) === eventName),
+      readState().pendingItems.some((item) => aliases.includes(item.propertyAlias) && item.entityType === 'tag' && written(item.qaSpec?.expectedEvent ?? item.entityName) === eventName),
   };
   const today = new Date().toISOString().slice(0, 10);
 
@@ -142,7 +141,7 @@ async function tablesOf(group: readonly Read[], builders: ReadonlyMap<string, st
       // Una fila que ahora va en la tabla del constructor no se queda además en la suya.
       const own = (old.get(alias) ?? []).filter((row) => here.some((line) => line.eventName === row.Evento) || !names.has(row.Evento));
       const table = mergeTable(here, everywhere, own, current, today);
-      return [alias, { headers: table.headers, rows: table.rows.map((row) => row.map(cleanForReport)) }];
+      return [alias, { headers: table.headers, rows: table.rows.map((row) => row.map(writtenCell)) }];
     });
   };
 }

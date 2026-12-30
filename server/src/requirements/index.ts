@@ -5,6 +5,7 @@ import { AppError } from '../lib/errors.js';
 import { cleanForReport } from '../lib/redact.js';
 import { cleanRoute } from '../catalog/wording.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
+import { inertText } from '../store/markdown.js';
 import { assertClientName, clientPath, listRequirementIds, requirementNotePath, updateNote } from '../store/notes.js';
 import { readState } from '../store/state.js';
 import { headingOf, PUBLISHED, readEvents, readRequest, readRequirement, shown, writeRequest, type EventSection, type Request, type RequirementStatus } from './note.js';
@@ -25,7 +26,7 @@ export interface OpenRequirement {
   requirementId?: string;
 }
 
-const oneLine = (text: string) => cleanForReport(text).replace(/\s+/g, ' ').trim();
+const oneLine = (text: string) => inertText(cleanForReport(text).replace(/\s+/g, ' '));
 const cleanRoutes = (routes: readonly string[] = []) => routes.map((route) => cleanRoute(oneLine(route))).filter(Boolean);
 
 async function assertKnownClient(client: string): Promise<string> {

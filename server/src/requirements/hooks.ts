@@ -17,6 +17,7 @@ import { getGtmClient, getProperty, type GtmPropertyRecord } from '../gtm/client
 import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
 import { cleanForReport } from '../lib/redact.js';
+import { inertText } from '../store/markdown.js';
 import { updateNote } from '../store/notes.js';
 import { readState, type PendingItem } from '../store/state.js';
 import { eventHeadings, headingOf, PUBLISHED, readEvent, readRequest, readRequirement, writeEvent, writeRequest, type EventSection, type RequirementStatus } from './note.js';
@@ -56,7 +57,7 @@ function changesOf(content: ContainerContent, live: ContainerContent | null, tag
   if (!tag) return [];
   const changes: string[] = [];
   const note = (kind: string, name: string | null | undefined, before: string | undefined, now: string) => {
-    if (before !== now) changes.push(`${before === undefined ? 'creó' : 'cambió'} ${kind} ${cleanForReport(stripAgentPrefix(name ?? ''))}`);
+    if (before !== now) changes.push(`${before === undefined ? 'creó' : 'cambió'} ${kind} ${inertText(cleanForReport(stripAgentPrefix(name ?? '')))}`);
   };
   const before = live?.tag?.find((item) => item.tagId === tagId);
   note('tag', tag.name, before && eventConfigFingerprint(before, undefined), eventConfigFingerprint(tag, undefined));

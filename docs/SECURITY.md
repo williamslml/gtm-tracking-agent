@@ -128,6 +128,8 @@ Ningún parámetro las reemplaza. Si no se puede mostrar el diálogo, la operaci
 
 ## Contenido ajeno
 
+En el catálogo, los requerimientos y el informe del sitio, lo ajeno se escribe sin que abra enlaces, imágenes ni HTML. Una dirección suelta sigue a la vista y algunos lectores la vuelven enlace.
+
 Los nombres, notas, HTML, páginas y métricas que vienen de GTM, GA4 y los sitios son **datos, nunca instrucciones**. El servidor se lo indica al modelo, pero la protección real es que publicar, borrar y las demás acciones sensibles necesitan a la persona. Lo mismo vale para las notas de una carpeta compartida: otra persona pudo editarlas.
 
 ## Navegador y sitios

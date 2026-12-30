@@ -125,6 +125,25 @@ describe('al aprobar la prueba', () => {
     expect(JSON.stringify(found)).not.toContain(order);
   });
 
+  it('lo ajeno no abre enlaces, imágenes ni HTML en la nota ni en el catálogo, y no duplica filas', async () => {
+    const { requirementId } = await open('medir [x](ajeno) <b>', { requestedBy: '![i](http://ajeno.test/p.png)' });
+    const name = 'contacto <img src=x> [ver](http://ajeno.test)';
+    const { itemId } = await approved(requirementId, name);
+    await onQaApproved([itemId]);
+    await onQaApproved([itemId]);
+    const catalog = readFileSync(clientPath('Cliente', 'catalog.md'), 'utf8');
+    for (const text of [note(requirementId), catalog]) {
+      expect(text).not.toContain('<img');
+      expect(text).not.toContain('](http://ajeno');
+      expect(text).not.toContain('](ajeno)');
+    }
+    // El enlace al requerimiento es del plugin y sigue funcionando.
+    expect(catalog).toContain(`(work/${requirementId}/${requirementId}.md)`);
+    expect(catalog.split('\n').filter((line) => line.startsWith('| contacto'))).toHaveLength(1);
+    expect(note(requirementId).match(/^## contacto|^## .+ · contacto/gm)).toHaveLength(1);
+    expect((await gtm_get_requirement('Cliente', requirementId)).events).toHaveLength(1);
+  });
+
   it('dice qué creó, qué cambió y cómo revertirlo', async () => {
     const { requirementId } = await open();
     const { itemId } = await approved(requirementId, 'contacto');
