@@ -228,7 +228,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 - El diálogo es una pregunta («¿Publicar 2 versiones?», «¿Publicar la versión 5 en sitio.com?» o «¿Volver a…?») y, por contenedor, sitio, contenedor y versión, con lo que se agrega, cambia y quita, lo que deja de medir, los IDs de destino nuevos y si pasó por las pruebas, no pasó o no hay eventos que probar. Muestra hasta 5 nombres por línea y después «y N más» (20 en los destinos nuevos); lo que deja de medir se lista completo. Una línea sin nada no aparece. «También cambia» nombra los triggers y las variables que cambian o se quitan.
 - Un botón publica todo y el otro cancela.
 - Publica en orden. Antes de cada una comprueba que lo publicado no haya cambiado desde el diálogo, y después que GTM la sirva. Si una falla, se detiene.
-- Devuelve `published`, `failed` (con `unconfirmed` si no se pudo saber), `excluded` y `notAttempted`.
+- Devuelve `published`, `failed` (con `unconfirmed` si no se pudo saber si salió: Google no respondió o falló a mitad, y puede terminar de publicarse después), `excluded` y `notAttempted`.
 
 En `gtm_prepare_version` y `gtm_explain_rollback`, `steps` empieza por pedirlo aquí y confirmarlo en el diálogo; publicar a mano en GTM queda como alternativa. Un evento espera con el motivo `sequence-paused` si se activa en secuencia con otro tag que queda en pausa.
 
