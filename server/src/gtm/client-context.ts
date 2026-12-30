@@ -195,8 +195,8 @@ const savedRules = (text: string | null, heading: string) =>
 
 function summaryRows(property: PropertyStyle, analysis: ClientAnalysis, before: string[][]): string[][] {
   // Si GA4 falló, «ninguno» borraría lo que ya se sabía.
-  const kept = (aspect: string, value: string) =>
-    property.ga4Read ? value : (before.find(([name]) => name === aspect)?.[1] ?? 'sin leer');
+  const kept = (aspect: string, value: string, isRead = property.ga4Read) =>
+    isRead ? value : (before.find(([name]) => name === aspect)?.[1] ?? 'sin leer');
   const dimensions = analysis.ga4
     .filter((item) => property.ga4Properties.includes(item.propertyId))
     .flatMap((item) => item.customDimensions.map((dimension) => dimension.parameterName));
@@ -220,7 +220,11 @@ function summaryRows(property: PropertyStyle, analysis: ClientAnalysis, before: 
       ? [
           [
             'Dimensiones personalizadas en GA4',
-            kept('Dimensiones personalizadas en GA4', [...new Set(dimensions)].slice(0, 60).join(', ') || 'ninguna'),
+            kept(
+              'Dimensiones personalizadas en GA4',
+              [...new Set(dimensions)].slice(0, 60).join(', ') || 'ninguna',
+              property.ga4Read && property.dimensionsRead
+            ),
           ],
         ]
       : []),

@@ -142,6 +142,18 @@ describe('analizar las convenciones', () => {
     expect(analysis.notReviewed.join(' ')).not.toContain('secreta');
   });
 
+  it('si fallan las dimensiones de GA4, la nota conserva las que ya tenía', async () => {
+    await linkAnalytics();
+    publishClientEvents();
+    const row = async () =>
+      /^\| Dimensiones personalizadas en GA4 \| (.*) \|$/m.exec(
+        readFileSync((await saveConventions('Cliente')).file, 'utf8')
+      )![1];
+    expect(await row()).toBe('planNombre');
+    await linkAnalytics({ listCustomDimensions: async () => Promise.reject(new Error('sin permiso')) });
+    expect(await row()).toBe('planNombre');
+  });
+
   it('lee los parámetros de un evento del SDK, y no cuenta como evento un tag base ni uno que reenvía', async () => {
     container.addTag({
       name: 'Evento - plan',

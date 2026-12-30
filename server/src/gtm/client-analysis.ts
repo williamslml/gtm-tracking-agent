@@ -100,6 +100,8 @@ export interface PropertyStyle {
   read: boolean;
   /** false: falló alguna de sus GA4, así que se conserva lo que se sabía de ella. */
   ga4Read: boolean;
+  /** false: no se pudieron leer las dimensiones de alguna de sus GA4. */
+  dimensionsRead: boolean;
   environment: Environment;
   /** En qué webs está instalado su contenedor y cómo se sabe. */
   installedOn: InstalledOn;
@@ -202,6 +204,8 @@ interface Ga4Data {
   /** host, ruta (solo si algún alcance es por rutas), evento, cantidad y cuántas veces contó como evento clave. */
   rows: Array<{ host: string; path: string; name: string; count: number; keyed: number }>;
   customDimensions: Array<{ parameterName: string; displayName: string; scope: string }>;
+  /** false: la lista vacía no quiere decir que no tenga ninguna. */
+  dimensionsRead: boolean;
 }
 
 interface Collected {
@@ -302,11 +306,13 @@ export async function collect(client: string, operation: Operation = {}): Promis
         notReviewed.push(`GA4 ${propertyId}: se leyeron las primeras ${MAX_ROWS} filas y quedaron otras.`);
       const owner = properties.find((property) => property.ga4PropertyId === propertyId);
       const link = owner && ga4LinkOf(owner);
+      let dimensionsRead = true;
       const customDimensions = await readCustomDefinitions(
         link ?? { propertyAlias: '', ga4PropertyId: propertyId, timezone: 'UTC' }
       ).catch((error: unknown) => {
         notReviewed.push(`GA4 ${propertyId}: no se pudieron leer las dimensiones personalizadas.`);
         ga4Blocked ||= isQuota(error);
+        dimensionsRead = false;
         return [];
       });
       ga4.push({
@@ -319,6 +325,7 @@ export async function collect(client: string, operation: Operation = {}): Promis
           keyed: metrics[1] ?? 0,
         })),
         customDimensions,
+        dimensionsRead,
       });
     } catch (error) {
       operation.signal?.throwIfAborted();
@@ -570,6 +577,11 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       read: data.versions.has(alias),
       ga4Read: [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)].every(
         (id) => !id || data.ga4.some((item) => item.propertyId === id)
+      ),
+      dimensionsRead: !data.ga4.some(
+        (item) =>
+          !item.dimensionsRead &&
+          [property.ga4PropertyId, ...property.otherGa4.map((link) => link.propertyId)].includes(item.propertyId)
       ),
       environment: environmentOf(property, containerName(property), choices, hosts.get(alias)!.size > 0),
       installedOn: installedOn({
@@ -902,14 +914,16 @@ export function compact(
       relations: cut('map.relations', map.relations, 15),
       duplicates: cut('map.duplicates', map.duplicates, 10),
     },
-    properties: analysis.properties.map(({ events: own, read: _read, ga4Read: _ga4Read, ...property }) => ({
-      ...property,
-      hosts: cut('properties.hosts', property.hosts),
-      style: { ...property.style, siteEvents: cut('properties.siteEvents', property.style.siteEvents) },
-      folders: cut('properties.folders', property.folders, 15),
-      received: cut('properties.received', property.received, 10),
-      eventCount: own.length,
-    })),
+    properties: analysis.properties.map(
+      ({ events: own, read: _read, ga4Read: _ga4Read, dimensionsRead: _dimensions, ...property }) => ({
+        ...property,
+        hosts: cut('properties.hosts', property.hosts),
+        style: { ...property.style, siteEvents: cut('properties.siteEvents', property.style.siteEvents) },
+        folders: cut('properties.folders', property.folders, 15),
+        received: cut('properties.received', property.received, 10),
+        eventCount: own.length,
+      })
+    ),
     ga4: analysis.ga4.map((item) => ({
       ...item,
       events: cut('ga4.events', item.events, 20),
