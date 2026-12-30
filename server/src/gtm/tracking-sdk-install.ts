@@ -52,11 +52,28 @@ export function buildTrackingSdkTagHtml({ url, integrity }: { url: string; integ
 
 const htmlOf = (tag: tagmanager_v2.Schema$Tag) => tag.parameter?.find((item) => item.key === 'html')?.value ?? '';
 
+/** Sin la huella y el modo anónimo el navegador acepta cualquier archivo: hay que volver a escribir el tag. */
+const isProtected = (html: string) =>
+  html.includes(sdkRelease().integrity) && /crossorigin["']?\s*[=:]\s*["']anonymous["']/i.test(html);
+
+/** La versión del plugin solo está al día si el tag también comprueba su integridad. */
+function readSourceOf(html: string): ReturnType<typeof readSdkSource> {
+  const source = readSdkSource(html);
+  return source.kind === 'current' && !isProtected(html) ? { ...source, kind: 'other-version' } : source;
+}
+
+const activeSdkTags = (tags: readonly tagmanager_v2.Schema$Tag[]) =>
+  tags.filter((tag) => isSdkInstallTag(tag) && tag.paused !== true);
+
+/** ¿El tag que carga el SDK comprueba que el archivo sea el de la versión del plugin? */
+export const isSdkVerified = (tags: readonly tagmanager_v2.Schema$Tag[]): boolean =>
+  activeSdkTags(tags).every((tag) => isProtected(htmlOf(tag)));
+
 export function readSdkInstallation(tags: readonly tagmanager_v2.Schema$Tag[]): SdkInstallation {
-  const installed = tags.filter((tag) => isSdkInstallTag(tag) && tag.paused !== true);
+  const installed = activeSdkTags(tags);
   const [tag] = installed;
   if (!tag) return { state: 'missing', tagId: null, url: null, version: null };
-  const { kind, url, version } = readSdkSource(htmlOf(tag));
+  const { kind, url, version } = readSourceOf(htmlOf(tag));
   return {
     state: installed.length > 1 ? 'duplicated' : kind,
     tagId: tag.tagId ?? null,
@@ -135,7 +152,7 @@ export async function installTrackingSdk(propertyAlias: string, workspaceId: str
 }
 
 const readSdkSourceOf = (html: string) => {
-  const { kind, url, version } = readSdkSource(html);
+  const { kind, url, version } = readSourceOf(html);
   return { state: kind, url, version };
 };
 

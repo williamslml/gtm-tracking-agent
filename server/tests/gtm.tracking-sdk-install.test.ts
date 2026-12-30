@@ -41,7 +41,7 @@ const htmlOf = (tag: Tag | undefined) => tag?.parameter?.find((item) => item.key
 const sdkTag = (url: string, extra: Partial<Tag> = {}): Tag => ({
   name: TRACKING_SDK_TAG_NAME,
   type: 'html',
-  parameter: [{ type: 'template', key: 'html', value: buildTrackingSdkTagHtml({ url, integrity: 'sha384-x' }) }],
+  parameter: [{ type: 'template', key: 'html', value: buildTrackingSdkTagHtml({ url, integrity: RELEASE.integrity }) }],
   firingTriggerId: ['900'],
   ...extra,
 });
@@ -238,6 +238,15 @@ describe('replaceTrackingSdk', () => {
     container.addTag(sdkTag(URL_OLD));
     await expect(replaceTrackingSdk(ALIAS, ws, 'migrate')).rejects.toThrow(/solo hace falta actualizar/);
     expect(fakeGtm.writes()).toEqual([]);
+  });
+
+  it('la versión actual sin la huella se vuelve a escribir', async () => {
+    const tag = container.addTag(
+      sdkTag(URL_OK, { parameter: [{ key: 'html', value: `<script src="${URL_OK}"></script>` }] })
+    );
+    expect(readSdkInstallation([tag]).state).toBe('other-version');
+    expect(await replaceTrackingSdk(ALIAS, ws, 'update')).toMatchObject({ state: 'current', changed: true });
+    expect(await replaceTrackingSdk(ALIAS, ws, 'update')).toMatchObject({ state: 'current', changed: false });
   });
 
   it('con la versión actual no hace nada; sin SDK o repetido falla', async () => {

@@ -115,6 +115,18 @@ describe('listSdkUpdates', () => {
     expect(result.notUsed.sort()).toEqual(['propio', 'sin-sdk']);
   });
 
+  it('la versión actual sin comprobar su integridad se ofrece para corregir', async () => {
+    const html = `<script src="${urlOf('2.3.0')}"></script>`;
+    const container = await registerTestProperty('sin-sri', { baseUrl: 'https://sin-sri.test' });
+    await setContainerRole('sin-sri', { roles: ['builder'] }, 'persona@ejemplo.com');
+    container.addTag({ ...tagOf(urlOf('2.3.0')), parameter: [{ type: 'template', key: 'html', value: html }] });
+    container.publishWorkspace();
+    const { updates, upToDate } = await listSdkUpdates('sin-sri', {});
+    expect(upToDate).toEqual([]);
+    expect(updates[0]).toMatchObject({ published: '2.3.0', available: '2.3.0', level: 'recommended', announce: true });
+    expect(updates[0]!.reasons[0]).toMatch(/sin comprobar/);
+  });
+
   it('una recomendada se avisa siempre; una opcional, una vez por versión', async () => {
     await site('sitio', urlOf('2.2.0'));
     for (let i = 0; i < 2; i++)
