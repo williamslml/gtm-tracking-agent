@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { saveDescription } from '../src/catalog/descriptions.js';
 import { changeWatchlist, readWatchlist } from '../src/ga4/watchlist.js';
 import { registerProperty, updateProperty } from '../src/gtm/client.js';
+import { correctionsOf, CORRECTIONS, SCOPE, scopeChoicesOf } from '../src/gtm/client-notes.js';
 import { listKnowledge, saveKnowledgeEvent } from '../src/gtm/knowledge.js';
 import { readRequest, writeRequest, type Request } from '../src/requirements/note.js';
 import { readSectionTable, removeSection, writeSectionTable } from '../src/store/markdown.js';
@@ -132,4 +133,10 @@ it('glossary.md lee y escribe en su tabla aunque haya otra antes', async () => {
   await saveKnowledgeEvent({ name: 'pide_carta', description: 'Carta' });
   expect((await listKnowledge()).events.map((event) => event.name)).toEqual(['reserva_mesa', 'pide_carta']);
   expect(readFileSync(glossaryPath(), 'utf8')).toContain(OWN);
+});
+
+it('las correcciones y el alcance del cliente se leen de su tabla, no de la primera', () => {
+  const text = `## ${CORRECTIONS}\n\n${OWN}\n\n| Fecha | Propiedad | Corrección | Motivo |\n|---|---|---|---|\n| 2026-01-01 | sitio | usar snake_case | acuerdo |\n\n## ${SCOPE}\n\n${OWN}\n\n| Tipo | Valor |\n|---|---|\n| Producción | sitio |\n`;
+  expect(correctionsOf(text)).toMatchObject([{ propertyAlias: 'sitio' }]);
+  expect(scopeChoicesOf(text).production).toEqual(['sitio']);
 });

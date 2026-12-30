@@ -93,7 +93,7 @@ export const installedHostsOf = (choices: ScopeChoices, alias: string) =>
   );
 
 export function scopeChoicesOf(text: string | null): ScopeChoices {
-  const rows = tableOf(text, SCOPE);
+  const rows = readSectionTable(text ?? '', SCOPE, SCOPE_HEADERS)?.rows ?? [];
   const of = (key: keyof ScopeChoices) =>
     rows
       .flatMap(([type = '', value = '']) =>
@@ -125,18 +125,19 @@ export interface Correction {
 }
 
 export function correctionsOf(text: string | null): Correction[] {
-  return tableOf(text, CORRECTIONS).flatMap(([date = '', property = '', detail = '', reason = '']) =>
-    detail.trim()
-      ? [
-          {
-            date: date.trim(),
-            propertyAlias:
-              !property.trim() || property.trim().toLowerCase() === ALL_PROPERTIES ? null : property.trim(),
-            text: detail.trim(),
-            reason: reason.trim(),
-          },
-        ]
-      : []
+  return (readSectionTable(text ?? '', CORRECTIONS, CORRECTION_HEADERS)?.rows ?? []).flatMap(
+    ([date = '', property = '', detail = '', reason = '']) =>
+      detail.trim()
+        ? [
+            {
+              date: date.trim(),
+              propertyAlias:
+                !property.trim() || property.trim().toLowerCase() === ALL_PROPERTIES ? null : property.trim(),
+              text: detail.trim(),
+              reason: reason.trim(),
+            },
+          ]
+        : []
   );
 }
 
