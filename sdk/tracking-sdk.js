@@ -1007,7 +1007,7 @@
       _pageMemory: {},
       _frequency: {},
       _trace: [],
-      _storageChangeIntervals: {},
+      _storageListeners: [],
       _storageSetItemPatched: {},
       _historyCallbacks: {},
 
@@ -1628,59 +1628,12 @@
       },
 
       _setupStorageChangeMultiTrigger: function (config, mode) {
-        var sc = config.storageChangeConfig;
-        if (!sc || !sc.storageType) return;
         var self = this;
-        var parentConfigId = config.id;
-        var storageType = sc.storageType;
-        var key = sc.key;
-
-        var fireTrigger = function (e) {
-          var state = self._multiTriggerState[parentConfigId];
+        this._onStorageChange(config.storageChangeConfig, function (e) {
+          var state = self._multiTriggerState[config.id];
           if (!state || state.triggered) return;
-          var triggerIndex = config._multiTriggerIndex;
-          self._handleMultiTriggerLogic(config, parentConfigId, state, triggerIndex, mode, e, document.body);
-        };
-
-        if (storageType === 'cookie') {
-          var lastValue = getCookieString();
-          setInterval(function () {
-            var current = getCookieString();
-            if (current === lastValue) return;
-            var prev = lastValue;
-            lastValue = current;
-            var readCookie = function (str, k) {
-              var match = str.split('; ').filter(function (row) {
-                return row.indexOf(k + '=') === 0;
-              })[0];
-              return match ? match.split('=')[1] : null;
-            };
-            if (!key || readCookie(prev, key) !== readCookie(current, key)) fireTrigger({});
-          }, STORAGE_POLL_MS);
-          return;
-        }
-
-        var storageObj = resolveStorage(storageType);
-        global.addEventListener('storage', function (e) {
-          if (e.storageArea !== storageObj) return;
-          if (key && e.key !== key) return;
-          if (!key && e.key && String(e.key).indexOf(OWN_KEY_PREFIX) === 0) return;
-          if (!self._storageChangePasses(sc, e)) return;
-          fireTrigger(e);
+          self._handleMultiTriggerLogic(config, config.id, state, config._multiTriggerIndex, mode, e, document.body);
         });
-
-        // El evento nativo 'storage' NUNCA dispara en la misma pestaña que
-        // hizo el cambio (solo en otras pestañas/ventanas) — sin este
-        // parche, un storage-change dentro de un multi-trigger nunca
-        // detectaba el caso más común: el propio sitio escribiendo en su
-        // storage. Mismo patrón que ya usa `_setupStorageChange` (single
-        // trigger) más abajo — bug real: acá faltaba.
-        // El parche se instala UNA sola vez por storage: con dos eventos
-        // `storage-change` sobre el mismo storage, envolver `setItem` de nuevo
-        // dejaba wraps anidados y una sola escritura disparaba N StorageEvent
-        // sintéticos — cada listener los recibía todos y los eventos salían
-        // duplicados (la dedup por `duplicateConfig` no siempre los absorbe).
-        this._watchStorage(storageType);
       },
 
       /**
@@ -2239,11 +2192,16 @@
             area = null;
           }
           var result = original.apply(this, arguments);
-          if (area && prev !== String(v)) {
+          // Se avisa solo a los vigilantes propios: un evento `storage` en la ventana llegaría también
+          // al sitio, que lo entiende como un cambio hecho en otra pestaña.
+          for (var i = 0; area && prev !== String(v) && i < self._storageListeners.length; i++) {
             try {
-              global.dispatchEvent(
-                new StorageEvent('storage', { key: String(k), oldValue: prev, newValue: String(v), storageArea: this })
-              );
+              self._storageListeners[i]({
+                key: String(k),
+                oldValue: prev,
+                newValue: String(v),
+                storageArea: this,
+              });
             } catch (e) {}
           }
           return result;
@@ -2251,13 +2209,19 @@
       },
 
       _setupStorageChange: function (config) {
-        var sc = config.storageChangeConfig;
+        var self = this;
+        this._onStorageChange(config.storageChangeConfig, function (e) {
+          self._handleEvent(config, e, document.body);
+        });
+      },
+
+      /** Vigila el almacenamiento o las cookies y llama a `fire` con cada cambio que cumple la configuración. */
+      _onStorageChange: function (sc, fire) {
         if (!sc || !sc.storageType) return;
         var self = this;
-        var storageType = sc.storageType;
         var key = sc.key;
 
-        if (storageType === 'cookie') {
+        if (sc.storageType === 'cookie') {
           var lastValue = getCookieString();
           setInterval(function () {
             var current = getCookieString();
@@ -2270,29 +2234,22 @@
               })[0];
               return match ? match.split('=')[1] : null;
             };
-            if (!key || readCookie(prev, key) !== readCookie(current, key)) {
-              self._handleEvent(config, {}, document.body);
-            }
+            if (!key || readCookie(prev, key) !== readCookie(current, key)) fire({});
           }, STORAGE_POLL_MS);
           return;
         }
 
-        var storageObj = resolveStorage(storageType);
-
-        global.addEventListener('storage', function (e) {
+        var storageObj = resolveStorage(sc.storageType);
+        var check = function (e) {
           if (e.storageArea !== storageObj) return;
           if (key && e.key !== key) return;
           if (!key && e.key && String(e.key).indexOf(OWN_KEY_PREFIX) === 0) return;
-          if (!self._storageChangePasses(sc, e)) return;
-          self._handleEvent(config, e, document.body);
-        });
-
-        // El parche se instala UNA sola vez por storage: con dos eventos
-        // `storage-change` sobre el mismo storage, envolver `setItem` de nuevo
-        // dejaba wraps anidados y una sola escritura disparaba N StorageEvent
-        // sintéticos — cada listener los recibía todos y los eventos salían
-        // duplicados (la dedup por `duplicateConfig` no siempre los absorbe).
-        this._watchStorage(storageType);
+          if (self._storageChangePasses(sc, e)) fire(e);
+        };
+        // El evento nativo cuenta lo que cambia otra pestaña; `_watchStorage`, lo que cambia esta.
+        global.addEventListener('storage', check);
+        this._storageListeners.push(check);
+        this._watchStorage(sc.storageType);
       },
 
       /**
