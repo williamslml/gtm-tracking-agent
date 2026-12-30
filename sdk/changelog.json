@@ -3,7 +3,7 @@
   "pending": {
     "version": "2.4.1",
     "level": "recommended",
-    "note": "Protege mejor los datos personales, no pierde eventos con respuestas vacías y lee bien precios y fechas."
+    "note": "Protege mejor los datos personales, no pierde clics tempranos ni eventos con respuestas vacías y lee bien precios y fechas."
   },
   "versions": [
     {
