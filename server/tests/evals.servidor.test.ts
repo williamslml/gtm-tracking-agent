@@ -103,4 +103,26 @@ describe('evals: los mocks dicen lo que diría el servidor', () => {
     );
     expect(wrong).toEqual([]);
   });
+
+  it('un choque con lo publicado se cuenta con el mensaje del servidor', () => {
+    // La parte fija del final: antes van los nombres de lo que choca.
+    const ending = /hay cambios que chocan con lo publicado en \$\{names\}(.+?)`/.exec(
+      read(join(server, 'src/approval/release.ts'))
+    )![1]!;
+    const wrong = mocks.filter(
+      (mock) => mock.tool === 'gtm_prepare_version' && mock.body.includes('chocan') && !mock.body.endsWith(ending)
+    );
+    expect(wrong.map((mock) => mock.place)).toEqual([]);
+  });
+
+  it('mirar una pÃ¡gina no muestra un envÃ­o que nadie hizo', () => {
+    // Una respuesta fija vale para cualquier llamada, tambiÃ©n la que solo carga la pÃ¡gina.
+    const wrong = mocks.filter(
+      (mock) =>
+        mock.tool === 'browser_observe_page' &&
+        !mock.body.includes('\n') &&
+        /"simulated"|"dataLayerEvents":\["/.test(mock.body)
+    );
+    expect(wrong.map((mock) => mock.place)).toEqual([]);
+  });
 });
