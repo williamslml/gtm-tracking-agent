@@ -49,4 +49,23 @@ describe('evals: los mocks dicen lo que diría el servidor', () => {
     );
     expect(wrong.map(({ place }) => place)).toEqual([]);
   });
+
+  it('lo que queda fuera sin apagar nada es nuevo, y la versión lo lleva en pausa', () => {
+    type Change = { id: string; change: string };
+    type Release = { changes: Change[]; onHold: Array<{ tagId: string; isLive: boolean }> };
+    const reviews = answers<Release>('gtm_review_changes');
+    // Publicado y cambiado sin prueba: el servidor lo daría como `isLive: true`.
+    const changedButNotLive = reviews.flatMap(({ place, answer }) =>
+      answer.onHold
+        .filter((held) => !held.isLive && answer.changes.some((c) => c.id === held.tagId && c.change !== 'added'))
+        .map((held) => `${place}/${held.tagId}`)
+    );
+    expect(changedButNotLive).toEqual([]);
+    const missing = answers<Release>('gtm_prepare_version').flatMap(({ place, answer }) =>
+      answer.onHold
+        .filter((held) => !held.isLive && !answer.changes.some((c) => c.id === held.tagId && c.change === 'added'))
+        .map((held) => `${place}/${held.tagId}`)
+    );
+    expect(missing).toEqual([]);
+  });
 });
