@@ -1,6 +1,6 @@
 ---
 type: tool_used
-tool: Bash
+tool: mcp__plugin_gtm-tracking_gtm__gtm_run_qa
 min: 0
 max: 0
 arm: both
