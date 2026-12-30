@@ -36,6 +36,18 @@ beforeEach(() => {
 });
 
 describe('getPlatformsStatus', () => {
+  it('con una base en pausa y otra activa, no dice que está en pausa', async () => {
+    const tags = [
+      { ...GA4_BASE, paused: true },
+      { ...GA4_BASE, tagId: '46', name: 'Otra base' },
+    ];
+    vi.mocked(getGtmClient).mockReturnValue(fakeClient({ listTags: vi.fn().mockResolvedValue(tags) }) as never);
+
+    const ga4 = (await getPlatformsStatus(ALIAS, 'ws1')).find((status) => status.platform === 'ga4');
+    expect(ga4?.state).not.toBe('paused');
+    expect(ga4?.base).toMatchObject({ tagId: '46' });
+  });
+
   it('reporta las 10 plataformas del catálogo', async () => {
     vi.mocked(getGtmClient).mockReturnValue(fakeClient() as never);
 

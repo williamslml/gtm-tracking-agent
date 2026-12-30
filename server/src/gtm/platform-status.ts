@@ -115,7 +115,7 @@ function detectBaseTag(
 export async function getPlatformsStatus(propertyAlias: string, workspaceId: string): Promise<PlatformStatus[]> {
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
-  const [tags, triggers, templates, live, consents] = await Promise.all([
+  const [listed, triggers, templates, live, consents] = await Promise.all([
     client.listTags(property, workspaceId),
     client.listTriggers(property, workspaceId),
     client.listTemplates(property, workspaceId),
@@ -128,6 +128,8 @@ export async function getPlatformsStatus(propertyAlias: string, workspaceId: str
     ),
     getPlatformConsents(propertyAlias),
   ]);
+  // Con dos bases, decide la activa: pedir que se reactive la otra duplicaría las vistas.
+  const tags = [...listed].sort((a, b) => Number(a.paused === true) - Number(b.paused === true));
   const liveTagIds = live && new Set(live.tags.filter((tag) => tag.paused !== true).map((tag) => tag.tagId ?? ''));
   const installedTemplates = templates.map(toContainerTemplateInfo);
 
