@@ -1,6 +1,6 @@
 /** Comprobaciones sobre lo observado: cuántos envíos salieron y con qué datos. */
 import { describe, expect, it } from 'vitest';
-import { countHits, waitForNetworkMatch } from '../src/browser/qa-checks.js';
+import { countHits, describePayloadProblem, waitForNetworkMatch } from '../src/browser/qa-checks.js';
 
 const call = (url: string, body?: string) => ({ url, method: body ? 'POST' : 'GET', timestamp: 0, body });
 const GA4 = 'https://www.google-analytics.com/g/collect?v=2&tid=G-1';
@@ -31,4 +31,16 @@ describe('cuántos envíos salieron', () => {
     await expect(waitForNetworkMatch(calls, [], 0, ['tid=G-1', 'ep.plan=plan b'])).rejects.toThrow();
     await expect(waitForNetworkMatch(calls, [], 50, ['tid=G-1', 'ep.plan=plan b'])).resolves.toBeUndefined();
   });
+});
+
+it('un parámetro vacío en cualquiera de los envíos del evento es un problema', () => {
+  const entry = (plan: unknown) => ({ event: 'custom.track', event_name: 'clic_demo', event_data: { plan, extra: 1 } });
+  const item = {
+    itemId: 'a',
+    interactions: [],
+    expectedEvent: 'Clic Demo',
+    eventConfig: { id: 'x', name: 'Clic Demo', eventType: 'custom', parameters: [{ key: 'plan' }] },
+  };
+  expect(describePayloadProblem([entry('a'), entry('')], item)?.problem).toMatch(/sin valor .*plan/);
+  expect(describePayloadProblem([entry('a'), entry(0)], item)).toEqual({ problem: '', warnings: ['extra'] });
 });

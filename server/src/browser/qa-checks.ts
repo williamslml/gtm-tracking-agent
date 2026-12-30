@@ -113,17 +113,18 @@ export function describePayloadProblem(
     { name?: unknown; parameters?: Array<{ key?: unknown; name?: unknown; paramType?: unknown }> } | undefined;
   if (!config || typeof config.name !== 'string') return null;
   const matcher = buildDataLayerMatcher(item.expectedEvent, item.eventConfig);
-  const entry = observed.find((candidate) =>
+  const entries = observed.filter((candidate) =>
     typeof matcher === 'string'
       ? candidate.event === matcher
       : candidate.event === matcher.event && candidate.event_name === matcher.eventName
   );
-  if (!entry) return null;
+  if (entries.length === 0) return null;
 
   const esperado = toSnakeCase(config.name);
-  if (entry.event_name !== esperado) {
+  const otherName = entries.find((entry) => entry.event_name !== esperado);
+  if (otherName) {
     return {
-      problem: `El evento llegó con event_name "${String(entry.event_name)}" y el EventConfig espera "${esperado}" (snake_case del nombre).`,
+      problem: `El evento llegó con event_name "${String(otherName.event_name)}" y el EventConfig espera "${esperado}" (snake_case del nombre).`,
       warnings: [],
     };
   }
@@ -136,11 +137,9 @@ export function describePayloadProblem(
     .map((parametro) => parametro.key ?? parametro.name)
     .map((name) => (typeof name === 'string' ? name : ''))
     .filter((name) => name.length > 0);
-  const data = (entry.event_data ?? {}) as Record<string, unknown>;
-  const vacios = declarados.filter((name) => {
-    const valor = data[name];
-    return valor === undefined || valor === null || valor === '';
-  });
+  // Todos los envíos del evento, no solo el primero: basta uno sin datos para que mida mal.
+  const sent = entries.map((entry) => (entry.event_data ?? {}) as Record<string, unknown>);
+  const vacios = declarados.filter((name) => sent.some((data) => (data[name] ?? '') === ''));
   if (vacios.length > 0) {
     return {
       problem: `El evento llegó sin valor en estos parámetros declarados en el EventConfig: ${vacios.join(', ')}.`,
@@ -148,6 +147,6 @@ export function describePayloadProblem(
     };
   }
 
-  const warnings = Object.keys(data).filter((key) => !declarados.includes(key));
+  const warnings = [...new Set(sent.flatMap((data) => Object.keys(data)))].filter((key) => !declarados.includes(key));
   return warnings.length > 0 ? { problem: '', warnings } : null;
 }
