@@ -287,6 +287,33 @@ describe('runQaCycleForItem', () => {
     expect((await getPendingItem(id)).qaStatus).toBe('pending');
   });
 
+  it('al esperar al constructor no pierde el aviso de que la prueba hizo un envío real', async () => {
+    const { id } = await registerPendingItem(
+      'demo',
+      'ws-1',
+      { entityType: 'tag', entityId: 'tag-1', entityName: 'Lead' },
+      qaSpec
+    );
+    vi.mocked(browser_run_qa_suite).mockResolvedValueOnce([
+      {
+        itemId: id,
+        sessionId: 's1',
+        passed: false,
+        expectedEvent: 'generate_lead',
+        observedDataLayer: [],
+        sentToSite: true,
+      },
+    ]);
+    const { classification } = await runQaCycleForItem({
+      propertyAlias: 'demo',
+      pendingItemId: id,
+      containerVersionId: 'v1',
+      attempt: 1,
+      waitingFor: 'constructor',
+    });
+    expect(classification.reason).toMatch(/lo crea «constructor».*envío real/);
+  });
+
   it('un evento de dos propiedades no admite repeticiones: lo dice en vez de ignorarlas', async () => {
     const own = await registerPendingItem(
       'demo',

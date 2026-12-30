@@ -333,7 +333,7 @@ function withBuilder(
   return {
     action: 'in_review',
     category: 'emitter_failed',
-    reason: `El evento «${result.expectedEvent}» lo crea «${waitingFor}», que todavía no lo publicó ni lo tiene aprobado, así que aquí no pudo llegar. Prueba primero esa propiedad y vuelve a probar esta.`,
+    reason: `El evento «${result.expectedEvent}» lo crea «${waitingFor}», que todavía no lo publicó ni lo tiene aprobado, así que aquí no pudo llegar. Prueba primero esa propiedad y vuelve a probar esta.${result.sentToSite ? ' La prueba hizo un envío real al sitio: volver a probar lo haría otra vez.' : ''}`,
   };
 }
 
