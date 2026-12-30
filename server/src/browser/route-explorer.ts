@@ -11,7 +11,7 @@ import { cleanResultText, recordEndpoints, templatePath, type ObservedEndpoint }
 import { hasStopped } from './responsiveness.js';
 import { looksLikeBlockPage, pageError } from './external-block.js';
 import { getFinderInjectionSource } from './finder-injection.js';
-import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
+import { gotoPublicUrl, isPageNavigation, newGuardedContext } from './navigation-guard.js';
 import { answerConsent, contextOptionsFor, type ConsentChoice, type Viewport } from './page-conditions.js';
 import type { CollectedElement, ElementDescription } from './types.js';
 
@@ -213,7 +213,7 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
   let attempts: string[] = [];
   await context.route('**/*', async (route) => {
     const request = route.request();
-    const leaves = request.isNavigationRequest() && request.frame().parentFrame() === null;
+    const leaves = isPageNavigation(request);
     if (((isPressing || isAnswering) && isSideEffectRequest(request.method())) || (isPressing && leaves)) {
       if (!isPlatformHitRequest(request.url(), request.resourceType()) && isSideEffectRequest(request.method())) {
         attempts.push(`${request.method()} ${templatePath(new URL(request.url()).pathname)}`);

@@ -4,6 +4,7 @@
 import type { BrowserContext, Page } from 'playwright';
 import { installQaJsHooks } from '../tracking/js-hooks.js';
 import { rememberDataLayerOnLeave } from './datalayer.js';
+import { isPageNavigation } from './navigation-guard.js';
 
 /**
  * Hooks de JS en el main world: los eventos de los SDK se capturan aunque el hit de red no salga o su
@@ -66,9 +67,7 @@ export async function installNavigationDelay(context: BrowserContext, page: Page
   if (!(retrasoNavegacion > 0)) return;
   let navegaciones = 0;
   await context.route('**/*', async (route) => {
-    const request = route.request();
-    const esNavegacionPrincipal = request.isNavigationRequest() && request.frame() === page.mainFrame();
-    if (esNavegacionPrincipal && ++navegaciones > 1) {
+    if (isPageNavigation(route.request(), page) && ++navegaciones > 1) {
       await new Promise((resolve) => setTimeout(resolve, retrasoNavegacion));
     }
     // Sigue con las demás intercepciones: `continue` saltaría la guarda de tráfico.

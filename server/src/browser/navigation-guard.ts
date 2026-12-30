@@ -148,15 +148,28 @@ export async function newGuardedContext(
   return context;
 }
 
+/**
+ * Si el pedido cambia la página: la de `page` o, sin ella, la de cualquier ventana. El de una ventana que se
+ * está abriendo llega antes que su página, y pedirle el marco lanza un error que terminaría el servidor.
+ */
+export function isPageNavigation(request: Request, page?: Page): boolean {
+  if (!request.isNavigationRequest()) return false;
+  let frame;
+  try {
+    frame = request.frame();
+  } catch {
+    return !page;
+  }
+  return page ? frame === page.mainFrame() : frame.parentFrame() === null;
+}
+
 /** Único modo de llamar a `page.goto` con una URL que decide el modelo. */
 export async function gotoPublicUrl(page: Page, url: string): Promise<void> {
   await assertPublicHttpUrl(url);
 
   const redirects: string[] = [];
   const onRequest = (request: Request) => {
-    if (request.redirectedFrom?.() && request.isNavigationRequest() && request.frame() === page.mainFrame()) {
-      redirects.push(request.url());
-    }
+    if (request.redirectedFrom?.() && isPageNavigation(request, page)) redirects.push(request.url());
   };
   page.on('request', onRequest);
   try {
