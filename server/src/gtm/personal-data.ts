@@ -3,6 +3,7 @@
  * forma del valor. Un id, una ruta, un precio o una variable `{{...}}` no lo son.
  */
 import type { tagmanager_v2 } from 'googleapis';
+import { hasEmail } from '../lib/email.js';
 import { rowName } from './parameter-mapper.js';
 import { readSdkEvents } from './tagging-style.js';
 
@@ -15,8 +16,6 @@ interface Kind {
   looksLike?: (value: string) => boolean;
 }
 
-const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)*\.[a-z]{2,}/gi;
-const FILE = /\.(png|jpe?g|gif|svg|webp|avif)$/i;
 /** Un hash SHA-256 ya no identifica a simple vista. */
 const HASH = /^[a-f0-9]{64}$/i;
 const digits = (value: string) => value.replace(/\D/g, '').length;
@@ -25,18 +24,39 @@ const isLocation = (value: string) => /^(\/|https?:\/\/)/i.test(value);
 
 /** La única lista de campos personales. El campo solo no basta: `documento: 'DNI'` no dice nada de una persona. */
 const KINDS: Kind[] = [
-  { words: /^(e?mail|correo|useremail)$/ },
-  { words: /^(phone|tel|telefono|celular)$/, whole: /^(ph|movil)$/, looksLike: (value) => digits(value) >= 6 },
-  { words: /^(dni|rut|cpf|curp|cedula|documento|passport|pasaporte)$/, looksLike: (value) => digits(value) >= 6 },
-  { words: /^(firstname|lastname|fullname|apellidos?|nombrecompleto)$/, looksLike: (value) => /\p{L}/u.test(value) },
-  { words: /^(address|direccion)$/, looksLike: (value) => /\p{L}/u.test(value) && digits(value) > 0 },
-  { words: /^(birth|birthday|birthdate|nacimiento)$/, looksLike: (value) => digits(value) >= 4 },
-  { words: /^nombrecliente$/, whole: /^nombres?$/ },
+  { words: /^(e?mail|e?mailaddress|correo|useremail)$/ },
+  {
+    words: /^(tele?phone|phone|tel|telefono|celular|cell?phone|(phone|mobile|cell|whatsapp)number)$/,
+    whole: /^(ph|movil|mobile|whatsapp)$/,
+    looksLike: (value) => digits(value) >= 6,
+  },
+  {
+    words: /^(dni|rut|ruc|nif|nit|cuit|cuil|cpf|curp|ssn|cedula|documento|documentnumber|passport|pasaporte)$/,
+    whole: /^nie$/,
+    looksLike: (value) => digits(value) >= 6,
+  },
+  { words: /^(iban|cardnumber|creditcard)$/, whole: /^tarjeta$/, looksLike: (value) => digits(value) >= 12 },
+  {
+    words: /^(firstname|lastname|middlename|fullname|givenname|familyname|surname|apellidos?|nombrecompleto)$/,
+    looksLike: (value) => /\p{L}/u.test(value),
+  },
+  {
+    words: /^(address(line)?\d?|streetaddress|direccion|domicilio)$/,
+    whole: /^(street|calle)$/,
+    looksLike: (value) => /\p{L}/u.test(value) && digits(value) > 0,
+  },
+  {
+    words: /^(zipcode|postalcode|postcode|codigopostal)$/,
+    whole: /^zip$/,
+    looksLike: (value) => digits(value) >= 3,
+  },
+  { words: /^(birth|birthday|birthdate|nacimiento)$/, whole: /^dob$/, looksLike: (value) => digits(value) >= 4 },
+  { words: /^(nombrecliente|username)$/, whole: /^(nombres?|name|gender|latitude|longitude)$/ },
 ];
 
-/** Con una de estas el campo describe el dato (su id, tipo o estado), no lo contiene. */
+/** Con una de estas el campo describe el dato (su id, tipo o estado) o una acción (`tel_click`): no lo contiene. */
 const ABOUT =
-  /^(id|ids|tipo|type|status|estado|price|precio|path|ruta|route|url|count|total|enabled|opt|optin|verified|valid|category|categoria|model|modelo|format|formato|length|method|selector|domain|version)$/;
+  /^(id|ids|tipo|type|status|estado|price|precio|path|ruta|route|url|count|total|enabled|opt|optin|verified|valid|category|categoria|model|modelo|format|formato|length|method|selector|domain|version|clicks?|clic|clicked|sent|enviad[oa]|copied|copiad[oa]|download(ed)?|descarga|descargad[oa]|view(ed)?|submit(ted)?|success|error|menu|button|boton|link|enlace)$/;
 /** Palabras que solo dicen de quién es. */
 const OWNER = /^(user|customer|client|cliente|usuario|contacto|titular|numero|number)$/;
 
@@ -64,7 +84,7 @@ export const isPersonalName = (name: string): boolean => kindOf(name) !== undefi
 function isPersonal(field: string, raw: string): boolean {
   const value = raw.replace(/\{\{[^{}]*\}\}/g, '').trim();
   if (!value || HASH.test(value)) return false;
-  if ((value.match(EMAIL) ?? []).some((email) => !FILE.test(email))) return true;
+  if (hasEmail(value)) return true;
   return !isLocation(value) && Boolean(kindOf(field)?.looksLike?.(value));
 }
 
