@@ -4,7 +4,7 @@
  *   node scripts/generate-references.mjs           las escribe
  *   node scripts/generate-references.mjs --check   falla si están desactualizadas
  */
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -154,6 +154,7 @@ const selector = (variable, value) => [
     ],
   },
 ];
+/** @type {Record<string, [use: string, fields: object]>} */
 const TRIGGER_EXAMPLES = {
   click: ['Clic en cualquier elemento', { filter: selector('{{Click Element}}', '.cta-comprar, .cta-comprar *') }],
   linkClick: [
@@ -270,6 +271,8 @@ if (process.argv.includes('--check')) {
   console.log('Referencias al día.');
 } else {
   mkdirSync(target, { recursive: true });
+  // La carpeta es solo generada: lo que ya no sale del código sobra.
+  for (const name of readdirSync(target)) if (!(name in pages)) rmSync(join(target, name), { recursive: true });
   for (const [name, content] of Object.entries(pages)) writeFileSync(join(target, name), content);
   writeFileSync(eventConfigPath, eventConfig);
   console.log(`Referencias escritas: ${[...Object.keys(pages), 'event-config.md'].join(', ')}.`);
