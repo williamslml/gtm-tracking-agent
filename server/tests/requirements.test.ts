@@ -323,6 +323,27 @@ describe('al aprobar la prueba', () => {
   });
 });
 
+it('un evento nativo, o que se registró otra vez, sale una sola vez', async () => {
+  const { requirementId } = await open();
+  const { itemId } = await approved(requirementId, 'contacto');
+  const spec = readState().pendingItems.find((item) => item.id === itemId)!.qaSpec!;
+  set(itemId, { qaSpec: { ...spec, expectedEvent: '' } });
+  updateState((state) => {
+    const item = state.pendingItems.find(({ id }) => id === itemId)!;
+    state.pendingItems.unshift({
+      ...item,
+      id: 'intento-anterior',
+      requestedAt: '2020-01-01T00:00:00.000Z',
+      qaStatus: 'pending',
+      qaSpec: { ...spec, expectedEvent: 'nombre_anterior' },
+    });
+  });
+  const events = async () => (await gtm_get_requirement('Cliente', requirementId)).events!.map((item) => item.event);
+  expect(await events()).toEqual(['contacto']);
+  await onQaApproved([itemId]);
+  expect(await events()).toEqual(['contacto']);
+});
+
 describe('al publicar', () => {
   it('una propiedad renombrada a mitad del pedido lo termina en la misma sección, con una sola captura', async () => {
     const { requirementId } = await open();

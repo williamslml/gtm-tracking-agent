@@ -54,7 +54,7 @@ export interface RequirementUpdate {
 const unique = <T>(values: readonly T[]) => [...new Set(values)];
 
 /** El último pendiente de cada entidad que sigue en pie dentro de un requerimiento. */
-function itemsOf(requirementId: string, propertyAlias?: string): PendingItem[] {
+export function itemsOf(requirementId: string, propertyAlias?: string): PendingItem[] {
   const latest = new Map<string, PendingItem>();
   for (const item of readState().pendingItems) {
     if (item.requirementId !== requirementId || (propertyAlias && item.propertyAlias !== propertyAlias)) continue;

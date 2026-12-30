@@ -8,7 +8,7 @@ import { writeTextAtomic } from '../store/atomic-file.js';
 import { inertText } from '../store/markdown.js';
 import { localDay } from '../store/today.js';
 import { assertClientName, clientPath, listRequirementIds, requirementNotePath, updateNote } from '../store/notes.js';
-import { readState } from '../store/state.js';
+import { itemsOf } from './hooks.js';
 import {
   headingOf,
   PUBLISHED,
@@ -226,11 +226,14 @@ export async function gtm_get_requirement(client: string, requirementId?: string
     publishedVersion: shown(section.publishedVersion),
   }));
   // Lo que todavía no está en la nota porque no pasó la prueba.
-  for (const item of readState().pendingItems) {
-    if (item.requirementId !== requirementId || item.rejectedAt || item.entityType !== 'tag') continue;
-    const event = item.qaSpec?.expectedEvent || item.entityName;
+  for (const item of itemsOf(requirementId)) {
+    if (item.entityType !== 'tag') continue;
+    // En nativo `expectedEvent` va vacío: el nombre está en lo que se espera en la plataforma.
+    const sent = (item.qaSpec?.platformExpectations ?? []).flatMap((expected) => expected.event ?? []);
+    const event = item.qaSpec?.expectedEvent || sent[0] || item.entityName;
     const heading = headingOf(item.propertyAlias, event);
-    if (written.has(heading)) continue;
+    const names = item.qaStatus === 'approved' ? [event, ...sent] : [event];
+    if (names.some((name) => written.has(headingOf(item.propertyAlias, name)))) continue;
     written.add(heading);
     events.push({
       propertyAlias: item.propertyAlias,
