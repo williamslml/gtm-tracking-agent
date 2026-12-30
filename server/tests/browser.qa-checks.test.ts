@@ -1,6 +1,11 @@
 /** Comprobaciones sobre lo observado: cuántos envíos salieron y con qué datos. */
 import { describe, expect, it } from 'vitest';
-import { countHits, describePayloadProblem, waitForNetworkMatch } from '../src/browser/qa-checks.js';
+import {
+  countHits,
+  describePayloadProblem,
+  expectedFromAction,
+  waitForNetworkMatch,
+} from '../src/browser/qa-checks.js';
 
 const call = (url: string, body?: string) => ({ url, method: body ? 'POST' : 'GET', timestamp: 0, body });
 const GA4 = 'https://www.google-analytics.com/g/collect?v=2&tid=G-1';
@@ -43,4 +48,37 @@ it('un parámetro vacío en cualquiera de los envíos del evento es un problema'
   };
   expect(describePayloadProblem([entry('a'), entry('')], item)?.problem).toMatch(/sin valor .*plan/);
   expect(describePayloadProblem([entry('a'), entry(0)], item)).toEqual({ problem: '', warnings: ['extra'] });
+});
+
+it.each([
+  ['un flujo con una acción en algún paso', { steps: [{ trigger: 'click' }, { trigger: 'storage-change' }] }, 1],
+  ['un flujo sin acciones', { steps: [{ trigger: 'page-view' }, { trigger: 'storage-change' }] }, 0],
+  [
+    'varios triggers, todos de acción',
+    { trigger: 'click', multiTriggerMode: 'or', triggers: [{ trigger: 'click' }, { trigger: 'submit' }] },
+    1,
+  ],
+  [
+    'varios triggers y uno puede salir al cargar',
+    { trigger: 'click', multiTriggerMode: 'or', triggers: [{ trigger: 'click' }, { trigger: 'element-visible' }] },
+    0,
+  ],
+  [
+    'todos los triggers, con una acción entre ellos',
+    {
+      trigger: 'element-visible',
+      multiTriggerMode: 'and',
+      triggers: [{ trigger: 'element-visible' }, { trigger: 'click' }],
+    },
+    1,
+  ],
+])('lo que se espera de la acción en %s', (_name, eventConfig, count) => {
+  const item = {
+    itemId: 'a',
+    interactions: [{ type: 'click' as const, selector: '#a' }],
+    expectedEvent: 'purchase',
+    eventConfig,
+    platformExpectations: [{ platform: 'ga4' as const, event: 'purchase' }],
+  };
+  expect(expectedFromAction(item).expectations).toHaveLength(count);
 });

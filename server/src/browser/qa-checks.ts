@@ -39,6 +39,17 @@ const PAGE_LOAD_EVENT = /^(page_?view|page_?load|session_start|first_visit)$/i;
 const NAMED_EVENT = /(?:^|[?&])(?:en|ev|event|event_name|ea)=([^&]+)/i;
 const ACTION_TRIGGERS = new Set(['click', 'pointerdown', 'submit', 'form-submit', 'change', 'input']);
 
+/** Si el evento del SDK solo puede salir después de que la persona haga algo. */
+function startsWithAction(config: Record<string, unknown> | undefined): boolean {
+  const isAction = (item: unknown) => ACTION_TRIGGERS.has(String((item as { trigger?: unknown } | null)?.trigger));
+  // Un flujo termina después de todos sus pasos: basta con que uno sea una acción.
+  if (Array.isArray(config?.steps)) return config.steps.some(isAction);
+  const mode = config?.multiTriggerMode;
+  if (mode !== undefined && mode !== 'single' && Array.isArray(config?.triggers) && config.triggers.length > 0)
+    return mode === 'or' ? config.triggers.every(isAction) : config.triggers.some(isAction);
+  return isAction(config);
+}
+
 /**
  * Lo que la prueba espera como efecto de su acción. Un tag que dispara en todas las páginas ya envió al cargar, y
  * contar ese envío lo aprobaría sin que la acción lo provoque. Queda fuera lo que sí nace al cargar: una base, la
@@ -49,7 +60,7 @@ export function expectedFromAction(item: QaSuiteItem): {
   fragments: string[];
 } {
   const isFromAction = item.expectedEvent
-    ? ACTION_TRIGGERS.has(String(item.eventConfig?.trigger))
+    ? startsWithAction(item.eventConfig)
     : item.interactions.some(isUserAction);
   if (!isFromAction) return { expectations: [], fragments: [] };
   const fragments = item.networkMatchAll ?? [];
