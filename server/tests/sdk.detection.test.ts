@@ -536,6 +536,84 @@ describe('SDK - detección', () => {
     await site.close();
   });
 
+  it('distingue el método, lee una respuesta que ya llega como objeto y respeta la tecla de una combinación', async () => {
+    const custom = { eventType: 'custom' };
+    const site = await open({
+      api: { '/api/x': { body: '{"plan":"pro"}' } },
+      events: [
+        {
+          ...{ ...custom, id: 'post', name: 'post', trigger: 'http-request' },
+          xhrConfig: { endpoint: '/api/x', method: 'POST' },
+          parameters: [param('plan', 'httpResponseData', { value: 'plan' })],
+        },
+        {
+          ...{ ...custom, id: 'k', name: 'tecla', trigger: 'keydown', multiTriggerMode: 'or' },
+          triggers: [{ id: 'a', trigger: 'keydown', selector: '#go', keyConfig: { key: 'Enter' } }],
+        },
+      ],
+    });
+    const send = (method: string) =>
+      site.page.evaluate(
+        (verb) =>
+          new Promise((resolve) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open(verb, '/api/x');
+            xhr.responseType = 'json';
+            xhr.onloadend = resolve;
+            xhr.send();
+          }).then(() => undefined),
+        method
+      );
+    await send('GET');
+    await site.page.press('#go', 'a');
+    expect(await site.names()).toEqual([]);
+    await send('POST');
+    await site.page.press('#go', 'Enter');
+    expect(await site.events()).toEqual([{ name: 'post', plan: 'pro' }, { name: 'tecla' }]);
+    await site.close();
+  });
+
+  it('sin Proxy ni fetch mide las pantallas, y no inventa un fetch que el sitio crea que existe', async () => {
+    const site = await open({
+      before: () => Object.assign(window, { Proxy: undefined, fetch: undefined }),
+      events: [
+        {
+          ...{ id: 'v', name: 'vista', eventType: 'custom', trigger: 'page-view' },
+          filters: { pageFilter: { enabled: false, spa: true } },
+          parameters: [param('p', 'pagePath'), param('r', 'httpResponseData', { httpUrlFilter: '/api' })],
+        },
+      ],
+    });
+    await site.push('/planes');
+    expect((await site.events()).map(({ p }) => p)).toEqual(['/', '/planes']);
+    expect(await site.page.evaluate(() => typeof window.fetch)).toBe('undefined');
+    await site.close();
+  });
+
+  it('lo que se guarda en el navegador tiene tope: 10 recorridos, 50 datos y 500 caracteres', async () => {
+    const custom = { eventType: 'custom', trigger: 'postmessage', emit: false };
+    const site = await open({
+      events: [
+        { ...custom, id: 'f', name: 'f', steps: [{ trigger: 'postmessage' }, click] },
+        ...Array.from({ length: 60 }, (_, i) => ({
+          ...{ ...custom, id: `m${i}`, name: 'm' },
+          remember: [{ as: `d${i}`, source: 'fixed', value: 'x'.repeat(600) }],
+        })),
+      ],
+    });
+    await site.page.evaluate(() => {
+      for (let i = 0; i < 15; i++) window.postMessage(i, '*');
+    });
+    await site.names();
+    const kept = await site.page.evaluate(() => ({
+      runs: JSON.parse(localStorage.getItem('tracker_flow_f')!).length,
+      memory: Object.values<{ v: string }>(JSON.parse(localStorage.getItem('tracker_memory')!)).map((item) => item.v),
+    }));
+    expect(kept.runs).toBe(10);
+    expect(kept.memory).toEqual(Array(50).fill('x'.repeat(500)));
+    await site.close();
+  });
+
   it('lo que se registra en el <head> ve la página que llega después, y también un <body> que el sitio cambia entero', async () => {
     const site = await open({ pages: { '*': '<button id="go">Ir</button><p class="aviso">Uno</p>' } });
     await site.page.addInitScript(() => {

@@ -124,6 +124,27 @@ describe('SDK - datos', () => {
     });
   });
 
+  it('antes de cada evento limpia los datos del anterior, y corta un texto en 500 caracteres', async () => {
+    const site = await open({});
+    const layer = await site.page.evaluate(() => {
+      const { tracker, dataLayer } = window as unknown as {
+        tracker: Record<string, (...args: unknown[]) => void>;
+        dataLayer: unknown[];
+      };
+      dataLayer.length = 0;
+      tracker.ecommerce!('uno', { t: 'a'.repeat(600) }, { value: 5 });
+      tracker.track!('dos', { x: 'b' });
+      return dataLayer;
+    });
+    expect(layer).toEqual([
+      { event_data: null, ecommerce: null },
+      { event: 'ecommerce.track', event_name: 'uno', event_data: { t: 'a'.repeat(500) }, ecommerce: { value: 5 } },
+      { event_data: null },
+      { event: 'custom.track', event_name: 'dos', event_data: { x: 'b' } },
+    ]);
+    await site.close();
+  });
+
   it('un objeto usado dos veces sale dos veces, y un ciclo se corta', async () => {
     const event = await track(`(() => {
       const plan = { nombre: 'pro' };
