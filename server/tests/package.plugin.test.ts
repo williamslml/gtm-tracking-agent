@@ -77,7 +77,11 @@ describe('paquete del plugin', () => {
   it('dos sesiones arrancan copiadas a otra carpeta, solo escriben protocolo y se cierran con la entrada', async () => {
     const folder = join(temp, 'Mi carpeta ñandú');
     // `cpSync` de Node 25 no copia a rutas con tildes en Windows.
-    await cp(plugin, join(folder, 'plugin'), { recursive: true });
+    // Las evals son un millar de archivos y el servidor no las usa.
+    await cp(plugin, join(folder, 'plugin'), {
+      recursive: true,
+      filter: (path) => !path.startsWith(join(plugin, 'evals')),
+    });
     const session = async (alias: string) => {
       const child = spawn(process.execPath, [join(folder, 'plugin/server/index.mjs')], {
         cwd: folder,
