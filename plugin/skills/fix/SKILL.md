@@ -27,7 +27,7 @@ Compara lo configurado con lo que muestra hoy el sitio. Si el evento depende de 
 
 Si no encuentras la causa, dilo con lo que comprobaste y no cambies nada.
 
-## Corregir
+## Aplicar la corrección
 
 1. Con la causa comprobada, y si la persona pidió corregirla, hazlo sin pedir permiso. Pregunta antes si la corrección deja sin medir algo que hoy funciona. Con varias fallas, corrige las que no lo necesitan y junta las demás preguntas en un mensaje.
 2. Pide el workspace con `gtm_get_or_create_active_workspace`.

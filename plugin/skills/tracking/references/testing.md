@@ -37,7 +37,7 @@ Registra cada tag que crees o cambies con `gtm_register_pending_item`, también 
 - Con el SDK, el tag que registra el evento necesita `eventConfig`.
 - El `eventConfig` de la prueba es el mismo que lleva el tag: la prueba aprueba solo si esa configuración envió el evento. Cada evento usa un `id` propio.
 - Si el alcance tiene excepciones, prueba también una página donde no debe medir, con `browser_preview_event_config`. Lo esperado ahí es que no aparezca.
-- Rellena formularios con datos ficticios. Antes de una prueba con efectos, acuerda la página de pruebas con la persona: lo es la que pueda cambiar datos del sitio o de la cuenta, como un envío, un registro o una compra, salvo que `simulate` cubra todos sus pedidos. Nunca uses una tarjeta real.
+- Rellena formularios con datos ficticios. Una prueba con efectos se acuerda antes, como dice el límite 6 de la skill `tracking`. Nunca uses una tarjeta real.
 
 Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada uno.
 

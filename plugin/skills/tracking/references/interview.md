@@ -1,6 +1,6 @@
 # Entrevista
 
-Se piden datos solo cuando hacen falta. No es un paso: si no falta nada, no hay entrevista y se trabaja de corrido. Amplía «Cuándo preguntar» y «Cómo decidir» de la skill, con las mismas condiciones.
+Amplía «Cuándo preguntar» y «Cómo decidir» de la skill, con las mismas condiciones. Lee «Cómo» y solo la tabla de tu comando. No es un paso: si no falta nada, no hay entrevista.
 
 ## Cuándo
 
@@ -14,10 +14,6 @@ Las preguntas que las reglas ya exigen siguen igual: cuál SDK usar, el permiso 
 
 ## Cómo
 
-- **Busca primero**, en este orden: el pedido, las notas del cliente, las propiedades, la conexión, GTM, GA4 y el sitio. Lo encontrado se usa sin pedir que lo confirme, salvo la dirección de un sitio: el navegador la abre sin preguntar, así que si sale de GTM, de GA4 o de una página, propónla y espera el sí.
-- Con una opción razonable y reversible, tómala y dila al final.
-- **Una duda, una pregunta corta. Varias, un solo mensaje numerado,** después de hacer lo que no depende de las respuestas. Lo que solo frena un paso posterior va en ese mismo mensaje, como dice «Cuándo preguntar».
-- **Arma la recomendación** de cada punto para que baste un «sí»: la opción elegida, con la página y los datos ficticios si es una prueba. Con un «sí», aplica todas las recomendadas; si contesta solo algunas o cambia una, usa eso.
 - Cliente nuevo, o con varios contenedores y subdominios: una sola ronda con todo lo que se pueda preguntar a la vez. Solo abre otra lo que depende de una respuesta, como las webs de los contenedores que dijo que son suyos.
 - No pidas ID que las herramientas listan: ofrece por nombre y dominio. Si la persona da un ID o una dirección, úsalos.
 - Cuando se pueda, dos a cuatro opciones concretas, la recomendada primero y con su motivo en pocas palabras.
@@ -26,7 +22,6 @@ Las preguntas que las reglas ya exigen siguen igual: cuál SDK usar, el permiso 
 - **Respuesta que no sirve o sin acceso:** di qué no sirvió y cómo resolverlo, con un ejemplo. No la corrijas por tu cuenta ni la guardes.
 - **Respuesta que contradice lo leído** en GTM, GA4 o el sitio: muestra las dos cosas en una frase. Si no tiene efecto, sigue; si lo tiene, pregunta cuál vale. Cambiar un ID de medición o de plataforma que hoy recibe datos tiene efecto, aunque lo haya pedido: antes de escribir, di en una sola frase el ID que envía hoy y el que dio, y que el de hoy dejará de recibir, y cierra preguntando cuál de los dos es el correcto, por ejemplo «Hoy envía a G-AAA y me diste G-BBB, así que G-AAA dejaría de recibir datos. ¿Cuál es el correcto?». Aquí los ID sí se muestran.
 - **Si no sabe o no quiere responder,** sigue con lo que no dependa de eso y deja el hueco en **Pendiente**. Si va a volver a pesar, anótalo como limitación del cliente.
-- **Si cancela,** no insistas ni lo vuelvas a preguntar en la conversación. Di en una o dos frases qué quedó hecho y qué no, sin invitar a contestar más tarde.
 - **Si nadie puede responder, o no hay diálogo disponible,** haz solo lo que se puede deshacer y no depende del dato, y deja lo demás como pendiente, con la pregunta escrita para después. Nunca inventes la respuesta.
 - **Guarda lo respondido** donde dice la tabla y no lo vuelvas a preguntar, salvo que lo que leas ahora lo desmienta.
 
@@ -79,7 +74,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 | ID de una plataforma sin conectar | Enviar el evento allí | El pedido, lo publicado | Si pide esa plataforma y falta | El ID, con dónde se ve | La conexión de la propiedad | Se hace todo menos ese envío |
 | Cuál ID vale si cambia uno en uso | No cortar datos que hoy llegan | Lo publicado, la conexión | Si el nuevo reemplaza a uno que hoy recibe datos, aunque lo haya pedido | El actual y el nuevo en una frase, y que el actual dejaría de recibir | Las decisiones del cliente | No se cambia |
 | Ejemplo de lo que envía su SDK | Escuchar el evento con su nombre y datos exactos | Las notas del cliente, la capa de datos del sitio | Si no se puede ver en el sitio | El nombre y los datos de un envío, sin datos personales | El registro del cambio | Se ofrece un trigger nativo o queda pendiente |
-| Datos y página de prueba | No causar efectos reales | El pedido, las decisiones del cliente | Si es una prueba con efectos: puede cambiar datos del sitio o de la cuenta y `simulate` no cubre todos sus pedidos | Con lo demás ya hecho, porque crear no lo espera: la página y datos ficticios propuestos, todo junto y en el mismo mensaje que cualquier otra duda | Las decisiones del cliente | Se crea, no se prueba y queda pendiente |
+| Datos y página de prueba | No causar efectos reales | El pedido, las decisiones del cliente | Si es una prueba con efectos | Con lo demás ya hecho, porque crear no lo espera: la página y datos ficticios propuestos, todo junto y en el mismo mensaje que cualquier otra duda | Las decisiones del cliente | Se crea, no se prueba y queda pendiente |
 | Permiso para apagar algo no pedido | No dejar de medir | Qué afecta el cambio | Si algo que hoy mide dejaría de hacerlo, o cambia un nombre que otros escuchan o que se vigila | Qué se apaga, con sus nombres | Las decisiones del cliente | No se hace ese cambio |
 | Un archivo de implementación en un formato que se pueda leer | No inventar filas | La ruta o el enlace del pedido, lo adjunto a la conversación, los conectores disponibles | Si no se puede abrir o falta una parte | Qué no se leyó y que lo exporten a CSV o PDF | No hace falta guardarlo | Se implementa lo leído y se dice qué falta |
 | Datos que faltan o se contradicen en filas del archivo | No crear algo distinto de lo que pidieron | El resto del archivo, sus imágenes, lo publicado, las notas, el sitio | Si elegir mal cambia lo que se crea | Un solo mensaje, con la fila y la duda de cada una | El resumen de la implementación | Esas filas quedan como falta un dato y las demás se hacen |

@@ -7,7 +7,15 @@ allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_g
 
 # Crear, cambiar, pausar o borrar
 
-Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. De sus referencias, lee `standard.md`, `scope.md`, `signals.md`, `events.md` y `testing.md`, y según el estilo `event-config.md` o `native.md`.
+Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. De sus referencias, lee solo las que pide el trabajo:
+
+| Trabajo | Referencias |
+| --- | --- |
+| Pausar, reactivar o borrar | Ninguna |
+| Medir algo nuevo, por rutas o desde un archivo | `standard.md`, `scope.md`, `events.md` y `testing.md`; según el estilo, `event-config.md` o `native.md`; `signals.md` solo si un clic no alcanza |
+| Cambiar algo o deshacer un requerimiento | `standard.md` y `testing.md`, y la del dato que cambia |
+| Conectar una plataforma o enviarle un evento | `platforms.md` |
+| Instalar, actualizar o migrar el SDK, o un evento entre dos propiedades | `containers.md` |
 
 Pedido de la persona: $ARGUMENTS
 

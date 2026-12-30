@@ -82,6 +82,41 @@ describe('skills del plugin', () => {
     }
   });
 
+  it('la skill común cabe entera en lo que Claude Code conserva y ningún archivo crece sin aviso', () => {
+    // Al compactar se conservan los primeros 5.000 tokens de cada skill.
+    const limits: Record<string, number> = {
+      'tracking/SKILL.md': 17_000,
+      'manage/SKILL.md': 18_500,
+      'client-context/SKILL.md': 17_500,
+      'tracking/references/interview.md': 22_000,
+      'tracking/references/event-config.md': 18_000,
+    };
+    const size = (text: string) => Buffer.byteLength(text);
+    expect(
+      handwritten
+        .filter((file) => size(file.text) > (limits[file.name] ?? 13_000))
+        .map((file) => `${file.name}: ${size(file.text)}`)
+    ).toEqual([]);
+  });
+
+  it('ninguna skill repite un título', () => {
+    for (const { dir, text } of skills) {
+      const titles = [...text.matchAll(/^#+ (.+)$/gm)].map((match) => match[1]);
+      expect(new Set(titles).size, dir).toBe(titles.length);
+    }
+  });
+
+  it('las reglas críticas van primero y las que se movieron siguen en su referencia', () => {
+    const main = skills.find((skill) => skill.dir === MAIN)!.text;
+    const titles = [...main.matchAll(/^## (.+)$/gm)].map((match) => match[1]);
+    expect(titles.slice(0, 2)).toEqual(['Límites', 'Cuándo preguntar']);
+    expect(main).toContain('Una **prueba con efectos** es');
+    const standard = read(join(skillsDir, 'tracking/references/standard.md'));
+    expect(standard).toContain('ES5 estricto');
+    expect(standard).toContain('`corrections`');
+    expect(read(join(skillsDir, 'tracking/references/containers.md'))).toContain('`pluginOutdated`');
+  });
+
   it('enlaza solo archivos que existen dentro de la skill y no deja referencias huérfanas', () => {
     const linked = new Set<string>();
     for (const file of files) {
@@ -298,6 +333,11 @@ describe('contenido', () => {
     expect(publish).toMatch(/solo si la persona lo pidió/);
     expect(publish).toMatch(/Nunca publiques una versión `agent-qa-…` ni el workspace/);
     expect(publish).not.toContain('gtm_explain_rollback');
+  });
+
+  it('tras una respuesta se vuelve a cargar la skill del comando, que renueva su permiso', () => {
+    const main = skills.find((skill) => skill.dir === MAIN)!.text;
+    expect(main).toMatch(/vuelve a cargar la skill del comando, con el mismo pedido, antes de usar otra herramienta/);
   });
 
   it('prohíbe publicar también con otros medios y trata lo ajeno como datos', () => {

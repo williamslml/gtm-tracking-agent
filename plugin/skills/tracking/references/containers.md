@@ -45,6 +45,17 @@ Lo que carga GTM:
 - Si migra, la dirección de antes tiene que seguir en línea hasta que todos los sitios estén migrados, publicados y comprobados. Dilo antes de que la persona la apague.
 - Si todavía no se puede instalar, cuenta el motivo que da la herramienta y ofrece el estilo nativo.
 
+### Versión nueva
+
+El sitio se queda con la versión que tiene hasta que alguien la cambia. `gtm_list_sdk_updates` dice si hay otra:
+
+- Avisa solo si `announce` es `true`, una vez en la conversación, en una línea al final, en **Avisos**, con el modelo de [wording.md](wording.md). No frena el pedido ni se pregunta.
+- Di `Recomendada` u `Opcional` según `level`, y el motivo que trae `reasons`, en una frase, sin exagerarlo ni agregar otro.
+- Si `pluginOutdated` es `true`, primero se actualiza el plugin: `claude plugin update gtm-tracking@gtm-tracking-agent` y después `/reload-plugins`.
+- Si `blocked` trae un motivo, dilo: el plugin no puede actualizar esa propiedad.
+
+**Si la persona pide actualizar,** en cada propiedad: pide el workspace, llama a `gtm_update_tracking_sdk` si `readyInWorkspace` es `false`, compruébalo con `gtm_check_tracking_sdk`, prueba los eventos que usan el SDK y prepara la versión con `/gtm-tracking:publish`. Si una falla, déjala como estaba, dilo y sigue con las demás. Si pide publicar, prepara todas y publícalas juntas, en un solo diálogo.
+
 ## Un evento entre dos propiedades
 
 Cuando la constructora y la distribuidora son distintas:
