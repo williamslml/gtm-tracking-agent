@@ -28,6 +28,7 @@ import { listContainerRoles, normalizeHost, type ContainerRoleRecord, type Conta
 import { installedOn, hostsShownBy, type InstalledOn } from './installed-on.js';
 import { assignHost, classifyHost, productionHostOf, type HostKind, type ScopedProperty } from './hosts.js';
 import { paginate } from '../mcp/tool.js';
+import { localDay } from '../store/today.js';
 import {
   commonOf,
   findConflicts,
@@ -53,7 +54,7 @@ import {
 /** 28 días completos hasta ayer: cuatro semanas, sin el día en curso que GA4 todavía procesa. */
 export const PERIOD = { startDate: '28daysAgo', endDate: 'yesterday' } as const;
 const MAX_ROWS = 100_000;
-const MAX_PROPERTIES = 30;
+export const MAX_PROPERTIES = 30;
 const MAX_PARAMETERS = 60;
 const MAX_LIST = 30;
 const MAX_MAP_PREVIEW = 25;
@@ -746,31 +747,39 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     return [...byHost].map(([host, events]) => ({
       ga4: name,
       host: safeName(host, 100),
-      events: screenCounts(events, dropped).slice(0, MAX_LIST),
+      events: screenCounts(events, dropped),
     }));
   });
+  const styleOf = new Map(styles.map((item) => [item.propertyAlias, item]));
+  const hostsByEvent = new Map<string, Set<string>>();
+  for (const { host, events } of webs)
+    for (const { name } of events) hostsByEvent.set(name, (hostsByEvent.get(name) ?? new Set()).add(host));
+  const arrival = (ga4Id: string, host: string, event: string) => JSON.stringify([ga4Id, host, event]);
+  const keyedArrivals = new Map<string, number>();
+  for (const { propertyId, rows } of data.ga4)
+    for (const row of rows) {
+      const key = arrival(propertyId, row.host, row.name);
+      keyedArrivals.set(key, (keyedArrivals.get(key) ?? 0) + row.keyed);
+    }
   const webOf = (row: MapRow): string => {
     if (row.platform !== 'Google Analytics 4') return '';
-    const style = styles.find((item) => item.propertyAlias === row.propertyAlias)!;
+    const style = styleOf.get(row.propertyAlias)!;
     if (style.ga4Properties.length === 0) return 'sin GA4';
     if (!style.ga4Read) return 'sin leer';
     // Con el nombre en una variable o sin mostrar, no se puede buscar entre lo que llegó.
     if (row.event === 'sin dato' || row.event === '(nombre oculto)' || row.event.startsWith('de ')) return 'sin dato';
-    const found = webs
-      .filter((item) => style.hosts.includes(item.host) && item.events.some((event) => event.name === row.event))
-      .map((item) => item.host);
-    return found.join(', ') || 'sin llegada en 28 días';
+    const seen = hostsByEvent.get(row.event);
+    return style.hosts.filter((host) => seen?.has(host)).join(', ') || 'sin llegada en 28 días';
   };
   /** GA4 cuenta como clave lo marcado como tal: sin llegada en el período no dice nada. */
   const conversionOf = (row: MapRow): MapRow['conversion'] => {
-    const style = styles.find((item) => item.propertyAlias === row.propertyAlias)!;
+    const style = styleOf.get(row.propertyAlias)!;
     if (row.platform !== 'Google Analytics 4' || !style.ga4Read) return row.conversion;
-    const received = data.ga4
-      .filter((item) => style.ga4Properties.includes(item.propertyId))
-      .flatMap((item) => item.rows)
-      .filter((item) => item.name === row.event && style.hosts.includes(item.host));
+    const received = style.ga4Properties.flatMap((id) =>
+      style.hosts.flatMap((host) => keyedArrivals.get(arrival(id, host, row.event)) ?? [])
+    );
     if (received.length === 0) return row.conversion;
-    return received.some((item) => item.keyed > 0) ? 'sí' : 'no';
+    return received.some((keyed) => keyed > 0) ? 'sí' : 'no';
   };
   // Lo que creó el plugin sigue en el mapa, porque mide, pero no es el estilo del cliente.
   const own = coded.flatMap(({ property, scripts }) =>
@@ -788,7 +797,7 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
       .map(([host, events]) => ({ host: isInstructionLike(host) ? '(nombre oculto)' : safeName(host, 100), events }));
   return {
     client,
-    analyzedAt: now.toISOString().slice(0, 10),
+    analyzedAt: localDay(now),
     days: 28,
     properties: styles,
     common,
@@ -809,7 +818,7 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     map: {
       ...built,
       rows: built.rows.map((row) => ({ ...row, conversion: conversionOf(row), web: webOf(row) })),
-      webs,
+      webs: webs.map((item) => ({ ...item, events: item.events.slice(0, MAX_LIST) })),
     },
   };
 }
