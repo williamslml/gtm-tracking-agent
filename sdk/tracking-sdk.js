@@ -583,14 +583,7 @@
       type = 'string';
     }
     if (type === 'array' && value.length === 0) return null;
-    if (type === 'object') {
-      var hasKeys = false;
-      for (var probe in value) {
-        hasKeys = true;
-        break;
-      }
-      if (!hasKeys) return null;
-    }
+    if (type === 'object' && !hasAnyKey(value)) return null;
     var lowerKey = key ? key.toLowerCase() : '';
     // `toSnakeCase` no separa camelCase: `userId` llega como `userid`, así que
     // se compara sin guiones bajos para que ninguna variante viaje sin hashear.
@@ -637,6 +630,11 @@
       return any ? cleanedObj : null;
     }
     return type === 'string' ? normalizeVal(value, key) : value;
+  }
+
+  function hasAnyKey(value) {
+    for (var key in value) return key !== undefined;
+    return false;
   }
 
   function isUserIdKey(snakeKey) {
@@ -1107,7 +1105,7 @@
           .replace(/[úùüû]/g, 'u')
           .replace(/ñ/g, 'n')
           .replace(/ç/g, 'c')
-          .replace(/[​‌‍﻿ ]/g, ' ')
+          .replace(/[\u200b-\u200d\ufeff]/g, ' ')
           .replace(/\s+/g, ' ')
           .trim();
       },
