@@ -555,7 +555,7 @@ describe('gtm_adopt_entity: mueve a la carpeta del agente y registra, sin cambia
     expect(client.moveEntityToFolder).toHaveBeenCalledWith(property, 'ws1', 'folder-1', { tagId: ['t1'] });
   });
 
-  it('adopta un trigger: usa getTrigger/updateTrigger, nunca los de tag', async () => {
+  it('adopta un trigger: lo lee como trigger y no modifica nada', async () => {
     const client = fakeClient({
       getTrigger: vi.fn().mockResolvedValue({ triggerId: 'trg-1', name: 'trigger suelto' }),
     });
@@ -563,6 +563,7 @@ describe('gtm_adopt_entity: mueve a la carpeta del agente y registra, sin cambia
 
     await gtm_adopt_entity('demo', 'ws1', 'trigger', 'trg-1');
 
+    expect(client.getTrigger).toHaveBeenCalled();
     expect(client.updateTrigger).not.toHaveBeenCalled();
     expect(client.updateTag).not.toHaveBeenCalled();
     expect(client.moveEntityToFolder).toHaveBeenCalledWith(property, 'ws1', 'folder-1', { triggerId: ['trg-1'] });
