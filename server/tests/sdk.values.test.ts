@@ -8,6 +8,7 @@ import { closeBrowser, defaultLauncher } from '../src/browser/sessions.js';
 import { openSite, type SiteOptions } from './helpers/sdk-site.js';
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+const click = { eventType: 'custom', trigger: 'click', selector: '#go' };
 const param = (key: string, source: string, rest: object = {}) => ({ key, source, ...rest });
 
 describe('SDK - datos', () => {
@@ -126,5 +127,41 @@ describe('SDK - datos', () => {
       lista: [plan, plan],
       ciclo: { nombre: 'a' },
     });
+  });
+
+  it('lee los montos con la moneda del país en cuentas, condiciones y `number`', async () => {
+    const cases: Array<[string, number | undefined]> = [
+      ['S/. 20.50', 20.5],
+      ['S/. 20', 20],
+      ['S/.1,250.50', 1250.5],
+      ['Bs. 100', 100],
+      ['Q.75', 75],
+      ['S/ 1,250.50', 1250.5],
+      ['1.234.567', 1234567],
+      ['1,250', 1250],
+      ['0.125', 0.13],
+      ['.5', 0.5],
+      ['$.50', 0.5],
+      ['-3.5', -3.5],
+      ['20 Bs.', 20],
+      ['gratis', undefined],
+    ];
+    const site = await open({
+      events: [
+        {
+          ...click,
+          id: 'm',
+          name: 'montos',
+          parameters: cases.map(([value], i) => param(`m${i}`, 'fixed', { value, transform: [{ round: 2 }] })),
+        },
+        { ...click, id: 'caro', name: 'caro', when: [{ value: 'S/. 20.50', atLeast: 1000 }] },
+        { ...click, id: 'barato', name: 'barato', when: [{ value: 'S/. 20.50', atMost: 21 }] },
+      ],
+    });
+    await site.page.click('#go');
+    const [amounts, ...rest] = await site.events();
+    expect(cases.map(([value], i) => [value, amounts[`m${i}`]])).toEqual(cases);
+    expect(rest.map(({ name }) => name)).toEqual(['barato']);
+    await site.close();
   });
 });

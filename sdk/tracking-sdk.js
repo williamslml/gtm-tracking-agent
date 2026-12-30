@@ -2685,6 +2685,8 @@
       _toAmount: function (value) {
         if (typeof value === 'number') return value;
         var text = String(isEmpty(value) ? '' : value)
+          // El punto de «S/.» o «Bs.» es de la moneda, no del número.
+          .replace(/[a-z/][.,]+/gi, '')
           .replace(/[^\d.,-]/g, '')
           .replace(/[.,]+$/, '');
         var dot = text.lastIndexOf('.');
