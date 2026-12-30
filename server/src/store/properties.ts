@@ -47,6 +47,7 @@ const LABELS = {
   otherGa4: 'Otras propiedades de GA4',
 } as const satisfies Partial<Record<keyof PropertyNote, string>>;
 
+const STATES = { on: 'conectado', off: 'desconectado' } as const;
 const STYLES = { sdk: 'SDK', native: 'nativo' } as const;
 const ROLES = { builder: 'constructor', tracking: 'distribuidor' } as const;
 const SCOPES = { domain: 'dominio', subdomain: 'subdominio', routes: 'rutas' } as const;
@@ -81,7 +82,7 @@ function toRows(note: PropertyNote): string[][] {
     baseUrl: note.baseUrl ?? '',
     description: note.description ?? '',
     taggingStyles: joined(note.taggingStyles.map((style) => STYLES[style])),
-    disconnected: note.disconnected ? 'desconectado' : 'conectado',
+    disconnected: note.disconnected ? STATES.off : STATES.on,
     roles: joined(note.roles.map((role) => ROLES[role])),
     scopeType: SCOPES[note.scopeType],
     scopeHost: note.scopeHost ?? '',
@@ -120,7 +121,7 @@ function fromSection(client: string, alias: string, section: string): PropertyNo
     baseUrl: get('baseUrl') || null,
     description: get('description') || null,
     taggingStyles: styles.length > 0 ? [...new Set(styles)] : ['sdk'],
-    disconnected: normal(get('disconnected')) === 'desconectado',
+    disconnected: decode(STATES, get('disconnected').replace(/^((?:des)?conectad)a$/i, '$1o') || STATES.on, LABELS.disconnected, alias) === 'off',
     roles: [...new Set(list(get('roles')).map((role) => decode(ROLES, role, LABELS.roles, alias)))],
     scopeType: get('scopeType') ? decode(SCOPES, get('scopeType'), LABELS.scopeType, alias) : 'domain',
     scopeHost: get('scopeHost') || null,

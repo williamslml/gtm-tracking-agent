@@ -168,6 +168,25 @@ describe('notas de contenedores', () => {
     expect(() => findPropertyNote('sitio')).toThrow(/ID válido/);
   });
 
+  it.each([
+    ['desconectada', true],
+    ['Desconectado', true],
+    ['conectada', false],
+    ['', false],
+  ])('el estado «%s» se entiende', async (written, disconnected) => {
+    await register();
+    const file = containersFile();
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/\| Estado \|[^\n]*/, `| Estado | ${written} |`));
+    expect(findPropertyNote('sitio')!.disconnected).toBe(disconnected);
+  });
+
+  it('un estado que no se entiende no conecta la propiedad: se avisa', async () => {
+    await register();
+    const file = containersFile();
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/\| Estado \|[^\n]*/, '| Estado | de baja |'));
+    expect(() => findPropertyNote('sitio')).toThrow(/Estado dice "de baja". Usa: conectado, desconectado/);
+  });
+
   it('la misma propiedad en dos clientes es un error, no una elección al azar', async () => {
     await register();
     write(containersFile('Otro'), readFileSync(containersFile(), 'utf8'));
