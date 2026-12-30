@@ -111,4 +111,39 @@ describe('SDK - detección', () => {
     expect(errors).toEqual([]);
     await site.close();
   });
+
+  it('una secuencia que vence vuelve a empezar, y repetir el primer paso renueva el plazo', async () => {
+    const site = await open({
+      pages: { '*': '<button id="a">A</button><button id="b">B</button>' },
+      events: [
+        {
+          id: 's',
+          name: 'secuencia',
+          eventType: 'custom',
+          multiTriggerMode: 'sequence',
+          sequenceConfig: { timeout: 60_000 },
+          triggers: [
+            { id: 'a', trigger: 'click', selector: '#a' },
+            { id: 'b', trigger: 'click', selector: '#b' },
+          ],
+        },
+      ],
+    });
+    // Los clics repetidos en menos de medio segundo cuentan como uno.
+    const press = async (id: string) => {
+      await site.page.waitForTimeout(550);
+      await site.page.click(id);
+    };
+    await press('#a');
+    await site.advance(61_000);
+    await press('#b');
+    expect(await site.names()).toEqual([]);
+    await press('#a');
+    await site.advance(40_000);
+    await press('#a');
+    await site.advance(40_000);
+    await press('#b');
+    expect(await site.names()).toEqual(['secuencia']);
+    await site.close();
+  });
 });

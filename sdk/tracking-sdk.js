@@ -1419,7 +1419,7 @@
           mode: multiTriggerMode,
           triggered: false,
           completedTriggers: [],
-          lastTriggerTime: Date.now(),
+          lastTriggerTime: now(),
           sequenceStep: 0,
         };
 
@@ -1684,25 +1684,17 @@
             }
           }
         } else if (mode === 'sequence') {
-          if (triggerIndex === state.sequenceStep) {
-            var now = Date.now();
-            var timeout = (config._sequenceConfig && config._sequenceConfig.timeout) || SEQUENCE_TIMEOUT_MS;
-
-            if (now - state.lastTriggerTime > timeout) {
-              state.sequenceStep = 0;
-              state.completedTriggers = [];
-            }
-
-            if (!includes(state.completedTriggers, triggerIndex)) {
-              state.completedTriggers.push(triggerIndex);
-              state.lastTriggerTime = now;
-              state.sequenceStep++;
-
-              if (state.completedTriggers.length === config._triggerCount) {
-                this._handleEvent(config, event, element);
-                this._markMultiTriggerComplete(parentConfigId, true);
-              }
-            }
+          var at = now();
+          var timeout = (config._sequenceConfig && config._sequenceConfig.timeout) || SEQUENCE_TIMEOUT_MS;
+          if (at - state.lastTriggerTime > timeout) state.sequenceStep = 0;
+          // Repetir el primer paso, sin haber pasado al siguiente, renueva el plazo.
+          if (triggerIndex === 0 && state.sequenceStep === 1) state.lastTriggerTime = at;
+          if (triggerIndex !== state.sequenceStep) return;
+          state.lastTriggerTime = at;
+          state.sequenceStep++;
+          if (state.sequenceStep === config._triggerCount) {
+            this._handleEvent(config, event, element);
+            this._markMultiTriggerComplete(parentConfigId, true);
           }
         }
       },
