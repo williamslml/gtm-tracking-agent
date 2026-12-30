@@ -200,6 +200,7 @@ it('el destino repetido de otras dos propiedades no se atribuye a una de nombre 
     [ALIAS, 'G-OTRO1234'],
     [`${ALIAS}2`, 'G-ABC1234'],
     [`mi ${ALIAS}`, 'G-ABC1234'],
+    [`tienda y desde ${ALIAS} en linea`, 'G-ABC1234'],
   ] as const) {
     if (alias !== ALIAS) await registerTestProperty(alias, { client: 'Cliente' });
     await grantPlatformConsent({ propertyAlias: alias, platform: 'ga4', platformId, consentedBy: 'Ana' });

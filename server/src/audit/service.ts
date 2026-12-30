@@ -8,7 +8,7 @@ import { getGtmClient, getProperty } from '../gtm/client.js';
 import { readClientContext } from '../gtm/client-context.js';
 import { listVocabulary } from '../gtm/knowledge.js';
 import { extractSdkEventName, extractTagEventName, isSdkInstallTag } from '../gtm/tagging-style.js';
-import { findDuplicateDestinations, listPlatformConnections } from '../gtm/platform-consents.js';
+import { duplicateDestinations, listPlatformConnections } from '../gtm/platform-consents.js';
 import { monitorProperty } from '../ga4/monitor.js';
 import { readWatchlist } from '../ga4/watchlist.js';
 import { ga4LinkOf } from '../ga4/report.js';
@@ -167,16 +167,14 @@ export async function auditProperty(
   }
 
   const connections = await attempt('Destinos en otros contenedores', () => listPlatformConnections(property.client));
-  // El aviso nombra las dos propiedades: «sitio» no es «sitio2».
-  const isOwn = (text: string) =>
-    text.includes(` desde ${propertyAlias} y desde `) || text.includes(` y desde ${propertyAlias} en `);
-  for (const warning of findDuplicateDestinations(connections ?? []).filter(isOwn)) {
+  for (const { propertyAliases, message } of duplicateDestinations(connections ?? [])) {
+    if (!propertyAliases.includes(propertyAlias)) continue;
     findings.push({
       rule: 'destino-en-varios-contenedores',
       severity: 'media',
       confidence: 'por revisar',
       entity: { kind: 'contenedor', id: property.containerId, name: propertyAlias },
-      evidence: warning,
+      evidence: message,
       impact: 'Si los dos envían el mismo evento en la misma página, se cuenta dos veces.',
       fix: 'Deja ese destino en un solo contenedor o separa las páginas de cada uno.',
     });
