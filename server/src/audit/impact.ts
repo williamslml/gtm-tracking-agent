@@ -22,10 +22,11 @@ export type Use =
   | 'va en secuencia'
   | 'necesita su tag base'
   | 'necesita el SDK'
-  | 'escucha su evento';
+  | 'escucha su evento'
+  | 'decide cuándo carga';
 
 export interface Dependent {
-  type: EntityType;
+  type: EntityType | 'zone';
   id: string;
   name: string;
   use: Use;
@@ -36,7 +37,7 @@ export interface AffectedTag {
   name: string;
   eventName: string | null;
   paused: boolean;
-  /** Si está publicado y activo. `null` si no se pudo leer lo publicado. */
+  /** Si está publicado y activo. `null` si no hay nada publicado o no se pudo leer. */
   live: boolean | null;
 }
 
@@ -57,12 +58,32 @@ interface Ref {
 
 const nameOf = (entity: { name?: string | null }, id: string) => stripAgentPrefix(entity.name ?? id);
 
-/** Triggers que esperan ese evento por su nombre exacto. */
+const MATCHES: Record<string, (name: string, expected: string) => boolean> = {
+  equals: (name, expected) => name === expected,
+  contains: (name, expected) => expected !== '' && name.includes(expected),
+  startsWith: (name, expected) => expected !== '' && name.startsWith(expected),
+  endsWith: (name, expected) => expected !== '' && name.endsWith(expected),
+  matchRegex: (name, expected) => {
+    try {
+      // Una expresión que acepta cualquier cosa no espera este evento.
+      const pattern = new RegExp(expected);
+      return pattern.test(name) && !pattern.test('');
+    } catch {
+      return false;
+    }
+  },
+};
+
+/** Triggers que esperan ese evento por su nombre. */
 function triggersListeningTo(version: Version, eventName: string): Trigger[] {
   return (version.trigger ?? []).filter((trigger) =>
     [...(trigger.customEventFilter ?? []), ...(trigger.filter ?? [])].some((condition) => {
       const value = (key: string) => condition.parameter?.find((item) => item.key === key)?.value ?? '';
-      return condition.type === 'equals' && value('arg1') === eventName && /event/i.test(value('arg0'));
+      return (
+        value('negate') !== 'true' &&
+        /event/i.test(value('arg0')) &&
+        MATCHES[condition.type ?? '']?.(eventName, value('arg1')) === true
+      );
     })
   );
 }
@@ -122,6 +143,15 @@ export function dependentsOf(version: Version, { type, id }: Ref): Dependent[] {
           use: 'lo agrupa',
         });
     }
+    for (const zone of version.zone ?? []) {
+      if (zone.boundary?.customEvaluationTriggerId?.includes(id))
+        found.push({
+          type: 'zone',
+          id: zone.zoneId ?? '',
+          name: nameOf(zone, zone.zoneId ?? ''),
+          use: 'decide cuándo carga',
+        });
+    }
     return found;
   }
   const name = version.variable?.find((item) => item.variableId === id)?.name;
@@ -143,7 +173,7 @@ export function affectedTags(version: Version, start: Ref): Tag[] {
   const queue: Ref[] = [start];
   for (const ref of queue) {
     for (const { type, id } of dependentsOf(version, ref)) {
-      if (seen.has(`${type} ${id}`)) continue;
+      if (type === 'zone' || seen.has(`${type} ${id}`)) continue;
       seen.add(`${type} ${id}`);
       queue.push({ type, id });
     }
@@ -153,13 +183,15 @@ export function affectedTags(version: Version, start: Ref): Tag[] {
 
 export async function readWorkspaceContent(property: GtmPropertyRecord, workspaceId: string): Promise<Version> {
   const client = getGtmClient();
-  const [tag, trigger, variable, customTemplate] = await Promise.all([
+  const [tag, trigger, variable, customTemplate, live] = await Promise.all([
     client.listTags(property, workspaceId),
     client.listTriggers(property, workspaceId),
     client.listVariables(property, workspaceId),
     client.listTemplates(property, workspaceId),
+    // Las zonas solo se leen de lo publicado. Sin eso, el borrado sigue con lo demás que se comprobó.
+    client.getLiveVersion(property).catch(() => null),
   ]);
-  return { tag, trigger, variable, customTemplate };
+  return { tag, trigger, variable, customTemplate, zone: live?.zone };
 }
 
 export async function checkImpact(
@@ -169,11 +201,15 @@ export async function checkImpact(
   entityId: string
 ): Promise<Impact> {
   const property = await getProperty(propertyAlias);
+  let neverPublished = false;
   const [content, published] = await Promise.all([
     readWorkspaceContent(property, workspaceId),
     getGtmClient()
       .getLiveVersion(property)
-      .catch(() => null),
+      .catch((error: unknown) => {
+        neverPublished = error instanceof AppError && error.code === 'GTM_NOT_FOUND';
+        return null;
+      }),
   ]);
   const entity = {
     tag: content.tag?.find((item) => item.tagId === entityId),
@@ -222,7 +258,11 @@ export async function checkImpact(
     })),
     canDelete: usedBy.length === 0,
     notReviewed: [
-      ...(published === null ? ['Lo publicado: no se pudo leer.'] : []),
+      ...(neverPublished
+        ? ['Lo publicado: este contenedor todavía no publicó ninguna versión.']
+        : published === null
+          ? ['Lo publicado, con sus zonas: no se pudo leer.']
+          : []),
       'Lo que el sitio, las audiencias o los informes de GA4 hagan con estos eventos.',
     ],
   };

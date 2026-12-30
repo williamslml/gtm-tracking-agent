@@ -123,6 +123,44 @@ describe('quién lo usa', () => {
   });
 });
 
+it('una zona que usa el trigger impide borrarlo', () => {
+  const version: Version = {
+    trigger: [{ triggerId: '5', name: 'Solo tienda' }],
+    zone: [{ zoneId: '1', name: 'Tienda', boundary: { customEvaluationTriggerId: ['5'] } }],
+  };
+  expect(uses(version, 'trigger', '5')).toEqual(['zone 1: decide cuándo carga']);
+  expect(affectedTags(version, { type: 'trigger', id: '5' })).toEqual([]);
+});
+
+it.each([
+  ['equals', 'cotizar', true],
+  ['matchRegex', '^(cotizar|comprar)$', true],
+  ['matchRegex', '.*', false],
+  ['matchRegex', '(', false],
+  ['contains', 'cotiz', true],
+  ['startsWith', 'comprar', false],
+])('un trigger que espera el evento con %s «%s»', (type, expected, listens) => {
+  const version: Version = {
+    tag: [
+      {
+        tagId: '1',
+        name: 'E',
+        type: 'html',
+        parameter: [t('html', "<script>window.tracker.registerEvent({ name: 'cotizar' })</script>")],
+      },
+      ga4('2', 'cotizar', { firingTriggerId: ['7'] }),
+    ],
+    trigger: [
+      {
+        triggerId: '7',
+        type: 'customEvent',
+        filter: [{ type, parameter: [t('arg0', '{{DLV - event_name}}'), t('arg1', expected)] }],
+      },
+    ],
+  };
+  expect(uses(version, 'tag', '1')).toEqual(listens ? ['tag 2: escucha su evento'] : []);
+});
+
 describe('en el contenedor', () => {
   const ALIAS = 'sitio';
   let container: FakeContainer;
@@ -202,6 +240,7 @@ describe('en el contenedor', () => {
     const { tagId: _, ...event } = ga4('x', 'cotizar', { firingTriggerId: [listens.triggerId!] });
     const platform = container.addTag(event);
     const impact = await checkImpact(ALIAS, ws, 'tag', origin.tagId!);
+    expect(impact.notReviewed[0]).toMatch(/todavía no publicó/);
     expect(impact.usedBy).toEqual([expect.objectContaining({ id: platform.tagId, use: 'escucha su evento' })]);
   });
 });
