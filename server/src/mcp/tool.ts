@@ -5,6 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { sessions } from '../browser/sessions.js';
 import { confirmWrites, getProperty, isWriteConfirmed } from '../gtm/client.js';
 import { resolveWorkspaceId } from '../gtm/workspace-resolution.js';
 import { dialogText } from '../lib/dialog.js';
@@ -59,13 +60,16 @@ export interface RegisteredTool {
 
 const MAX_TEXT = 60_000;
 
+/** El modelo la necesita para pedir la captura o el dataLayer; la de un sitio sí se oculta. */
+const isBrowserSession = (value: unknown) => typeof value === 'string' && sessions.has(value);
+
 /** El código de vista previa de un environment viaja en las direcciones: no se muestra. */
 const hidePreviewCode = (text: string) => text.replace(/(gtm_auth=)[^&"'\\\s]+/g, '$1[oculto]');
 
 function toText(name: string, data: unknown): string {
   const shown = data ?? { ok: true };
   // Lo que viene de un sitio puede traer credenciales en cualquier parte.
-  const safe = hidePreviewCode(JSON.stringify(name.startsWith('browser_') ? redactDeep(shown) : shown));
+  const safe = hidePreviewCode(JSON.stringify(name.startsWith('browser_') ? redactDeep(shown, '', isBrowserSession) : shown));
   if (safe.length <= MAX_TEXT) return safe;
   const file = saveJsonEvidence(`${name}_${randomUUID()}`, JSON.parse(safe));
   return JSON.stringify({

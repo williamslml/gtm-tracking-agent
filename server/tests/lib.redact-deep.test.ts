@@ -1,6 +1,6 @@
-/** Lo que un sitio deja ver en el QA se limpia sin romper su forma. */
-import { expect, it } from 'vitest';
-import { redactDeep } from '../src/lib/redact.js';
+/** Lo que un sitio deja ver en el QA, y lo que se registra o se comparte, sale sin credenciales. */
+import { describe, expect, it } from 'vitest';
+import { cleanForReport, isSecretName, redactDeep, redactSecrets } from '../src/lib/redact.js';
 
 it('oculta credenciales en cualquier nivel, también en un JSON guardado como texto', () => {
   const shown = redactDeep({
@@ -16,4 +16,76 @@ it('oculta credenciales en cualquier nivel, también en un JSON guardado como te
   expect(JSON.stringify(shown)).not.toMatch(/abc123|k-[12]|clave-|dXN1|codigo-4/);
   expect(shown).toMatchObject({ count: 2, empty: null, event: { monto: 10 } });
   expect(JSON.parse(shown.postData as string)).toMatchObject({ items: [{ id: 1 }] });
+});
+
+const SECRETS = [
+  ...['sessionid', 'session_id', 'JSESSIONID', 'PHPSESSID', 'sid', 'signature', 'sig', 'X-Amz-Signature', 'csrf'],
+  ...['X-Amz-Credential', 'X-Amz-Security-Token', 'x-goog-signature', 'AWSAccessKeyId', 'csrf_token', 'client-secret'],
+  ...['private_key', 'privateKey', 'credential', 'jwt', 'otp', 'cvv', 'contraseña', 'contrasena', 'clave', 'auth'],
+  ...['cookie', 'Set-Cookie', 'refreshToken', 'authorizationCode'],
+];
+const PLAIN = [
+  ...['key', 'code', 'status', 'section', 'design', 'side', 'author', 'passed', 'event_name', 'ga_session_id'],
+  ...['signature_type', 'tokenizer', 'keyword', 'sigla', 'authenticated'],
+];
+
+describe('nombres', () => {
+  it.each(SECRETS)('%s es una credencial', (name) => {
+    expect(isSecretName(name)).toBe(true);
+    expect(redactDeep({ [name]: 'valor-1' })).toEqual({ [name]: '[oculto]' });
+    expect(redactDeep({ key: name, value: 'valor-1' })).toEqual({ key: name, value: '[oculto]' });
+    expect(redactSecrets(`https://x.test/?a=1&${name}=valor-1&b=2`)).toBe(`https://x.test/?a=1&${name}=[oculto]&b=2`);
+    expect(redactSecrets(`{"${name}": "valor-1", "b": 2}`)).toBe(`{"${name}": "[oculto]", "b": 2}`);
+  });
+
+  it.each(PLAIN)('%s no lo es', (name) => {
+    expect(isSecretName(name)).toBe(false);
+    expect(redactSecrets(`?${name}=valor-1`)).toBe(`?${name}=valor-1`);
+  });
+});
+
+describe('textos', () => {
+  it.each([
+    ['Authorization: Digest abcdef123456', 'Authorization: Digest [oculto]'],
+    ['Authorization: abcdef123456', 'Authorization: [oculto]'],
+    ['authorization: Bearer abcdef123456', 'authorization: Bearer [oculto]'],
+    ['Cookie: a=uno; b=dos\nHost: x', 'Cookie: [oculto]\nHost: x'],
+    ['api_key=clave-1 Bearer abcdef123456', 'api_key=[oculto] Bearer [oculto]'],
+    ['sid=clave-1 [oculto]', 'sid=[oculto] [oculto]'],
+    [String.raw`"{\"token\":\"abc def\",\"b\":1}"`, String.raw`"{\"token\":\"[oculto]\",\"b\":1}"`],
+    ['password="una frase, con todo" fin', 'password="[oculto]" fin'],
+    ['?token=ab%2Fcd,ef}gh&b=1', '?token=[oculto]&b=1'],
+    ['u=https%3A%2F%2Fx.test%3Fsid%3Dabc%26b%3D1', 'u=https%3A%2F%2Fx.test%3Fsid%3D[oculto]%26b%3D1'],
+    ['%7B%22token%22%3A%22abc%22%2C%22b%22%3A1%7D', '%7B%22token%22%3A%22[oculto]%22%2C%22b%22%3A1%7D'],
+    [`llave AKIA${'A1'.repeat(8)}`, 'llave [oculto]'],
+    [`llave AIza${'a1'.repeat(18)}`, 'llave [oculto]'],
+    [`llave 1//0${'a1'.repeat(18)}`, 'llave [oculto]'],
+  ])('%s', (text, expected) => {
+    expect(redactSecrets(text)).toBe(expected);
+    expect(redactSecrets(expected)).toBe(expected);
+  });
+
+  it.each([
+    'Cookies: rechazadas por la persona',
+    'La clave: probar antes de publicar',
+    'if (token === null) return;',
+    'access_token={{DLV - token}}&b=1',
+    'https://x.test/ruta?utm_source=correo&gclid=abc',
+  ])('no toca «%s»', (text) => expect(redactSecrets(text)).toBe(text));
+
+  it('el tiempo no se dispara con un texto largo', () => {
+    const started = Date.now();
+    for (const piece of ['a', 'token', 'token=', '%26', '"token":"', 'a.b-c_', '\\"', '{{', 'x: '])
+      redactSecrets(piece.repeat(200_000 / piece.length));
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+});
+
+it('un valor del propio plugin se puede dejar pasar', () => {
+  const shown = redactDeep({ sessionId: 'propia', site: { sessionId: 'ajena' } }, '', (value) => value === 'propia');
+  expect(shown).toEqual({ sessionId: 'propia', site: { sessionId: '[oculto]' } });
+});
+
+it('un informe tampoco lleva correos, aunque vayan codificados', () => {
+  expect(cleanForReport('ana@x.com y ana%40x.com, token=abc')).toBe('[correo] y [correo], token=[oculto]');
 });
