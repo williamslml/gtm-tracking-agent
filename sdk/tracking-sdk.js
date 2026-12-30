@@ -56,7 +56,7 @@
     return;
   }
   global.__trackingSdkDispatcher = true;
-  global.__trackingSdkVersion = '2.4.0';
+  global.__trackingSdkVersion = '2.4.1';
 
   var debug = global.__trackerDebug || false;
   var dedupCache = {};
