@@ -873,4 +873,14 @@ describe('SDK - detección', () => {
     expect(await press()).toBe(2);
     await site.close();
   });
+
+  it('element-visible funciona con una configuración congelada', async () => {
+    const site = await open({ pages: { '*': '<p id="a">a</p>' } });
+    await site.page.evaluate(() => {
+      const config = { id: 'v', name: 'visto', eventType: 'custom', trigger: 'element-visible', selector: '#a' };
+      (window as any).tracker.registerEvent(Object.freeze(config));
+    });
+    expect(await site.names()).toEqual(['visto']);
+    await site.close();
+  });
 });

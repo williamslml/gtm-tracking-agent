@@ -1071,6 +1071,7 @@
       _early: [],
       _listening: {},
       _directHandlers: {},
+      _visibility: {},
       _recentClicks: {},
       _watchingRoutes: false,
       _heldInitial: null,
@@ -1988,9 +1989,9 @@
           return;
         }
         var self = this;
-        // El observer queda guardado en el config para poder re-observar los
-        // elementos que aparezcan después del registro (MutationObserver).
-        config._visibilityObserver = new IntersectionObserver(
+        // Se guarda para re-observar los elementos que aparezcan después del registro, y fuera de la
+        // configuración, que el sitio puede haber congelado.
+        this._visibility[visibilityKey(config)] = new IntersectionObserver(
           function (entries) {
             for (var i = 0; i < entries.length; i++) {
               if (entries[i].isIntersecting) self._fire(config, {}, entries[i].target);
@@ -2009,7 +2010,8 @@
        * quedaba sin trackear — era un límite conocido del SDK).
        */
       _observeVisibilityTargets: function (config) {
-        if (!config._visibilityObserver || !config.selector) return;
+        var observer = this._visibility[visibilityKey(config)];
+        if (!observer || !config.selector) return;
         var elements;
         try {
           elements = document.querySelectorAll(config.selector);
@@ -2018,7 +2020,7 @@
         }
         for (var i = 0; i < elements.length; i++) {
           // `observe` ignora un elemento que ya vigila: no hace falta llevar la lista aparte.
-          config._visibilityObserver.observe(elements[i]);
+          observer.observe(elements[i]);
         }
       },
 
@@ -3625,6 +3627,10 @@
         })
         .catch(function () {});
     } catch (e) {}
+  }
+
+  function visibilityKey(config) {
+    return config.id + (config._isMultiTrigger ? '_' + config._multiTriggerIndex : '');
   }
 
   function filterByTiming(deleteStorageConfigs, timing) {
