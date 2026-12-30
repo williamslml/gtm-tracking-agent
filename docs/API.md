@@ -22,7 +22,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | `gtm_get_connection_status()` | L | Estado y cuenta de Google de cada servicio. En `clients`, con qué cuenta se trabajó cada cliente en este equipo (`googleAccount`, `null` si no se sabe) y si es la conectada (`isConnected`). `gtm_connect` devuelve lo mismo. |
 | `gtm_disconnect(service)` | P | Borra el acceso guardado en este equipo, dice qué cuenta era en `account` y qué queda conectado, y explica cómo quitar el permiso en Google. |
 | `gtm_list_accounts(refresh?)` | L | Cuentas y contenedores de GTM y propiedades de GA4 a las que llega la conexión. |
-| `gtm_diagnose()` | L | Node, navegador, carpeta de datos, notas, conexión, SDK y versión del plugin. |
+| `gtm_diagnose()` | L | Node, navegador, carpeta de datos, notas, conexión, SDK y versión del plugin. Nombra las carpetas de clientes que no se leen. |
 | `gtm_set_notes_folder(folder?)` | P D | Sin `folder`, busca la carpeta `workspace-gtm-tracking` en Google Drive, también en unidades compartidas, y propone dónde crearla: `found` son las que hay, `previous` las que conservan el nombre anterior (`GTM Tracking Agent`) y `options` dónde se puede crear. Con `folder`, la usa y la crea si falta. Renombrar la anterior lo confirma la persona en un diálogo; con las dos en el mismo lugar se detiene. |
 
 ## Propiedades y roles
@@ -173,8 +173,9 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `browser_screenshot(sessionId)` | L | Captura de una sesión. |
 
 - `gtm_run_qa` reintenta hasta 3 veces solo si la prueba no hizo ningún envío real al sitio. Si lo hizo, no repite la prueba ni las `runs`: el pendiente queda en revisión y el motivo lo dice.
-- Un tag de plataforma se aprueba solo con su envío por red. Que la página llame al píxel no basta: se informa como causa del fallo.
-- Quedarse sin internet, un dominio que no existe o un certificado vencido no son un bloqueo del sitio: el motivo lo dice y no se aprueban a mano.
+- Un tag de plataforma se aprueba solo con su envío por red. Que la página llame al píxel no basta: el pendiente queda sin comprobar, y la persona lo mira en la vista previa de GTM y lo aprueba a mano.
+- Quedarse sin internet, un dominio que no existe o un certificado vencido no son un bloqueo del sitio: el motivo lo dice, con qué hacer, y no se aprueban a mano. A mano se aprueba solo lo que el QA no pudo comprobar.
+- Si la página deja de responder, la prueba la cierra a los 45 segundos y lo dice. Quedan consultables las últimas 8 sesiones de prueba; las anteriores se cierran.
 - Cancelar detiene las pruebas que faltan y cierra los navegadores. Lo que ya salió hacia el sitio no se deshace.
 - `gtm_approve_blocked_qa` recibe de 1 a 20 pendientes de una propiedad. El diálogo describe cada prueba y pide una nota para todas. Lo que no está en `manual_required`, es de otra propiedad o cambió queda en `excluded` con su motivo; si no queda ninguno, no hay diálogo. Vuelve a comprobar cada uno después de la respuesta y devuelve `approved`, `excluded` y la nota.
 - Toda herramienta que abre una dirección (las tres `browser_*` de arriba, `browser_run_qa_suite`, `gtm_register_pending_item` y `gtm_detect_container_roles`) abre sin preguntar solo los sitios de las propiedades registradas; para otro, incluido el de un `goto`, muestra un diálogo (ver [SECURITY](SECURITY.md#direcciones-que-abre-el-navegador)).
