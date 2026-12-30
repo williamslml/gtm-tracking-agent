@@ -853,6 +853,23 @@
     'page-leave',
     'timer',
   ];
+  // Lo que cada señal necesita para reconocerse. Un paso o un activador combinado trae lo suyo.
+  var SIGNAL_CONFIGS = [
+    'xhrConfig',
+    'postMessageConfig',
+    'storageChangeConfig',
+    'attributeChangeConfig',
+    'scrollConfig',
+    'visibleConfig',
+    'timerConfig',
+    'keyConfig',
+  ];
+  function copySignalConfigs(target, from) {
+    for (var i = 0; i < SIGNAL_CONFIGS.length; i++) {
+      if (from[SIGNAL_CONFIGS[i]]) target[SIGNAL_CONFIGS[i]] = from[SIGNAL_CONFIGS[i]];
+    }
+    return target;
+  }
   var USES_NETWORK = /"(http-request|xhr|fetch|httpResponseData|httpRequestPayload)"/;
 
   /**
@@ -1298,26 +1315,27 @@
             this._setupPostMessage(config);
           } else if (config.trigger === 'storage-change') {
             this._setupStorageChange(config);
-          } else if (
-            config.trigger === 'element-removed' ||
-            config.trigger === 'attribute-change' ||
-            config.trigger === 'text-change'
-          ) {
-            this._setupDomChange(config);
-          } else if (config.trigger === 'scroll-depth') {
-            this._setupScrollDepth(config);
-          } else if (config.trigger === 'visible-time') {
-            this._setupVisibleTime(config);
-          } else if (config.trigger === 'page-leave') {
-            this._setupPageLeave(config);
-          } else if (config.trigger === 'timer') {
-            whenActivated(function () {
-              self._setupTimer(config);
-            });
-          } else {
+          } else if (!this._watchSignal(config)) {
             this._bindDirectly(config);
           }
         }
+      },
+
+      /** Pone el vigilante de una señal que no es una interacción. Devuelve false si no es una de ellas. */
+      _watchSignal: function (config) {
+        var self = this;
+        var trigger = config.trigger;
+        if (trigger === 'scroll-depth') this._setupScrollDepth(config);
+        else if (trigger === 'visible-time') this._setupVisibleTime(config);
+        else if (trigger === 'page-leave') this._setupPageLeave(config);
+        else if (trigger === 'timer')
+          whenActivated(function () {
+            self._setupTimer(config);
+          });
+        else if (trigger === 'element-removed' || trigger === 'attribute-change' || trigger === 'text-change')
+          this._setupDomChange(config);
+        else return false;
+        return true;
       },
 
       // ─── Señales que no son una interacción ───────────────────────────
@@ -1502,14 +1520,7 @@
             wrappedConfig.trigger = triggerConfig.trigger;
             wrappedConfig.selector = triggerConfig.selector || config.selector;
             wrappedConfig.selectorText = triggerConfig.selectorText || undefined;
-            wrappedConfig.xhrConfig = triggerConfig.xhrConfig || config.xhrConfig;
-            wrappedConfig.postMessageConfig = triggerConfig.postMessageConfig || config.postMessageConfig;
-            wrappedConfig.storageChangeConfig = triggerConfig.storageChangeConfig || config.storageChangeConfig;
-            wrappedConfig.attributeChangeConfig = triggerConfig.attributeChangeConfig || config.attributeChangeConfig;
-            wrappedConfig.scrollConfig = triggerConfig.scrollConfig || config.scrollConfig;
-            wrappedConfig.visibleConfig = triggerConfig.visibleConfig || config.visibleConfig;
-            wrappedConfig.timerConfig = triggerConfig.timerConfig || config.timerConfig;
-            wrappedConfig.keyConfig = triggerConfig.keyConfig || config.keyConfig;
+            copySignalConfigs(wrappedConfig, triggerConfig);
             wrappedConfig._multiTriggerIndex = idx;
             wrappedConfig._multiTriggerMode = multiTriggerMode;
             wrappedConfig._triggerCount = triggers.length;
@@ -1549,24 +1560,11 @@
           trigger: config.trigger,
           selector: config.selector,
           filters: config.filters,
-          attributeChangeConfig: config.attributeChangeConfig,
-          scrollConfig: config.scrollConfig,
-          visibleConfig: config.visibleConfig,
-          timerConfig: config.timerConfig,
         };
         signal._notify = function (event, element) {
           self._fire(config, event, element);
         };
-        if (config.trigger === 'scroll-depth') this._setupScrollDepth(signal);
-        else if (config.trigger === 'visible-time') this._setupVisibleTime(signal);
-        else if (config.trigger === 'page-leave') this._setupPageLeave(signal);
-        else if (config.trigger === 'timer') this._setupTimer(signal);
-        else if (
-          config.trigger === 'element-removed' ||
-          config.trigger === 'attribute-change' ||
-          config.trigger === 'text-change'
-        )
-          this._setupDomChange(signal);
+        this._watchSignal(copySignalConfigs(signal, config));
       },
 
       /**
@@ -1626,19 +1624,7 @@
           whenActivated(handlePageView);
         };
 
-        if (document.readyState === 'complete' || (document.readyState !== 'loading' && !readsContent(config))) {
-          self._fireInitial(fireInitialOnce);
-        } else if (!readsContent(config)) {
-          document.addEventListener('DOMContentLoaded', fireInitialOnce);
-        } else {
-          global.addEventListener('load', fireInitialOnce, { once: true });
-          document.addEventListener('visibilitychange', function onHidden() {
-            if (document.visibilityState === 'hidden') {
-              fireInitialOnce();
-              document.removeEventListener('visibilitychange', onHidden);
-            }
-          });
-        }
+        this._whenDrawn(readsContent(config), fireInitialOnce);
 
         if (isSPA) {
           self._patchHistoryPushState(handlePageView, config.id + '_' + config._multiTriggerIndex);
@@ -1963,10 +1949,8 @@
         this._observer = new MutationObserver(function (mutations) {
           // Una pasada por tanda de cambios, no una por cada cambio: un redibujado trae cientos.
           var added = false;
-          for (var m = 0; m < mutations.length && !added; m++) {
-            added = mutations[m].type === 'childList' && mutations[m].addedNodes.length > 0;
-          }
-          for (var i = 0; i < (added ? 1 : 0); i++) {
+          for (var m = 0; m < mutations.length && !added; m++) added = mutations[m].addedNodes.length > 0;
+          if (added) {
             for (var id in self._events) {
               if (!Object.prototype.hasOwnProperty.call(self._events, id)) continue;
               var cfg = self._events[id];
@@ -2112,19 +2096,23 @@
             // Si la dirección cambia antes de la vista inicial, esa vista ya sale con la nueva.
             if (initialFired) handlePageView();
           }, config.id);
-        } else if (!needsDom) {
-          if (document.readyState !== 'loading') {
-            self._fireInitial(fireInitialOnce);
-          } else {
-            document.addEventListener('DOMContentLoaded', fireInitialOnce);
-          }
-        } else if (document.readyState === 'complete') {
-          self._fireInitial(fireInitialOnce);
+        } else this._whenDrawn(needsDom, fireInitialOnce);
+      },
+
+      /**
+       * Llama a `fire` con el documento leído o, si hace falta el contenido, con `load`. Quien se va antes
+       * (`visibilitychange` -> hidden) también cuenta. `fire` tiene que ignorar una segunda llamada.
+       */
+      _whenDrawn: function (needsContent, fire) {
+        if (document.readyState === 'complete' || (document.readyState !== 'loading' && !needsContent)) {
+          this._fireInitial(fire);
+        } else if (!needsContent) {
+          document.addEventListener('DOMContentLoaded', fire);
         } else {
-          global.addEventListener('load', fireInitialOnce, { once: true });
+          global.addEventListener('load', fire, { once: true });
           document.addEventListener('visibilitychange', function onHidden() {
             if (document.visibilityState === 'hidden') {
-              fireInitialOnce();
+              fire();
               document.removeEventListener('visibilitychange', onHidden);
             }
           });
@@ -2647,11 +2635,7 @@
             ? '_lastPostMessageData'
             : config.trigger === 'storage-change'
               ? '_lastStorageChange'
-              : null;
-        if (!name)
-          return function (work) {
-            return work();
-          };
+              : '_noSignal';
         var signal = this[name];
         return function (work) {
           var latest = self[name];
@@ -2949,26 +2933,19 @@
         this._flows[config.id] = config;
         for (var i = 0; i < config.steps.length; i++) {
           var step = config.steps[i];
-          this._registerSingleTrigger({
+          var own = {
             id: config.id + '__step' + i,
             trigger: step.trigger,
             selector: step.selector,
             selectorText: step.selectorText,
             selectorHref: step.selectorHref,
             filters: step.filters || config.filters,
-            xhrConfig: step.xhrConfig,
-            postMessageConfig: step.postMessageConfig,
-            storageChangeConfig: step.storageChangeConfig,
-            attributeChangeConfig: step.attributeChangeConfig,
-            scrollConfig: step.scrollConfig,
-            visibleConfig: step.visibleConfig,
-            timerConfig: step.timerConfig,
-            keyConfig: step.keyConfig,
             delayMs: step.delayMs,
             waitFor: step.waitFor,
             _flowOf: config.id,
             _flowStep: i,
-          });
+          };
+          this._registerSingleTrigger(copySignalConfigs(own, step));
         }
         var self = this;
         // Un recorrido vencido envía su aviso: también espera a que la persona abra la página.
@@ -3119,21 +3096,17 @@
           else if (p.paramType === 'item') itemParams.push(p);
         }
 
-        var eventData = {};
-        for (var j = 0; j < eventDataParams.length; j++) {
-          var param = eventDataParams[j];
-          var key = param.key || param.name;
-          var val = self._extractSingleParam(element, param, triggerId);
-          if (val !== '' && val !== null && val !== undefined) eventData[key] = val;
-        }
+        var collect = function (from, params, trigger) {
+          var data = {};
+          for (var j = 0; j < params.length; j++) {
+            var value = self._extractSingleParam(from, params[j], trigger);
+            if (!isEmpty(value)) data[params[j].key || params[j].name] = value;
+          }
+          return data;
+        };
 
-        var ecommerceData = {};
-        for (var kk = 0; kk < ecommerceParams.length; kk++) {
-          var ep = ecommerceParams[kk];
-          var ekey = ep.key || ep.name;
-          var eval_ = self._extractSingleParam(element, ep, triggerId);
-          if (eval_ !== '' && eval_ !== null && eval_ !== undefined) ecommerceData[ekey] = eval_;
-        }
+        var eventData = collect(element, eventDataParams, triggerId);
+        var ecommerceData = collect(element, ecommerceParams, triggerId);
 
         if (itemParams.length === 0) {
           return { eventData: eventData, ecommerce: ecommerceData };
@@ -3143,14 +3116,7 @@
         var itemElements = this._findItemElements(element, itemParams);
 
         for (var m = 0; m < itemElements.length; m++) {
-          var itemEl = itemElements[m];
-          var itemData = {};
-          for (var n = 0; n < itemParams.length; n++) {
-            var ip = itemParams[n];
-            var ikey = ip.key || ip.name;
-            var ival = self._extractSingleParam(itemEl, ip);
-            if (ival !== '' && ival !== null && ival !== undefined) itemData[ikey] = ival;
-          }
+          var itemData = collect(itemElements[m], itemParams);
           if (!isEmptyObject(itemData)) {
             itemData.index = m;
             items.push(itemData);
@@ -3158,21 +3124,12 @@
         }
 
         if (items.length === 0) {
-          var fallbackData = {};
-          for (var f = 0; f < itemParams.length; f++) {
-            var fp = itemParams[f];
-            var fkey = fp.key || fp.name;
-            var fval = self._extractSingleParam(element, fp);
-            if (fval !== '' && fval !== null && fval !== undefined) fallbackData[fkey] = fval;
-          }
+          var fallbackData = collect(element, itemParams);
           if (!isEmptyObject(fallbackData)) items = [fallbackData];
         }
 
-        var ecommerceOut = {};
-        for (var ek in ecommerceData) ecommerceOut[ek] = ecommerceData[ek];
-        if (items.length > 0) ecommerceOut.items = items;
-
-        return { eventData: eventData, ecommerce: ecommerceOut };
+        if (items.length > 0) ecommerceData.items = items;
+        return { eventData: eventData, ecommerce: ecommerceData };
       },
 
       /**
