@@ -51,8 +51,7 @@ const AUTO_EVENT_FILTER_TYPES = new Set(['linkClick', 'formSubmission', 'timer']
 // Condiciones
 // ---------------------------------------------------------------------------
 
-/** `Condition.ConditionType` de la API v2. */
-/** También lo usa scripts/generate-references.mjs. */
+/** `Condition.ConditionType` de la API v2. También lo usa scripts/generate-references.mjs. */
 export const CONDITION_TYPES = new Set([
   'equals',
   'contains',
@@ -303,6 +302,19 @@ export function nativeTriggerFields(config: Partial<TriggerConfig>): tagmanager_
     ];
   }
   return fields;
+}
+
+const isOn = (parameter: tagmanager_v2.Schema$Parameter | undefined) => parameter?.value === 'true';
+
+/**
+ * El trigger entero que se va a guardar al editar. Una edición que no dice el tipo no se puede revisar antes:
+ * la espera y la validación solo existen en enlaces y formularios, y ahí GTM exige «Habilitar cuando».
+ */
+export function completeListenerTrigger(trigger: tagmanager_v2.Schema$Trigger): tagmanager_v2.Schema$Trigger {
+  if (!isOn(trigger.waitForTags) && !isOn(trigger.checkValidation)) return trigger;
+  if (!LISTENER_TYPES.has(normalizeTriggerType(trigger.type ?? '')))
+    invalid('Esperar a los tags o a la validación solo se puede en triggers de clic en enlaces y de formularios.');
+  return trigger.autoEventFilter?.length ? trigger : { ...trigger, autoEventFilter: ALL_PAGES_AUTO_EVENT_FILTER };
 }
 
 /** Campos del recurso que dependen del tipo: se descartan al cambiar el tipo en una edición. */

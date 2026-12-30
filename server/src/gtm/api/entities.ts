@@ -5,6 +5,7 @@
 import type { tagmanager_v2 } from 'googleapis';
 import { wrapGtmError } from '../../lib/errors.js';
 import type { GtmPropertyRecord } from '../gtm-client.js';
+import { completeListenerTrigger } from '../native-triggers.js';
 import { workspacePath, listAllPages } from './paths.js';
 
 type Api = tagmanager_v2.Tagmanager;
@@ -153,8 +154,9 @@ export async function updateTrigger(
   property: GtmPropertyRecord,
   workspaceId: string,
   triggerId: string,
-  requestBody: tagmanager_v2.Schema$Trigger
+  trigger: tagmanager_v2.Schema$Trigger
 ): Promise<tagmanager_v2.Schema$Trigger> {
+  const requestBody = completeListenerTrigger(trigger);
   try {
     const { data } = await api.accounts.containers.workspaces.triggers.update({
       path: `${workspacePath(property, workspaceId)}/triggers/${triggerId}`,

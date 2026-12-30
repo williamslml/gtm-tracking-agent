@@ -6,6 +6,7 @@ import {
   assertSafeCssSelector,
   assertValidTriggerConfig,
   builtInTypesForNames,
+  completeListenerTrigger,
   normalizeTriggerType,
   referencedVariableNames,
   resolveBuiltInVariableType,
@@ -32,6 +33,25 @@ describe('normalizeTriggerType', () => {
     expect(normalizeTriggerType('ELEMENT_VISIBILITY')).toBe('elementVisibility');
     expect(normalizeTriggerType('PAGEVIEW')).toBe('PAGEVIEW');
     expect(normalizeTriggerType('CUSTOM_EVENT')).toBe('CUSTOM_EVENT');
+  });
+});
+
+describe('completeListenerTrigger', () => {
+  const wait = { type: 'boolean', value: 'true' };
+  it('completa «Habilitar cuando» si falta y respeta el que ya había', () => {
+    expect(completeListenerTrigger({ type: 'linkClick', waitForTags: wait }).autoEventFilter).toBe(
+      ALL_PAGES_AUTO_EVENT_FILTER
+    );
+    const own = [cond('contains', '{{Page Path}}', '/planes')];
+    expect(
+      completeListenerTrigger({ type: 'formSubmission', checkValidation: wait, autoEventFilter: own }).autoEventFilter
+    ).toBe(own);
+  });
+
+  it('no toca lo que no espera y rechaza la espera en otro tipo', () => {
+    const plain = { type: 'linkClick', waitForTags: { type: 'boolean', value: 'false' } };
+    expect(completeListenerTrigger(plain)).toBe(plain);
+    expect(() => completeListenerTrigger({ type: 'click', waitForTags: wait })).toThrow(/clic en enlaces/);
   });
 });
 
