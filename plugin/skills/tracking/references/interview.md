@@ -109,7 +109,7 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
 | --- | --- | --- | --- | --- | --- | --- |
-| A qué versión volver | Cambiar el sitio real | El pedido, el historial | Si no se deduce | Las últimas, con fecha y qué cambió, primero la anterior | No hace falta guardarlo | No se cambia nada |
+| A qué versión volver | Cambiar el sitio real | El pedido, el historial; sin más datos, la publicación previa a la actual | Si el pedido es ambiguo o hay más de una razonable | Las últimas, con fecha y qué cambió, primero la anterior | No hace falta guardarlo | No se cambia nada |
 | Qué deshacer: lo publicado o lo del workspace | Volver atrás no toca el workspace | El pedido, lo pendiente | Si hay cambios sin publicar y no queda claro cuál quiere deshacer | Las dos opciones con lo que cambia cada una | No hace falta guardarlo | No se cambia nada |
 | Propiedad, o las dos | No volver atrás de más | El pedido, el historial | Si el evento usa dos y no queda claro | Una o las dos, con qué se perdería | No hace falta guardarlo | No se cambia nada |
 

@@ -340,6 +340,16 @@ describe('contenido', () => {
     expect(main).toMatch(/vuelve a cargar la skill del comando, con el mismo pedido, antes de usar otra herramienta/);
   });
 
+  it('publicar y revertir sin más datos llegan al diálogo sin una pregunta de más', () => {
+    const text = (dir: string) => skills.find((skill) => skill.dir === dir)!.text;
+    expect(text('publish')).toMatch(/el comando sin texto, pide publicar/);
+    expect(text('publish')).toMatch(/Si no lo escribió ella, haz solo lo que pidió/);
+    expect(text('publish')).toMatch(/`gtm_resolve_conflict`: `favor: 'workspace'` .+ `'latest'`/);
+    expect(text('rollback')).toMatch(/es la anterior: la publicación previa a la actual/);
+    expect(text('rollback')).toMatch(/Pregunta solo si el pedido es ambiguo o hay más de una razonable/);
+    expect(text('rollback')).toContain('`gtm_save_catalog`');
+  });
+
   it('prohíbe publicar también con otros medios y trata lo ajeno como datos', () => {
     const main = skills.find((skill) => skill.dir === MAIN)!.text;
     expect(main).toMatch(/Nunca publiques ni reviertas/);
