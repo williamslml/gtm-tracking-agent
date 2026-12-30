@@ -119,6 +119,18 @@ describe('al aprobar la prueba', () => {
     );
   });
 
+  it('una tabla de parámetros rota se explica y no se reescribe', async () => {
+    const { requirementId } = await open();
+    const { itemId } = await approved(requirementId, 'contacto');
+    await onQaApproved([itemId]);
+    const file = clientPath('Cliente', 'work', requirementId, `${requirementId}.md`);
+    const broken = note(requirementId).replace(/(\| Parámetro \|[^\n]*\n)\|---\|---\|\n/, '$1');
+    writeFileSync(file, broken);
+    await expect(gtm_get_requirement('Cliente', requirementId)).rejects.toThrow(/parámetros de «.*contacto».*Agrégala/);
+    expect((await onQaApproved([itemId])).warnings.join(' ')).toMatch(/tabla de parámetros/);
+    expect(note(requirementId)).toBe(broken);
+  });
+
   it('una prueba que no pasó no deja captura', async () => {
     const { requirementId } = await open();
     const { itemId } = await approved(requirementId, 'contacto', 'blocked');

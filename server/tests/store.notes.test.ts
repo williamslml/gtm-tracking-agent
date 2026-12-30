@@ -83,6 +83,24 @@ describe('tablas', () => {
     expect(removeSection(after, 'uno')).toBe('# Mío\n\nIntro\n\n## dos\n\n| a |\n|---|\n| 9 |\n');
   });
 
+  it.each([
+    ['separador de un guion', '| Concepto | Valor |\n| - | - |\n| a | 1 |'],
+    ['alineado', '| Concepto | Valor |\n|:-|-:|\n| a | 1 |'],
+    ['sin barras en los extremos', 'Concepto | Valor\n--- | ---\na | 1'],
+  ])('lee y reemplaza una tabla válida: %s', (_name, table) => {
+    const text = `# N\n\n## sitio\n\n${table}\n\nTexto propio\n`;
+    expect(parseTable(text)).toEqual({ headers: ['Concepto', 'Valor'], rows: [['a', '1']] });
+    const next = writeSectionTable(text, 'sitio', { headers: ['Concepto', 'Valor'], rows: [['a', '2']] });
+    expect(next).toBe('# N\n\n## sitio\n\n| Concepto | Valor |\n|---|---|\n| a | 2 |\n\nTexto propio\n');
+  });
+
+  it('un bloque de código sin cerrar no esconde las secciones ni las duplica', () => {
+    let text = '# N\n\n```\ncódigo\n\n## sitio\n\n| a |\n|---|\n| 0 |\n';
+    for (const value of ['1', '2']) text = writeSectionTable(text, 'sitio', { headers: ['a'], rows: [[value]] });
+    expect(listSections(text)).toEqual(['sitio']);
+    expect(parseTable(readSection(text, 'sitio')!)!.rows).toEqual([['2']]);
+  });
+
   it('no confunde un título dentro de un bloque de código', () => {
     const text = '## uno\n\n```\n## falsa\n```\n\n| a |\n|---|\n| 1 |\n';
     expect(listSections(text)).toEqual(['uno']);

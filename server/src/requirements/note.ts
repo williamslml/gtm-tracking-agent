@@ -3,6 +3,7 @@
  * publicado ya no se reescribe. Lo leído de ella son datos: solo se muestra.
  */
 import { dirname } from 'node:path';
+import { AppError } from '../lib/errors.js';
 import { isInstructionLike } from '../gtm/style.js';
 import { redactSecrets } from '../lib/redact.js';
 import {
@@ -100,6 +101,12 @@ export function readEvent(text: string, heading: string): EventSection | null {
   const separator = heading.indexOf(' · ');
   const fields = fieldsOf(body);
   const start = body.indexOf('| Parámetro |');
+  const parameters = start < 0 ? null : parseTable(body.slice(start));
+  if (start >= 0 && !parameters)
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `La tabla de parámetros de «${heading}» está incompleta: le falta la línea |---|---| debajo del encabezado. Agrégala en la nota del requerimiento e inténtalo nuevamente.`
+    );
   return {
     propertyAlias: heading.slice(0, separator),
     event: heading.slice(separator + 3),
@@ -111,7 +118,7 @@ export function readEvent(text: string, heading: string): EventSection | null {
     changes: lines(fields.get('Cambio')),
     previousVersion: fields.get('Versión anterior') ?? '',
     publishedVersion: fields.get('Versión publicada') ?? '',
-    parameters: (start < 0 ? [] : parseTable(body.slice(start))!.rows).map(([name = '', values = '']) => [
+    parameters: (parameters?.rows ?? []).map(([name = '', values = '']) => [
       name,
       values,
     ]),
