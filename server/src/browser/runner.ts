@@ -16,6 +16,7 @@ import { matchesDataLayerEntry, buildDataLayerMatcher, readDataLayer, waitForDat
 import type { BrowserRunQaSuiteConfig, NetworkCall, QaSuiteItem, QASuiteResult } from './types.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard, withoutGuardFailures } from './live-traffic-guard.js';
+import { contextOptionsFor } from './page-conditions.js';
 import { viewNetworkCall, type NetworkCallView } from './network-view.js';
 import { captureNetwork } from './network-capture.js';
 import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStarted, getSession, closeQaSession, type BrowserLauncher, defaultLauncher } from './sessions.js';
@@ -56,7 +57,7 @@ export async function runQaSuite(
     const sessionId = randomUUID();
     const browser = await launchBrowser();
     pendingBrowsers.set(browser, Date.now());
-    const context = await newGuardedContext(browser);
+    const context = await newGuardedContext(browser, contextOptionsFor(item.viewport));
     await installQaJsHooksIfEnabled(context);
     await installSdkWatch(context);
     const page = await context.newPage();

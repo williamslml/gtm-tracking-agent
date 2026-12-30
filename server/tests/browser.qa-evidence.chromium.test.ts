@@ -27,7 +27,7 @@ let site: LocalServer;
 let posts = 0;
 
 const PAGE = `<!doctype html><head><meta name="viewport" content="width=device-width"></head><body>
-<button id="btn" onclick="window.dataLayer.push({event:'clic', ancho: innerWidth})">Comprar</button>
+<button id="btn" onclick="window.dataLayer.push({event:'clic', ancho: innerWidth, tactil: navigator.maxTouchPoints > 0, agente: /Android.*Mobile/.test(navigator.userAgent)})">Comprar</button>
 <a id="go" href="/gracias" onclick="window.dataLayer.push({event:'salida'})">Ir</a>
 <button id="send" onclick="fetch('/api/alta',{method:'POST'}).then(function(r){return r.json()}).then(function(j){window.dataLayer.push({event:'alta', ok:j.ok})})">Enviar</button>
 <script>window.dataLayer=window.dataLayer||[];if(location.search==='?solo')window.dataLayer.push({event:'vista'})</script></body>`;
@@ -86,9 +86,9 @@ describe('evidencia del QA', () => {
     expect(result.context!.screenshot).toBeUndefined();
   });
 
-  it('aplica el tamaño de teléfono', async () => {
+  it('en teléfono emula también el táctil y el agente de usuario', async () => {
     const result = await qa({ expectedEvent: 'clic', interactions: click('#btn'), viewport: 'mobile' });
-    expect(result.observedDataLayer).toContainEqual(expect.objectContaining({ ancho: 390 }));
+    expect(result.observedDataLayer).toContainEqual(expect.objectContaining({ ancho: 390, tactil: true, agente: true }));
     expect(result.context!.viewport).toBe('mobile');
   });
 

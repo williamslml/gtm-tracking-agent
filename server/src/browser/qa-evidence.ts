@@ -23,7 +23,6 @@ export interface QaRunContext {
 
 export type QaEvidenceResult = QASuiteResult & { context?: QaRunContext };
 
-const PHONE = { width: 390, height: 844 };
 const MARGIN = 24;
 const MAX_CLIP = { width: 640, height: 480 };
 const JPEG = { type: 'jpeg', quality: 70, scale: 'css', timeout: 3_000 } as const;
@@ -82,10 +81,9 @@ function targetOf(item: QaSuiteItem): { index: number; selector: string | null }
   return { index: -1, selector: typeof selector === 'string' && selector ? selector : null };
 }
 
-/** Se llama antes de navegar: aplica el tamaño y la simulación, y observa la corrida. */
+/** Se llama antes de navegar: aplica la simulación y observa la corrida. El equipo lo pone el contexto. */
 export async function watchQaEvidence(page: Page, item: QaSuiteItem & QaItemSetup, baseUrl: string, capture: boolean) {
   const viewport = item.viewport ?? 'desktop';
-  if (viewport === 'mobile') await page.setViewportSize(PHONE);
   const simulated = (item.simulate?.length ?? 0) > 0;
   if (simulated) await applyResponseSimulation(page, item.simulate!);
 

@@ -129,6 +129,13 @@ describe('qué se puede afirmar', () => {
     expect((await validate([tagId]))[0]).toMatchObject({ outcome: 'unavailable', evidence: { technicalDetail: 'sin Chromium' } });
   });
 
+  it('repite en teléfono lo que se probó en teléfono', async () => {
+    const { tagId, itemId } = await published();
+    setSpec(itemId, { expectedEvent: 'compra', viewport: 'mobile' });
+    await validate([tagId]);
+    expect(runner.mock.calls[0]![0].item).toMatchObject({ viewport: 'mobile' });
+  });
+
   it('un envío bloqueado deja el fallo sin concluir, salvo que falte el elemento', async () => {
     const { tagId } = await published();
     const liveTraffic = { blockedPlatformHits: [], blockedSiteRequests: [{ method: 'POST', url: 'https://sitio.test/form' }] } as never;

@@ -8,6 +8,7 @@ import type { DataLayerEvent, NetworkCall, PairedQaSuiteConfig, QaSuiteItem, QAS
 import { childLogger } from '../lib/logger.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
+import { contextOptionsFor } from './page-conditions.js';
 import { captureNetwork } from './network-capture.js';
 import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStarted, releaseSession, type BrowserLauncher, defaultLauncher } from './sessions.js';
 import { describePayloadProblem } from './qa-checks.js';
@@ -53,7 +54,8 @@ async function runPairedSession(
   const defaultTimeoutMs = Number(process.env.QA_TARGET_TIMEOUT_MS ?? 5000);
   const browser = await launchBrowser();
   pendingBrowsers.set(browser, Date.now());
-  const context = await newGuardedContext(browser);
+  // Los dos lados comparten la página: el equipo, la acción y la captura son del emisor.
+  const context = await newGuardedContext(browser, contextOptionsFor((config.emitter as QaItemSetup).viewport));
   await installQaJsHooksIfEnabled(context);
   await installSdkWatch(context);
   const page = await context.newPage();
@@ -67,7 +69,7 @@ async function runPairedSession(
 
   const preview = await installGtmPreview(context, null, config.containerConfigs);
 
-  // Los dos lados comparten la página: el tamaño y la acción son del emisor, y cada uno puede simular lo suyo.
+  // Cada lado puede simular lo suyo.
   const emitterSetup: QaSuiteItem & QaItemSetup = config.emitter;
   const receiverSetup: QaSuiteItem & QaItemSetup = config.receiver;
   const evidence = await watchQaEvidence(

@@ -24,6 +24,7 @@
  * en la evidencia para quien necesite depurar.
  */
 import type { QASuiteResult, QaSuiteItem } from '../../browser/types.js';
+import type { QaItemSetup } from '../../browser/qa-evidence.js';
 import { runLiveCheck } from '../../browser/runner.js';
 import { NOT_EMITTED_BY_CONFIG, UNATTRIBUTABLE } from '../../browser/attribution.js';
 import { looksLikeExternalBlock } from '../../browser/external-block.js';
@@ -110,7 +111,7 @@ async function loadSpec(row: CatalogRow): Promise<{ spec: QASpec; item: PendingI
   return { spec: { ...item.qaSpec, interactions: emitter.qaSpec.interactions }, item };
 }
 
-export function toSuiteItem(itemId: string, spec: QASpec): QaSuiteItem {
+export function toSuiteItem(itemId: string, spec: QASpec): QaSuiteItem & QaItemSetup {
   return {
     itemId,
     interactions: spec.interactions,
@@ -122,6 +123,7 @@ export function toSuiteItem(itemId: string, spec: QASpec): QaSuiteItem {
     validatePayload: spec.validatePayload,
     platformExpectations: spec.platformExpectations,
     taggingStyle: spec.taggingStyle,
+    viewport: spec.viewport,
     // Una sola corrida: una validación encadena muchos eventos.
     runs: 1,
   };

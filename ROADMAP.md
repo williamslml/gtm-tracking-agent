@@ -10,5 +10,4 @@ Solo trabajo sin terminar. Lo decidido está en `docs/`.
 | Evals | No se repitieron los de `audit`, ni el resto de `manage`, `fix` y `publish`, tras los últimos cambios de las skills. |
 | Filtro de valor | En un sitio de estudio propuso 11 de 12 eventos esperados y sumó uno de más. Falta medirlo en otros rubros. |
 | Inventario agrupado | Falta repetirlo en un sitio real con muchas fichas iguales. |
-| QA en teléfono | Solo cambia el tamaño de la pantalla: no simula táctil ni agente de usuario, a diferencia del inventario. |
 | Envíos y compras simulados | Las respuestas simuladas de éxito y error se probaron solo en sitios locales, no con un contenedor. |
