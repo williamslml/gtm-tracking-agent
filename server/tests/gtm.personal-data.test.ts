@@ -1,6 +1,6 @@
 /** Un dato personal escrito tal cual en la configuración de un tag, sin confundirlo con ids, rutas o precios. */
 import { describe, expect, it } from 'vitest';
-import { fixedPersonalData } from '../src/gtm/personal-data.js';
+import { fixedPersonalData, isPersonalName } from '../src/gtm/personal-data.js';
 import { ga4Event } from './helpers/release.js';
 
 const html = (code: string) => ({ type: 'html', parameter: [{ type: 'template', key: 'html', value: `<script>${code}</script>` }] });
@@ -16,6 +16,13 @@ describe('fixedPersonalData', () => {
     ['first_name', 'Ana'],
     ['apellido', 'Pérez'],
     ['direccion', 'Av. Los Olivos 123'],
+    ['customer_phone_number', '999888777'],
+    ['billingPhone', '999 888 777'],
+    ['numero_documento', '45678912'],
+    ['dni_titular', '45678912'],
+    ['telefono_contacto', '999888777'],
+    ['shipping_address', 'Av. Los Olivos 123'],
+    ['nombre_cliente_completo', 'Ana Pérez'],
   ])('lo encuentra en un evento del SDK: %s', (key, value) => {
     expect(fixedPersonalData(sdk(key, value))).toEqual([key]);
   });
@@ -42,10 +49,25 @@ describe('fixedPersonalData', () => {
     ['nombre', 'Plan Premium'],
     ['item_name', 'Silla 3000'],
     ['image', '/img/logo@2x.png'],
+    ['phone_id', '987654321'],
+    ['documento_tipo', '123456'],
+    ['address_id', 'ADDR-000123'],
+    ['phone_price', '1999999'],
+    ['direccion_url', '/sedes/lima/123'],
+    ['direccion', '/tienda/12'],
+    ['app_movil_version', '20261229'],
     ['phone', 'a'.repeat(40) + '123456789012345678901234'],
   ])('no confunde %s = %s', (key, value) => {
     expect(fixedPersonalData(sdk(key, value))).toEqual([]);
     expect(fixedPersonalData(ga4Event('x', { [key]: value }))).toEqual([]);
+  });
+
+  it.each(['email', 'user_email', 'customer.phone_number', 'billingEmail', 'numero_documento', 'firstName', 'apellido_paterno', 'fecha_nacimiento', 'nombre', 'nombre_cliente', 'movil', 'ip_address'])('por su nombre, %s es un dato personal', (name) => {
+    expect(isPersonalName(name)).toBe(true);
+  });
+
+  it.each(['item_name', 'nombre_producto', 'form_name', 'page_path', 'email_status', 'user_id', 'transaction_id', 'precio', 'tipo_documento', 'app_movil', 'document_title', 'canal'])('por su nombre, %s no lo es', (name) => {
+    expect(isPersonalName(name)).toBe(false);
   });
 
   it('no mira lo que no es un valor fijo', () => {

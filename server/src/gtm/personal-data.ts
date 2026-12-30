@@ -6,29 +6,63 @@ import type { tagmanager_v2 } from 'googleapis';
 import { rowName } from './parameter-mapper.js';
 import { readSdkEvents } from './tagging-style.js';
 
-/** Nombres de campo que suelen llevar datos personales. */
-export const PERSONAL = /^(e?mail|correo|user_?email|phone|tel(efono|éfono)?|celular|m[oó]vil|dni|rut|cpf|curp|cedula|documento|passport|pasaporte|(first|last|full)_?name|nombres?|apellidos?|address|direcci[oó]n|birth(_?date|day)?|fecha_nacimiento)$/i;
+interface Kind {
+  /** Palabras del nombre, o dos seguidas pegadas: `customer_phone_number`, `firstName`. */
+  words: RegExp;
+  /** Solo cuando la palabra es todo el nombre: en `nombre_producto` o `app_movil` dicen otra cosa. */
+  whole?: RegExp;
+  /** Con un valor fijo, además del nombre hace falta esta forma. Sin ella, el nombre no basta. */
+  looksLike?: (value: string) => boolean;
+}
 
 const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)*\.[a-z]{2,}/gi;
 const FILE = /\.(png|jpe?g|gif|svg|webp|avif)$/i;
 /** Un hash SHA-256 ya no identifica a simple vista. */
 const HASH = /^[a-f0-9]{64}$/i;
 const digits = (value: string) => value.replace(/\D/g, '').length;
+/** Una ruta o una dirección web no es un teléfono, un documento ni un domicilio. */
+const isLocation = (value: string) => /^(\/|https?:\/\/)/i.test(value);
 
-/** El campo solo no basta: `documento: 'DNI'` o `direccion: 'arriba'` no dicen nada de una persona. */
-const BY_NAME: Array<[RegExp, (value: string) => boolean]> = [
-  [/^(phone(_?number)?|ph|tel(efono|éfono)?|celular|m[oó]vil|dni|rut|cpf|curp|cedula|documento|passport|pasaporte)$/i, (value) => digits(value) >= 6],
-  [/^((first|last|full)_?name|apellidos?|nombre_?completo)$/i, (value) => /\p{L}/u.test(value)],
-  [/^(address|direcci[oó]n)$/i, (value) => /\p{L}/u.test(value) && digits(value) > 0],
-  [/^(birth(_?date|day)?|fecha_nacimiento)$/i, (value) => digits(value) >= 4],
+/** La única lista de campos personales. El campo solo no basta: `documento: 'DNI'` no dice nada de una persona. */
+const KINDS: Kind[] = [
+  { words: /^(e?mail|correo|useremail)$/ },
+  { words: /^(phone|tel|telefono|celular)$/, whole: /^(ph|movil)$/, looksLike: (value) => digits(value) >= 6 },
+  { words: /^(dni|rut|cpf|curp|cedula|documento|passport|pasaporte)$/, looksLike: (value) => digits(value) >= 6 },
+  { words: /^(firstname|lastname|fullname|apellidos?|nombrecompleto)$/, looksLike: (value) => /\p{L}/u.test(value) },
+  { words: /^(address|direccion)$/, looksLike: (value) => /\p{L}/u.test(value) && digits(value) > 0 },
+  { words: /^(birth|birthday|birthdate|nacimiento)$/, looksLike: (value) => digits(value) >= 4 },
+  { words: /^nombrecliente$/, whole: /^nombres?$/ },
 ];
+
+/** Con una de estas el campo describe el dato (su id, tipo o estado), no lo contiene. */
+const ABOUT = /^(id|ids|tipo|type|status|estado|price|precio|path|ruta|route|url|count|total|enabled|opt|optin|verified|valid|category|categoria|model|modelo|format|formato|length|method|selector|domain|version)$/;
+/** Palabras que solo dicen de quién es. */
+const OWNER = /^(user|customer|client|cliente|usuario|contacto|titular|numero|number)$/;
+
+function kindOf(name: string): Kind | undefined {
+  const parts = name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  if (parts.some((part) => ABOUT.test(part))) return undefined;
+  const own = parts.filter((part) => !OWNER.test(part));
+  const joined = (list: string[]) => list.slice(1).map((part, index) => `${list[index]}${part}`);
+  // También sin las palabras de en medio: `nombre_cliente_completo`.
+  const words = [...parts, ...joined(parts), ...joined(own)];
+  return KINDS.find((kind) => words.some((word) => kind.words.test(word)) || (own.length === 1 && kind.whole?.test(own[0]!)));
+}
+
+/** ¿El nombre del campo dice que guarda un dato de una persona? */
+export const isPersonalName = (name: string): boolean => kindOf(name) !== undefined;
 
 function isPersonal(field: string, raw: string): boolean {
   const value = raw.replace(/\{\{[^{}]*\}\}/g, '').trim();
   if (!value || HASH.test(value)) return false;
   if ((value.match(EMAIL) ?? []).some((email) => !FILE.test(email))) return true;
-  const name = field.replace(/^(user|customer|client|cliente)[_-]/i, '');
-  return BY_NAME.some(([pattern, looksLike]) => pattern.test(name) && looksLike(value));
+  return !isLocation(value) && Boolean(kindOf(field)?.looksLike?.(value));
 }
 
 type Pair = [field: string, value: string];
