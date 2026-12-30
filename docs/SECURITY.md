@@ -162,6 +162,8 @@ El SDK del plugin es opcional y lo confirma la persona. Estas reglas son para el
 
 ## Datos personales
 
+Las rutas pueden conservar identificadores: `:id` reemplaza lo que tiene forma de identificador (correos, números, códigos), y un nombre o un usuario escrito en la ruta pasa tal cual. Además, el avance del inventario queda en un JSON de este equipo (`inventory/`, en la carpeta de datos del plugin) con las rutas sin plantilla, para poder volver a abrirlas. No va a la carpeta compartida.
+
 Una captura de página completa puede mostrar datos de la persona: no se copia a la carpeta compartida y la nota del requerimiento lo dice. La de un elemento sí se copia, con un aviso si se llenaron campos o el evento lleva datos personales.
 
 El informe de una implementación desde un archivo guarda direcciones y correos completos en la carpeta compartida: lo que venga en ellos, también en la consulta de una dirección, lo ve todo el que tenga acceso.
