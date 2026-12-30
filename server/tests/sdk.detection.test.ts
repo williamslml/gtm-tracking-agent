@@ -924,4 +924,25 @@ describe('SDK - detección', () => {
     expect(await site.names()).toContain('vistas');
     await site.close();
   });
+
+  it('page-view con productos sale aunque el <body> todavía no exista', async () => {
+    const site = await open({
+      before: () => {
+        (window as any).dataLayer = [{ product: { id: 'A1' } }];
+        const parameters = [{ key: 'item_id', source: 'dataLayer', value: 'product.id', paramType: 'item' }];
+        const filters = { pageFilter: { enabled: false, spa: true } };
+        const config = {
+          id: 'v',
+          name: 'view_item',
+          eventType: 'ecommerce',
+          trigger: 'page-view',
+          filters,
+          parameters,
+        };
+        (window as any).trackerQueue = [['register', config]];
+      },
+    });
+    expect(await site.events()).toEqual([{ name: 'view_item', ecommerce: { items: [{ item_id: 'A1' }] } }]);
+    await site.close();
+  });
 });

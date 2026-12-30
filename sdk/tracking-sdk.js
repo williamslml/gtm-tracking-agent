@@ -3104,7 +3104,7 @@
        */
       _findItemElements: function (element, itemParams) {
         var selectors = ['.product', '.item', '.cart-item', '.product-card', '[data-product]', '.product-item'];
-        var container = element.parentElement;
+        var container = element && element.parentElement;
         if (!container || !itemParams.some(isElementSource) || element.closest(selectors.join(','))) return [];
         for (var i = 0; i < selectors.length; i++) {
           var found = container.querySelectorAll(selectors[i]);
