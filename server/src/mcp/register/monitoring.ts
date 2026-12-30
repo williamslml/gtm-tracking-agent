@@ -57,7 +57,7 @@ export function registerMonitoringTools(tool: Registrar): void {
   tool('gtm_audit_container', {
     title: 'Auditar un contenedor',
     description:
-      'Audita lo publicado y, aparte, los cambios del workspace: duplicados, referencias rotas, SDK, HTML personalizado, datos personales, consentimiento, nombres, elementos sin uso y eventos que no llegan. scope monitored muestra solo lo que afecta a los eventos elegidos en monitoring.md; all, todo el contenedor. Lo decide la persona. No modifica nada. notReviewed dice lo que no se pudo revisar: nunca lo presentes como correcto. checkSite false omite la visita al sitio. saveReport guarda además el informe en .md.',
+      'Audita lo publicado y, aparte, los cambios del workspace: duplicados, referencias rotas, SDK, HTML personalizado, datos personales, consentimiento, nombres, elementos sin uso y eventos que no llegan. scope monitored muestra solo lo que afecta a los eventos elegidos en monitoring.md; all, todo el contenedor. No modifica nada. notReviewed dice lo que no se pudo revisar: nunca lo presentes como correcto. checkSite false omite la visita al sitio. saveReport guarda además el informe en .md.',
     input: { propertyAlias: aliasParam, scope: z.enum(['monitored', 'all']), checkSite: z.boolean().optional(), saveReport: z.boolean().optional(), ...pageParams },
     access: 'read',
     run: async ({ propertyAlias, scope, checkSite, saveReport, ...page }, { operation }) => {
