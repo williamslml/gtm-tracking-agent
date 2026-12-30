@@ -11,6 +11,7 @@ import { parseTable, readSection, renderTable, writeSectionTable, type MarkdownT
 import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes.js';
 import { listPropertyNotes } from '../store/properties.js';
 import { reportPath } from '../store/reports.js';
+import { localDay } from '../store/today.js';
 import type { ContainerContent } from './config-fingerprint.js';
 import {
   cellsOf,
@@ -61,7 +62,7 @@ export async function gtm_export_catalog(filters: CatalogFilters): Promise<{ fil
       mine.length > 0 ? renderTable(await tableOf(mine, !propertyAlias)) : 'Ningún evento cumple el filtro.';
     writeTextAtomic(
       file,
-      `# Catálogo de eventos\n\nLeído de Google Tag Manager el ${new Date().toISOString().slice(0, 10)}. Eventos: ${mine.length}.\n\n${table}\n`
+      `# Catálogo de eventos\n\nLeído de Google Tag Manager el ${localDay()}. Eventos: ${mine.length}.\n\n${table}\n`
     );
     files.push(file);
   }
@@ -164,7 +165,7 @@ async function tablesOf(
           written(item.qaSpec?.expectedEvent ?? item.entityName) === eventName
       ),
   };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
 
   return (text) => {
     const old = new Map(aliases.map((alias) => [alias, noteRows(parseTable(readSection(text, alias) ?? ''))]));

@@ -4,6 +4,7 @@ import { redactSecrets } from '../lib/redact.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
 import { inertLine, inertText, renderTable } from '../store/markdown.js';
 import { reportPath } from '../store/reports.js';
+import { localDay } from '../store/today.js';
 
 export const IMPLEMENTATION_STATUSES = {
   created: 'creada',
@@ -58,6 +59,6 @@ export function renderImplementation(
 export async function saveImplementationReport(propertyAlias: string, source: string, rows: ImplementationRow[]) {
   const { alias, client } = await getProperty(propertyAlias);
   const file = reportPath('implementation', client, alias);
-  writeTextAtomic(file, renderImplementation(alias, source, rows, new Date().toISOString().slice(0, 10)));
+  writeTextAtomic(file, renderImplementation(alias, source, rows, localDay()));
   return { file, rows: rows.length };
 }

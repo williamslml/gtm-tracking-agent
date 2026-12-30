@@ -6,6 +6,7 @@ import { cleanForReport } from '../lib/redact.js';
 import { cleanRoute } from '../catalog/wording.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
 import { inertText } from '../store/markdown.js';
+import { localDay } from '../store/today.js';
 import { assertClientName, clientPath, listRequirementIds, requirementNotePath, updateNote } from '../store/notes.js';
 import { readState } from '../store/state.js';
 import {
@@ -110,7 +111,7 @@ export async function gtm_open_requirement(input: OpenRequirement): Promise<{ re
     .replace(/[^A-Za-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 30);
-  const date = new Date().toISOString().slice(0, 10);
+  const date = localDay();
   const { id, folder } = claimFolder(
     client,
     [date, ticket, words.join('-').slice(0, 60).replace(/-+$/, '')].filter(Boolean).join('_')

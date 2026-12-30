@@ -22,6 +22,7 @@ import { isEventTagHtml } from '../gtm/mappers.js';
 import { plain as plainText, sdkEventKeys } from '../gtm/sdk-action.js';
 import { levenshteinDistance } from '../lib/similarity.js';
 import { validateCustomHTML } from '../security/validator.js';
+import { localDay } from '../store/today.js';
 
 type Version = tagmanager_v2.Schema$ContainerVersion;
 type Tag = tagmanager_v2.Schema$Tag;
@@ -259,7 +260,7 @@ function unusedAndInactive({ version, now = new Date() }: AuditContent): Finding
         severity: 'baja',
         confidence: 'comprobado',
         entity: tagEntity(tag),
-        evidence: `Su programación terminó el ${new Date(Number(tag.scheduleEndMs)).toISOString().slice(0, 10)}.`,
+        evidence: `Su programación terminó el ${localDay(new Date(Number(tag.scheduleEndMs)))}.`,
         impact: 'Ya no se activa.',
         fix: 'Extiende la programación o elimina el tag.',
       });

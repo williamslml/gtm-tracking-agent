@@ -24,6 +24,7 @@ import { dataPath } from '../lib/data-dir.js';
 import { AppError } from '../lib/errors.js';
 import { readNoteIfExists, withFileTurn, writeTextAtomic } from './atomic-file.js';
 import { readState, updateState } from './state.js';
+import { localDay } from './today.js';
 
 export const NOTES_FOLDER_NAME = 'workspace-gtm-tracking';
 export const PREVIOUS_NOTES_FOLDER_NAME = 'GTM Tracking Agent';
@@ -318,11 +319,9 @@ export function reportsFolder(client: string): string {
 
 export const readNote = (file: string): string | null => readNoteIfExists(file);
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 /** Deja al día la fecha de «Última verificación» si la nota la tiene. */
 function stamp(text: string): string {
-  return text.replace(/(\| Última verificación \|\r?\n\|-+\|\r?\n\| )[^|\n]*( \|)/, `$1${today()}$2`);
+  return text.replace(/(\| Última verificación \|\r?\n\|-+\|\r?\n\| )[^|\n]*( \|)/, `$1${localDay()}$2`);
 }
 
 /** Relee la nota dentro del turno, aplica el cambio y la guarda solo si cambió. */
@@ -341,4 +340,4 @@ export function updateNote(
 }
 
 export const noteHeader = (title: string, intro: string) =>
-  `# ${title}\n\n| Última verificación |\n|---|\n| ${today()} |\n\n${intro}\n`;
+  `# ${title}\n\n| Última verificación |\n|---|\n| ${localDay()} |\n\n${intro}\n`;

@@ -4,6 +4,7 @@ import { cleanForReport } from '../lib/redact.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
 import { inertLine, inertText, renderTable } from '../store/markdown.js';
 import { reportPath } from '../store/reports.js';
+import { localDay } from '../store/today.js';
 import type { Finding } from './rules.js';
 import type { AuditReport } from './service.js';
 
@@ -26,7 +27,7 @@ export function renderAudit(report: AuditReport): string {
     report.scope === 'all' ? 'Alcance: todo el contenedor.' : 'Alcance: solo los eventos elegidos en monitoring.md.';
   return [
     `# Auditoría de ${report.propertyAlias}\n`,
-    `${report.containerPublicId ?? 'Contenedor'}, ${version}. Revisado el ${report.auditedAt.slice(0, 10)}. ${scope}\n`,
+    `${report.containerPublicId ?? 'Contenedor'}, ${version}. Revisado el ${localDay(report.auditedAt)}. ${scope}\n`,
     section(
       'Publicado',
       report.published?.findings ?? [],

@@ -7,6 +7,7 @@ import { onPublished, onQaApproved } from '../src/requirements/hooks.js';
 import { imageStem } from '../src/requirements/note.js';
 import { saveEvidencePath } from './helpers/evidence.js';
 import { clientPath, findConflictCopies } from '../src/store/notes.js';
+import { localDay } from '../src/store/today.js';
 import { updateState, type PendingItem } from '../src/store/state.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
 import { addEvent, ALIAS, fingerprintOf } from './helpers/release.js';
@@ -19,7 +20,7 @@ beforeEach(async () => {
   container = await registerTestProperty(ALIAS, { client: 'Cliente' });
 });
 
-const today = new Date().toISOString().slice(0, 10);
+const today = localDay();
 const open = (description = 'medir botón de contacto', extra: Record<string, unknown> = {}) =>
   gtm_open_requirement({ client: 'Cliente', description, ...extra });
 const note = (id: string) => readFileSync(clientPath('Cliente', 'work', id, `${id}.md`), 'utf8');
@@ -45,7 +46,7 @@ async function approved(requirementId: string, name: string, status: 'passed' | 
         platform: 'ga4',
         route: '/contacto',
         viewport: 'desktop',
-        at: `${today}T10:00:00.000Z`,
+        at: new Date().toISOString(),
         response: 'none',
         status,
         fingerprint: fingerprintOf(container, event.tagId),

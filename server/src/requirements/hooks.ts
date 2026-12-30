@@ -25,6 +25,7 @@ import { childLogger } from '../lib/logger.js';
 import { cleanForReport } from '../lib/redact.js';
 import { inertText } from '../store/markdown.js';
 import { updateNote } from '../store/notes.js';
+import { localDay } from '../store/today.js';
 import { readState, type PendingItem } from '../store/state.js';
 import {
   eventHeadings,
@@ -168,6 +169,7 @@ function draftsOf(propertyAlias: string, content: ContainerContent, items: reado
       images.size > 0 &&
       (found.some(({ item }) => item.qaSpec?.interactions.some((step) => step.type === 'fill')) ||
         [...parameters.keys()].some(isPersonalName));
+    const testedAt = passed.at(-1)?.at ?? found[0]!.item.reviewedAt;
     return {
       section: {
         propertyAlias,
@@ -180,7 +182,7 @@ function draftsOf(propertyAlias: string, content: ContainerContent, items: reado
         ).map(cleanForReport),
         endpoint: unique(rules.map(endpointOf)),
         platform: unique(found.map(({ event }) => event.platform)),
-        date: (passed.at(-1)?.at ?? found[0]!.item.reviewedAt ?? '').slice(0, 10),
+        date: testedAt ? localDay(testedAt) : '',
         // Aprobado sin captura posible: la persona respondió por una prueba bloqueada.
         status: found.some(({ item }) => item.manualApprovedAt) ? 'Aprobado sin probar' : 'Probado',
         changes: [],

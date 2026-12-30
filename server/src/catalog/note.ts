@@ -8,6 +8,7 @@ import { stripAgentPrefix } from '../gtm/attribution.js';
 import { extractSdkEventName, extractTagEventName } from '../gtm/tagging-style.js';
 import { cleanForReport } from '../lib/redact.js';
 import { inertText, type MarkdownTable } from '../store/markdown.js';
+import { localDay } from '../store/today.js';
 import { readState, type PendingItem } from '../store/state.js';
 import { testedFingerprint, type ContainerContent } from './config-fingerprint.js';
 import type { CatalogRow } from './query.js';
@@ -165,7 +166,7 @@ export function lineOf(row: CatalogRow, meaning: string, linkBase = ''): Line {
     data,
     values: valuesOf(row, data, items),
     status: row.status,
-    since: row.stateSince?.slice(0, 10) ?? '',
+    since: row.stateSince ? localDay(row.stateSince) : '',
     health: row.healthText ? row.health : null,
     versions: row.containerVersionId ? [row.containerVersionId] : [],
     requirement: requirement ? requirementLink(requirement, linkBase) : '',

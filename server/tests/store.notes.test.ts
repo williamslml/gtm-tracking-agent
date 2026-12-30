@@ -1,6 +1,6 @@
 /** Notas `.md`: se conserva lo que escribió la persona y nunca se sale de la carpeta. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getProperty, registerProperty } from '../src/gtm/client.js';
 import { dataPath } from '../src/lib/data-dir.js';
@@ -36,6 +36,7 @@ import {
 } from '../src/store/properties.js';
 import { reportPath } from '../src/store/reports.js';
 import { readState, updateState } from '../src/store/state.js';
+import { localDay } from '../src/store/today.js';
 
 const register = (alias = 'sitio', client = 'Cliente', containerId = '20') =>
   registerProperty({ alias, client, accountId: '10', containerId, containerPublicId: 'GTM-AAA' });
@@ -262,6 +263,23 @@ describe('nombres peligrosos', () => {
 
   it.each(['a,b', 'a|b', 'a\n## b', '# a', 'a·b', '', 'x'.repeat(61)])('no acepta %j como propiedad', (alias) => {
     expect(() => assertAlias(alias)).toThrow(/no sirve/);
+  });
+
+  it('el nombre de un informe quita las tildes sin partir la palabra', async () => {
+    await register();
+    expect(basename(reportPath('audit', 'Cliente', 'Peñón Perú'))).toBe(`audit_penon-peru_${localDay()}.md`);
+  });
+
+  it('el día es el del equipo, no el de Londres', () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/Lima';
+    try {
+      expect(localDay('2026-09-16T02:00:00.000Z')).toBe('2026-09-15');
+      expect(localDay('2026-09-16T12:00:00.000Z')).toBe('2026-09-16');
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 
   it('un informe queda dentro del cliente, y no reemplaza al del mismo día', async () => {
