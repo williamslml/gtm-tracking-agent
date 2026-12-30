@@ -356,4 +356,34 @@ describe('SDK - detección', () => {
       await site.close();
     }
   });
+
+  it('element-visible no guarda los elementos quitados y observa cada uno una sola vez', async () => {
+    const site = await open({
+      pages: { '*': '<div id="lista"></div>' },
+      before: () => {
+        const observe = IntersectionObserver.prototype.observe;
+        Object.assign(window, { observados: new Set() });
+        IntersectionObserver.prototype.observe = function (target) {
+          (window as any).observados.add(target);
+          return observe.call(this, target);
+        };
+      },
+      events: [{ id: 'v', name: 'visible', eventType: 'custom', trigger: 'element-visible', selector: '.fila' }],
+    });
+    const state = await site.page.evaluate(async () => {
+      const list = document.querySelector('#lista')!;
+      for (let i = 0; i < 3; i++) {
+        list.insertAdjacentHTML('beforeend', '<p class="fila">fila</p>');
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      const config = (window as any).tracker._events.v;
+      const kept = Object.values(config).filter(
+        (value) => Array.isArray(value) && value.some((x) => x instanceof Node)
+      );
+      return { observed: (window as any).observados.size, kept: kept.length };
+    });
+    expect(state).toEqual({ observed: 3, kept: 0 });
+    expect(await site.names()).toEqual(['visible']);
+    await site.close();
+  });
 });

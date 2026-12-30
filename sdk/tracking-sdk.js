@@ -1619,8 +1619,6 @@
           },
           { threshold: VISIBILITY_THRESHOLD }
         );
-        config._observedElements = [];
-
         this._observeVisibilityTargets(config);
       },
 
@@ -2074,8 +2072,6 @@
           },
           { threshold: VISIBILITY_THRESHOLD }
         );
-        config._observedElements = [];
-
         this._observeVisibilityTargets(config);
       },
 
@@ -2095,8 +2091,7 @@
           return;
         }
         for (var i = 0; i < elements.length; i++) {
-          if (includes(config._observedElements, elements[i])) continue;
-          config._observedElements.push(elements[i]);
+          // `observe` ignora un elemento que ya vigila: no hace falta llevar la lista aparte.
           config._visibilityObserver.observe(elements[i]);
         }
       },
