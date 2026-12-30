@@ -139,4 +139,4 @@ Ninguna pregunta de una skill queda fuera de estas tablas. «No se pregunta» in
 | Dato | Para qué | Dónde buscarlo, en orden | Cuándo preguntarlo | Cómo preguntarlo | Dónde se guarda | Si no llega |
 |---|---|---|---|---|---|---|
 | Propiedad | Auditar la correcta | El pedido, las propiedades | Si hay varias y no se deduce | Por nombre y dominio | No hace falta guardarlo | No se audita |
-| Alcance, visitar el sitio o guardar el informe | Ajustar la revisión | El pedido | No se pregunta: todo, con visita y sin informe | No se pregunta | No hace falta guardarlo | Valores por defecto |
+| Alcance, visitar el sitio o guardar el informe | Ajustar la revisión | El pedido | No se pregunta: todo, con visita y con el informe del sitio | No se pregunta | No hace falta guardarlo | Valores por defecto |

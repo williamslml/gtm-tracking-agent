@@ -1,3 +1,4 @@
+import { saveSiteAudit, SITE_AUDIT_STATUSES } from '../../audit/site-report.js';
 import { z } from 'zod';
 import { exportAudit } from '../../audit/export.js';
 import { auditProperty } from '../../audit/service.js';
@@ -68,6 +69,34 @@ export function registerMonitoringTools(tool: Registrar): void {
         file: saveReport ? await exportAudit(report) : null,
       };
     },
+  });
+
+  tool('gtm_save_site_audit', {
+    title: 'Guardar la auditoría del sitio',
+    description:
+      'Guarda el informe de la auditoría del sitio en .md en los informes del cliente: resumen, cobertura, una fila por ruta y evento y un solo paso siguiente. No cambia GTM ni el catálogo.',
+    input: {
+      propertyAlias: aliasParam,
+      summary: z.string().trim().min(1).max(2000),
+      coverage: z.array(z.string().trim().min(1).max(300)).min(1).max(60),
+      rows: z
+        .array(
+          z.object({
+            route: z.string().trim().min(1).max(300),
+            action: z.string().trim().min(1).max(200),
+            when: z.string().trim().max(300),
+            platform: z.string().trim().max(100),
+            parameters: z.string().trim().max(500),
+            status: z.enum(SITE_AUDIT_STATUSES),
+            severity: z.enum(['alta', 'media', 'baja']).optional(),
+            fix: z.string().trim().max(500).optional(),
+          })
+        )
+        .max(500),
+      nextStep: z.string().trim().min(1).max(500),
+    },
+    access: 'local',
+    run: (input) => saveSiteAudit(input),
   });
 
   tool('gtm_link_ga4', {

@@ -292,6 +292,7 @@ Una propiedad sin eventos propios recibe lo común con `inherited`. `previousRul
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
 | `gtm_audit_container(propertyAlias, scope, checkSite?, saveReport?, offset?, limit?)` | L | Audita lo publicado y los cambios del workspace. `scope`: `monitored` (los eventos elegidos en `monitoring.md`) o `all` (todo el contenedor). Con `saveReport` guarda el informe. |
+| `gtm_save_site_audit(propertyAlias, summary, coverage, rows, nextStep)` | P | Guarda la auditoría del sitio en `reports/audit_<propiedad>_<fecha>.md`. No toca `catalog.md`. |
 | `gtm_link_ga4(propertyAlias, ga4PropertyId, measurementId?, additional?)` | P | Vincula la propiedad de GA4 y su zona horaria. Avisa si el contenedor publicado envía a otro ID de medición. Con `additional` suma otra GA4 que solo usa el análisis del cliente. Rechaza una GA4 que ya usa otro cliente y admite hasta 5 además de la principal. |
 | `gtm_unlink_ga4(propertyAlias, ga4PropertyId?)` | P | Sin `ga4PropertyId` quita todos los vínculos; con uno, solo ese. |
 | `gtm_set_monitored_events(propertyAlias, add?, remove?)` | P | Agrega o quita eventos de `monitoring.md`. Sin cambios, muestra la lista. |
@@ -301,19 +302,3 @@ Una propiedad sin eventos propios recibe lo común con `inherited`. `previousRul
 Sin eventos elegidos, `gtm_monitor_events` no revisa nada y pide elegirlos: nunca recorre todo el catálogo. Para revisarlo entero está la auditoría con `all`. Con `monitored`, la auditoría muestra los hallazgos de esos eventos: sus tags, triggers, variables y tags base, y lo que afecta a todo el contenedor.
 
 `days` admite 7 (por defecto), 14 o 28. GA4 se consulta en el momento: no se guarda nada.
-
-## En construcción
-
-Firmas fijadas para el trabajo en curso. Pasan a las tablas de arriba al registrarse. Cada área exporta la función y solo el coordinador la registra en `mcp/register`.
-
-```text
-gtm_save_site_audit(propertyAlias, summary, coverage, rows, nextStep)                   P
-  server/src/audit/site-report.ts
-  rows: { route, action, when, platform, parameters, status, severity, fix } con status
-  'ok' | 'failing' | 'duplicated' | 'missing' | 'gone' | 'not_reviewed'.
-  Guarda reports/audit_<propiedad>_<fecha>.md. No toca catalog.md.
-```
-
-Estados (`catalog/states.ts`): `gtm_query_catalog` y `gtm_export_catalog` filtran por `status` `active`, `paused`, `deleted` o `pending`; la salud es `ok`, `degraded`, `failed` o `no_data`. La evidencia de una prueba es `qa/evidence-types.ts`.
-
-Reparto entre áreas: `browser/response-simulator.ts` exporta `applyResponseSimulation(page, rules)` (tipo `browser/simulation-types.ts`) y el QA lo llama. El catálogo y los requerimientos exportan `onQaApproved(itemIds)` y `onPublished(propertyAlias)`; el coordinador los conecta. `PendingItem` suma `requirementId`, `parameterValues` y `evidence`.
