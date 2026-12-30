@@ -59,9 +59,16 @@ export function setAsideUnreadableRecord(): Promise<void> {
       await readRecord();
     } catch (error) {
       if (!(error instanceof AppError && error.code === 'CREDENTIALS_UNREADABLE')) throw error;
+      // Si la clave todavía sirve, el dañado era solo el archivo. Si Windows no contesta, no se aparta nada.
+      const isKeyBroken = await encrypt('').then(
+        () => false,
+        (failure: unknown) => {
+          if (failure instanceof AppError && failure.code === 'CREDENTIALS_UNREADABLE') return true;
+          throw failure;
+        }
+      );
       renameSync(file(), `${file()}.unreadable-${Date.now()}`);
-      // Si la clave todavía sirve, el dañado era solo el archivo.
-      await encrypt('').catch(setAsideKey);
+      if (isKeyBroken) await setAsideKey();
     }
   });
 }

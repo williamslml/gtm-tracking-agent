@@ -1,6 +1,9 @@
 /** Cifrado de las credenciales de Stape con una clave propia del equipo. */
 import { readFile, readdir } from 'node:fs/promises';
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmdirSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { decrypt, encrypt, setAsideKey, setKeyProtectorForTests } from '../src/lib/crypto.js';
 import { dataDir, dataPath } from '../src/lib/data-dir.js';
 
@@ -69,6 +72,42 @@ describe('clave del equipo', () => {
     expect(await decrypt(await encrypt('tres'))).toBe('tres');
     await expect(decrypt(payload)).rejects.toMatchObject({ code: 'CREDENTIALS_UNREADABLE' });
     expect((await readdir(dataDir())).filter((name) => name.startsWith('credentials.key.unreadable-'))).toHaveLength(1);
+  });
+
+  it('si otra sesión apartó la clave y creó otra, se usa la nueva', async () => {
+    await encrypt('uno');
+    vi.resetModules();
+    const other = await import('../src/lib/crypto.js');
+    other.setKeyProtectorForTests(plain);
+    await other.setAsideKey();
+    const fromOther = await other.encrypt('dos');
+
+    expect(await decrypt(fromOther)).toBe('dos');
+    expect(await other.decrypt(await encrypt('tres'))).toBe('tres');
+  });
+
+  it('la clave se abre una sola vez mientras el archivo no cambie', async () => {
+    const payload = await encrypt('uno');
+    const unprotect = vi.fn(plain.unprotect);
+    setKeyProtectorForTests({ ...plain, unprotect });
+    await Promise.all([decrypt(payload), decrypt(payload), encrypt('dos')]);
+    await decrypt(payload);
+    expect(unprotect).toHaveBeenCalledTimes(1);
+  });
+
+  it('funciona con la carpeta de datos detrás de un enlace', async () => {
+    const real = mkdtempSync(join(tmpdir(), 'datos-reales-'));
+    const link = `${real}-enlace`;
+    symlinkSync(real, link, 'junction');
+    vi.stubEnv('GTM_AGENT_DATA_DIR', join(link, 'nueva'));
+    try {
+      expect(await decrypt(await encrypt('uno'))).toBe('uno');
+      expect((await readdir(join(real, 'nueva'))).sort()).toEqual(expect.arrayContaining(['credentials.key']));
+    } finally {
+      vi.unstubAllEnvs();
+      rmdirSync(link);
+      rmSync(real, { recursive: true });
+    }
   });
 
   it('apartar una clave que no existe no falla', async () => {

@@ -3,7 +3,7 @@
  * Se usa el PowerShell que trae Windows, sin módulos nativos. El secreto viaja
  * por stdin y stdout del proceso, nunca en la línea de comandos.
  */
-import { execFile } from 'node:child_process';
+import { execFile, type ExecFileException } from 'node:child_process';
 import { join } from 'node:path';
 import { AppError } from './errors.js';
 
@@ -14,7 +14,10 @@ export interface KeyProtector {
 
 const TIMEOUT_MS = 20_000;
 
-function run(method: 'Protect' | 'Unprotect', input: Buffer): Promise<Buffer> {
+/** Windows no llegó a contestar: no dice nada de lo guardado, que sigue sirviendo. */
+const didNotRun = (error: ExecFileException) => error.killed === true || typeof error.code === 'string';
+
+async function run(method: 'Protect' | 'Unprotect', input: Buffer): Promise<Buffer> {
   if (process.platform !== 'win32') {
     throw new AppError(
       'CONFIG_ERROR',
@@ -43,7 +46,15 @@ function run(method: 'Protect' | 'Unprotect', input: Buffer): Promise<Buffer> {
       (error, stdout) => {
         const result = Buffer.from(stdout.trim(), 'base64');
         // El detalle de PowerShell no se propaga: no ayuda a la persona.
-        if (error || result.length === 0) {
+        if (error && didNotRun(error)) {
+          reject(
+            new AppError(
+              'CONFIG_ERROR',
+              'Windows no respondió al abrir tus credenciales. Siguen guardadas: inténtalo nuevamente en un momento.',
+              { retryable: true }
+            )
+          );
+        } else if (error || result.length === 0) {
           reject(
             new AppError(
               'CREDENTIALS_UNREADABLE',
