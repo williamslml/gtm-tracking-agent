@@ -1051,4 +1051,32 @@ describe('SDK - detección', () => {
     expect(await site.names()).toEqual(['mouseover', 'focusin', 'focusout', 'mouseover']);
     await site.close();
   });
+
+  it('visible-time cuenta todas las tarjetas de una lista larga y sigue tras muchas vistas', async () => {
+    const parameters = [param('t', 'innerText')];
+    const site = await open({
+      pages: { '*': '<div id="r"></div>' },
+      events: [
+        {
+          id: 'v',
+          name: 'v',
+          eventType: 'custom',
+          trigger: 'visible-time',
+          selector: '.card',
+          visibleConfig: { ms: 250 },
+          parameters,
+        },
+      ],
+    });
+    const last = async (view: number) => {
+      await site.page.evaluate((n) => {
+        const cards = Array.from({ length: 90 }, (_, i) => `<div class="card" style="height:5px">v${n}c${i}</div>`);
+        document.querySelector('#r')!.innerHTML = cards.join('');
+      }, view);
+      await expect.poll(async () => (await site.events(0)).at(-1)?.t).toBe(`v${view}c89`);
+    };
+    for (const view of [1, 2, 3, 4]) await last(view);
+    expect(await site.names()).toHaveLength(360);
+    await site.close();
+  });
 });

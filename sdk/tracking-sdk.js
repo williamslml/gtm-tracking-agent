@@ -779,6 +779,7 @@
   var FLOW_MAX_RUNS = 10; // Recorridos abiertos por flujo
   var FLOW_EXPIRES_MS = 3600000; // Cuánto vale un recorrido si el flujo no lo dice
   var FLOW_SWEEP_MS = 30000; // Cada cuánto se revisan los recorridos vencidos
+  var WATCHED_MAX = 200; // Elementos de los que se recuerda algo, por evento
   var MEMORY_MAX = 50; // Datos recordados por alcance
   var VALUE_MAX = 500; // Largo máximo de un dato recordado
   var TRACE_MAX = 100; // Decisiones que se guardan para explicar qué pasó
@@ -1359,13 +1360,9 @@
                 var owner = matching(mutation.target.nodeType === 1 ? mutation.target : mutation.target.parentElement);
                 if (!owner) continue;
                 var text = owner.textContent || '';
-                var known = -1;
-                for (var k = 0; k < lastText.length; k++) {
-                  if (lastText[k].el === owner) known = k;
-                }
-                if (known >= 0 && lastText[known].text === text) continue;
-                if (known >= 0) lastText[known].text = text;
-                else if (lastText.length < 50) lastText.push({ el: owner, text: text });
+                var entry = entryFor(lastText, owner, null);
+                if (entry.value === text) continue;
+                entry.value = text;
                 self._handleEvent(config, {}, owner);
               }
             }
@@ -1380,8 +1377,8 @@
         if (kind === 'text-change') {
           // El texto de partida: volver a escribir el mismo no es un cambio.
           var present = document.querySelectorAll(config.selector);
-          for (var p = 0; p < present.length && p < 50; p++)
-            lastText.push({ el: present[p], text: present[p].textContent || '' });
+          for (var p = 0; p < present.length && p < WATCHED_MAX; p++)
+            entryFor(lastText, present[p], present[p].textContent || '');
         }
         start();
       },
@@ -1418,17 +1415,9 @@
           } catch (err) {
             return;
           }
-          for (var i = 0; i < elements.length && i < 20; i++) {
+          for (var i = 0; i < elements.length && i < WATCHED_MAX; i++) {
             var el = elements[i];
-            var entry = null;
-            for (var j = 0; j < seen.length; j++) {
-              if (seen[j].el === el) entry = seen[j];
-            }
-            if (!entry) {
-              if (seen.length >= 50) continue;
-              entry = { el: el, ms: 0, done: false };
-              seen.push(entry);
-            }
+            var entry = entryFor(seen, el, 0);
             if (entry.done) continue;
             var rect = el.getBoundingClientRect();
             var inView =
@@ -1438,8 +1427,8 @@
               rect.top < global.innerHeight &&
               rect.right > 0 &&
               rect.left < global.innerWidth;
-            entry.ms = inView ? entry.ms + STEP : 0;
-            if (entry.ms < needed) continue;
+            entry.value = inView ? entry.value + STEP : 0;
+            if (entry.value < needed) continue;
             entry.done = true;
             self._handleEvent(config, {}, el);
           }
@@ -3647,6 +3636,16 @@
       else separate.unshift(i);
     }
     for (var j = 0; j < separate.length; j++) register(steps[separate[j]], separate[j]);
+  }
+
+  /** Lo que se recuerda de un elemento. Con la lista llena se olvidan los que el sitio ya quitó. */
+  function entryFor(list, el, value) {
+    for (var i = 0; i < list.length; i++) if (list[i].el === el) return list[i];
+    if (list.length >= WATCHED_MAX)
+      for (var j = list.length - 1; j >= 0; j--) if (!document.documentElement.contains(list[j].el)) list.splice(j, 1);
+    var entry = { el: el, value: value };
+    if (list.length < WATCHED_MAX) list.push(entry);
+    return entry;
   }
 
   function visibilityKey(config) {
