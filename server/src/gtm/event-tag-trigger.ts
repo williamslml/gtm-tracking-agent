@@ -33,6 +33,9 @@ const isTriggerType = (type: string | null | undefined, expected: string): boole
 /** «Consent Initialization» e «Initialization» integrados: GTM no los incluye al listar los triggers. */
 const BUILT_IN_BEFORE_SDK = ['2147479572', '2147479573'];
 
+/** «All Pages», que GTM tampoco incluye al listar: es un Page View sin condiciones y sirve tal cual. */
+const BUILT_IN_ALL_PAGES = '2147479553';
+
 /**
  * Si el trigger dispara antes de que exista `window.tracker`: un tag de evento ahí tiraría
  * `TypeError: ... reading 'registerEvent'`.
@@ -86,7 +89,7 @@ export async function resolveEventTagFiringTrigger(
   // inventado) no se conserva: un firingTriggerId inexistente es un tag que
   // nunca dispara, y el error de GTM al crear el tag sería mucho menos claro
   // que reemplazarlo acá.
-  const validIds = requested.filter((id) => byId.has(id));
+  const validIds = requested.filter((id) => id === BUILT_IN_ALL_PAGES || byId.has(id));
 
   if (validIds.length > 0) {
     const replacedTriggerIds = requested.filter((id) => !validIds.includes(id));
@@ -108,7 +111,10 @@ export async function resolveEventTagFiringTrigger(
       type: 'PAGEVIEW',
     });
     if (!created.triggerId) {
-      throw new AppError('GTM_API_ERROR', 'GTM no devolvió triggerId al crear el trigger "Page View - All Pages"');
+      throw new AppError(
+        'GTM_API_ERROR',
+        'Google Tag Manager no confirmó el trigger de vista de página. Repite el pedido.'
+      );
     }
     pageViewTriggerId = created.triggerId;
     createdTriggerId = created.triggerId;

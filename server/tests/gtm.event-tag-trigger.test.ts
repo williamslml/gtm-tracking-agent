@@ -1,4 +1,5 @@
 /** Trigger de un tag de evento: nunca Initialization, que puede adelantarse al SDK. Sin trigger, Page View. */
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../src/gtm/attribution.js', () => ({
@@ -54,6 +55,12 @@ describe('isEventTagHtml', () => {
   it('no confunde el tag del SDK con un tag de evento (contiene window.tracker por el buzón)', () => {
     expect(SDK_INSTALL_HTML).toContain('window.tracker');
     expect(isEventTagHtml(SDK_INSTALL_HTML)).toBe(false);
+    // Instalado a mano con la guía del SDK: sin la marca del plugin.
+    const guide = readFileSync(new URL('../../sdk/README.md', import.meta.url), 'utf8').match(
+      /<script>[\s\S]*?<\/script>/
+    )![0];
+    expect(guide).toContain('window.tracker');
+    expect(isEventTagHtml(guide)).toBe(false);
   });
 });
 
@@ -154,7 +161,14 @@ describe('resolveEventTagFiringTrigger', () => {
     const client = fakeClient({ createTrigger: vi.fn().mockResolvedValue({ name: EVENT_TAG_TRIGGER_NAME }) });
     await expect(
       resolveEventTagFiringTrigger(client, property, 'demo', 'ws1', EVENT_HTML, ['trg-init'])
-    ).rejects.toThrow(/Page View - All Pages/);
+    ).rejects.toThrow(/no confirmó el trigger/);
+  });
+
+  it('respeta el «All Pages» integrado, que GTM no lista', async () => {
+    const client = fakeClient();
+    const result = await resolveEventTagFiringTrigger(client, property, 'demo', 'ws1', EVENT_HTML, ['2147479553']);
+    expect(result).toEqual({ firingTriggerIds: ['2147479553'] });
+    expect(client.createTrigger).not.toHaveBeenCalled();
   });
 
   it('trata un id de trigger irresoluble como "no hay trigger válido" (crea el Page View)', async () => {
