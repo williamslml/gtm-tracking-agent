@@ -1106,4 +1106,30 @@ describe('SDK - detección', () => {
     expect(await site.names()).toEqual(['atributo', 'texto']);
     await site.close();
   });
+
+  it('httpRequestPayload lee también lo enviado con un Request, y el sitio lo envía completo', async () => {
+    const site = await open({
+      api: { '/api/pedido': { body: '{"ok":true}' } },
+      events: [
+        {
+          id: 'r',
+          name: 'pedido',
+          eventType: 'custom',
+          trigger: 'http-request',
+          xhrConfig: { endpoint: '/api/pedido', method: 'POST' },
+          parameters: [
+            param('plan', 'httpRequestPayload', { value: 'plan' }),
+            param('ok', 'httpResponseData', { value: 'ok' }),
+          ],
+        },
+      ],
+    });
+    const request = site.page.waitForRequest('**/api/pedido');
+    await site.page.evaluate(() =>
+      fetch(new Request('/api/pedido', { method: 'POST', body: '{"plan":"pro"}' })).then(String)
+    );
+    expect((await request).postData()).toBe('{"plan":"pro"}');
+    expect(await site.events()).toEqual([{ name: 'pedido', plan: 'pro', ok: 'true' }]);
+    await site.close();
+  });
 });

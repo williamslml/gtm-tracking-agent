@@ -1064,6 +1064,7 @@
       _events: {},
       _observer: null,
       _networkIntercepted: false,
+      _readsPayload: false,
       _debug: global.__trackerDebug || false,
       _multiTriggerState: {},
       _lastPostMessageData: null,
@@ -1211,6 +1212,7 @@
           text = null;
         }
         if (text === null || USES_NETWORK.test(text)) this._setupNetworkInterception();
+        if (text === null || text.indexOf('"httpRequestPayload"') !== -1) this._readsPayload = true;
       },
 
       /**
@@ -2335,6 +2337,19 @@
             var url = isRequest ? input.url : String(input);
             var method = String((init && init.method) || (isRequest && input.method) || 'GET');
             var requestPayload = init && init.body;
+            // El cuerpo de un Request solo se puede copiar antes de enviarlo. Está listo antes que la respuesta.
+            try {
+              if (self._readsPayload && isRequest && !requestPayload && !/^(GET|HEAD)$/i.test(method))
+                input
+                  .clone()
+                  .text()
+                  .then(
+                    function (text) {
+                      requestPayload = text;
+                    },
+                    function () {}
+                  );
+            } catch (e) {}
 
             var promise = originalFetch.apply(this, args);
             promise.then(
