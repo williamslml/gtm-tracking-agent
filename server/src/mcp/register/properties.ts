@@ -13,6 +13,7 @@ import {
 } from '../../gtm/container-roles.js';
 import {
   assertCanRegister,
+  assertNotedContainer,
   confirmWrites,
   forgetProperty,
   getProperty,
@@ -297,6 +298,7 @@ export function registerPropertyTools(tool: Registrar): void {
       const toConfirm = properties.filter(
         (property, index) => containers[index]!.roles.length > 0 && !isWriteConfirmed(property, by)
       );
+      for (const property of toConfirm) await assertNotedContainer(property);
       // El host que se confirma pasa a abrirse sin preguntar: va en su propia línea, que no se recorta. Puede
       // salir de una nota editada a mano aunque no se pida cambiar el alcance.
       const newHosts = await Promise.all(

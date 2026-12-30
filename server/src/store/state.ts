@@ -123,7 +123,14 @@ export interface PropertyState {
   /** Última versión opcional del SDK de la que ya se avisó. */
   sdkNotice: string | null;
   /** La persona confirmó cuenta y contenedor. Vale solo para esos mismos datos. */
-  writeConfirmed: { accountId: string; containerId: string; email: string; at: string } | null;
+  writeConfirmed: {
+    accountId: string;
+    containerId: string;
+    /** El que se mostró. Falta en lo confirmado antes de que se anotara. */
+    publicId?: string | null;
+    email: string;
+    at: string;
+  } | null;
   /** Huella de los roles confirmados: si alguien edita la nota, hay que confirmarlos otra vez. */
   rolesConfirmed: { fingerprint: string; by: string; at: string } | null;
   preparedVersions: Array<{ containerVersionId: string; name: string; preparedAt: string }>;

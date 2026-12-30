@@ -1,5 +1,6 @@
 /** Un solo diálogo para una lista: borrar, confirmar roles, cambiar un destino y la primera escritura. */
 import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
@@ -16,7 +17,8 @@ const { connections } = await import('../src/stape/connection.js');
 const { addEvent, fingerprintOf } = await import('./helpers/release.js');
 const { getPlatformConsents } = await import('../src/gtm/platform-consents.js');
 const { getPendingItem, updatePendingItemQaResult } = await import('../src/gtm/pending-items.js');
-const { recordAgentEntity } = await import('../src/gtm/attribution.js');
+const { isManagedEntity, recordAgentEntity } = await import('../src/gtm/attribution.js');
+const { clientPath } = await import('../src/store/notes.js');
 const { AppError } = await import('../src/lib/errors.js');
 const { getContainerRole } = await import('../src/gtm/container-roles.js');
 const { deleteElements } = await import('../src/mcp/tools/gtm-delete.tools.js');
@@ -158,6 +160,48 @@ describe('los roles y la primera escritura', () => {
     await confirm(call, []);
     expect(questions[0]).not.toMatch(/podrá modificar/);
     expect(await isConfirmed()).toBe(false);
+  });
+
+  const editNote = async (change: (text: string) => string) => {
+    const file = clientPath((await getProperty('sitio')).client, 'containers.md');
+    writeFileSync(file, change(readFileSync(file, 'utf8')));
+  };
+
+  it.each([
+    ['antes de confirmar', false],
+    ['después de confirmar', true],
+  ])('si la nota nombra otro contenedor %s, no pregunta ni escribe', async (_when, isLate) => {
+    const container = await registerTestProperty('sitio');
+    const { call, questions } = await connect();
+    if (isLate) await write(call);
+    const asked = questions.length;
+    await editNote((text) => text.replace(container.publicId, 'GTM-OTRO99'));
+    for (const result of [await write(call), await confirm(call)]) {
+      expect(result.error).toBe(true);
+      expect(result.text).toContain(container.publicId);
+    }
+    expect(questions).toHaveLength(asked);
+  });
+
+  it('si la nota pasa a otro contenedor, lo del anterior no se toma por propio', async () => {
+    const container = await registerTestProperty('sitio');
+    const { call, questions } = await connect();
+    await confirm(call);
+    await write(call);
+    await recordAgentEntity('sitio', 'tag', '7');
+    const other = fakeGtm.addContainer({ accountId: container.accountId, publicId: 'GTM-OTRO99' });
+    await editNote((text) =>
+      text
+        .replace(container.publicId, other.publicId)
+        .replace(`| ID interno | ${container.containerId} |`, `| ID interno | ${other.containerId} |`)
+    );
+    const asked = questions.length;
+    expect((await confirm(call)).error).toBe(false);
+    expect(questions).toHaveLength(asked + 1);
+    expect(questions.at(-1)).toContain(other.publicId);
+    expect((await getContainerRole('sitio')).confirmed).toBe(true);
+    expect(isManagedEntity('sitio', 'tag', '7')).toBe(false);
+    expect((await getProperty('sitio')).activeWorkspaceId).toBeNull();
   });
 
   it('cancelar no guarda el rol ni confirma la escritura', async () => {

@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import es from 'zod/v4/locales/es.js';
-import { confirmWrites, getProperty, isWriteConfirmed } from '../gtm/client.js';
+import { assertNotedContainer, confirmWrites, getProperty, isWriteConfirmed } from '../gtm/client.js';
 import { resolveWorkspaceId } from '../gtm/workspace-resolution.js';
 import { containerLabel, dialogText } from '../lib/dialog.js';
 import { sessions } from '../browser/sessions.js';
@@ -170,6 +170,7 @@ export function createRegistrar(server: McpServer) {
             await askInTurn(server, key, signal, async () => {
               const pending = missing();
               if (pending.length === 0) return;
+              for (const property of pending) await assertNotedContainer(property);
               const isOne = pending.length === 1;
               const blocks = pending.map(
                 (property) =>

@@ -5,7 +5,14 @@
 import { AppError } from '../lib/errors.js';
 import { assertRetaggable, retagClientNotes } from './client-notes.js';
 import { rememberAccount } from '../store/client-accounts.js';
-import { propertyState, readState, updateState, updatePropertyState, type SdkCheck } from '../store/state.js';
+import {
+  propertyState,
+  readState,
+  updateState,
+  updatePropertyState,
+  type LocalState,
+  type SdkCheck,
+} from '../store/state.js';
 import {
   assertAlias,
   copyPropertyNote,
@@ -133,12 +140,8 @@ export async function registerProperty(input: {
     description: input.description ?? sameName?.description ?? null,
     disconnected: false,
   });
-  const kept = containerKey(input.containerId);
-  if (readState().managedEntities.some((entity) => entity.propertyAlias === kept)) {
-    updateState((state) => {
-      for (const entity of state.managedEntities) if (entity.propertyAlias === kept) entity.propertyAlias = alias;
-    });
-  }
+  if (readState().managedEntities.some((entity) => entity.propertyAlias === containerKey(input.containerId)))
+    updateState((state) => restoreManaged(state, alias, input.containerId));
   return getProperty(alias);
 }
 
@@ -212,6 +215,21 @@ export async function renameProperty(oldAlias: string, requested: string): Promi
 /** Dueño provisional de lo que creó el plugin en un contenedor que se olvidó. */
 const containerKey = (containerId: string) => `container:${containerId}`;
 
+function restoreManaged(state: LocalState, alias: string, containerId: string): void {
+  for (const entity of state.managedEntities)
+    if (entity.propertyAlias === containerKey(containerId)) entity.propertyAlias = alias;
+}
+
+/** Quita lo que solo vale en ese contenedor. */
+function forgetContainer(state: LocalState, alias: string, containerId: string): void {
+  delete state.properties[alias];
+  state.pendingItems = state.pendingItems.filter((item) => item.propertyAlias !== alias);
+  for (const entity of state.managedEntities)
+    if (entity.propertyAlias === alias) entity.propertyAlias = containerKey(containerId);
+  state.consents = state.consents.filter((item) => item.propertyAlias !== alias);
+  state.rejections = state.rejections.filter((item) => item.propertyAlias !== alias);
+}
+
 /**
  * Olvida la propiedad: quita sus notas y su estado local. El contenedor de GTM queda igual. Lo que creó
  * el plugin se sigue recordando por contenedor: si no, al registrarlo otra vez un tag sin QA pasaría
@@ -222,14 +240,7 @@ export async function forgetProperty(alias: string): Promise<void> {
   // Con una nota que no se puede reescribir, se olvidaría a medias.
   assertRetaggable(note.client);
   updateState((state) => {
-    delete state.properties[alias];
-    const others = <T extends { propertyAlias: string }>(rows: T[]) =>
-      rows.filter((row) => row.propertyAlias !== alias);
-    state.pendingItems = others(state.pendingItems);
-    for (const entity of state.managedEntities)
-      if (entity.propertyAlias === alias) entity.propertyAlias = containerKey(note.containerId);
-    state.consents = others(state.consents);
-    state.rejections = others(state.rejections);
+    forgetContainer(state, alias, note.containerId);
     state.contracts = state.contracts.filter(
       (item) => item.emitterProperty !== alias && item.receiverProperty !== alias
     );
@@ -299,20 +310,32 @@ export function setSdkCheck(alias: string, check: SdkCheck): void {
 /** La confirmación vale para esa cuenta de Google, esa cuenta de GTM y ese contenedor. */
 export function isWriteConfirmed(property: GtmPropertyRecord, email: string): boolean {
   const confirmed = propertyState(property.alias).writeConfirmed;
+  const noted = property.containerPublicId?.trim().toUpperCase();
   return (
     confirmed !== null &&
     confirmed.accountId === property.accountId &&
     confirmed.containerId === property.containerId &&
+    (!confirmed.publicId || !noted || confirmed.publicId.toUpperCase() === noted) &&
     confirmed.email.toLowerCase() === email.toLowerCase()
   );
 }
 
 export function confirmWrites(property: GtmPropertyRecord, email: string): void {
   rememberAccount(property.client, email);
+  const { rolesConfirmed, writeConfirmed: previous } = propertyState(property.alias);
+  if (previous && previous.containerId !== property.containerId) {
+    // La nota pasó a otro contenedor: los IDs de tags y del workspace anterior aquí serían de otra persona.
+    updateState((state) => {
+      forgetContainer(state, property.alias, previous.containerId);
+      restoreManaged(state, property.alias, property.containerId);
+    });
+  }
   updatePropertyState(property.alias, (state) => {
+    state.rolesConfirmed = rolesConfirmed;
     state.writeConfirmed = {
       accountId: property.accountId,
       containerId: property.containerId,
+      publicId: property.containerPublicId?.trim() || null,
       email,
       at: new Date().toISOString(),
     };
