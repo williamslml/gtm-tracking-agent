@@ -33,6 +33,9 @@ const declaresHitFragments = (qaSpec: QASpec) =>
 const declaresDomain = (qaSpec: QASpec) =>
   (qaSpec.networkMatch ?? []).some((fragment) => LOOKS_LIKE_DOMAIN.test(fragment));
 
+/** ¿Es ese dominio o uno de sus subdominios? `mitienda.com` no es `tienda.com`. */
+const isUnder = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
+
 /** GTM y el propio sitio cargan siempre: no demuestran nada de la plataforma. */
 function declaresPlatformDomain(qaSpec: QASpec, platforms: readonly string[] | null): boolean {
   const site = new URL(qaSpec.baseUrl).hostname.replace(/^www\./, '');
@@ -41,8 +44,8 @@ function declaresPlatformDomain(qaSpec: QASpec, platforms: readonly string[] | n
   );
   return (qaSpec.networkMatch ?? []).some((fragment) => {
     const domain = /[a-z0-9-]+(\.[a-z0-9-]+)+/i.exec(fragment)?.[0].toLowerCase();
-    if (!domain || /(^|\.)googletagmanager\.com$/.test(domain) || domain.endsWith(site)) return false;
-    return hosts.length === 0 || hosts.some((host) => host.endsWith(domain) || domain.endsWith(host));
+    if (!domain || /(^|\.)googletagmanager\.com$/.test(domain) || isUnder(domain, site)) return false;
+    return hosts.length === 0 || hosts.some((host) => isUnder(host, domain) || isUnder(domain, host));
   });
 }
 const declaresEvent = (qaSpec: QASpec) =>

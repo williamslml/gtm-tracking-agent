@@ -235,6 +235,8 @@ describe('resolveQaSpecTaggingStyle', () => {
     expect(() => prove(everyPage('baut', { key: 'eventType', value: 'PAGE_LOAD' }), at('bat.bing.com'))).not.toThrow();
     expect(() => prove(everyPage('googtag'), { ...domain, networkMatch: ['http'] })).toThrow(/tag base/);
     expect(() => prove(everyPage('googtag'), at('www.googletagmanager.com'))).toThrow(/tag base/);
+    // Un dominio que solo termina igual no es el de la plataforma.
+    expect(() => prove(everyPage('googtag'), at('migoogle-analytics.com'))).toThrow(/tag base/);
     expect(() => prove(everyPage('awct'))).toThrow(/no demuestra/);
     expect(() => prove(everyPage('cvt_5RM3Q', { key: 'standardEventName', value: 'Lead' }))).toThrow(/no demuestra/);
     const onClick = { type: 'cvt_5RM3Q', firingTriggerId: ['8'] };
