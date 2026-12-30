@@ -219,6 +219,8 @@ export async function observePage(
     });
 
     phase = 'tras las acciones';
+    // Desde aquí nada que escriba llega al sitio: repetir una acción no envía ni compra.
+    writes.isHolding = interactions.length > 0;
     for (const interaction of interactions) {
       signal?.throwIfAborted();
       try {
@@ -229,6 +231,8 @@ export async function observePage(
       }
     }
     if (interactions.length > 0) await page.waitForTimeout(SETTLE_MS);
+
+    if (writes.heldMessages > 0) notes.push(`Se detuvieron ${writes.heldMessages} mensajes por WebSocket: lo que dependa de su respuesta no se observó.`);
 
     const after = await page.evaluate(takeSnapshot);
     const cookiesAfter = new Map((await context.cookies()).map((cookie) => [cookie.name, cookie.value]));
