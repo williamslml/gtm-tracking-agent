@@ -6,12 +6,18 @@ import type { CatalogRow } from '../catalog/query.js';
 import { EVENT_HEALTH_LABEL, EVENT_STATE_LABEL, type EventHealth, type EventState } from '../catalog/states.js';
 import { isCorrectionOpen, resolveEventHealth } from '../catalog/validation/status.js';
 import { propertyState } from '../store/state.js';
-import { baselineOf, evaluateEventHealth } from './evaluator.js';
+import { baselineOf, evaluateEventHealth, type EventBaseline } from './evaluator.js';
 import { readDailyEventCounts, readPropertyMetrics, type Ga4Link } from './report.js';
 import { addDays, BASELINE_PERIODS, daysEndingAt, lastCompleteDay } from './time.js';
 
-/** Por debajo de este volumen diario, un día suelto en cero es normal. */
-const MIN_DAILY_VOLUME = 10;
+/** Por debajo de este volumen, un día o un período en cero puede ser normal. */
+const MIN_VOLUME = 10;
+/**
+ * Un conteo varía por azar cerca de la raíz de lo habitual. Una baja de menos de 2 veces eso no se avisa y una
+ * de menos de 3 no se da por fallida. Con esto, de los eventos estables se dan por caídos menos del 1 %
+ * (ver la simulación en `ga4.monitor.test.ts`).
+ */
+const NOISE = { degraded: 2, failed: 3 };
 export const MONITOR_PERIODS = [7, 14, 28] as const;
 export type MonitorPeriod = (typeof MONITOR_PERIODS)[number];
 
@@ -61,6 +67,14 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
 const variation = (current: number, previous: number) =>
   previous > 0 ? Math.round(((current - previous) / previous) * 1000) / 10 : null;
 const RANK: Record<EventHealth, number> = { no_data: 0, ok: 1, degraded: 2, failed: 3 };
+
+/** El resultado de comparar con lo habitual, sin tomar por caída lo que cabe en el azar. */
+function beyondNoise(status: EventHealth, count: number, baseline: EventBaseline | null): EventHealth {
+  if (!baseline || (status !== 'failed' && status !== 'degraded')) return status;
+  const drop = (baseline.median - count) / Math.sqrt(baseline.median);
+  if (drop < NOISE.degraded) return 'ok';
+  return drop < NOISE.failed ? 'degraded' : status;
+}
 
 /** Un día de más: así un evento que llega desde el primer día del historial cuenta como existente. */
 const readingStart = (lastDay: string, days: number) =>
@@ -113,22 +127,36 @@ export function evaluateSeries(
   // Un período anterior a la primera aparición no es un cero real: el evento aún no existía.
   const existed = (periodStart: string) => firstSeen <= periodStart;
   const history = Array.from({ length: BASELINE_PERIODS }, (_, i) => i + 1);
-  const periods = history.filter((i) => existed(addDays(lastDay, -(i + 1) * periodDays + 1))).map(periodTotal);
-  const overall = evaluateEventHealth(count, baselineOf(periods));
+  const baseline = baselineOf(
+    history.filter((i) => existed(addDays(lastDay, -(i + 1) * periodDays + 1))).map(periodTotal)
+  );
+  const overall = evaluateEventHealth(count, baseline);
 
-  const dayHealth = (day: string) => {
-    const same = history
-      .map((i) => addDays(day, -7 * i))
-      .filter(existed)
-      .map(at);
-    const baseline = baselineOf(same);
-    if (!baseline || baseline.median < MIN_DAILY_VOLUME) return null;
-    return evaluateEventHealth(at(day), baseline).status;
+  const usualFor = (day: string) => {
+    const same = baselineOf(
+      history
+        .map((i) => addDays(day, -7 * i))
+        .filter(existed)
+        .map(at)
+    );
+    return same && same.median >= MIN_VOLUME ? same : null;
   };
-  const latest = dayHealth(lastDay);
-  const usual = latest && RANK[latest] > RANK[overall.status] ? latest : overall.status;
-  // Sin historial completo no hay línea base, pero dejar de llegar del todo sí es una caída.
-  const health = usual === 'no_data' && count === 0 && previousCount >= MIN_DAILY_VOLUME ? 'failed' : usual;
+  const dayHealth = (day: string) => {
+    const usual = usualFor(day);
+    return usual && evaluateEventHealth(at(day), usual).status;
+  };
+  /** Un día suelto solo es una caída si no llegó nada: su línea base son tres valores. */
+  const latestHealth = (): EventHealth => {
+    const status = beyondNoise(dayHealth(lastDay) ?? 'no_data', at(lastDay), usualFor(lastDay));
+    return status === 'failed' && at(lastDay) > 0 ? 'degraded' : status;
+  };
+  /** Sin una sola llegada nunca está «Correcto»: cayó, o llega tan poco que no se puede saber. */
+  const silentHealth = (): EventHealth => {
+    if (Math.max(baseline?.median ?? 0, previousCount) >= MIN_VOLUME) return 'failed';
+    return Math.max(...history.map(periodTotal)) >= MIN_VOLUME ? 'degraded' : 'no_data';
+  };
+  const candidates: EventHealth[] = [beyondNoise(overall.status, count, baseline), latestHealth()];
+  const health = count === 0 ? silentHealth() : candidates.reduce((a, b) => (RANK[b] > RANK[a] ? b : a));
 
   let since: string | null = null;
   if (health === 'failed' || health === 'degraded') {
@@ -138,7 +166,14 @@ export function evaluateSeries(
         since = day;
     }
   }
-  const note = health === 'no_data' ? 'Llega, pero todavía no hay historial suficiente para saber si es normal.' : null;
+  const note =
+    count === 0 && health === 'no_data'
+      ? 'No llegó en este período. Suele llegar tan poco que puede ser normal: pruébalo en el sitio para saberlo.'
+      : count === 0 && health === 'degraded'
+        ? 'Dejó de llegar hace varias semanas: puede ser una falla o que esa acción ya no ocurra en el sitio.'
+        : health === 'no_data'
+          ? 'Llega, pero todavía no hay historial suficiente para saber si es normal.'
+          : null;
   return { ...base, health, since, anomalousRise: overall.anomalousRise && health === 'ok', note };
 }
 
@@ -218,10 +253,7 @@ export async function monitorProperty(
       const evaluated = evaluateSeries(byDay, lastDay, days);
       const usual = byDay.get(addDays(yesterday, -7)) ?? 0;
       const silentYesterday =
-        yesterdayArrived &&
-        usual >= MIN_DAILY_VOLUME &&
-        (byDay.get(yesterday) ?? 0) === 0 &&
-        evaluated.health !== 'failed';
+        yesterdayArrived && usual >= MIN_VOLUME && (byDay.get(yesterday) ?? 0) === 0 && evaluated.health !== 'failed';
       return {
         eventName,
         status: rows[0]!.status,

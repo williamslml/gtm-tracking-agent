@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogRow } from '../src/catalog/query.js';
 import { getProperty, registerProperty } from '../src/gtm/client.js';
-import { eventTrend, monitorProperty } from '../src/ga4/monitor.js';
+import { evaluateSeries, eventTrend, monitorProperty } from '../src/ga4/monitor.js';
 import {
   linkGa4,
   readEventBreakdown,
@@ -204,6 +204,84 @@ describe('caídas', () => {
     answer(start.map((day) => [day, 'compra', 100]));
     const report = await monitorProperty(link, [row('compra')], { now, days });
     expect(report.events[0]).toMatchObject({ ga4Health: 'ok', count: days * 100 });
+  });
+});
+
+describe('el azar no es una caída', () => {
+  /** Conteos de Poisson con semilla fija: el mismo resultado siempre. */
+  function simulator(seed: number) {
+    const random = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    const poisson = (mean: number) => {
+      if (mean > 60) return Math.max(0, Math.round(mean + Math.sqrt(mean) * normal()));
+      let k = -1;
+      for (let p = 1; p > Math.exp(-mean); p *= random()) k++;
+      return k;
+    };
+    const WEEK = [0.5, 1, 1.1, 1.1, 1, 0.9, 0.4];
+    /** Porcentaje de series que quedan en cada salud. `keeps` es lo que sigue llegando en el período. */
+    return (perDay: number, days: number, { weekly = false, keeps = 1 } = {}) => {
+      const RUNS = 400;
+      const total: Record<string, number> = { ok: 0, no_data: 0, degraded: 0, failed: 0 };
+      for (let run = 0; run < RUNS; run++) {
+        const list = daysEndingAt(LAST, days * 4 + 1);
+        const series = list.map((day, i) => {
+          const usual = perDay * (weekly ? WEEK[new Date(day).getUTCDay()]! * Math.max(0, 1 + 0.15 * normal()) : 1);
+          return [day, poisson(usual * (i >= list.length - days ? keeps : 1))] as const;
+        });
+        total[evaluateSeries(new Map(series), LAST, days).health]! += 100 / RUNS;
+      }
+      return total;
+    };
+  }
+
+  it.each([7, 28])('con %i días, un evento estable casi nunca sale fallido', (days) => {
+    const simulate = simulator(1);
+    for (const perDay of [0.5, 1, 3, 10, 20, 50, 200]) {
+      expect(simulate(perDay, days).failed, `${perDay} por día`).toBeLessThan(1.5);
+      expect(simulate(perDay, days, { weekly: true }).failed, `${perDay} por día, semanal`).toBeLessThan(2);
+    }
+  });
+
+  it('una caída real se sigue viendo', () => {
+    const simulate = simulator(2);
+    for (const perDay of [10, 50]) {
+      const result = simulate(perDay, 7, { weekly: true, keeps: 0.1 });
+      expect(result.failed, `${perDay} por día`).toBeGreaterThan(97);
+    }
+    const half = simulate(10, 7, { weekly: true, keeps: 0.5 });
+    expect(half.failed! + half.degraded!).toBeGreaterThan(90);
+  });
+
+  it('un solo día flojo no es una caída, y uno muy bajo solo la sugiere', async () => {
+    const lastDay = (count: number) => monitor(daily('compra', (day) => (day === LAST ? count : 14)));
+    expect((await lastDay(9)).events[0]).toMatchObject({ ga4Health: 'ok', since: null });
+    expect((await lastDay(1)).events[0]).toMatchObject({ ga4Health: 'degraded', since: LAST });
+  });
+
+  it('uno que dejó de llegar hace semanas nunca queda correcto', async () => {
+    const report = await monitor(daily('compra', (day) => (day <= '2026-08-20' ? 100 : 0)));
+    expect(report.events[0]).toMatchObject({
+      health: 'degraded',
+      count: 0,
+      since: '2026-08-21',
+      lastSeen: '2026-08-20',
+      note: expect.stringMatching(/hace varias semanas/),
+    });
+  });
+
+  it('uno que casi no llega y no llegó queda sin datos, con el motivo', async () => {
+    const report = await monitor(daily('compra', (day) => (['2026-08-20', '2026-08-28'].includes(day) ? 1 : 0)));
+    expect(report.events[0]).toMatchObject({
+      health: 'no_data',
+      since: null,
+      note: expect.stringMatching(/puede ser normal/),
+    });
   });
 });
 

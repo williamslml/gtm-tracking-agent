@@ -121,6 +121,7 @@ describe('lo que no se pudo revisar', () => {
           tags: [{ tagId: '1' }],
         },
         { eventName: 'caido', count: 1, previousCount: 90, lastSeen: '2026-09-01', ga4Health: 'failed', tags: [] },
+        { eventName: 'callado', count: 0, previousCount: 0, lastSeen: '2026-08-20', ga4Health: 'degraded', tags: [] },
         { eventName: 'bien', count: 5, previousCount: 5, lastSeen: '2026-09-13', ga4Health: 'ok', tags: [] },
       ],
     } as never);
@@ -139,6 +140,7 @@ describe('lo que no se pudo revisar', () => {
     ).toEqual([
       ['caido', 'comprobado'],
       ['compra', 'por revisar'],
+      ['callado', 'por revisar'],
     ]);
     expect(monitor.mock.calls[0]![2]).toEqual({});
     expect(report.published!.findings.some((item) => item.rule === 'sitio')).toBe(false);

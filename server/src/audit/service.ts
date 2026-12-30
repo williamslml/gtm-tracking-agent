@@ -213,15 +213,18 @@ export async function auditProperty(
     );
     for (const event of report?.events ?? []) {
       const neverArrived = event.count === 0 && event.lastSeen === null;
-      if (!neverArrived && event.ga4Health !== 'failed') continue;
+      const stoppedLongAgo = event.count === 0 && event.ga4Health === 'degraded';
+      if (!neverArrived && !stoppedLongAgo && event.ga4Health !== 'failed') continue;
       findings.push({
         rule: 'evento-no-llega-a-ga4',
         severity: 'alta',
-        confidence: neverArrived ? 'por revisar' : 'comprobado',
+        confidence: neverArrived || stoppedLongAgo ? 'por revisar' : 'comprobado',
         entity: { kind: 'evento', id: event.tags[0]?.tagId ?? null, name: event.eventName },
         evidence: neverArrived
           ? `Está publicado y no llegó a GA4 en las últimas semanas (hasta el ${report!.dataUntil}).`
-          : `Cayó: ${event.count} frente a ${event.previousCount} en el período anterior.`,
+          : stoppedLongAgo
+            ? `Está publicado y la última vez que llegó a GA4 fue el ${event.lastSeen}.`
+            : `Cayó: ${event.count} frente a ${event.previousCount} en el período anterior.`,
         impact: 'Faltan datos en los informes.',
         fix: 'Pruébalo en el sitio con el QA para saber si falla el tag o si nadie hizo esa acción.',
       });
