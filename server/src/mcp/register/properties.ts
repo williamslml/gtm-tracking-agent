@@ -33,6 +33,7 @@ import { connections } from '../../stape/connection.js';
 import { clientAccounts, rememberAccount } from '../../store/client-accounts.js';
 import { propertyState } from '../../store/state.js';
 import { findPropertyNote } from '../../store/properties.js';
+import { isPublicSuffix } from '../../lib/public-suffix.js';
 import { confirmSites, isOwnHost } from '../sites.js';
 import { aliasParam, assertConnected, idParam, type Registrar } from '../tool.js';
 
@@ -182,7 +183,7 @@ export function registerPropertyTools(tool: Registrar): void {
         const after = normalizeTaggingStyles(patch.taggingStyles);
         if (before.join() !== after.join() && (await getContainerRole(propertyAlias)).confirmed) {
           await ask({
-            message: `Propiedad: ${propertyAlias} (${property.containerPublicId ?? property.containerId})\nEstilos de hoy: ${stylesText(before)}\nEstilos nuevos: ${stylesText(after)}`,
+            message: `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})\nEstilos de hoy: ${stylesText(before)}\nEstilos nuevos: ${stylesText(after)}`,
             confirm: 'Cambiar los estilos de esta propiedad',
           });
         }
@@ -219,7 +220,7 @@ export function registerPropertyTools(tool: Registrar): void {
         const property = await getProperty(propertyAlias);
         await ask({
           message:
-            `Propiedad: ${propertyAlias} (${property.containerPublicId ?? property.containerId})\n\n` +
+            `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})\n\n` +
             'Se borran de este equipo su ficha, sus pendientes y pruebas, las plataformas aceptadas, los contratos de eventos y los roles confirmados. No se puede deshacer.\n' +
             'El contenedor de Google Tag Manager no cambia. Se conserva qué elementos creó el plugin, por si lo registras otra vez.',
           confirm: 'Borrar los datos de esta propiedad',
@@ -314,7 +315,9 @@ export function registerPropertyTools(tool: Registrar): void {
           `Rol: ${input.roles.map((role) => ROLE[role]).join(' y ') || 'no lo gestiona el plugin'}`,
           `Alcance: ${where}`,
           ...(newHosts[index]
-            ? [`El navegador del plugin abrirá sin preguntar: ${dialogText(newHosts[index]!, 260)}`]
+            ? [
+                `El navegador del plugin abrirá sin preguntar: ${dialogText(newHosts[index]!, 260)}${isPublicSuffix(newHosts[index]!) ? '' : ' y sus subdominios'}`,
+              ]
             : []),
           ...(input.receivesFrom?.length
             ? [`Recibe eventos de: ${input.receivesFrom.map((alias) => dialogText(alias, 80)).join(', ')}`]

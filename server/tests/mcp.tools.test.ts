@@ -157,6 +157,66 @@ describe('respuestas', () => {
     expect(container.workspace().variable).toEqual([]);
   });
 
+  it('dos escrituras a la vez preguntan una vez, y cancelar vale para las dos', async () => {
+    const container = await registerTestProperty();
+    let answer: Answer = () => ({ action: 'decline' });
+    const slow: Answer = async (message) => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return answer(message);
+    };
+    const { call, questions } = await connect(slow);
+    const both = () =>
+      Promise.all([call('gtm_create_variable', variable('uno')), call('gtm_create_variable', variable('dos'))]);
+    expect((await both()).map((item) => item.error)).toEqual([true, true]);
+    expect(questions).toHaveLength(1);
+    expect(container.workspace().variable).toEqual([]);
+
+    answer = accept;
+    expect((await both()).map((item) => item.error)).toEqual([false, false]);
+    expect(questions).toHaveLength(2);
+  });
+
+  it('si se cancela la llamada que preguntaba, la otra pregunta por su cuenta', async () => {
+    const container = await registerTestProperty();
+    const stop = new AbortController();
+    let asked = 0;
+    const { call } = await connect(async (message) => {
+      if (++asked > 1) return accept(message);
+      stop.abort();
+      return new Promise(() => undefined);
+    });
+    const first = call('gtm_create_variable', variable('uno'), { signal: stop.signal });
+    const second = call('gtm_create_variable', variable('dos'));
+    await expect(first).rejects.toThrow();
+    expect((await second).error).toBe(false);
+    expect(container.workspace().variable.map((item) => item.name)).toEqual(['dos']);
+  });
+
+  it.each([
+    [{ action: 'cancel' }, /cerró la pregunta sin responder.*no se hizo nada/],
+    [{ action: 'decline' }, /no lo confirmó, así que no se hizo nada/],
+    [
+      { action: 'accept', content: { confirmo: false } },
+      /sin marcar la casilla «Es el contenedor correcto.*no se hizo nada/,
+    ],
+  ] as Array<[ElicitResult, RegExp]>)('dice por qué no siguió: %j', async (answer, reason) => {
+    await registerTestProperty();
+    const { call } = await connect(() => answer);
+    expect((await call('gtm_create_variable', variable('plan'))).text).toMatch(reason);
+  });
+
+  it('el código de la vista previa nunca llega al modelo, tampoco dentro de una dirección codificada', async () => {
+    const container = await registerTestProperty();
+    container.addVariable({
+      name: 'https://x.test/?u=https%3A%2F%2Fy.test%3Fgtm_auth%3Dcodigo%2Den%26gtm_preview%3D1&gtm_auth=otro-codigo',
+      type: 'v',
+    });
+    const { call } = await connect();
+    const { text } = await call('gtm_list_workspace_elements', { propertyAlias: 'sitio', workspaceId: '1' });
+    expect(text).toContain('gtm_auth%3D[oculto]%26gtm_preview%3D1&gtm_auth=[oculto]');
+    expect(text).not.toMatch(/codigo/);
+  });
+
   it('el código de la vista previa nunca llega al modelo', async () => {
     const container = await registerTestProperty();
     container.addVersion({ containerVersionId: '1' });

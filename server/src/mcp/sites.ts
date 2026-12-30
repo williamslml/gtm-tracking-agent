@@ -8,6 +8,8 @@ import { listContainerRoles, normalizeHost } from '../gtm/container-roles.js';
 import { listProperties } from '../gtm/property-registry.js';
 import { dialogText } from '../lib/dialog.js';
 import { AppError } from '../lib/errors.js';
+import { isPublicSuffix } from '../lib/public-suffix.js';
+import { askInTurn } from './ask.js';
 import type { ToolContext } from './tool.js';
 
 const confirmed = new WeakMap<McpServer, Set<string>>();
@@ -25,8 +27,8 @@ async function ownHosts(): Promise<string[]> {
   ].filter((host): host is string => Boolean(host));
 }
 
-/** Sin punto no hay subdominios: «com» no puede volver propio todo lo que termine así. */
-const covers = (own: string, host: string) => host === own || (own.includes('.') && host.endsWith(`.${own}`));
+/** «com.pe» o «github.io» no pueden volver propio todo lo que termine así. */
+const covers = (own: string, host: string) => host === own || (!isPublicSuffix(own) && host.endsWith(`.${own}`));
 
 export async function isOwnHost(host: string): Promise<boolean> {
   return (await ownHosts()).some((own) => covers(own, host));
@@ -40,31 +42,63 @@ export function visitedUrls(
   return [baseUrl, ...interactions.flatMap((step) => (step.type === 'goto' && step.url ? [step.url] : []))];
 }
 
-export async function confirmSites({ server, ask }: ToolContext, urls: readonly string[]): Promise<void> {
-  const own = await ownHosts();
-  const session = confirmed.get(server) ?? new Set<string>();
-  const unknown = new Map<string, string>();
-  for (const url of urls) {
-    // Lo que no es una dirección lo rechaza después el navegador.
-    const parsed = URL.parse(url);
-    if (parsed?.username || parsed?.password)
-      throw new AppError('VALIDATION_ERROR', 'Una dirección con usuario o contraseña no se abre.');
-    const host = normalizeHost(parsed?.hostname);
-    if (!parsed || !host || session.has(host) || own.some((known) => covers(known, host))) continue;
-    if (!unknown.has(host)) unknown.set(host, parsed.href);
-  }
-  if (unknown.size === 0) return;
-  const isOne = unknown.size === 1;
-  await ask({
-    message: [
-      isOne
-        ? '¿Abrir un sitio que no es de tus propiedades?'
-        : `¿Abrir ${unknown.size} sitios que no son de tus propiedades?`,
-      [...unknown].map(([host, url]) => `${host}: ${dialogText(url, 300)}`).join('\n'),
-      'El navegador del plugin lo abrirá, y lo que va en la dirección le llega a ese sitio.',
-    ].join('\n\n'),
-    confirm: isOne ? 'Conozco la dirección y quiero abrirla' : 'Conozco las direcciones y quiero abrirlas',
+const MAX_URLS = 10;
+const MAX_URL = 300;
+
+/** Lo que no cabe también le llega al sitio: se dice cuánto falta. */
+function shownUrl(url: string): string {
+  const missing = [...url].length - MAX_URL;
+  return missing > 0 ? `${dialogText(url, MAX_URL)} (faltan ${missing + 1} caracteres)` : dialogText(url, MAX_URL);
+}
+
+/** Primero una dirección de cada sitio: ninguno puede quedar escondido detrás de las de otro. */
+function siteLines(unknown: ReadonlyMap<string, readonly string[]>): string[] {
+  const first = [...unknown].map(([host, urls]) => ({ host, url: urls[0]! }));
+  const rest = [...unknown].flatMap(([host, urls]) => urls.slice(1).map((url) => ({ host, url })));
+  const all = [...first, ...rest];
+  const hidden = all.slice(MAX_URLS);
+  const hosts = first.slice(MAX_URLS).map(({ host }) => host);
+  return [
+    ...all.slice(0, MAX_URLS).map(({ host, url }) => `${host}: ${shownUrl(url)}`),
+    ...(hosts.length > 0 ? [`También: ${hosts.join(', ')}`] : []),
+    ...(hidden.length > 0 ? [`Faltan ${hidden.length} direcciones que no caben aquí.`] : []),
+  ];
+}
+
+export async function confirmSites({ server, ask, signal }: ToolContext, urls: readonly string[]): Promise<void> {
+  /** Sitios que faltan confirmar, con sus direcciones. */
+  const pending = async () => {
+    const own = await ownHosts();
+    const session = confirmed.get(server) ?? new Set<string>();
+    const unknown = new Map<string, string[]>();
+    for (const url of urls) {
+      // Lo que no es una dirección lo rechaza después el navegador.
+      const parsed = URL.parse(url);
+      if (parsed?.username || parsed?.password)
+        throw new AppError('VALIDATION_ERROR', 'Una dirección con usuario o contraseña no se abre.');
+      const host = normalizeHost(parsed?.hostname);
+      if (!parsed || !host || session.has(host) || own.some((known) => covers(known, host))) continue;
+      const known = unknown.get(host) ?? [];
+      if (!known.includes(parsed.href)) unknown.set(host, [...known, parsed.href]);
+    }
+    return unknown;
+  };
+  const needed = await pending();
+  if (needed.size === 0) return;
+  await askInTurn(server, `sites:${JSON.stringify([...needed])}`, signal, async () => {
+    const unknown = await pending();
+    if (unknown.size === 0) return;
+    const isOne = unknown.size === 1;
+    await ask({
+      message: [
+        isOne
+          ? '¿Abrir un sitio que no es de tus propiedades?'
+          : `¿Abrir ${unknown.size} sitios que no son de tus propiedades?`,
+        siteLines(unknown).join('\n'),
+        'El navegador del plugin lo abrirá, y lo que va en la dirección le llega a ese sitio.',
+      ].join('\n\n'),
+      confirm: isOne ? 'Conozco la dirección y quiero abrirla' : 'Conozco las direcciones y quiero abrirlas',
+    });
+    confirmed.set(server, new Set([...(confirmed.get(server) ?? []), ...unknown.keys()]));
   });
-  for (const host of unknown.keys()) session.add(host);
-  confirmed.set(server, session);
 }

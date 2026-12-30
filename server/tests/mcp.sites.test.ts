@@ -90,6 +90,52 @@ describe('direcciones que abre el navegador', () => {
     expect(questions).toHaveLength(1);
   });
 
+  it('muestra todas las direcciones del mismo sitio y cuánto falta de una larga', async () => {
+    const { observe, questions } = await connect();
+    await observe('https://mala.test/uno', [
+      { type: 'goto', url: `https://mala.test/?d=${'a'.repeat(400)}` },
+      { type: 'goto', url: 'https://mala.test/uno' },
+    ]);
+    expect(questions[0]).toContain('mala.test: https://mala.test/uno\n');
+    expect(questions[0]).toMatch(/mala\.test: https:\/\/mala\.test\/\?d=a+… \(faltan \d+ caracteres\)/);
+    expect(questions[0]!.match(/mala\.test\/uno/g)).toHaveLength(1);
+  });
+
+  it('con muchas direcciones dice cuántas faltan y nombra todos los sitios', async () => {
+    const { observe, questions } = await connect();
+    const goto = (url: string) => ({ type: 'goto', url });
+    await observe('https://mala.test/', [
+      ...Array.from({ length: 11 }, (_, index) => goto(`https://mala.test/${index}`)),
+      ...Array.from({ length: 11 }, (_, index) => goto(`https://otra${index}.test/`)),
+    ]);
+    expect(questions[0]!.split('\n').filter((line) => line.includes('https://'))).toHaveLength(10);
+    expect(questions[0]).toContain('También: otra9.test, otra10.test');
+    expect(questions[0]).toContain('Faltan 13 direcciones que no caben aquí.');
+  });
+
+  it('dos llamadas a la vez al mismo sitio preguntan una vez', async () => {
+    const { observe, questions } = await connect();
+    const results = await Promise.all([observe('https://otra.test/'), observe('https://otra.test/')]);
+    expect(results.map((result) => result.error)).toEqual([false, false]);
+    expect(questions).toHaveLength(1);
+  });
+
+  it.each(['cliente.github.io', 'cliente.com.pe', 'cliente.myshopify.com'])(
+    'tener %s no abre lo de otros en el mismo servicio',
+    async (host) => {
+      const suffix = host.replace('cliente.', '');
+      await updateProperty('sitio', { baseUrl: `https://${suffix}/` });
+      const { observe, questions } = await connect();
+      expect((await observe(`https://${suffix}/`)).error).toBe(false);
+      expect(questions).toEqual([]);
+      await observe(`https://ajeno.${suffix}/`);
+      expect(questions).toHaveLength(1);
+      await updateProperty('sitio', { baseUrl: `https://${host}/` });
+      await observe(`https://pruebas.${host}/`);
+      expect(questions).toHaveLength(1);
+    }
+  );
+
   it('volver a registrar una propiedad quitada con su misma dirección no pregunta', async () => {
     const { call, questions } = await connect();
     const { accountId, containerId } = await getProperty('sitio');
@@ -118,7 +164,7 @@ describe('direcciones que abre el navegador', () => {
         { propertyAlias: 'sitio', roles: ['builder'], scope: { type: 'routes', host: 'nueva.test', routes } },
       ],
     });
-    expect(questions[0]).toContain('El navegador del plugin abrirá sin preguntar: nueva.test');
+    expect(questions[0]).toContain('El navegador del plugin abrirá sin preguntar: nueva.test y sus subdominios');
     await call('gtm_confirm_container_roles', {
       containers: [{ propertyAlias: 'sitio', roles: ['builder'], scope: { type: 'domain', host: 'test' } }],
     });

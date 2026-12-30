@@ -294,9 +294,9 @@ export function registerPlatformTools(tool: Registrar): void {
         const property = await getProperty(current.propertyAlias);
         await ask({
           message: [
-            `${getPlatformSpec(current.platform as PlatformId)?.label ?? current.platform} en ${current.propertyAlias} (${property.containerPublicId ?? property.containerId})`,
-            `ID de hoy: ${current.platformId}`,
-            `ID nuevo: ${patch.platformId}`,
+            `${getPlatformSpec(current.platform as PlatformId)?.label ?? current.platform} en ${dialogText(current.propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})`,
+            `ID de hoy: ${dialogText(current.platformId ?? 'ninguno', 200)}`,
+            `ID nuevo: ${dialogText(patch.platformId, 200)}`,
           ].join('\n'),
           confirm: 'Cambiar el ID de este destino',
         });
