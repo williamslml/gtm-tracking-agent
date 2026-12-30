@@ -156,6 +156,13 @@ function describeConditions(trigger: Trigger): string {
     .join(' y ');
 }
 
+/** Solo qué trigger es, sin sus condiciones. */
+function shortTrigger(id: string, byId: ReadonlyMap<string, Trigger>): string {
+  const trigger = byId.get(id);
+  if (!trigger) return describeTrigger(id, byId);
+  return `${labelOf(trigger)} «${listenedEvent(trigger) || cleanName(trigger.name ?? '')}»`;
+}
+
 function describeTrigger(
   id: string,
   byId: ReadonlyMap<string, Trigger>,
@@ -200,7 +207,8 @@ function consentLabel(tag: Tag): string {
 
 /** Tags que preparan la medición y no envían ninguna acción. */
 const BASE_TYPES = new Set(['googtag', 'gaawc', 'gclidw']);
-const ADS_DATA = ['conversionValue', 'currencyCode', 'orderId'];
+/** La moneda aparece con las dos claves según de dónde venga el tag. */
+const ADS_DATA = ['conversionValue', 'currencyCode', 'currency', 'orderId'];
 
 interface Send {
   platform: string;
@@ -243,7 +251,10 @@ function sendsOf(tag: Tag, version: Version, script: ScriptProfile | undefined):
   if (tag.type === 'sp')
     return [{ platform: 'Google Ads', event: 'remarketing', data: parameterNamesOf(tag), conversion: 'no', method }];
   if (tag.type === 'flc' || tag.type === 'fls') {
-    const activity = [valueOf(tag, 'groupTagString'), valueOf(tag, 'activityTagString')]
+    const activity = [
+      valueOf(tag, 'groupTag') || valueOf(tag, 'groupTagString'),
+      valueOf(tag, 'activityTag') || valueOf(tag, 'activityTagString'),
+    ]
       .map(plain)
       .filter(Boolean)
       .join('/');
@@ -345,15 +356,19 @@ function piecesOf(version: Version): Array<[string, string]> {
     variables.map((variable) => [variable.name ?? '', references(variable).filter((name) => name !== variable.name)])
   );
   const used = new Set(references([tags, triggers, variables]));
-  /** La cadena más larga que empieza en una variable. */
-  const chain = (name: string, seen: ReadonlySet<string>): string[] => {
-    const next = (uses.get(name) ?? [])
-      .filter((item) => uses.has(item) && !seen.has(item))
-      .map((item) => chain(item, new Set([...seen, item])));
-    return [name, ...(next.sort((a, b) => b.length - a.length).at(0) ?? [])];
+  const known = new Map<string, string[]>();
+  /** La cadena más larga que empieza en una variable. Cada una se calcula una vez, y un ciclo se corta donde se repite. */
+  const chain = (name: string): string[] => {
+    const saved = known.get(name);
+    if (saved) return saved;
+    known.set(name, []);
+    const next = (uses.get(name) ?? []).filter((item) => uses.has(item)).map(chain);
+    const longest = [name, ...(next.sort((a, b) => b.length - a.length)[0] ?? [])];
+    known.set(name, longest);
+    return longest;
   };
   const chains = variables
-    .map((variable) => chain(variable.name ?? '', new Set([variable.name ?? ''])))
+    .map((variable) => chain(variable.name ?? ''))
     .filter((item) => item.length >= 3)
     .sort((a, b) => b.length - a.length);
   // Las que ya forman parte de una cadena más larga no se repiten.
@@ -459,7 +474,7 @@ export function buildMap(inputs: readonly MapInput[]): ClientMap {
         if (listened && !/^(custom|ecommerce)\.track$/.test(listened)) add(senders, listened, propertyAlias);
       }
       if (sends.length === 0) continue;
-      const exceptions = (tag.blockingTriggerId ?? []).map((id) => describeTrigger(id, byId).split(':')[0]);
+      const exceptions = (tag.blockingTriggerId ?? []).map((id) => shortTrigger(id, byId));
       const fired = (tag.firingTriggerId ?? []).map((id) => describeTrigger(id, byId)).join(' o ') || 'sin trigger';
       const sdk = readSdkEvent(tag);
       const declared = sdk ? describeSdkAction(sdk.config) : null;

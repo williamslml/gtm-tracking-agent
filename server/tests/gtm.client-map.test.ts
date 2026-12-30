@@ -163,6 +163,13 @@ describe('las formas de etiquetar', () => {
           parameter: [param('groupTagString', 'ventas'), param('activityTagString', 'alta')],
         },
         {
+          tagId: 'e',
+          name: 'Floodlight 2',
+          type: 'fls',
+          firingTriggerId: ['1'],
+          parameter: [param('groupTag', 'ventas'), param('activityTag', 'compra')],
+        },
+        {
           tagId: 'd',
           name: 'Otra plantilla',
           type: 'cvt_123_9',
@@ -175,6 +182,7 @@ describe('las formas de etiquetar', () => {
       ['Google Ads', 'sin dato', 'sí', ['conversionValue', 'currencyCode']],
       ['Google Ads', 'remarketing', 'no', []],
       ['Floodlight (Campaign Manager 360)', 'ventas/alta', 'sí', []],
+      ['Floodlight (Campaign Manager 360)', 'ventas/compra', 'sí', []],
       ['Otra', 'Alta', 'sin dato', []],
     ]);
     expect(JSON.stringify(rowsOf({ tienda: version }))).not.toContain('123456789');
@@ -389,5 +397,30 @@ describe('evento del SDK: la acción la declara su configuración, no el trigger
       mapOf({ tienda: { tag: [sdk('a', config('uno', '.a')), sdk('b', second)] } }).duplicates;
     expect(of(config('dos', '.b'))).toEqual([]);
     expect(of(config('dos', '.a'))).toHaveLength(1);
+  });
+});
+
+describe('contenido difícil', () => {
+  it('una excepción cuyo nombre lleva dos puntos sale completa', () => {
+    const [row] = rowsOf({
+      tienda: {
+        trigger: [click('1', '/planes'), { ...click('2', '/interno'), name: 'Interno: equipo' }],
+        tag: [ga4('a', 'button_click', ['1'], {}, { blockingTriggerId: ['2'] })],
+      },
+    });
+    expect(row!.action).toMatch(/; salvo clic «Interno: equipo»$/);
+  });
+
+  it('muchas variables que se citan entre sí, también en ciclo, no cuelgan el análisis', () => {
+    const variable = Array.from({ length: 200 }, (_, index) => ({
+      variableId: String(index),
+      name: `V${index}`,
+      type: 'jsm',
+      parameter: [param('javascript', `{{V${(index + 1) % 200}}} {{V${(index + 2) % 200}}}`)],
+    }));
+    const started = performance.now();
+    const pieces = mapOf({ tienda: { variable } }).pieces.tienda!;
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(pieces.find(([name]) => name === 'Cadenas de variables')![1]).toMatch(/V0 → /);
   });
 });
