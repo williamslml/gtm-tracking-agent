@@ -21,7 +21,7 @@ Después de un cambio, empaqueta otra vez y ejecuta `/reload-plugins`. Usa una c
 
 | Orden | Qué hace |
 | --- | --- |
-| `npm run check` | Todo lo que tiene que pasar antes de integrar: lo generado al día, los `.md`, los tipos, ESLint y las pruebas. |
+| `npm run check` | Lo generado al día, los `.md`, los tipos, ESLint y las pruebas. |
 | `npm run typecheck` | Tipos del servidor, los scripts, el hook y la construcción del SDK. |
 | `npm run lint` | ESLint en todo el repositorio. |
 | `npm run test` | Pruebas ([TESTING](TESTING.md)). |
@@ -37,7 +37,7 @@ Después de un cambio, empaqueta otra vez y ejecuta `/reload-plugins`. Usa una c
 
 `plugin/server/` y las referencias generadas se versionan: van en el mismo commit que el código que las cambia.
 
-GitHub Actions repite estas comprobaciones en cada solicitud de cambios (`.github/workflows/check.yml`).
+GitHub Actions corre `npm run check` en cada solicitud de cambios (`.github/workflows/check.yml`) y además revisa el formato (`npx prettier --check .`), las dependencias (`npm ls --all`, `npm audit`) y el plugin (`claude plugin validate`), que `check` no incluye.
 
 ## Agregar una herramienta
 
