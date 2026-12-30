@@ -8,10 +8,12 @@ import type { DataLayerEvent, NetworkCall, QaSuiteItem } from './types.js';
  * Texto de cada envío, tal cual y decodificado (GA4 manda `ep.option=comenzar%20a%20estudiar`). GA4 agrupa
  * varios en un POST, uno por línea; la URL lleva lo común a todos.
  */
-function hitTexts(call: NetworkCall): string[] {
+function hitTexts(call: NetworkCall): string[][] {
   const body = call.body ?? '';
-  const parts = /^\s*[[{]/.test(body) ? [body] : body.split(/\r?\n/).filter((line) => line.trim() !== '');
-  return (parts.length > 0 ? parts : ['']).flatMap((part) => {
+  const lines = body.split(/\r?\n/).filter((line) => line.trim() !== '');
+  // Solo un lote lleva un envío por línea; un JSON o un formulario de varias líneas es uno.
+  const parts = lines.length > 0 && lines.every((line) => /^[^\s=&]+=/.test(line)) ? lines : [body];
+  return parts.map((part) => {
     const raw = `${call.url} ${part}`;
     try {
       return [raw, decodeURIComponent(raw.replace(/\+/g, '%20'))];
@@ -19,6 +21,18 @@ function hitTexts(call: NetworkCall): string[] {
       return [raw];
     }
   });
+}
+
+/** Cuántos envíos llevan todos los fragmentos, o alguno. Cada uno cuenta una vez, viaje como viaje. */
+export function countHits(
+  networkCalls: readonly NetworkCall[],
+  fragments: readonly string[],
+  mode: 'every' | 'some' = 'every'
+): number {
+  if (fragments.length === 0) return 0;
+  return networkCalls
+    .flatMap(hitTexts)
+    .filter((texts) => fragments[mode]((fragment) => texts.some((text) => text.includes(fragment)))).length;
 }
 
 export async function waitForNetworkMatch(
@@ -29,11 +43,9 @@ export async function waitForNetworkMatch(
 ): Promise<void> {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
-    const hits = networkCalls.flatMap(hitTexts);
-    const someHit =
-      fragments.length === 0 || fragments.some((fragment) => hits.some((text) => text.includes(fragment)));
+    const someHit = fragments.length === 0 || countHits(networkCalls, fragments, 'some') > 0;
     // Tienen que viajar en el mismo envío: el evento en uno y el parámetro en otro no prueba nada.
-    const allHit = required.length === 0 || hits.some((text) => required.every((fragment) => text.includes(fragment)));
+    const allHit = required.length === 0 || countHits(networkCalls, required) > 0;
     if (someHit && allHit) return;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }

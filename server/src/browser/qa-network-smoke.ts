@@ -3,65 +3,12 @@
  */
 import type { Page } from 'playwright';
 import type { Interaction, NetworkCall, QaSuiteItem } from './types.js';
-import { waitForNetworkMatch } from './qa-checks.js';
+import { countHits, waitForNetworkMatch } from './qa-checks.js';
 import { runInteractionsWithSdkReady } from './qa-interactions.js';
 
 /**
- * Modo smoke para **tags base**: una base (Google Tag de GA4, Ads o Floodlight, píxel de Meta o TikTok,
- * UET, Clarity) no emite ningún evento al dataLayer, así que se valida que la página envíe un request al
- * dominio de la plataforma. Los requests ya se capturan en `networkCalls`.
- */
-/**
- * Segmentos "hit" de una request: la URL y cada línea del cuerpo (GA4 agrupa
- * varios hits en un POST separados por `\r\n`). Así el conteo es por hit y no
- * por request — si dos hits van en el mismo POST, son dos hits.
- */
-function hitSegments(call: NetworkCall): string[] {
-  const body = call.body ?? '';
-  return [call.url, ...body.split(/\r\n|\n/).filter((line) => line.trim().length > 0)];
-}
-
-/** ¿Algún hit de la sesión contiene el fragmento (URL o cuerpo, tolerando codificación)? */
-function networkCallMatches(networkCalls: NetworkCall[], fragment: string): boolean {
-  return networkCalls.some((call) =>
-    hitSegments(call).some((segment) => {
-      if (segment.includes(fragment)) return true;
-      try {
-        return decodeURIComponent(segment.replace(/\+/g, '%20')).includes(fragment);
-      } catch {
-        return false;
-      }
-    })
-  );
-}
-
-/** Cuántos hits cumplen TODOS los fragmentos (conteo para detectar duplicados). */
-function countHitsWithAllFragments(networkCalls: NetworkCall[], fragments: string[]): number {
-  if (fragments.length === 0) return 0;
-  let count = 0;
-  for (const call of networkCalls) {
-    for (const segment of hitSegments(call)) {
-      if (fragments.every((fragment) => segment.includes(fragment))) count++;
-    }
-  }
-  return count;
-}
-
-/** Cuántos hits cumplen ALGUNO de los fragmentos (conteo para detectar duplicados). */
-function countHitsWithAnyFragment(networkCalls: NetworkCall[], fragments: string[]): number {
-  if (fragments.length === 0) return 0;
-  let count = 0;
-  for (const call of networkCalls) {
-    for (const segment of hitSegments(call)) {
-      if (fragments.some((fragment) => segment.includes(fragment))) count++;
-    }
-  }
-  return count;
-}
-
-/**
- * Tag base o evento validado por red (sin evento esperado en el
- * dataLayer): corre las interacciones, da la gracia de tracking y espera el
+ * Una base (Google Tag de GA4, Ads o Floodlight, píxel de Meta o TikTok, UET, Clarity) no emite ningún
+ * evento al dataLayer, así que se valida que la página envíe a la plataforma: corre las interacciones, da la gracia de tracking y espera el
  * request de la plataforma. Devuelve la evidencia (fragmentos vistos y conteo de
  * hits) o lanza si no llegó o si el conteo no es el esperado.
  */
@@ -98,10 +45,10 @@ export async function runNetworkSmoke(
   // Evidencia: qué fragmentos se vieron y cuántos hits los cumplían (el
   // conteo detecta duplicados — un tag que dispara dos veces es un bug tan
   // real como uno que no dispara, y antes pasaba desapercibido).
-  const verified = fragments.filter((fragment) => networkCallMatches(networkCalls, fragment));
+  const verified = fragments.filter((fragment) => countHits(networkCalls, [fragment]) > 0);
   const hitCount = item.networkMatchAll?.length
-    ? countHitsWithAllFragments(networkCalls, item.networkMatchAll)
-    : countHitsWithAnyFragment(networkCalls, fragments);
+    ? countHits(networkCalls, item.networkMatchAll)
+    : countHits(networkCalls, fragments, 'some');
   if (item.expectHits !== undefined && hitCount !== item.expectHits) {
     throw new Error(
       `Se esperaban ${item.expectHits} hit(s) y llegaron ${hitCount}: revisa si el tag dispara de más (duplicados) o de menos.`
