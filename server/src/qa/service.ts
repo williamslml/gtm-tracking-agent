@@ -3,6 +3,7 @@
  * el entorno `latest` y reintenta los fallos pasajeros. No publica.
  */
 import { withCancellableBrowser } from '../browser/cancellable.js';
+import { closeQaSession } from '../browser/sessions.js';
 import { testedFingerprint } from '../catalog/config-fingerprint.js';
 import { getGtmClient, getProperty } from '../gtm/client.js';
 import { extractTagEventName } from '../gtm/tagging-style.js';
@@ -223,7 +224,7 @@ export async function runQa(
             items.length,
             `Probando ${item.entityName}${attempt > 1 ? ` (intento ${attempt} de ${MAX_RETRIES_PER_ITEM})` : ''}`
           );
-          const { classification } = await withCancellableBrowser('qa', operation.signal, () =>
+          const { classification, result } = await withCancellableBrowser('qa', operation.signal, () =>
             runQaCycleForItem({
               propertyAlias,
               pendingItemId: item.id,
@@ -240,6 +241,7 @@ export async function runQa(
             classification.action === 'retry' ||
             (partner?.qaStatus === 'pending' && attempt < MAX_RETRIES_PER_ITEM)
           ) {
+            await closeQaSession(result.sessionId);
             await pause(retryDelayMs, operation.signal);
             continue;
           }

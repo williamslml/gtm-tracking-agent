@@ -13,6 +13,7 @@ import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { looksLikeBlockPage, looksLikeExternalBlock } from './external-block.js';
 import {
+  releaseSession,
   sessions,
   pendingBrowsers,
   evictStaleSessions,
@@ -231,5 +232,7 @@ export async function findElement(
       };
     }
     throw error;
+  } finally {
+    releaseSession(sessionId);
   }
 }

@@ -34,6 +34,7 @@ import {
   runQaSuite,
   takeSessionScreenshot,
 } from '../src/browser/runner.js';
+import { sessions } from '../src/browser/sessions.js';
 import { COLLECT_ELEMENTS } from '../src/browser/element-collector.js';
 import type { CollectedElement, ElementDescription } from '../src/browser/types.js';
 
@@ -495,6 +496,32 @@ describe('runQaSuite', () => {
     expect(r).toHaveLength(1);
     expect(r[0].passed).toBe(false);
     expect(r[0].error).toMatch(/INTERMITENTE: 1 de 2/);
+  });
+
+  it('deja abierta solo la última corrida de cada item, y ninguna al validar lo publicado', async () => {
+    const item = { itemId: 'x', interactions: [], expectedEvent: 'generate_lead', runs: 3 };
+    const closes: Array<ReturnType<typeof vi.fn>> = [];
+    const launcher = async () => {
+      const { browser } = fakeLauncher(fakePage());
+      closes.push(browser.close);
+      return browser as never;
+    };
+    await runQaSuite(
+      { baseUrl: 'https://ejemplo.com', authorizationCode: 'a', environmentId: 'e', items: [item] },
+      launcher
+    );
+    expect(closes.map((close) => close.mock.calls.length)).toEqual([1, 1, 0]);
+
+    closes.length = 0;
+    await runLiveCheck({ baseUrl: 'https://ejemplo.com', item }, launcher);
+    expect(closes.map((close) => close.mock.calls.length)).toEqual([1, 1, 1]);
+  });
+
+  it('una búsqueda terminada se puede cerrar por tiempo', async () => {
+    const page = fakePage();
+    withElements(page, [{ visibleText: 'Cotizar' }]);
+    const { sessionId } = await findElement('https://ejemplo.com', 'cotizar', 'single', fakeLauncher(page).launcher);
+    expect(sessions.get(sessionId)?.inUse).toBe(false);
   });
 
   it('validatePayload: falla si falta un parámetro declarado y avisa por claves extra', async () => {

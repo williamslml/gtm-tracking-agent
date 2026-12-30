@@ -6,6 +6,7 @@ vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm
 vi.mock('../src/browser/sessions.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/browser/sessions.js')>()),
   closeAllQaSessions: vi.fn(async () => undefined),
+  closeQaSession: vi.fn(async () => undefined),
 }));
 vi.mock('../src/browser/runner.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/browser/runner.js')>()),
@@ -14,7 +15,7 @@ vi.mock('../src/browser/runner.js', async (importOriginal) => ({
 }));
 
 import { runPairedQaSuite, runQaSuite } from '../src/browser/runner.js';
-import { closeAllQaSessions } from '../src/browser/sessions.js';
+import { closeAllQaSessions, closeQaSession } from '../src/browser/sessions.js';
 import type { QASuiteResult } from '../src/browser/types.js';
 import { testedFingerprint } from '../src/catalog/config-fingerprint.js';
 import { setContainerRole } from '../src/gtm/container-roles.js';
@@ -213,6 +214,8 @@ describe('reintentos', () => {
     answer(NOT_FOUND, undefined);
     const report = await runQa('sitio');
     expect(report.items).toMatchObject([{ status: 'approved', attempts: 2 }]);
+    // El navegador del intento que falló no se queda abierto; el del último, sí, para consultarlo.
+    expect(closeQaSession).toHaveBeenCalledTimes(1);
     expect(container.versions).toHaveLength(1);
   });
 

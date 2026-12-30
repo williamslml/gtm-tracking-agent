@@ -5,7 +5,9 @@ import {
   closeAllQaSessions,
   closeBrowser,
   defaultLauncher,
+  MAX_IDLE_SESSIONS,
   pendingBrowsers,
+  releaseSession,
   sessions,
 } from '../src/browser/sessions.js';
 import { withoutGuardFailures } from '../src/browser/live-traffic-guard.js';
@@ -73,6 +75,24 @@ describe('closeBrowser', () => {
     await closeBrowser(fakeBrowser(() => Promise.reject(new Error('closed'))) as never);
     expect(vi.getTimerCount()).toBe(0);
   });
+});
+
+it('de las sesiones terminadas guarda solo las últimas, y nunca cierra una en uso', async () => {
+  const add = (id: string, inUse: boolean, lastUsedAt: number) => {
+    const close = vi.fn(async () => undefined);
+    sessions.set(id, { browser: { close }, context: {}, page: {}, networkCalls: [], lastUsedAt, inUse } as never);
+    return close;
+  };
+  const busy = add('en-uso', true, 0);
+  const oldest = add('vieja', false, 1);
+  for (let index = 0; index < MAX_IDLE_SESSIONS; index += 1) {
+    add(`s${index}`, true, index + 2);
+    releaseSession(`s${index}`);
+  }
+  await vi.waitFor(() => expect(oldest).toHaveBeenCalled());
+  expect(sessions.has('vieja')).toBe(false);
+  expect(sessions.size).toBe(MAX_IDLE_SESSIONS + 1);
+  expect(busy).not.toHaveBeenCalled();
 });
 
 it('closeAllQaSessions cierra las sesiones y los navegadores que todavía se estaban abriendo', async () => {

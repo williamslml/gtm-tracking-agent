@@ -160,12 +160,17 @@ export async function closeQaSession(sessionId: string): Promise<void> {
   await closeBrowser(session.browser);
 }
 
+/** Cada sesión terminada mantiene un navegador abierto para poder consultarla: solo se guardan las últimas. */
+export const MAX_IDLE_SESSIONS = 8;
+
 /** Una sesión terminada puede evictarse por tiempo; mientras está en uso, no. */
 export function releaseSession(sessionId: string): void {
   const session = sessions.get(sessionId);
   if (!session) return;
   session.inUse = false;
   session.lastUsedAt = Date.now();
+  const idle = [...sessions].filter(([, { inUse }]) => !inUse).sort(([, a], [, b]) => a.lastUsedAt - b.lastUsedAt);
+  for (const [id] of idle.slice(0, -MAX_IDLE_SESSIONS)) if (id !== sessionId) void closeQaSession(id);
 }
 
 export function getSession(sessionId: string): QaSession {

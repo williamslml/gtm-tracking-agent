@@ -223,6 +223,8 @@ export async function runQaSuite(
     const runs = Math.max(1, Math.floor(item.runs ?? 1));
     const outcomes: QaEvidenceResult[] = [];
     for (let run = 0; run < runs; run++) {
+      // Solo se puede consultar la última corrida, que es la del resultado.
+      if (run > 0) await closeQaSession(outcomes[run - 1]!.sessionId);
       outcomes.push(await runItemOnce(item));
       throwIfJobCancelled();
       if (outcomes.at(-1)!.sentToSite) break;
