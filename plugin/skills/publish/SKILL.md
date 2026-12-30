@@ -2,12 +2,12 @@
 name: publish
 description: Prueba en el sitio los cambios pendientes, muestra lo que cambiaría, prepara una versión de Google Tag Manager con lo que pasó las pruebas y la publica cuando la persona lo pide y lo confirma en un diálogo. Úsala cuando pidan probar los cambios, revisarlos, preparar la versión, publicar o lanzar. Para volver a una versión anterior está el comando rollback.
 argument-hint: "[propiedad o versión]"
-allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_record_client_note, mcp__plugin_gtm-tracking_gtm__gtm_list_sdk_updates, mcp__plugin_gtm-tracking_gtm__gtm_get_or_create_active_workspace, mcp__plugin_gtm-tracking_gtm__gtm_get_workspace_status, mcp__plugin_gtm-tracking_gtm__gtm_sync_workspace, mcp__plugin_gtm-tracking_gtm__gtm_list_pending_items, mcp__plugin_gtm-tracking_gtm__gtm_get_pending_item, mcp__plugin_gtm-tracking_gtm__gtm_run_qa, mcp__plugin_gtm-tracking_gtm__gtm_approve_blocked_qa, mcp__plugin_gtm-tracking_gtm__gtm_reject_pending_items, mcp__plugin_gtm-tracking_gtm__gtm_review_changes, mcp__plugin_gtm-tracking_gtm__gtm_prepare_version, mcp__plugin_gtm-tracking_gtm__gtm_publish_version, mcp__plugin_gtm-tracking_gtm__gtm_sync_published, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_save_catalog, mcp__plugin_gtm-tracking_gtm__gtm_set_monitored_events, mcp__plugin_gtm-tracking_gtm__gtm_list_discarded_versions, mcp__plugin_gtm-tracking_gtm__gtm_update_tracking_sdk, mcp__plugin_gtm-tracking_gtm__gtm_check_tracking_sdk
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_record_client_note, mcp__plugin_gtm-tracking_gtm__gtm_list_sdk_updates, mcp__plugin_gtm-tracking_gtm__gtm_get_or_create_active_workspace, mcp__plugin_gtm-tracking_gtm__gtm_get_workspace_status, mcp__plugin_gtm-tracking_gtm__gtm_sync_workspace, mcp__plugin_gtm-tracking_gtm__gtm_list_pending_items, mcp__plugin_gtm-tracking_gtm__gtm_get_pending_item, mcp__plugin_gtm-tracking_gtm__gtm_run_qa, mcp__plugin_gtm-tracking_gtm__gtm_approve_blocked_qa, mcp__plugin_gtm-tracking_gtm__gtm_reject_pending_items, mcp__plugin_gtm-tracking_gtm__gtm_review_changes, mcp__plugin_gtm-tracking_gtm__gtm_prepare_version, mcp__plugin_gtm-tracking_gtm__gtm_publish_version, mcp__plugin_gtm-tracking_gtm__gtm_sync_published, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_save_catalog, mcp__plugin_gtm-tracking_gtm__gtm_set_monitored_events, mcp__plugin_gtm-tracking_gtm__gtm_list_discarded_versions, mcp__plugin_gtm-tracking_gtm__gtm_update_tracking_sdk, mcp__plugin_gtm-tracking_gtm__gtm_check_tracking_sdk, mcp__plugin_gtm-tracking_gtm__gtm_get_requirement
 ---
 
 # Publicar
 
-Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. Lee su referencia `testing.md` antes de probar.
+Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. Lee sus referencias `testing.md` antes de probar y `standard.md` antes de publicar.
 
 Pedido de la persona: $ARGUMENTS
 
@@ -26,6 +26,12 @@ Si pide volver a una versión anterior, o publicar una más antigua que la actua
 
 Si solo pidió probar, termina aquí.
 
+## Qué entra
+
+Se publica lo del pedido. Si la conversación trabajó en un requerimiento o la persona nombra uno, entra solo ese: `gtm_get_requirement` muestra sus eventos y `gtm_get_pending_item` dice de cuál es cada pendiente (`requirementId`). Pasa esos en `itemIds`. Si pide todo, o no hay requerimiento, entra todo lo que pasó la prueba, contado por requerimiento.
+
+`itemIds` elige tags, no parte la versión: GTM versiona el workspace entero, así que los triggers, las variables, los borrados y los cambios hechos fuera del plugin viajan siempre. Sepáralos de lo pedido en el resumen y avisa, antes del diálogo, que también salen.
+
 ## Publicar cambios
 
 Con varias propiedades, haz los pasos 1 a 5 en todas antes de pedir cualquier confirmación.
@@ -33,10 +39,10 @@ Con varias propiedades, haz los pasos 1 a 5 en todas antes de pedir cualquier co
 1. Llama a `gtm_review_changes`. Lo que se agrega, cambia o quita y lo que queda en espera va en el resumen. Si un cambio toca un envío del mapa del cliente (`gtm_get_client_context` con `part: 'map'`), di qué plataforma lo recibe.
 2. Si pidió publicar o preparar, sigue en el mismo turno con lo que pasó la prueba. Si solo quería ver los cambios, termina aquí.
 3. Lo que no pasó la prueba queda en espera: no detiene lo demás. Dilo.
-4. Prepara la versión con `gtm_prepare_version` y un nombre que diga qué cambia, por ejemplo «Medición de cotizaciones». Usa `itemIds` si eligió solo algunos. No pidas permiso. Di lo que devuelva en `warnings`.
+4. Prepara la versión con `gtm_prepare_version` y un nombre que diga qué cambia, por ejemplo «Medición de cotizaciones». Usa `itemIds` como dice «Qué entra». No pidas permiso. Di lo que devuelva en `warnings`.
 5. Si hay conflictos, explica las dos opciones de cada uno y deja que la persona decida, todos juntos.
-6. Si la herramienta avisa que se apagaría algo que hoy funciona: si la persona pidió apagarlo o pidió publicar, repite con `allowPausingLive` sin preguntar en el chat; el diálogo de publicar lo lista y ahí decide. Si solo pidió preparar y no pidió apagarlo, di qué es y pregunta antes de usarlo.
-7. **Si pidió publicar,** di en una línea por contenedor qué versión vas a publicar y qué cambia, empezando por lo que dejará de medir y por qué, y llama una sola vez a `gtm_publish_version` con todas en `versions`, la distribuidora primero. El diálogo es la única confirmación. Si cancela, no insistas ni preguntes si lo abres otra vez: di que no se publicó, deja en **Pendiente** una línea con el enlace para publicarla a mano y avisarte, y en **Siguiente** solo que puede pedírtelo cuando quiera. Si la versión apagaba algo, di además que esos cambios siguen en el workspace: publicar desde la web de GTM los apagaría sin este aviso.
+6. Si la herramienta avisa que se apagaría algo que hoy funciona: si la persona pidió apagarlo o pidió publicar, repite con `allowPausingLive` sin preguntar en el chat; el diálogo de publicar lo lista y ahí decide. Si solo pidió preparar y no pidió apagarlo, o lo que se apagaría es ajeno a lo pedido, di qué es y pregunta antes de usarlo.
+7. **Si pidió publicar,** muestra antes la evidencia de cada evento que entra, de `gtm_run_qa` o `gtm_get_pending_item`, en una línea: qué se vio salir y con qué datos, en qué ruta y tamaño de pantalla, si la respuesta fue real o simulada y dónde está la captura. Lo que no tiene evidencia vigente se dice. Después di en una línea por contenedor qué versión vas a publicar y qué cambia, empezando por lo que dejará de medir y por qué, y llama una sola vez a `gtm_publish_version` con todas en `versions`, la distribuidora primero. El diálogo es la única confirmación. Si cancela, no insistas ni preguntes si lo abres otra vez: di que no se publicó, deja en **Pendiente** una línea con el enlace para publicarla a mano y avisarte, y en **Siguiente** solo que puede pedírtelo cuando quiera. Si la versión apagaba algo, di además que esos cambios siguen en el workspace: publicar desde la web de GTM los apagaría sin este aviso.
 8. **Si solo pidió prepararla,** entrega el enlace y di en una línea que puede pedirte publicarla o hacerlo en GTM.
 
 Según lo que devuelva, di cuáles se publicaron (`published`), cuál falló y por qué (`failed`; con `unconfirmed`, que no se sabe si salió: no digas que se publicó ni que no, pide revisarlo en GTM o compruébalo con `gtm_sync_published`, y no ofrezcas repetir la publicación hasta saberlo), cuáles quedaron fuera (`excluded`) y cuáles no se intentaron (`notAttempted`).
@@ -49,7 +55,7 @@ Si el evento usa dos propiedades, prepara una versión en cada una y publícalas
 
 Si publicó ella en GTM, llama a `gtm_sync_published` cuando avise: no des por hecho que se publicó si la herramienta no lo ve. Con la versión publicada, deja al día `catalog.md` con `gtm_save_catalog`. Menciona en una línea que puede vigilar los eventos nuevos (se agregan con `gtm_set_monitored_events`) y comprobarlos con `/gtm-tracking:health`. GA4 tarda hasta 48 horas en mostrarlo completo.
 
-Di cómo deshacerlo: con `/gtm-tracking:rollback`.
+Di cómo deshacerlo: con `/gtm-tracking:rollback`, o solo ese requerimiento pidiéndolo con `/gtm-tracking:manage`.
 
 ## Descartar
 
