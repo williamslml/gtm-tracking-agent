@@ -24,7 +24,7 @@ import {
 } from './sessions.js';
 import { describePageProblems, describePayloadProblem, PAGE_PROBLEMS_SEPARATOR } from './qa-checks.js';
 import { runNetworkSmoke } from './qa-network-smoke.js';
-import { runInteractionsWithSdkReady } from './qa-interactions.js';
+import { runInteractionsWithSdkReady, waitForLateHits } from './qa-interactions.js';
 import { installSdkWatch } from './sdk-watch.js';
 import { attributionProblem } from './attribution.js';
 import { finalizeQaItem } from './qa-finalize.js';
@@ -234,7 +234,9 @@ async function runPairedSession(
       });
     }
     if (item.expectHits !== undefined && item.expectedEvent) {
-      const count = (enriched.observedDataLayer ?? []).filter((entry) =>
+      await waitForLateHits(page);
+      const observed = await readDataLayer(page).catch(() => enriched.observedDataLayer ?? []);
+      const count = observed.filter((entry) =>
         matchesDataLayerEntry(entry, item.expectedEvent, item.eventConfig)
       ).length;
       if (count !== item.expectHits)

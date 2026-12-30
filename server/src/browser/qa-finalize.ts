@@ -3,6 +3,7 @@
  */
 import type { Page } from 'playwright';
 import type { NetworkCall, QaSuiteItem, QASuiteResult } from './types.js';
+import { waitForLateHits } from './qa-interactions.js';
 import { releaseSession } from './sessions.js';
 import { analyzeTrackingRequests } from '../tracking/registry.js';
 import { QA_JS_HOOKS_KEY, type QaJsCall } from '../tracking/js-hooks.js';
@@ -63,8 +64,15 @@ export async function finalizeQaItem(run: QaItemRun, result: QASuiteResult): Pro
   // Solo se espera: volver a empujar el evento aprobaría un tag que no dispara con la acción real.
   for (let wait = 0; wait < 5 && expectativasContrato.length > 0; wait += 1) {
     if (checkPlatformExpectations((await analizarAhora()).hits, expectativasContrato).length === 0) break;
-    await page.waitForTimeout(Number(process.env.QA_TRACKING_GRACE_MS ?? 1500)).catch(() => {});
+    await waitForLateHits(page);
   }
+  const countsHits =
+    expectativasContrato.length > 0 &&
+    item.expectHits !== undefined &&
+    !item.expectedEvent &&
+    !item.networkMatchAll?.length &&
+    !item.networkMatch?.length;
+  if (countsHits) await waitForLateHits(page);
 
   // Segunda fuente de evidencia: las llamadas a los SDK capturadas en la
   // página (ver `tracking/js-hooks.ts`). Si la página ya se cerró, no hay
@@ -77,13 +85,7 @@ export async function finalizeQaItem(run: QaItemRun, result: QASuiteResult): Pro
   if (expectations.length === 0) return enriched;
   const problems = checkPlatformExpectations(tracking.hits, expectations);
   // Sin un evento propio en la capa de datos, lo que se cuenta son los envíos.
-  if (
-    problems.length === 0 &&
-    item.expectHits !== undefined &&
-    !item.expectedEvent &&
-    !item.networkMatchAll?.length &&
-    !item.networkMatch?.length
-  ) {
+  if (problems.length === 0 && countsHits) {
     enriched.hitCount = countMatchingHits(tracking.hits, expectations);
     if (enriched.hitCount !== item.expectHits)
       problems.push(

@@ -49,6 +49,11 @@ export async function leaveLastField(page: Page, interactions: readonly Interact
   );
 }
 
+/** Un duplicado puede llegar un momento después del primero: contar en cuanto llega ese lo daría por bueno. */
+export async function waitForLateHits(page: Page): Promise<void> {
+  await page.waitForTimeout(Number(process.env.QA_TRACKING_GRACE_MS ?? 1500)).catch(() => {});
+}
+
 /**
  * Espera a que el tag de evento quede REGISTRADO en el engine del SDK antes de
  * interactuar. Sin esta espera, el click del QA puede ocurrir ANTES del

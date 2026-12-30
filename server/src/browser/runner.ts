@@ -33,7 +33,7 @@ import {
   defaultLauncher,
 } from './sessions.js';
 import { describePageProblems, describePayloadProblem } from './qa-checks.js';
-import { runInteractionsWithSdkReady } from './qa-interactions.js';
+import { runInteractionsWithSdkReady, waitForLateHits } from './qa-interactions.js';
 import { installSdkWatch } from './sdk-watch.js';
 import { attributionProblem } from './attribution.js';
 import { runNetworkSmoke } from './qa-network-smoke.js';
@@ -160,6 +160,7 @@ export async function runQaSuite(
         const foreign = await attributionProblem(page, item.eventConfig, item.expectedEvent, defaultTimeoutMs);
         if (foreign) throw new Error(foreign);
       }
+      if (item.expectHits !== undefined) await waitForLateHits(page);
       const observed = await readDataLayer(page);
       const count = observed.filter((entry) =>
         matchesDataLayerEntry(entry, item.expectedEvent, item.eventConfig)
