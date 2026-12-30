@@ -771,7 +771,7 @@
   global.__trackingSdkEngine = true;
 
   var DEDUP_TTL_MS = 500; // Ventana de deduplicación de clicks (ms)
-  var NETWORK_HISTORY_MAX = 10; // Máximo de peticiones HTTP en historial
+  var NETWORK_HISTORY_MAX = 50; // Máximo de peticiones HTTP en historial
   var STORAGE_POLL_MS = 500; // Intervalo de polling para cookies (ms)
   var SEQUENCE_TIMEOUT_MS = 300000; // Timeout para secuencias multi-trigger (5 min)
   var VISIBILITY_THRESHOLD = 0.1; // Umbral de IntersectionObserver (10%)

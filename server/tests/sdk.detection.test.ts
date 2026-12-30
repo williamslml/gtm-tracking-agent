@@ -965,4 +965,25 @@ describe('SDK - detección', () => {
     expect(await site.names()).toEqual(['contacto']);
     await site.close();
   });
+
+  it('httpUrlFilter encuentra la respuesta aunque después haya habido otros veinte pedidos', async () => {
+    const site = await open({
+      api: { '/api/cart': { body: '{"total":55}' }, '/api/ping': { body: '{}' } },
+      events: [
+        {
+          ...click,
+          id: 'c',
+          name: 'pagar',
+          parameters: [param('total', 'httpResponseData', { value: 'total', httpUrlFilter: '/api/cart' })],
+        },
+      ],
+    });
+    await site.page.evaluate(async () => {
+      await fetch('/api/cart');
+      for (let i = 0; i < 20; i++) await fetch('/api/ping');
+    });
+    await site.page.click('#go');
+    expect(await site.events()).toEqual([{ name: 'pagar', total: 55 }]);
+    await site.close();
+  });
 });
