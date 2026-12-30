@@ -38,14 +38,30 @@ const PAGE = `<!doctype html><html><head><script>
 
 const shared = sharedBrowser();
 let site: LocalServer;
+/** Una página que pone datos de la persona en todo lo que el observador describe. */
+const PERSONAL = `<!doctype html><button onclick="
+  localStorage.setItem('carrito_45879632', '{&quot;ana@mail.com&quot;:{&quot;total&quot;:1}}');
+  document.cookie = 'visita_45879632=1';
+  history.pushState({}, '', '/clientes/45879632?correo=ana@mail.com');
+  postMessage({ type: 'login:ana@mail.com', 'ana@mail.com': 1 }, '*');
+  dataLayer = [{ event: 'bienvenida_45879632' }];
+  const aviso = document.createElement('div');
+  aviso.dataset.cliente = 'ana@mail.com';
+  aviso.className = 'toast';
+  aviso.textContent = 'Listo, Ana Paredes. Escribimos a ana@mail.com sobre el pedido 45879632';
+  document.body.append(aviso);
+">Entrar</button>`;
 let requests: string[] = [];
 beforeAll(async () => {
   site = await localServer((request, response) => {
     requests.push(`${request.method} ${request.url!.split('?')[0]}`);
     if (request.url?.startsWith('/api/'))
       return void response.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
-    const body =
-      request.url === '/carga' ? `<script>fetch('/api/visita', { method: 'POST', body: '{}' })</script>` : PAGE;
+    const body = request.url?.startsWith('/personal')
+      ? PERSONAL
+      : request.url === '/carga'
+        ? `<script>fetch('/api/visita', { method: 'POST', body: '{}' })</script>`
+        : PAGE;
     response.writeHead(200, { 'content-type': 'text/html' }).end(body);
   });
 });
@@ -122,6 +138,26 @@ it('con una acción dice qué cambió: el dato que subió, la ruta, el pedido, e
   expect(seen.dataLayerEvents).toEqual(['page_ready', 'pago_ok']);
   expect(seen.appeared).toEqual([{ kind: 'aviso', selector: '[role="alert"]', text: 'Recarga exitosa' }]);
   expect(JSON.stringify(seen)).not.toContain('4111');
+});
+
+it('describe lo que pasó sin los datos de la persona que el sitio pone en nombres, rutas y avisos', async () => {
+  const seen = await observePage(`${url()}personal?correo=ana@mail.com`, [{ type: 'click', selector: 'button' }], {
+    launchBrowser: shared.launcher,
+  });
+  expect(JSON.stringify(seen)).not.toMatch(/ana|paredes|45879632/i);
+  expect(seen).toMatchObject({
+    startUrl: `http://public.test:${site.port}/personal`,
+    endUrl: `http://public.test:${site.port}/clientes/:id`,
+    routeChanges: ['/clientes/:id'],
+    dataLayerEvents: ['bienvenida_{id}'],
+    messages: [{ type: 'login:[correo]' }],
+  });
+  expect(seen.stored.localStorage).toContainEqual({
+    key: 'carrito_{id}',
+    paths: [{ path: '[correo]', type: 'número' }],
+  });
+  expect(seen.stored.cookies).toContain('visita_{id}');
+  expect(seen.appeared).toEqual([{ kind: 'aviso', selector: '[data-cliente]', text: expect.any(String) }]);
 });
 
 it('al repetir una acción, lo que escribe no llega al sitio y se informa como bloqueado', async () => {

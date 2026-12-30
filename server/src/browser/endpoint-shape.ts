@@ -71,6 +71,19 @@ const typeOf = (value: unknown): ValueType =>
             : 'texto';
 
 const safeKey = (key: string) => (isIdentifier(key) ? '{id}' : key.slice(0, 40));
+/** Un nombre que puso el sitio: queda, sin el identificador que lleve dentro (`carrito_45879632` → `carrito_{id}`). */
+export const cleanName = (name: string, max = 80): string =>
+  hideEmails(redactSecrets(name))
+    .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, '{id}')
+    .replace(/\d[\d-]{3,}\d/g, '{id}')
+    .slice(0, max);
+
+/** La dirección de una página sin parámetros ni identificadores. */
+export function templateUrl(url: string): string {
+  const parsed = URL.parse(url);
+  return parsed ? `${parsed.origin}${templatePath(parsed.pathname)}` : '';
+}
+
 const flatKey = (key: string) => key.toLowerCase().replace(/[^a-z]/g, '');
 
 const WRAPPERS = new Set(['data', 'result', 'response', 'payload', 'body']);

@@ -13,7 +13,14 @@ import { pageError } from './external-block.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { performInteraction } from './qa-interactions.js';
 import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
-import { recordEndpoints, type ObservedEndpoint } from './endpoint-shape.js';
+import {
+  cleanName,
+  cleanResultText,
+  recordEndpoints,
+  templatePath,
+  templateUrl,
+  type ObservedEndpoint,
+} from './endpoint-shape.js';
 import { answerConsent, contextOptionsFor, type ConsentChoice, type Viewport } from './page-conditions.js';
 import { applyResponseSimulation, assertSimulationRules } from './response-simulator.js';
 import type { SimulationRule } from './simulation-types.js';
@@ -127,7 +134,7 @@ function installRecorders(): void {
         : /error/i.test(className ?? '')
           ? 'error'
           : 'aviso';
-    return { kind, selector, text: clip(element.textContent ?? '', 120) };
+    return { kind, selector, text: clip(element.textContent ?? '', 500) };
   };
   const start = () => {
     new MutationObserver((mutations) => {
@@ -196,10 +203,17 @@ function takeSnapshot(): Snapshot {
   return { localStorage: safe(() => localStorage), sessionStorage: safe(() => sessionStorage) };
 }
 
+/** El valor de un atributo puede ser un dato de la persona: sin él, el selector sigue sirviendo. */
+const cleanSelector = (selector: string): string =>
+  selector.replace(/="([^"]*)"\]$/, (all, value: string) =>
+    cleanName(value) === value && cleanResultText(value) === value ? all : ']'
+  );
+
 const shapeOf = (flat: Record<string, FlatValue>): StoredKey['paths'] =>
   Object.entries(flat)
     .filter(([path]) => path !== '')
-    .map(([path, value]) => ({ path: path.replace(/^\./, ''), type: value.type }));
+    .map(([path, value]) => ({ path: path.replace(/^\./, ''), type: value.type }))
+    .map((item) => ({ ...item, path: cleanName(item.path) }));
 
 function diffKey(
   before: Record<string, FlatValue> | undefined,
@@ -218,7 +232,7 @@ function diffKey(
             ? 'subió'
             : 'bajó'
           : 'cambió';
-    return [{ path: path.replace(/^\./, ''), change }];
+    return [{ path: cleanName(path.replace(/^\./, '')), change }];
   });
 }
 
@@ -321,7 +335,7 @@ export async function observePage(
           if (paths.length === 0) continue;
           changes.push({
             where,
-            key,
+            key: cleanName(key),
             change: !before[where][key] ? 'nuevo' : !after[where][key] ? 'quitado' : 'cambió',
             paths: paths.filter((item) => item.path !== '').slice(0, MAX_LIST),
           });
@@ -331,7 +345,7 @@ export async function observePage(
         if (cookiesBefore.get(name) === cookiesAfter.get(name)) continue;
         changes.push({
           where: 'cookie',
-          key: name.slice(0, 80),
+          key: cleanName(name),
           change: !cookiesBefore.has(name) ? 'nuevo' : !cookiesAfter.has(name) ? 'quitado' : 'cambió',
           paths: [],
         });
@@ -339,7 +353,12 @@ export async function observePage(
     }
 
     const messages = new Map<string, PageObservation['messages'][number]>();
-    for (const item of (seen?.messages ?? []) as Array<{ origin: string; type: string | null; keys: string[] }>) {
+    for (const raw of (seen?.messages ?? []) as Array<{ origin: string; type: string | null; keys: string[] }>) {
+      const item = {
+        origin: raw.origin,
+        type: raw.type && cleanName(raw.type),
+        keys: raw.keys.map((key) => cleanName(key, 40)),
+      };
       const key = `${item.origin} ${item.type} ${item.keys.join(',')}`;
       const known = messages.get(key);
       if (known) known.count += 1;
@@ -348,15 +367,15 @@ export async function observePage(
     const list = (where: 'localStorage' | 'sessionStorage'): StoredKey[] =>
       Object.entries(after[where])
         .slice(0, MAX_LIST)
-        .map(([key, flat]) => ({ key, paths: shapeOf(flat).slice(0, MAX_LIST) }));
+        .map(([key, flat]) => ({ key: cleanName(key), paths: shapeOf(flat).slice(0, MAX_LIST) }));
     return {
-      startUrl,
-      endUrl: page.url(),
-      routeChanges: seen?.routes ?? [],
+      startUrl: templateUrl(startUrl),
+      endUrl: templateUrl(page.url()),
+      routeChanges: (seen?.routes ?? []).map(templatePath),
       stored: {
         localStorage: list('localStorage'),
         sessionStorage: list('sessionStorage'),
-        cookies: [...cookiesAfter.keys()].slice(0, MAX_LIST).map((name) => name.slice(0, 80)),
+        cookies: [...cookiesAfter.keys()].slice(0, MAX_LIST).map((name) => cleanName(name)),
       },
       changes: changes.slice(0, MAX_LIST),
       requests: (await endpoints.read()).slice(0, MAX_LIST).map(({ path: _path, ...request }) => request),
@@ -367,10 +386,16 @@ export async function observePage(
             .map((entry) => (typeof entry.event === 'string' ? entry.event : ''))
             .filter((name) => name && !name.startsWith('gtm.'))
         ),
-      ].slice(0, MAX_LIST),
-      appeared: ((seen?.appeared ?? []) as PageObservation['appeared']).slice(
-        interactions.length > 0 ? marks.appeared : 0
-      ),
+      ]
+        .slice(0, MAX_LIST)
+        .map((name) => cleanName(name)),
+      appeared: ((seen?.appeared ?? []) as PageObservation['appeared'])
+        .slice(interactions.length > 0 ? marks.appeared : 0)
+        .map(({ kind, selector, text }) => ({
+          kind,
+          selector: cleanSelector(selector),
+          text: cleanResultText(text),
+        })),
       notes,
     };
   } finally {
