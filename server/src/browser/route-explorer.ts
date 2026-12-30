@@ -18,6 +18,8 @@ import type { CollectedElement, ElementDescription } from './types.js';
 const SETTLE_MS = 500;
 const SETTLE_ROUNDS = 8;
 const AFTER_CLICK_MS = 400;
+/** Lo que una página envía al cerrarse se ve un momento después. */
+const AFTER_CLOSE_MS = 200;
 export const MAX_ELEMENTS = 80;
 const MAX_PRESSES = 15;
 const MAX_NOT_PRESSED = 40;
@@ -70,9 +72,10 @@ interface Trigger {
 }
 
 /**
- * Corre dentro de la página. Decide por la marca del elemento, no por su texto: un envío de
- * formulario o una casilla cambian datos; `aria-expanded`, una pestaña o un `summary` solo
- * muestran. Sin ninguna de las dos señales, no se sabe.
+ * Corre dentro de la página. Decide por la marca del elemento: un envío de formulario o una casilla
+ * cambian datos; `aria-expanded`, una pestaña o un `summary` solo muestran. Sin ninguna de las dos
+ * señales, no se sabe. El nombre solo sirve para no pulsar: «Comprar» o «Cerrar sesión» pueden llevar
+ * la marca de un menú y actuar con un GET, que no se detiene.
  */
 function markTriggers(): Trigger[] {
   const out: Trigger[] = [];
@@ -81,6 +84,18 @@ function markTriggers(): Trigger[] {
     const box = element.getBoundingClientRect();
     return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden';
   };
+  // Solo al principio: «¿Cómo comprar?» es una pregunta frecuente.
+  const CHANGES =
+    /^(borrar|eliminar|quitar|vaciar|enviar|cerrar (la )?sesion|salir|desconectar(se|me)?|delete|remove|clear|empty|send|submit|(log|sign) ?(out|off))\b/;
+  const BUYS =
+    /^(comprar(?! por\b)|pagar|finalizar|confirmar|(agregar|anadir|sumar) al? (carr|bols|cest)|buy|pay|check ?out|place order|order now|confirm|add to (cart|bag|basket))/;
+  const plain = (text: string | null | undefined) =>
+    (text ?? '')
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replace(/^[^a-z]+/, '')
+      .replace(/\s+/g, ' ');
   const selector =
     'button, summary, input[type=submit], input[type=button], input[type=image], input[type=reset], [role=button], [role=tab], [role=switch], [role=menuitem], [aria-expanded], [aria-haspopup], [data-toggle], [data-bs-toggle], [onclick], a[data-method], a[data-turbo-method]';
   for (const element of document.querySelectorAll(selector)) {
@@ -115,6 +130,17 @@ function markTriggers(): Trigger[] {
     // Un enlace a otra página se recorre como ruta, no se pulsa.
     else if (href && !href.startsWith('#')) continue;
     else if (!opens) reason = 'no consta que solo muestre contenido';
+    else if (
+      tag !== 'summary' &&
+      [
+        (element as HTMLElement).innerText,
+        ...['aria-label', 'title', 'value'].map((name) => element.getAttribute(name)),
+      ]
+        .map(plain)
+        // Una pestaña «Comprar» junto a «Alquilar» solo filtra.
+        .some((name) => CHANGES.test(name) || (role !== 'tab' && BUYS.test(name)))
+    )
+      reason = 'por su nombre, compra, envía, borra o cierra la sesión';
     else if (
       element.getAttribute('aria-expanded') === 'true' ||
       element.getAttribute('aria-selected') === 'true' ||
@@ -205,10 +231,13 @@ export interface Explorer {
 export async function createExplorer(browser: Browser, viewport: Viewport, consent: ConsentChoice): Promise<Explorer> {
   const context: BrowserContext = await newGuardedContext(browser, contextOptionsFor(viewport));
   // Los envíos a plataformas se detienen; al cargar, el sitio pide lo que pide a cualquier visita.
-  await installLiveTrafficGuard(context, [], { blockSiteWrites: false });
   let isPressing = false;
   // Al responder el aviso se frenan las escrituras, pero la página puede recargarse.
   let isAnswering = false;
+  await installLiveTrafficGuard(context, [], {
+    blockSiteWrites: false,
+    isHoldingWrites: () => isPressing || isAnswering,
+  });
   let answered = false;
   let attempts: string[] = [];
   await context.route('**/*', async (route) => {
@@ -397,9 +426,12 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
       if (hasStopped(page)) return { skipped: 'dejó de responder' };
       throw error;
     } finally {
+      // Al salir, la página todavía puede enviar lo que dejó pendiente una acción.
+      isPressing = true;
+      await page.close().catch(() => {});
+      await new Promise((resolve) => setTimeout(resolve, AFTER_CLOSE_MS));
       isPressing = false;
       isAnswering = false;
-      await page.close().catch(() => {});
     }
   }
 
