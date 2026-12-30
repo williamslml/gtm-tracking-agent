@@ -11,6 +11,7 @@ import { AppError } from '../lib/errors.js';
 import type { Operation } from '../lib/operation.js';
 import { withPropertyLock } from '../lib/process-lock.js';
 import { gtm_create_version } from '../mcp/tools/gtm-versions.tools.js';
+import { assertStillServed } from './run-qa-cycle.js';
 
 export async function checkTrackingSdk(
   propertyAlias: string,
@@ -56,6 +57,7 @@ export async function checkTrackingSdk(
       progress?.(1, 2, 'Comprobando el SDK en el sitio');
       return checkSdkInBrowser({ baseUrl, expected, environment }, { signal });
     });
+    await assertStillServed(propertyAlias, containerVersionId);
     setSdkCheck(propertyAlias, {
       passed: result.passed,
       sdkVersion: expected.version,

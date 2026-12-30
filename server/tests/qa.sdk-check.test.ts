@@ -116,6 +116,18 @@ describe('comprobar el SDK de un workspace', () => {
     expect(propertyState('sitio').sdkCheck).toBeNull();
   });
 
+  it('si se crea otra versión durante la prueba no guarda el resultado', async () => {
+    addSdkTag();
+    browserCheck.mockImplementation(async () => {
+      container.publishWorkspace();
+      return passed;
+    });
+    await expect(checkTrackingSdk('sitio', { workspaceId: container.workspace().workspaceId })).rejects.toMatchObject({
+      code: 'GTM_CONFLICT',
+    });
+    expect(propertyState('sitio').sdkCheck).toBeNull();
+  });
+
   it('espera su turno si otra operación usa la propiedad', async () => {
     addSdkTag();
     let release!: () => void;

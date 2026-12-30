@@ -105,7 +105,7 @@ async function resolveVersionToServe(propertyAlias: string, containerVersionId: 
 }
 
 /** Otra persona pudo crear una versión mientras el navegador probaba: el resultado no sería de la que se registró. */
-async function assertStillServed(propertyAlias: string, versionId: string): Promise<void> {
+export async function assertStillServed(propertyAlias: string, versionId: string): Promise<void> {
   if ((await resolveVersionToServe(propertyAlias, versionId)) !== versionId) {
     throw new AppError(
       'GTM_CONFLICT',
