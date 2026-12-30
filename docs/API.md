@@ -232,7 +232,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | `gtm_save_catalog(propertyAlias?)` | P | Deja al día `catalog.md` con todos los eventos publicados del cliente, o de todos. |
 | `gtm_save_implementation_report(propertyAlias, source, rows)` | P | Guarda en un informe `.md` del cliente el resultado de cada fila de un archivo de implementación. |
 | `gtm_update_catalog_description(propertyAlias, eventName, parameterName, description)` | P | Describe un parámetro de un evento. |
-| `gtm_validate_catalog_events(propertyAlias, tagIds?)` | P | Prueba en el sitio los eventos ya publicados. `withoutTest` son los que no tienen una prueba que repetir. |
+| `gtm_validate_catalog_events(propertyAlias, tagIds?)` | P | Prueba en el sitio los eventos ya publicados. Ningún envío al sitio sale; si el evento depende de uno, se repite contestándolo en el navegador con un éxito simulado, y `reason` lo dice. `withoutTest` son los que no tienen una prueba que repetir. |
 | `gtm_start_correction(propertyAlias, tagIds)` | P | Abre una corrección y devuelve lo que hay que revisar. |
 | `gtm_get_knowledge(search?)` | L | Vocabulario propio de eventos y parámetros y, en `defaults`, la convención del plugin para lo demás. |
 | `gtm_save_knowledge_event(name, newName?, description?, parameters?)` | P | Agrega o cambia un evento. |

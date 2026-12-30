@@ -145,6 +145,15 @@ describe('qué se puede afirmar', () => {
     expect((await validate([tagId]))[0]).toMatchObject({ outcome: 'failed', reason: ELEMENT_MISSING_REASON });
   });
 
+  it('si el envío bloqueado deja la prueba sin concluir, la repite contestándolo sin que salga', async () => {
+    const { tagId } = await published();
+    const liveTraffic = { blockedPlatformHits: [], blockedSiteRequests: [{ method: 'POST', url: 'https://sitio.test/api' }] } as never;
+    runner.mockImplementation(async ({ answerSiteWrites }) => result(answerSiteWrites ? { liveTraffic } : { passed: false, error: 'page.waitForFunction: Timeout 5000ms exceeded.', liveTraffic }));
+    const [validated] = await validate([tagId]);
+    expect(validated).toMatchObject({ outcome: 'passed', reason: expect.stringMatching(/simulad/) });
+    expect(runner.mock.calls.map(([config]) => config.answerSiteWrites ?? false)).toEqual([false, true]);
+  });
+
   it.each([
     ['page.goto: net::ERR_NAME_NOT_RESOLVED', 'unavailable', /en línea/],
     ["page.click: Timeout 5000ms exceeded. waiting for locator('#x')", 'failed', /ya no existe/],

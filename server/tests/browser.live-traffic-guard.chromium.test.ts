@@ -70,7 +70,15 @@ beforeAll(async () => {
     res.end(`
       <form id="pedido" method="post" action="/api/pedido"><input name="email"><button id="enviar">Enviar</button></form>
       <button id="comprar">Comprar</button>
+      <button id="pedir">Pedir información</button>
       <script>
+        // El envío a GA4 sale solo cuando el servidor del sitio contesta que sí.
+        document.getElementById('pedir').addEventListener('click', () => {
+          fetch('/api/informes', { method: 'POST', body: '{"plan":1}' })
+            .then((response) => response.json())
+            .then((body) => { if (body.success) navigator.sendBeacon('${ga}/g/collect?v=2&tid=G-TEST123&en=lead', ''); })
+            .catch(() => {});
+        });
         // Hit de GA4 al cargar (page_view) y uno de Meta por imagen.
         navigator.sendBeacon('${ga}/g/collect?v=2&tid=G-TEST123&en=page_view', '');
         new Image().src = '${meta}/tr?id=123&ev=PageView';
@@ -129,6 +137,34 @@ describe('validación en vivo con un navegador real', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(platformHits).toEqual([]);
+    expect(sitePosts).toEqual([]);
+  });
+
+  it('con los envíos al sitio contestados en el navegador, lo que espera la respuesta se comprueba y nada sale', async () => {
+    const item = { itemId: 'live-3', interactions: [{ type: 'click' as const, selector: '#pedir' }], expectedEvent: '', platformExpectations: [{ platform: 'ga4' as const, event: 'lead' }] };
+    const blocked = await runLiveCheck({ baseUrl: `${siteOrigin}/`, item }, launcher);
+    expect(blocked.passed).toBe(false);
+
+    const answered = await runLiveCheck({ baseUrl: `${siteOrigin}/`, item, answerSiteWrites: true }, launcher);
+    expect(answered.error).toBeUndefined();
+    expect(answered.passed).toBe(true);
+    expect(answered.liveTraffic?.blockedSiteRequests).toEqual([{ method: 'POST', url: `${siteOrigin}/api/informes` }]);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(sitePosts).toEqual([]);
+    expect(platformHits).toEqual([]);
+  });
+
+  it('contestar los envíos no deja salir el formulario que cambia de página', async () => {
+    const result = await runLiveCheck(
+      {
+        baseUrl: `${siteOrigin}/`,
+        item: { itemId: 'live-4', interactions: [{ type: 'click', selector: '#enviar' }], expectedEvent: '', networkMatch: ['google-analytics.com'] },
+        answerSiteWrites: true,
+      },
+      launcher
+    );
+    expect(result.liveTraffic?.blockedSiteRequests).toContainEqual({ method: 'POST', url: `${siteOrigin}/api/pedido` });
+    await new Promise((resolve) => setTimeout(resolve, 300));
     expect(sitePosts).toEqual([]);
   });
 

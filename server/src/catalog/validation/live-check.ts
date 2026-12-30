@@ -61,6 +61,9 @@ export const ELEMENT_MISSING_REASON =
 export const SIDE_EFFECT_BLOCKED_REASON =
   'Para llegar al evento, la página intentó enviar datos al sitio, por ejemplo un formulario o una compra. La validación lo bloquea para no crear envíos reales, así que este evento hay que revisarlo a mano.';
 
+export const SIMULATED_SITE_REASON =
+  'El evento llegó al repetir la acción en el sitio publicado. La página envía datos al sitio para llegar a él: ese envío no salió y se contestó con un éxito simulado, así que no se comprobó que el sitio lo acepte.';
+
 export const NOTHING_TO_CHECK_REASON = 'La prueba guardada no dice qué debe llegar, así que no demuestra nada. Regístrala otra vez con `manage`.';
 
 export interface LiveCheckOutcome {
@@ -70,7 +73,7 @@ export interface LiveCheckOutcome {
   evidence: LiveCheckEvidence | null;
 }
 
-export type LiveCheckRunner = (config: { baseUrl: string; item: QaSuiteItem }) => Promise<QASuiteResult>;
+export type LiveCheckRunner = (config: { baseUrl: string; item: QaSuiteItem; answerSiteWrites?: boolean }) => Promise<QASuiteResult>;
 
 const MAX_LIST = 10;
 const MAX_TECHNICAL_DETAIL = 600;
@@ -270,6 +273,15 @@ export async function runLiveValidation(
       },
     };
   }
-  const { outcome, reason } = accountForBlockedSideEffects(explainLiveFailure(result), result);
+  let { outcome, reason } = accountForBlockedSideEffects(explainLiveFailure(result), result);
+  if (reason === SIDE_EFFECT_BLOCKED_REASON) {
+    // Solo sirve para confirmar: una respuesta inventada que no le basta a la página no demuestra un fallo.
+    const answered = await runner({ baseUrl: spec.baseUrl, item: toSuiteItem(item.id, spec), answerSiteWrites: true }).catch(() => null);
+    if (answered?.passed) {
+      result = answered;
+      outcome = 'passed';
+      reason = SIMULATED_SITE_REASON;
+    }
+  }
   return { outcome, reason, checkedVia, evidence: buildEvidence(spec.baseUrl, result) };
 }

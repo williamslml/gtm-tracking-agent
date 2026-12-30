@@ -45,7 +45,7 @@ export async function runQaSuite(
    * carga el contenedor PUBLICADO tal cual: no se intercepta `gtm.js` ni se
    * usa ningún environment de QA.
    */
-  options: { live?: boolean } = {}
+  options: { live?: boolean; answerSiteWrites?: boolean } = {}
 ): Promise<QASuiteResult[]> {
   ensureEvictionTimerStarted();
   evictStaleSessions();
@@ -73,7 +73,7 @@ export async function runQaSuite(
     // Validación en vivo: ningún hit llega a las plataformas y nada con efectos
     // llega al sitio. Va después del retraso de navegación (gana la última ruta).
     // Las plataformas nunca reciben los envíos de una prueba. Los formularios del sitio solo se bloquean en lo publicado.
-    const liveTraffic = await installLiveTrafficGuard(context, networkCalls, { blockSiteWrites: options.live === true });
+    const liveTraffic = await installLiveTrafficGuard(context, networkCalls, { blockSiteWrites: options.live === true, answerSiteWrites: options.answerSiteWrites });
     const preview = options.live
       ? null
       : await installGtmPreview(context, { authorizationCode: config.authorizationCode, environmentId: config.environmentId }, config.containerConfigs);
@@ -223,13 +223,13 @@ export async function runQaSuite(
  * automática puede encadenar muchas.
  */
 export async function runLiveCheck(
-  config: { baseUrl: string; item: QaSuiteItem },
+  config: { baseUrl: string; item: QaSuiteItem; answerSiteWrites?: boolean },
   launchBrowser: BrowserLauncher = defaultLauncher
 ): Promise<QASuiteResult> {
   const [result] = await runQaSuite(
     { baseUrl: config.baseUrl, authorizationCode: '', environmentId: '', items: [config.item] },
     launchBrowser,
-    { live: true }
+    { live: true, answerSiteWrites: config.answerSiteWrites }
   );
   await closeQaSession(result!.sessionId);
   return result!;

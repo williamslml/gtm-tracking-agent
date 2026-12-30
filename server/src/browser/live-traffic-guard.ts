@@ -13,7 +13,8 @@
  * 2. **Efectos en el propio sitio**: todo request que no sea GET/HEAD/OPTIONS
  *    (envío de formulario, `fetch` POST al backend del sitio, carrito, pago)
  *    se aborta y queda registrado. Si el evento dependía de esa respuesta, la
- *    validación no puede concluir y lo informa en vez de marcarlo «Fallido».
+ *    validación no puede concluir. Entonces se repite con `answerSiteWrites`:
+ *    el navegador contesta esos envíos con un éxito inventado, sin que salgan.
  * 3. **`navigator.sendBeacon`**: se reemplaza por un `fetch` con `keepalive`
  *    para que pase por la misma intercepción (Playwright no siempre ve los
  *    beacons). Los service workers se bloquean al crear el contexto: podrían
@@ -120,7 +121,7 @@ function routeBeaconsThroughFetch(): void {
 export async function installLiveTrafficGuard(
   context: BrowserContext,
   networkCalls: NetworkCall[],
-  { blockSiteWrites = true }: { blockSiteWrites?: boolean } = {}
+  { blockSiteWrites = true, answerSiteWrites = false }: { blockSiteWrites?: boolean; answerSiteWrites?: boolean } = {}
 ): Promise<LiveTrafficLog> {
   const log: LiveTrafficLog = { blockedPlatformHits: [], blockedSiteRequests: [] };
   await context.addInitScript(routeBeaconsThroughFetch);
@@ -150,7 +151,18 @@ export async function installLiveTrafficGuard(
 
     if (blockSiteWrites && isSideEffectRequest(method)) {
       log.blockedSiteRequests.push({ method, url: withoutQuery(url) });
-      await route.abort('blockedbyclient');
+      // Una navegación se corta siempre: contestarla cambiaría la página por la respuesta inventada.
+      if (!answerSiteWrites || request.isNavigationRequest()) return route.abort('blockedbyclient');
+      const origin = request.headers().origin;
+      // La página pudo cerrarse antes de recibirla.
+      await route
+        .fulfill({
+          status: 200,
+          contentType: 'application/json',
+          headers: origin ? { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' } : {},
+          body: '{"success":true,"ok":true,"status":"success"}',
+        })
+        .catch(() => {});
       return;
     }
 
