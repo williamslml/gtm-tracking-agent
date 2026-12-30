@@ -67,10 +67,10 @@ Un cambio de dirección no siempre recarga la página. En esos sitios una vista 
 
 ## Computadora y teléfono
 
-La misma página puede mostrar elementos distintos según la pantalla. Las herramientas abren el sitio con tamaño de computadora. Si la persona quiere medir en los dos:
+La misma página puede mostrar elementos distintos según la pantalla. Las herramientas abren el sitio con tamaño de computadora. `browser_observe_page` y `qaSpec` aceptan `viewport: 'mobile'` para hacerlo como teléfono: cambia solo el tamaño, así que lo que el sitio decida por el dispositivo no se ve. Si la persona quiere medir en los dos:
 
 - busca un selector basado en algo común a ambas versiones;
-- si el menú o el botón del teléfono es otro elemento, pide su descripción y créale su condición;
-- aclara que la versión del teléfono no se probó automáticamente y cómo comprobarla con la vista previa de GTM.
+- si el menú o el botón del teléfono es otro elemento, búscalo en el inventario o pide su descripción, y créale su condición;
+- prueba también el teléfono con `viewport`, y di que se probó con ese tamaño, no en un dispositivo. Si no se pudo, dilo y explica cómo comprobarlo con la vista previa de GTM.
 
 Si pidió solo una de las dos, deja la otra fuera de forma explícita.

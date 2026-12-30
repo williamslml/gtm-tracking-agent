@@ -18,8 +18,8 @@ Si pide volver a una versión anterior, o publicar una más antigua que la actua
 ## Probar lo pendiente
 
 1. Lee lo que ya se sabe del cliente con `gtm_get_client_context` y llama a `gtm_list_pending_items`, en cada propiedad del pedido. Si no hay nada sin probar, sigue con los cambios.
-2. Separa las pruebas que envían un formulario, registran una cuenta o compran y que la persona no autorizó.
-3. Corre `gtm_run_qa` con las demás, usando `itemIds` si separaste algunas o pidió solo algunos. Si una propiedad falla, sigue con las otras. Después pregunta por las separadas en un solo mensaje, con lo de todas las propiedades, la página y los datos ficticios que propones. Con la respuesta, córrelas y sigue: no prepares la versión antes, para publicar con un solo diálogo. Si no las autoriza o no responde, quedan sin probar y fuera de la versión.
+2. Separa las pruebas con efectos que la persona no autorizó: las que pueden cambiar datos del sitio o de la cuenta, como enviar un formulario, registrar una cuenta o comprar, y que `simulate` no cubre por completo.
+3. Corre `gtm_run_qa` con las demás. Si separaste algunas o el pedido es solo una parte, como un requerimiento (mira «Qué entra»), pasa en `itemIds` únicamente las que corresponden: sin ellos probaría todo lo pendiente. Si no queda ninguna, no la corras. Si una propiedad falla, sigue con las otras. Después pregunta por las separadas en un solo mensaje, con lo de todas las propiedades, la página y los datos ficticios que propones. Con la respuesta, córrelas y sigue: no prepares la versión antes, para publicar con un solo diálogo. Si no las autoriza o no responde, quedan sin probar y fuera de la versión.
 4. Cuenta el resultado al final: primero lo que falló o quedó bloqueado, con su causa en palabras, y después lo que pasó. Un resultado bloqueado o sin correr no es un aprobado.
 5. Lo que falló no detiene lo demás.
 6. Si el sitio bloqueó la prueba, da los pasos de la vista previa al final, juntos. Cuando la persona confirme lo que vio, usa `gtm_approve_blocked_qa` una sola vez, con todos los que comprobó en `itemIds`: abre un solo diálogo.
@@ -28,7 +28,7 @@ Si solo pidió probar, termina aquí.
 
 ## Qué entra
 
-Se publica lo del pedido. Si la conversación trabajó en un requerimiento o la persona nombra uno, entra solo ese: `gtm_get_requirement` muestra sus eventos y `gtm_get_pending_item` dice de cuál es cada pendiente (`requirementId`). Pasa esos en `itemIds`. Si pide todo, o no hay requerimiento, entra todo lo que pasó la prueba, contado por requerimiento.
+Se publica lo del pedido. Si la conversación trabajó en un requerimiento o la persona nombra uno, entra solo ese: `gtm_get_requirement` muestra sus eventos y `gtm_list_pending_items` trae en `requirementId` de cuál es cada pendiente. Pasa esos en `itemIds`. Si pide todo, o no hay requerimiento, entra todo lo que pasó la prueba, contado por requerimiento.
 
 `itemIds` elige tags, no parte la versión: GTM versiona el workspace entero, así que los triggers, las variables, los borrados y los cambios hechos fuera del plugin viajan siempre. Sepáralos de lo pedido en el resumen y avisa, antes del diálogo, que también salen.
 

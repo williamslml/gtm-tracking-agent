@@ -26,7 +26,7 @@ Empieza por lo más simple. Si un clic con un selector responde la pregunta de l
 
 1. Busca el elemento con `browser_find_element`.
 2. Mira el sitio por dentro con `browser_observe_page`. Sin acciones, dice qué guarda en `localStorage`, `sessionStorage` y cookies, qué pide a su servidor y qué envía a la capa de datos.
-3. Repite la acción con `interactions` y mira qué cambió: un dato que subió, una ruta nueva, un pedido, un mensaje, un aviso. Eso es lo que el sitio hace cuando la acción termina.
+3. Repite la acción con `interactions` y mira qué cambió. Sin permiso, pulsa solo lo que abre, despliega, navega o elige: lo que pueda cambiar datos del sitio o de la cuenta es una prueba con efectos, salvo que `simulate` cubra todos sus pedidos. Fíjate en un dato que subió, una ruta nueva, un pedido, un mensaje o un aviso. Eso es lo que el sitio hace cuando la acción termina.
 4. Con eso responde las preguntas de arriba. Lo que no se pueda saber mirando, pregúntalo.
 
 La herramienta muestra claves, caminos y tipos. De lo que responde el servidor da además el valor de los campos que dicen el resultado; de lo guardado, ningún valor. Si necesitas saber qué trae otro dato, pregúntale a la persona. Con `viewport` y `consent` mira cómo cambia en teléfono o al aceptar o rechazar cookies.
@@ -136,7 +136,7 @@ Si el resultado lo decide el servidor, el evento sale cuando su respuesta lo con
 Solo si el del plugin no alcanza, como una página que pide una sesión que la persona ya tiene abierta, y solo en los sitios de las propiedades del cliente. No sirve para saltar un bloqueo ni un CAPTCHA del sitio, ni para correr la prueba.
 
 - Trabaja en segundo plano, en pestañas propias, y ciérralas al terminar.
-- Solo mira. Todo lo que pulse, escriba o envíe pide permiso.
+- Solo mira. Todo lo que pulse, escriba o envíe pide permiso: junta los permisos en un solo mensaje, con todo lo que haría falta.
 - No escribas contraseñas, no cambies de cuenta y no leas cookies, tokens ni datos personales.
 - No tiene los bloqueos del plugin: lo que hagas llega al sitio y a sus plataformas. No repitas acciones y di qué quedó medido.
 

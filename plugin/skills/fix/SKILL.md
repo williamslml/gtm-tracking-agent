@@ -34,7 +34,7 @@ Si no encuentras la causa, dilo con lo que comprobaste y no cambies nada.
 3. Si el tag es de otra persona, dile que quedará a cargo del plugin y pasará por su QA. Incorpóralo con `gtm_adopt_entity` solo si pidió corregirlo.
 4. Abre el requerimiento de la corrección con `gtm_open_requirement`, sin preguntar, o retoma con su `requirementId` el que siga sin publicar y creó lo que falla (`gtm_get_requirement`). Cambia lo mínimo que resuelve la causa. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Mira antes con `gtm_check_impact` qué más usa lo que vas a cambiar o pausar, y dilo. Si es una pieza que comparten otros eventos, sigue «Cómo armarlo» de `standard.md`.
 5. Si hay duplicados, confirma primero que lo sean (misma acción, destino, valores y condiciones, como dice «Duplicados» en `events.md`), pausa la copia y di cuál quedó y por qué. Bórrala solo si la persona lo pide, con `gtm_delete_elements`.
-6. Registra el tag con `gtm_register_pending_item`, con ese `requirementId`, y prueba con `gtm_run_qa`, que deja la evidencia. Después de dos intentos sin éxito, detente y cuenta qué probaste.
+6. Registra el tag con `gtm_register_pending_item`, con ese `requirementId`, y prueba con `gtm_run_qa`, que deja la evidencia, con `itemIds` de lo que registró esta corrección y sin las pruebas con efectos no autorizadas: sin ellos probaría todo lo pendiente. Después de dos intentos sin éxito, detente y cuenta qué probaste.
 
 Si no hay nada que cambiar en GTM, dilo: la corrección de un evento publicado se cierra solo con un cambio real.
 
