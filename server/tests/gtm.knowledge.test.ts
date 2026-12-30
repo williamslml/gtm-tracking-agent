@@ -233,6 +233,14 @@ describe('estándar protegido', () => {
     expect(await findEvent('purchase')).toEqual(before);
   });
 
+  it('tampoco se borra una fila de ecommerce escrita en la nota', async () => {
+    const file = await writeNote(['| `purchase` | mi compra | `currency` |'], ['| `item_category` | la mía | text |']);
+    const text = readFileSync(file, 'utf8');
+    await expect(deleteKnowledgeEvent('purchase')).rejects.toThrow(/estándar de ecommerce/);
+    await expect(deleteKnowledgeParameter('item_category')).rejects.toThrow(/obligatorio/);
+    expect(readFileSync(file, 'utf8')).toBe(text);
+  });
+
   it('un evento estándar se edita como propio; al borrarlo vuelve a valer el de la convención', async () => {
     await expect(
       saveKnowledgeEvent({ name: 'login', description: 'editado', parameters: [{ name: 'method' }] })
