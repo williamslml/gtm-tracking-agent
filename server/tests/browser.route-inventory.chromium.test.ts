@@ -10,6 +10,8 @@ vi.mock('../src/lib/ssrf-guard.js', async (importOriginal) => {
 import { inventoryRoutes } from '../src/browser/route-inventory.js';
 import { registerProperty } from '../src/gtm/client.js';
 import { setContainerRole } from '../src/gtm/container-roles.js';
+import { dataPath } from '../src/lib/data-dir.js';
+import { writeTextAtomic } from '../src/store/atomic-file.js';
 import { localServer, REAL_BROWSER_TIMEOUT_MS, sharedBrowser, type LocalServer } from './helpers/browser.js';
 
 vi.setConfig({ testTimeout: REAL_BROWSER_TIMEOUT_MS * 3, hookTimeout: REAL_BROWSER_TIMEOUT_MS });
@@ -41,9 +43,25 @@ const CLINIC: Record<string, string> = {
   '/horarios': page('<h1>Horarios</h1><script>fetch("/api/horarios")</script>'),
 };
 
+/** Un foro: la misma plantilla en muchas fichas, con cabecera y pie comunes. */
+const chrome = (body: string) => page(`<nav><a href="/foro">Inicio</a> <a href="/foro/acerca">Acerca</a></nav>${body}<footer><a href="/foro/contacto">Contacto</a></footer>`);
+const card = (id: number, extra = '<button>Votar</button>') =>
+  chrome(`<h1>Pregunta sobre el tema ${id}</h1>${extra}<a href="/foro/pregunta/${id + 1}">Ver la ${id + 1}</a>`);
+const FORUM: Record<string, string> = {
+  '/foro': chrome('<h1>Foro</h1><a href="/foro/pregunta/1">Empezar</a>'),
+  '/foro/acerca': chrome('<h1>Acerca</h1>'),
+  '/foro/contacto': chrome('<h1>Contacto</h1>'),
+  '/foro/pregunta/1': card(1),
+  '/foro/pregunta/2': card(2),
+  '/foro/pregunta/3': card(3),
+  '/foro/pregunta/4': card(4, '<button>Reportar</button>'),
+  '/foro/pregunta/5': card(5, '<form action="/api/responder" method="post"><input name="texto"><button>Votar</button></form>'),
+};
+
 const shared = sharedBrowser();
 let shop: LocalServer;
 let clinic: LocalServer;
+let forum: LocalServer;
 let requests: string[] = [];
 let outside: LocalServer;
 let outsideRequests = 0;
@@ -68,6 +86,7 @@ beforeAll(async () => {
     '/sitemap.xml': () => [200, '', `<urlset><url><loc>http://public.test/tienda/desde-el-mapa</loc></url><sitemap><loc>http://public.test:${shop.port}@otro.test:${outside.port}/mapa.xml</loc></sitemap></urlset>`],
   });
   clinic = await serve(CLINIC);
+  forum = await serve(FORUM);
 });
 beforeEach(() => {
   requests = [];
@@ -77,10 +96,11 @@ afterAll(async () => {
   shop.close();
   outside.close();
   clinic.close();
+  forum.close();
 });
 
 const register = async (alias: string, baseUrl: string, routes?: string[]) => {
-  await registerProperty({ alias, client: 'Cliente', accountId: '1', containerId: alias === 'tienda' ? '1' : '2', baseUrl });
+  await registerProperty({ alias, client: 'Cliente', accountId: '1', containerId: { tienda: '1', consultorio: '2' }[alias] ?? '3', baseUrl });
   if (routes) await setContainerRole(alias, { roles: ['builder'], scope: { type: 'routes', routes } }, 'persona@ejemplo.com');
 };
 const run = (alias: string, input: Parameters<typeof inventoryRoutes>[1] = {}, options: Partial<NonNullable<Parameters<typeof inventoryRoutes>[2]>> = {}) =>
@@ -94,8 +114,8 @@ it('recorre la tienda, abre lo que solo muestra contenido y no pulsa ni deja esc
   await register('tienda', `http://public.test:${shop.port}/tienda`, ['/tienda/*']);
   const progress = vi.fn();
   const result = await run('tienda', { limit: 20 }, { progress, sources: async () => ({ paths: ['/tienda/pedidos', '/tienda/envios'], notReviewed: [] }) });
-  const byPath = new Map(result.routes.map((route) => [route.path, route]));
-  expect([...byPath.keys()]).toEqual(expect.arrayContaining(['/tienda', '/tienda/envios', '/tienda/ofertas', '/tienda/producto/:id', '/tienda/desde-el-mapa']));
+  const paths = result.groups.flatMap((group) => group.paths);
+  expect(paths).toEqual(expect.arrayContaining(['/tienda', '/tienda/envios', '/tienda/ofertas', '/tienda/producto/:id', '/tienda/desde-el-mapa']));
   expect(result.needsSession).toEqual(['/tienda/pedidos']);
   expect(requests.filter((line) => !line.startsWith('GET'))).toEqual([]);
   expect(requests).not.toContain('GET /otra-area');
@@ -103,7 +123,7 @@ it('recorre la tienda, abre lo que solo muestra contenido y no pulsa ni deja esc
   // Una dirección que solo empieza como la del sitio es de otro.
   expect(outsideRequests).toBe(0);
 
-  const home = byPath.get('/tienda')!;
+  const home = result.groups.find((group) => group.paths.includes('/tienda'))!;
   expect(home.viewports).toEqual(['desktop', 'mobile']);
   expect(home.consent).toEqual(['accept', 'reject']);
   const labels = home.elements.map((element) => element.label);
@@ -114,32 +134,70 @@ it('recorre la tienda, abre lo que solo muestra contenido y no pulsa ni deja esc
   expect(home.endpoints).toContainEqual(expect.objectContaining({ method: 'GET', path: '/api/catalogo', status: 200 }));
   expect(home.endpoints).toContainEqual(expect.objectContaining({ method: 'POST', path: '/api/favoritos', blocked: true, sent: [{ key: 'sku', type: 'texto' }] }));
 
-  const products = result.routes.filter((route) => route.template === '/tienda/producto/:id');
-  expect(products).toHaveLength(3);
-  expect(products.filter((route) => route.sameAs)).toHaveLength(1);
+  const products = result.groups.filter((group) => group.template === '/tienda/producto/:id');
+  expect(products.map((group) => group.count).sort()).toEqual([1, 2]);
+});
+
+it('agrupa las fichas de una plantilla, separa las que ofrecen otra cosa y no repite lo común', async () => {
+  await register('foro', `http://public.test:${forum.port}/foro`);
+  const result = await run('foro', { limit: 25 });
+  const cards = result.groups.filter((group) => group.template === '/foro/pregunta/:id');
+  // Tres iguales, una con otro botón y una con un formulario.
+  expect(cards.map((group) => group.count).sort()).toEqual([1, 1, 3]);
+  const same = cards.find((group) => group.count === 3)!;
+  expect(same.elements.find((element) => element.label === 'Votar')!.onlyIn).toBeUndefined();
+  expect(same.elements.find((element) => element.label === 'Ver la 3')!.onlyIn).toEqual(['/foro/pregunta/:id']);
+  expect(result.common.elements.map((element) => element.label)).toEqual(expect.arrayContaining(['Inicio', 'Acerca', 'Contacto']));
+  expect(result.groups.flatMap((group) => group.elements.map((element) => element.label))).not.toContain('Contacto');
+});
+
+it('si el resultado no cabe, entrega menos rutas y sigue desde ahí', async () => {
+  await register('foro', `http://public.test:${forum.port}/foro`);
+  const route = (index: number) => ({
+    path: `/foro/seccion-${index}`,
+    template: `/foro/seccion-${index}`,
+    viewports: ['desktop'],
+    consent: ['accept'],
+    elements: Array.from({ length: 80 }, (_, item) => ({ kind: 'link', label: `Enlace ${item} de la sección ${index}`, selector: `a.enlace-${index}-${item}`, viewports: ['desktop'], consent: ['accept'] })),
+    endpoints: [],
+    notPressed: [],
+    dataLayerEvents: [],
+    storageKeys: [],
+  });
+  const done = Array.from({ length: 25 }, (_, index) => ({ route: route(index), structure: 'H1', texts: String(index), parent: '/foro/' }));
+  const state = { key: JSON.stringify([`http://public.test:${forum.port}/foro`, null]), pending: [], known: [], done, skipped: [], needsSession: [], notReviewed: [] };
+  writeTextAtomic(dataPath('inventory', 'foro.json'), JSON.stringify(state));
+  const seen: string[] = [];
+  for (let offset: number | null = 0; offset !== null; ) {
+    const result = await run('foro', { offset, limit: 25 });
+    expect(JSON.stringify(result).length).toBeLessThan(60_000);
+    seen.push(...result.groups.flatMap((group) => group.paths));
+    offset = result.nextOffset;
+  }
+  expect(seen).toEqual(done.map((item) => item.route.path));
 });
 
 it('en el consultorio abre pestañas y acordeones, y continúa donde quedó', async () => {
   await register('consultorio', `http://public.test:${clinic.port}/`);
   const first = await run('consultorio', { limit: 1 });
-  expect(first.routes.map((route) => route.path)).toEqual(['/']);
+  expect(first.groups.flatMap((group) => group.paths)).toEqual(['/']);
   expect(first.total).toBeGreaterThan(1);
   expect(first.nextOffset).toBe(1);
-  expect(first.routes[0]!.consent).toEqual(['accept']);
-  expect(first.routes[0]!.notPressed.map((item) => item.label)).toContain('Tomar turno');
+  expect(first.groups[0]!.consent).toEqual(['accept']);
+  expect(first.groups[0]!.notPressed.map((item) => item.label)).toContain('Tomar turno');
 
   requests = [];
   const second = await run('consultorio', { offset: 1, limit: 10 });
-  expect(second.routes.map((route) => route.path)).toEqual(expect.arrayContaining(['/pediatria', '/horarios']));
+  expect(second.groups.flatMap((group) => group.paths)).toEqual(expect.arrayContaining(['/pediatria', '/horarios']));
   expect(second.nextOffset).toBeNull();
   expect(requests).not.toContain('GET /');
   expect(requests).not.toContain('GET /baja');
-  expect(second.routes.find((route) => route.path === '/horarios')!.endpoints[0]).toMatchObject({ path: '/api/horarios', status: 200 });
+  expect(second.groups.find((group) => group.paths.includes('/horarios'))!.endpoints[0]).toMatchObject({ path: '/api/horarios', status: 200 });
 });
 
 it('con rutas pedidas revisa solo esas, y fuera del alcance las informa', async () => {
   await register('tienda', `http://public.test:${shop.port}/tienda`, ['/tienda/*']);
   const result = await run('tienda', { routes: ['/tienda/envios', 'https://ajeno.test/x', '/tienda/nada'] });
-  expect(result.routes.map((route) => route.path)).toEqual(['/tienda/envios']);
+  expect(result.groups.flatMap((group) => group.paths)).toEqual(['/tienda/envios']);
   expect(result.skipped.map((item) => item.path)).toEqual(expect.arrayContaining(['https://ajeno.test/x', '/tienda/nada']));
 });

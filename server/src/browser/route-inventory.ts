@@ -11,6 +11,7 @@ import type { Operation } from '../lib/operation.js';
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
 import { readTextIfExists, writeTextAtomic } from '../store/atomic-file.js';
 import { templatePath } from './endpoint-shape.js';
+import { groupRoutes, type CommonParts, type RouteGroup } from './route-groups.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import type { ConsentChoice, Viewport } from './page-conditions.js';
@@ -22,6 +23,8 @@ import type { GtmPropertyRecord } from '../gtm/gtm-client.js';
 export const MAX_ROUTES = 150;
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;
+/** Bajo el tope de texto de un resultado (`mcp/tool.ts`), con margen para lo que añade al limpiarlo. */
+const MAX_RESULT = 55_000;
 /** De una misma plantilla, cuántas se miran a fondo; las demás solo se comparan. */
 const FULL_SAMPLES = 2;
 const NOT_A_PAGE = /\.(pdf|jpe?g|png|gif|webp|svg|zip|docx?|xlsx?|pptx?|mp[34]|webm|css|js|json|xml|txt|ico|woff2?)$/i;
@@ -34,8 +37,6 @@ export interface InventoryElement extends FoundElement {
 export interface InventoryRoute {
   path: string;
   template: string;
-  /** Otra ruta con los mismos textos y la misma forma. */
-  sameAs?: string;
   viewports: Viewport[];
   consent: ConsentChoice[];
   elements: InventoryElement[];
@@ -46,7 +47,9 @@ export interface InventoryRoute {
 }
 
 export interface Inventory {
-  routes: InventoryRoute[];
+  groups: RouteGroup[];
+  /** Lo que está en casi todas las rutas de esta parte: no se repite en cada entrada. */
+  common: CommonParts;
   skipped: Array<{ path: string; reason: string }>;
   needsSession: string[];
   /** Rutas conocidas hasta ahora, revisadas o no. */
@@ -209,7 +212,7 @@ export async function inventoryRoutes(propertyAlias: string, input: InventoryInp
         const texts = JSON.stringify([first.headings, first.elements.map((element) => element.label)]);
         const parent = parentOf(path);
         const siblings = state.done.filter((item) => item.parent === parent && item.parent !== '/' && item.structure === first.structure);
-        const twin = state.done.find((item) => item.structure === first.structure && item.texts === texts && item.parent === parent);
+        const twin = state.done.some((item) => item.structure === first.structure && item.texts === texts && item.parent === parent);
         const template = siblings.length > 0 ? `${templatePath(parent)}:id` : shown;
         for (const item of siblings) item.route.template = template;
 
@@ -245,7 +248,6 @@ export async function inventoryRoutes(propertyAlias: string, input: InventoryInp
           route: {
             path: shown,
             template,
-            ...(twin ? { sameAs: twin.route.path } : {}),
             viewports: [...new Set(visits.map((item) => item.viewport))],
             consent: [...new Set(visits.map((item) => item.consent))],
             elements: [...elements.values()],
@@ -265,14 +267,18 @@ export async function inventoryRoutes(propertyAlias: string, input: InventoryInp
     writeTextAtomic(file, JSON.stringify(state));
   }
 
-  const routes = state.done.slice(offset, wanted).map((item) => item.route);
-  const hasMore = state.done.length > wanted || state.pending.length > 0;
-  return {
-    routes,
-    skipped: state.skipped,
-    needsSession: state.needsSession,
-    total: state.done.length + state.pending.length,
-    nextOffset: hasMore ? wanted : null,
-    notReviewed: state.notReviewed,
-  };
+  const { done, pending, skipped, needsSession, notReviewed } = state;
+  const report = (end: number): Inventory => ({
+    ...groupRoutes(done.slice(offset, end)),
+    skipped,
+    needsSession,
+    total: done.length + pending.length,
+    nextOffset: done.length > end || pending.length > 0 ? end : null,
+    notReviewed,
+  });
+  // Si aun agrupado no cabe, se entregan menos rutas y la siguiente llamada sigue desde ahí.
+  let end = Math.min(wanted, done.length);
+  let result = report(end);
+  while (end > offset + 1 && JSON.stringify(result).length > MAX_RESULT) result = report((end -= 1));
+  return result;
 }
