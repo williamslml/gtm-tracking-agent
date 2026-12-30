@@ -13,9 +13,9 @@ import {
   baseUrl,
   click,
   environment,
+  expectBrowsersClosed,
   expectNothingSent,
   launcher,
-  shared,
   siteWrites,
 } from './helpers/traffic-site.js';
 
@@ -34,6 +34,7 @@ describe('ningún envío llega a las plataformas', () => {
     expect(result!.tracking!.hits.map((hit) => hit.platform)).toEqual(
       expect.arrayContaining(['ga4', 'google_ads', 'floodlight', 'meta', 'linkedin', 'x_ads', 'bing_uet'])
     );
+    await expectBrowsersClosed(result!);
     await expectNothingSent();
     expect(siteWrites).toContain('POST /api/al-cargar');
   });
@@ -48,6 +49,7 @@ describe('ningún envío llega a las plataformas', () => {
     const [result] = await runQaSuite({ baseUrl, ...environment, items: [item] }, launcher);
     expect(result!.error).toBeUndefined();
     expect(result).toMatchObject({ passed: true, hitCount: 1 });
+    await expectBrowsersClosed(result!);
   });
 
   it('un QA que falla no culpa a la página por los cortes de la guarda', async () => {
@@ -59,6 +61,7 @@ describe('ningún envío llega a las plataformas', () => {
     expect(result!.passed).toBe(false);
     expect(result!.error).not.toMatch(/BLOCKED_BY_CLIENT|envío a la plataforma falló|se cortaron/);
     expect([...result!.pageErrors!, ...result!.failedRequests!].join()).not.toContain('BLOCKED_BY_CLIENT');
+    await expectBrowsersClosed(result!);
   });
 
   it('un envío que sale justo cuando la página navega también se corta y se ve', async () => {
@@ -71,6 +74,7 @@ describe('ningún envío llega a las plataformas', () => {
     const [result] = await runQaSuite({ baseUrl, ...environment, items: [item] }, launcher);
     expect(result!.error).toBeUndefined();
     expect(result!.passed).toBe(true);
+    await expectBrowsersClosed(result!);
     await expectNothingSent();
   });
 
@@ -94,6 +98,7 @@ describe('ningún envío llega a las plataformas', () => {
       launcher
     );
     expect([...single, ...paired].map((result) => result.error)).toEqual([undefined, undefined, undefined]);
+    await expectBrowsersClosed(...single, ...paired);
   });
 
   it('un evento de la página anterior no aprueba una prueba que abre otra con goto', async () => {
@@ -105,6 +110,7 @@ describe('ningún envío llega a las plataformas', () => {
     };
     const [result] = await runQaSuite({ baseUrl, ...environment, items: [item] }, launcher);
     expect(result!.passed).toBe(false);
+    await expectBrowsersClosed(result!);
   });
 
   it('QA cruzado entre dos contenedores', async () => {
@@ -119,11 +125,8 @@ describe('ningún envío llega a las plataformas', () => {
       launcher
     );
     expect(results.map((result) => result.passed)).toEqual([true, true]);
+    await expectBrowsersClosed(...results);
     await expectNothingSent();
     expect(siteWrites).toContain('POST /api/al-cargar');
-  });
-
-  it('cada camino cierra el navegador que abrió', () => {
-    expect(shared.openLaunches()).toBe(0);
   });
 });

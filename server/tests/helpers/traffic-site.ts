@@ -4,7 +4,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from 'vitest';
 import { closeAllQaSessions } from '../../src/browser/runner.js';
-import type { BrowserLauncher } from '../../src/browser/sessions.js';
+import { closeQaSession, pendingBrowsers, type BrowserLauncher } from '../../src/browser/sessions.js';
 import { localServer, REAL_BROWSER_TIMEOUT_MS, sharedBrowser, type LocalServer } from './browser.js';
 import { PLATFORMS } from './traffic-hosts.js';
 
@@ -146,6 +146,16 @@ afterAll(async () => {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 1_000));
 export const click = [{ type: 'click' as const, selector: '#cta' }];
 export const environment = { authorizationCode: 'auth-prueba', environmentId: '1' };
+
+/**
+ * Cada camino cierra el navegador que abrió. Se mira antes de `closeAllQaSessions`, que cerraría también las fugas.
+ * Los resultados con sesión se cierran primero: esa sí queda abierta a propósito.
+ */
+export async function expectBrowsersClosed(...results: Array<{ sessionId?: string }>): Promise<void> {
+  for (const { sessionId } of results) if (sessionId) await closeQaSession(sessionId);
+  expect(shared.openLaunches()).toBe(0);
+  expect(pendingBrowsers.size).toBe(0);
+}
 
 export async function expectNothingSent(): Promise<void> {
   await expect.poll(() => [...blockedHosts].sort(), { timeout: 10_000 }).toEqual([...PLATFORMS].sort());

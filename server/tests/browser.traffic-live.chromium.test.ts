@@ -12,7 +12,16 @@ import { gotoPublicUrl, newGuardedContext } from '../src/browser/navigation-guar
 import { findElement, runLiveCheck } from '../src/browser/runner.js';
 import { checkSdkInBrowser } from '../src/browser/sdk-check.js';
 import { REACHABLE } from './helpers/traffic-hosts.js';
-import { baseUrl, click, expectNothingSent, launcher, received, shared, siteWrites } from './helpers/traffic-site.js';
+import {
+  baseUrl,
+  click,
+  expectBrowsersClosed,
+  expectNothingSent,
+  launcher,
+  received,
+  shared,
+  siteWrites,
+} from './helpers/traffic-site.js';
 
 it('control: sin la guarda, cada mecanismo sí llega a la plataforma', async () => {
   const browser = await shared.launcher();
@@ -31,6 +40,7 @@ describe('ningún envío llega a las plataformas', () => {
       launcher
     );
     expect(result.passed).toBe(true);
+    await expectBrowsersClosed();
     await expectNothingSent();
     expect(siteWrites).toEqual([]);
   });
@@ -38,6 +48,7 @@ describe('ningún envío llega a las plataformas', () => {
   it('búsqueda de un elemento', async () => {
     const result = await findElement(baseUrl, 'Quiero una demo', 'single', launcher);
     expect(result.exactMatch?.visibleText).toBe('Quiero una demo');
+    await expectBrowsersClosed(result);
     await expectNothingSent();
     expect(siteWrites).toEqual([]);
   });
@@ -47,6 +58,7 @@ describe('ningún envío llega a las plataformas', () => {
     expect(page).toMatchObject({ path: '/', containerIds: ['GTM-PRUEBA1'] });
     expect(page!.error).toBeUndefined();
     expect(page!.platforms).toContainEqual({ platform: 'ga4', id: 'G-PRUEBA0001' });
+    await expectBrowsersClosed();
     await expectNothingSent();
     expect(siteWrites).toEqual([]);
   });
@@ -58,11 +70,8 @@ describe('ningún envío llega a las plataformas', () => {
       version: '2.0.0',
     };
     expect((await checkSdkInBrowser({ baseUrl, expected }, { launchBrowser: launcher })).problem).toBe('not-loaded');
+    await expectBrowsersClosed();
     await expectNothingSent();
     expect(siteWrites).toEqual([]);
-  });
-
-  it('cada camino cierra el navegador que abrió', () => {
-    expect(shared.openLaunches()).toBe(0);
   });
 });

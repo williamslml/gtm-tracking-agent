@@ -8,7 +8,14 @@ vi.mock('../src/lib/ssrf-guard.js', async (importOriginal) => {
 });
 
 import { runEventConfigPreview } from '../src/browser/runner.js';
-import { baseUrl, click, expectNothingSent, launcher, shared, siteWrites } from './helpers/traffic-site.js';
+import {
+  baseUrl,
+  click,
+  expectBrowsersClosed,
+  expectNothingSent,
+  launcher,
+  siteWrites,
+} from './helpers/traffic-site.js';
 
 describe('ningún envío llega a las plataformas', () => {
   it('prueba previa de un evento, antes de crear nada en GTM', async () => {
@@ -26,6 +33,7 @@ describe('ningún envío llega a las plataformas', () => {
     );
     expect(result.error).toBeUndefined();
     expect(result.passed).toBe(true);
+    await expectBrowsersClosed(result);
     await expectNothingSent();
     expect(siteWrites).toContain('POST /api/al-cargar');
   });
@@ -81,6 +89,7 @@ describe('ningún envío llega a las plataformas', () => {
     );
     expect(waiting.passed).toBe(false);
     expect(waiting.sdkTrace).toContainEqual({ id: 'abandono', reason: 'step', detail: 0 });
+    await expectBrowsersClosed(done, expired, waiting);
   });
 
   it('la prueba previa usa el SDK del plugin aunque el sitio ya cargue otra versión', async () => {
@@ -102,6 +111,7 @@ describe('ningún envío llega a las plataformas', () => {
     );
     expect(result.error).toBeUndefined();
     expect(result.passed).toBe(true);
+    await expectBrowsersClosed(result);
   });
 
   it.each([
@@ -151,9 +161,6 @@ describe('ningún envío llega a las plataformas', () => {
     expect(result.observedDataLayer).toContainEqual(
       expect.objectContaining({ event_name: 'accion', event_data: { path } })
     );
-  });
-
-  it('cada camino cierra el navegador que abrió', () => {
-    expect(shared.openLaunches()).toBe(0);
+    await expectBrowsersClosed(result);
   });
 });
