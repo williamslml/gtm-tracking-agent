@@ -7,12 +7,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setKeyProtectorForTests } from '../src/lib/crypto.js';
 import { dataDir, dataPath } from '../src/lib/data-dir.js';
 import { AppError } from '../src/lib/errors.js';
+import { childLogger } from '../src/lib/logger.js';
 import { emailFromAccessToken } from '../src/stape/account.js';
 import { openCallbackServer } from '../src/stape/callback-server.js';
 import { createConnections, type Authorize } from '../src/stape/connection.js';
 import type { StapeCall } from '../src/stape/gateway.js';
 import { StoredOAuthProvider } from '../src/stape/oauth-provider.js';
 import { readRecord, updateRecord } from '../src/stape/store.js';
+
+// En las pruebas el registro está apagado y escribe en el descriptor 2: se sustituye por uno que sí se puede leer.
+const logged = vi.hoisted((): string[] => []);
+vi.mock('../src/lib/logger.js', async () => {
+  const { default: pino } = await import('pino');
+  const logger = pino({ level: 'trace' }, { write: (line: string) => void logged.push(line) });
+  return { logger, childLogger: (scope: string) => logger.child({ scope }) };
+});
 
 const EMAIL = 'persona@example.com';
 const jwt = (email: string, verified = true) =>
@@ -455,12 +464,16 @@ describe('almacenamiento', () => {
     const spies = [process.stdout, process.stderr].map((stream) =>
       vi.spyOn(stream, 'write').mockImplementation((text) => (written.push(String(text)), true))
     );
+    logged.length = 0;
+    // Si el registro dejara de capturarse, la prueba no vería nada y pasaría siempre.
+    childLogger('prueba').trace('control del registro');
     const connections = connectionsAs();
     const { state } = await start(connections);
     const during = everyFile();
     await connect(connections);
     for (const spy of spies) spy.mockRestore();
-    for (const text of [during, everyFile(), written.join('')]) {
+    expect(logged.join('')).toContain('control del registro');
+    for (const text of [during, everyFile(), written.join(''), logged.join('')]) {
       for (const secret of [jwt(EMAIL), 'renovacion-secreta', 'verificador-secreto', EMAIL, state])
         expect(text).not.toContain(secret);
     }
