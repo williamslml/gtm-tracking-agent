@@ -18,7 +18,6 @@ import { profileScripts, summarizePatterns, type ScriptProfile } from './code-st
 import {
   fingerprint,
   installedHostsOf,
-  readConventions,
   scopeChoicesOf,
   shownCorrections,
   type Correction,
@@ -851,14 +850,6 @@ function screenCounts(counts: Map<string, number>, dropped: Set<string>): Array<
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1])
     .flatMap(([name, count]) => screen([name], dropped).map((shown) => ({ name: shown, count })));
-}
-
-export async function analyzeClient(
-  client: string,
-  operation?: Operation
-): Promise<{ data: Collected; analysis: ClientAnalysis }> {
-  const data = await collect(client, operation);
-  return { data, analysis: analyze(data, readConventions(client)) };
 }
 
 /**
