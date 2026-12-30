@@ -73,7 +73,7 @@ async function describeSplit(
       name: entityName,
       reason:
         reason === 'paused-by-person' && pauseReasons[tagId]
-          ? `${HOLD_REASONS[reason]} Motivo: ${pauseReasons[tagId]}`
+          ? `Se pausó con el plugin: actívalo si quieres incluirlo. Motivo: ${pauseReasons[tagId]}`
           : HOLD_REASONS[reason],
       isLive,
     })),
@@ -245,12 +245,18 @@ export async function prepareRelease(
           'La versión incluye triggers o variables que cambiaron aunque su tag no: revísalos en el resumen.'
         );
       if (turnedOff.length > 0) warnings.push(`Al publicarla dejan de medir: ${turnedOff.join(', ')}.`);
+      const removed = changes.filter((item) => item.change === 'removed' && !isContainerPiece(item));
+      if (removed.length > 0)
+        warnings.push(
+          `La versión quita ${removed.map((item) => `«${item.name}»`).join(', ')}: comprueba que la persona lo pidió.`
+        );
       if (untested.length > 0) warnings.push(`Cambian sin haber pasado por el QA: ${untested.join(', ')}.`);
       if (changes.some((item) => isContainerPiece(item)))
         warnings.push(
           'La versión también cambia plantillas, zonas, variables integradas o la configuración de Google: revísalas en el resumen.'
         );
-      if (changes.some((item) => !item.managed && !isContainerPiece(item)))
+      // Lo que borra el plugin deja de estar en su registro: de lo que falta no se puede decir quién lo quitó.
+      if (changes.some((item) => item.change !== 'removed' && !item.managed && !isContainerPiece(item)))
         warnings.push('La versión incluye cambios hechos fuera del plugin, que no pasaron por su QA.');
       if (
         changes.some(

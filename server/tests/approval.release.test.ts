@@ -49,6 +49,15 @@ describe('preparar una versión', () => {
     expect((await getPendingItem(pending.itemId)).workspaceId).toBe(container.workspace().workspaceId);
   });
 
+  it('lo que se borró con el plugin sale como quitado, no como un cambio ajeno', async () => {
+    const { tagId } = await addEvent(container, 'compra', { qa: true });
+    container.publishWorkspace();
+    await gtm_delete_tag(ALIAS, container.workspace().workspaceId, tagId);
+    const warnings = (await prepare({ allowPausingLive: true })).warnings.join(' ');
+    expect(warnings).toContain('quita «GA4 compra»');
+    expect(warnings).not.toContain('fuera del plugin');
+  });
+
   it('con conflictos no toca nada', async () => {
     const { tagId } = await addEvent(container, 'compra', { qa: true });
     container.workspace().conflicts = [
@@ -334,6 +343,7 @@ describe('comparación con lo publicado', () => {
     await gtm_pause_tag(ALIAS, container.workspace().workspaceId, tagId, 'Esperamos el aviso legal');
     const { onHold } = await reviewRelease(ALIAS);
     expect(onHold[0]!.reason).toContain('Esperamos el aviso legal');
+    expect(onHold[0]!.reason).toMatch(/^Se pausó con el plugin/);
   });
 });
 
