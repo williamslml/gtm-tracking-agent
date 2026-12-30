@@ -49,6 +49,9 @@ export function reconnectError(server: StapeServer): AppError {
   );
 }
 
+const isHttpQuota = (error: unknown): error is StreamableHTTPError =>
+  error instanceof StreamableHTTPError && error.code === 429;
+
 const sendToStape: Transport = async (server, tool, args) => {
   // Un fallo al renovar por adelantado no corta la consulta: el cliente lo reintenta.
   await ensureFresh(server).catch(() => undefined);
@@ -72,7 +75,7 @@ const sendToStape: Transport = async (server, tool, args) => {
       });
       throw reconnectError(server);
     }
-    if (!isSent && !(error instanceof AppError)) {
+    if (!isSent && !(error instanceof AppError) && !isHttpQuota(error)) {
       throw new AppError(
         'EXTERNAL_SERVICE_ERROR',
         'No se pudo conectar con Google mediante Stape, así que no se hizo nada. Revisa tu conexión a internet e inténtalo nuevamente.',
@@ -90,17 +93,19 @@ const hasStatus = (text: string, status: string) =>
   new RegExp(`(?:^\\W*|\\b(?:status|code|http|error)\\b[^\\d\\n]{0,20})${status}\\b`, 'i').test(text);
 const QUOTA = /\bquota\b|rate[ -]?limit|too many requests|RESOURCE_EXHAUSTED/i;
 
+const quotaError = (server: StapeServer, text: string) =>
+  new QuotaError(
+    server === 'gtm' ? 'GTM_QUOTA_EXCEEDED' : 'GA4_QUOTA_EXCEEDED',
+    'Se alcanzó el límite de consultas. Espera un momento e inténtalo nuevamente.',
+    text.slice(0, 500),
+    parseRetryAfter(text)
+  );
+
 function toolError(server: StapeServer, text: string): AppError {
   const prefix = server === 'gtm' ? 'GTM' : 'GA4';
   // Los nombres vienen entre comillas: un tag «quota» que no existe no es un límite.
-  if (hasStatus(text, '429') || QUOTA.test(text.replace(/(['"`])[^'"`\n]{1,200}\1/g, ''))) {
-    return new QuotaError(
-      `${prefix}_QUOTA_EXCEEDED` as 'GTM_QUOTA_EXCEEDED' | 'GA4_QUOTA_EXCEEDED',
-      'Se alcanzó el límite de consultas. Espera un momento e inténtalo nuevamente.',
-      text.slice(0, 500),
-      parseRetryAfter(text)
-    );
-  }
+  if (hasStatus(text, '429') || QUOTA.test(text.replace(/(['"`])[^'"`\n]{1,200}\1/g, '')))
+    return quotaError(server, text);
   const [suffix, message] =
     server === 'gtm' && (hasStatus(text, '409') || /conflict|fingerprint/i.test(text))
       ? (['CONFLICT', 'Alguien cambió este elemento en GTM. Vuelve a leerlo e inténtalo nuevamente.'] as const)
@@ -186,7 +191,12 @@ export function createGateway(transport: Transport = sendToStape, options: Gatew
     for (let tries = 1; ; tries++) {
       try {
         return await scheduler.run(async () => {
-          const result = await transport(server, tool, args);
+          const result = await transport(server, tool, args).catch((error: unknown) => {
+            if (!isHttpQuota(error)) throw error;
+            scheduler.reportQuota();
+            // El límite puede venir solo en el estado de la respuesta, sin un texto que lo diga.
+            throw quotaError(server, error.message);
+          });
           log.info({ path, server, tool, action: args.action, ok: !result.isError }, 'Llamada a Stape');
           try {
             return parse(server, result);

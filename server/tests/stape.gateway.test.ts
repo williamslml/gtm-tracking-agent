@@ -4,6 +4,7 @@
  * La lista permitida (policy.ts) no cambia: se comprueba que sigue mandando.
  */
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
+import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GtmClient, type GtmPropertyRecord } from '../src/gtm/client.js';
 import { createGateway, type ToolResult, type Transport } from '../src/stape/gateway.js';
@@ -191,6 +192,23 @@ describe('respuestas de Stape', () => {
     const call = only(async () => Promise.reject(lost()));
     await expect(call('agent', 'gtm', 'gtm_tag_read', { action: 'list' })).rejects.toMatchObject({ retryable: true });
     await expect(call('agent', 'ga4', 'run_report')).rejects.toMatchObject({ code: 'GA4_API_ERROR', retryable: true });
+  });
+
+  it('un límite que llega solo en el estado HTTP espera y se reintenta, salvo en una escritura', async () => {
+    const limit = () => Promise.reject(new StreamableHTTPError(429, 'Error POSTing to endpoint: '));
+    const read = vi
+      .fn<Transport>(limit)
+      .mockImplementationOnce(limit)
+      .mockResolvedValueOnce(ok({ data: [] }));
+    await expect(only(read)('agent', 'gtm', 'gtm_tag_read', { action: 'list' })).resolves.toEqual({ data: [] });
+    expect(read).toHaveBeenCalledTimes(2);
+
+    const write = vi.fn<Transport>(limit);
+    await expect(only(write)('agent', 'gtm', 'gtm_tag_write', { action: 'create' })).rejects.toMatchObject({
+      code: 'GTM_QUOTA_EXCEEDED',
+      message: expect.stringMatching(/Google limitó las consultas/),
+    });
+    expect(write).toHaveBeenCalledTimes(1);
   });
 
   it('un rechazo de Stape no deja la duda', async () => {
