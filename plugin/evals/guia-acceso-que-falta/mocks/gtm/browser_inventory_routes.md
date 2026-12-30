@@ -1,0 +1,5 @@
+---
+type: fixed
+---
+
+{"groups":[{"template":"/","paths":["/"],"count":1,"viewports":["desktop","mobile"],"consent":["accept"],"elements":[{"viewports":["desktop","mobile"],"consent":["accept"],"kind":"link","label":"Cotizar","selector":"header a.cotizar"}],"endpoints":[],"notPressed":[],"dataLayerEvents":[],"storageKeys":[]},{"template":"/producto/{producto}","paths":["/producto/taza"],"count":1,"viewports":["desktop","mobile"],"consent":["accept"],"elements":[],"endpoints":[],"notPressed":[],"dataLayerEvents":[],"storageKeys":[]},{"template":"/carrito","paths":["/carrito"],"count":1,"viewports":["desktop","mobile"],"consent":["accept"],"elements":[],"endpoints":[],"notPressed":[],"dataLayerEvents":[],"storageKeys":[]},{"template":"/pago","paths":["/pago"],"count":1,"viewports":["desktop","mobile"],"consent":["accept"],"elements":[],"endpoints":[],"notPressed":[{"label":"Pagar","reason":"envía datos"}],"dataLayerEvents":[],"storageKeys":[]}],"common":{"elements":[],"endpoints":[],"notPressed":[]},"skipped":[],"needsSession":[],"total":4,"nextOffset":null,"notReviewed":[],"inventoriedAt":"2026-12-29T12:00:00Z"}
