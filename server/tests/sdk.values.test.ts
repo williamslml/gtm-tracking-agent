@@ -96,4 +96,18 @@ describe('SDK - datos', () => {
     expect(event.identity.creado).toBeTruthy();
     expect(JSON.stringify(event).toLowerCase()).not.toContain('correo.com');
   });
+
+  it('un texto con saltos de línea, espacios dobles o una moneda en medio llega completo', async () => {
+    expect(
+      await track(
+        "{ boton: 'Comprar\\nahora', doble: 'Plan  anual', pago: 'Paga en USD o soles', solo: 'USD', signo: '$', cifra: 'Plan 20\\nGB' }"
+      )
+    ).toEqual({
+      name: 'prueba',
+      boton: 'comprar ahora',
+      doble: 'plan anual',
+      pago: 'paga en usd o soles',
+      cifra: 'plan 20 gb',
+    });
+  });
 });

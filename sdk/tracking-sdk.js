@@ -309,7 +309,8 @@
     if (sinMoneda !== trimmed) {
       // Era sólo la moneda, sin ningún número: no hay valor que extraer (el
       // string vacío lo descarta `cleanSync`, así que no viaja "usd" suelto).
-      if (!/\d/.test(sinMoneda)) return '';
+      // Un texto sin cifras sigue siendo un texto.
+      if (!/\d/.test(sinMoneda)) return /^[\s.,/():;+-]*$/.test(sinMoneda) ? '' : value;
       trimmed = sinMoneda;
     }
 
@@ -379,7 +380,8 @@
   function normalizeVal(value, key) {
     if (getType(value) !== 'string') return value;
     var lowerKey = key ? key.toLowerCase() : '';
-    var result = value.trim();
+    // Un salto de línea separa palabras: quitarlo sin más las pegaría.
+    var result = value.trim().replace(/\s+/g, ' ');
     if (CURRENCY_FIELDS[lowerKey]) {
       result = result.toUpperCase();
     } else if (!ID_FIELDS[lowerKey]) {
