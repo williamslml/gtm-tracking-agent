@@ -5,6 +5,7 @@ import { buildDataLayerMatcher, readDataLayer, waitForDataLayerEvent } from './d
 import { describeEventConfigProblem } from './event-config.js';
 import { isolatePreview } from './preview-isolation.js';
 import type { EventConfigPreviewConfig, NetworkCall, QASuiteResult } from './types.js';
+import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
 import { bundledSdkSource } from './bundled-sdk.js';
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
@@ -191,6 +192,7 @@ export async function runEventConfigPreview(
         };
       }
     } catch (error) {
+      log.error({ err: error, sessionId }, 'no se pudo iniciar el navegador de la prueba');
       // Fallo ANTES de tener una página (ej. Playwright no pudo arrancar el
       // browser): se devuelve como un resultado más, no como excepción.
       return {
@@ -200,9 +202,10 @@ export async function runEventConfigPreview(
         expectedEvent: config.expectedEvent,
         observedDataLayer: [],
         error:
-          error instanceof Error
-            ? `No se pudo iniciar la sesión de navegador: ${error.message}`
-            : 'No se pudo iniciar la sesión de navegador.',
+          // El detalle de Playwright trae rutas del equipo y no ayuda: queda en el registro.
+          error instanceof AppError
+            ? error.message
+            : 'No se pudo iniciar la sesión de navegador. Cierra las ventanas que no uses y vuelve a intentarlo.',
       };
     }
   })();

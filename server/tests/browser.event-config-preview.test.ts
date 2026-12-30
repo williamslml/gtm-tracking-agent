@@ -201,6 +201,7 @@ describe('runEventConfigPreview', () => {
     );
 
     expect(result.passed).toBe(false);
-    expect(result.error).toContain('No se pudo iniciar la sesión de navegador');
+    expect(result.error).toMatch(/^No se pudo iniciar la sesión de navegador\. .*vuelve a intentarlo/);
+    expect(result.error).not.toContain('chromium');
   });
 });

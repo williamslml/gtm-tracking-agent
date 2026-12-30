@@ -175,8 +175,9 @@ export function releaseSession(sessionId: string): void {
 
 export function getSession(sessionId: string): QaSession {
   const session = sessions.get(sessionId);
-  if (!session) {
-    throw new AppError('VALIDATION_ERROR', `sessionId de QA desconocida o expirada: "${sessionId}"`);
+  // La página que dejó de responder se cerró, aunque su prueba siga anotada.
+  if (!session || session.page.isClosed?.()) {
+    throw new AppError('VALIDATION_ERROR', 'Esa prueba ya se cerró. Vuelve a correrla para ver su detalle.');
   }
   session.lastUsedAt = Date.now();
   return session;

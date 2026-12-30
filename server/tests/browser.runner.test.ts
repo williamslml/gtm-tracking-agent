@@ -831,7 +831,7 @@ describe('runQaSuite', () => {
   });
 
   it('lanza AppError si se consulta una sessionId inexistente', async () => {
-    await expect(getSessionDataLayer('no-existe')).rejects.toThrow(/sessionId de QA desconocida/);
+    await expect(getSessionDataLayer('no-existe')).rejects.toThrow(/ya se cerró. Vuelve a correrla/);
   });
 
   it('limpia sesiones vencidas de forma activa vía un intervalo, sin depender de una corrida nueva (fuga de Chromium cerrada en auditoría)', async () => {
@@ -1191,7 +1191,7 @@ describe('runLiveCheck (validación en vivo del Catálogo)', () => {
     // Ninguna ruta sobre gtm.js: sin gtm_auth ni gtm_preview.
     expect(context.route).not.toHaveBeenCalledWith(expect.stringContaining('gtm.js'), expect.anything());
     expect(browser.close).toHaveBeenCalled();
-    await expect(getSessionDataLayer(result.sessionId)).rejects.toThrow('desconocida o expirada');
+    await expect(getSessionDataLayer(result.sessionId)).rejects.toThrow('ya se cerró');
   });
 
   it('el elemento que ya no existe se informa como fallo, con el navegador cerrado igual', async () => {
