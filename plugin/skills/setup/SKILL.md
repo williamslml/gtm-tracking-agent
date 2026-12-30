@@ -20,7 +20,7 @@ Aquí solo va lo de esta computadora: las conexiones y la carpeta de notas. Lo d
 3. **Notas.** La carpeta general se llama `workspace-gtm-tracking` y tiene una carpeta por cliente, con sus propiedades, decisiones e informes en archivos de texto. En Google Drive la comparte todo un equipo. Llama a `gtm_set_notes_folder` sin carpeta y decide con lo que devuelva:
    - Una en `found` y ninguna en `previous`: úsala.
    - Ninguna en `found` ni en `previous`: créala en tu unidad de Drive. Si en `options` hay unidades compartidas, pregunta si la usa un equipo y en cuál. Sin Google Drive, pregunta dónde.
-   - Solo en `previous`: ofrece cambiarle el nombre pasando la misma ubicación terminada en `workspace-gtm-tracking`. La persona lo confirma en un diálogo, y si la comparte, di antes que cambia para todos. Si no quiere, usa la que tiene.
+   - Solo en `previous`: ofrece cambiarle el nombre pasando la misma ubicación terminada en `workspace-gtm-tracking`. La persona lo confirma en un diálogo, y si la comparte, di antes que cambia para todos y, al cerrar, que cambió para todo el equipo. Si no quiere, usa la que tiene.
    - En `found` y en `previous` a la vez, o varias en `found`: no elijas ni crees otra. Di dónde está cada una y pregunta cuál vale; con las dos en el mismo lugar, pide que las junte antes.
 
 ## Sin herramientas
