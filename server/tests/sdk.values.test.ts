@@ -89,6 +89,46 @@ describe('SDK - datos', () => {
     await site.close();
   });
 
+  it('sin camino, el cuerpo de un pedido, una respuesta o un mensaje sale vacío', async () => {
+    const todo = (source: string) => [param('sin', source), param('punto', source, { value: '.' })];
+    const site = await open({
+      api: { '/api/login': { body: '{"token":"secreta-9"}' } },
+      events: [
+        {
+          id: 'login',
+          name: 'login',
+          eventType: 'custom',
+          trigger: 'http-request',
+          xhrConfig: { endpoint: '/api/login', captureResponse: true },
+          parameters: [
+            ...todo('httpRequestPayload'),
+            ...todo('httpResponseData').map((p) => ({ ...p, key: `r_${p.key}` })),
+          ],
+        },
+        {
+          id: 'aviso',
+          name: 'aviso',
+          eventType: 'custom',
+          trigger: 'postmessage',
+          parameters: todo('postMessageData'),
+        },
+      ],
+    });
+    await site.page.evaluate(async () => {
+      await fetch('/api/login', { method: 'POST', body: 'user=ana@x.com&password=secreta-9' });
+      await fetch('/api/login', { method: 'POST', body: '{"password":"secreta-9"}' });
+      window.postMessage('{"password":"secreta-9"}', '*');
+      window.postMessage('<clave>secreta-9</clave>', '*');
+      window.postMessage('ana@x.com secreta-9', '*');
+      await fetch('/api/login', { method: 'POST', body: `nota\n${'secreta-9 '.repeat(12)}` });
+    });
+    const events = await site.events();
+    expect(events.map((event) => event.name)).toContain('aviso');
+    expect(events.map((event) => event.name)).toContain('login');
+    expect(JSON.stringify(events)).not.toContain('secreta');
+    await site.close();
+  });
+
   it('`capturedValue` sobre un texto que no es JSON lee el texto simple, y nunca uno que puede traer más datos', async () => {
     const token = `eyJhbGciOiJIUzI1NiJ9.${'eyJlbWFpbCI6ImFuYUBjb3JyZW8ucGUifQ'.repeat(3)}.firma`;
     const saved: Record<string, string> = {

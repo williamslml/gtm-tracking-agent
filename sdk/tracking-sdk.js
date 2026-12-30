@@ -1133,28 +1133,27 @@
       /**
        * Extrae un valor anidado de un objeto/JSON-string usando un path de puntos (soporta 'items[0].price').
        * Con `strict`, un texto que no es JSON da vacío: el cuerpo de un pedido o un mensaje puede traer
-       * datos que nadie pidió, como una contraseña. Sin él, un texto simple guardado por el sitio («Pro»)
-       * se lee entero, y uno que puede traer más datos (un formulario, un token, un JSON cortado, un
-       * correo) también da vacío.
+       * datos que nadie pidió, como una contraseña. Sin camino, solo pasa un texto corto y simple («ok»),
+       * nunca un JSON, un formulario, un correo o un marcado. Sin `strict`, un texto simple guardado por el
+       * sitio («Pro») se lee entero, y uno que puede traer más datos también da vacío.
        */
       _extractPathFromValue: function (rawValue, path, strict) {
-        if (!path) return rawValue;
+        if (!path) return strict && (typeof rawValue !== 'string' || /[@{[=<]|[^]{100}/.test(rawValue)) ? '' : rawValue;
         try {
           var data = rawValue;
           if (typeof rawValue === 'string') {
             try {
               data = JSON.parse(rawValue);
             } catch (e) {
-              return strict || /[@{[=]|.{100}/.test(rawValue) ? '' : rawValue;
+              return strict || /[@{[=<]|[^]{100}/.test(rawValue) ? '' : rawValue;
             }
           }
           if (!data) return '';
 
-          var parts = path.replace(/\[/g, '.').replace(/\]/g, '').split('.');
-          var cleanParts = [];
-          for (var i = 0; i < parts.length; i++) {
-            if (parts[i]) cleanParts.push(parts[i]);
-          }
+          var cleanParts = path.replace(/\[/g, '.').replace(/\]/g, '').split('.').filter(Boolean);
+
+          // Un camino como «.» no nombra ningún dato: devolvería el cuerpo entero.
+          if (strict && !cleanParts[0]) return '';
 
           var result = data;
           for (var j = 0; j < cleanParts.length; j++) {
@@ -1173,10 +1172,12 @@
       /** El cuerpo de un pedido: JSON, o un formulario (`clave=valor`) que se lee por el nombre del campo. */
       _readPayload: function (payload, path) {
         var value = this._extractPathFromValue(payload, path, true);
-        if (value === '' && path && typeof payload === 'string' && !/^\s*[[{<]/.test(payload))
-          value = new URLSearchParams(payload).get(path) || '';
-        // Un `FormData` o un `URLSearchParams` que el sitio envía tal cual.
-        if (value === '' && path && payload && typeof payload.get === 'function') value = payload.get(path);
+        if (value === '' && path && payload) {
+          // Un `FormData` o un `URLSearchParams` que el sitio envía tal cual, o un formulario en texto.
+          if (payload.get) value = payload.get(path);
+          else if (typeof payload === 'string' && !/^\s*[[{<]/.test(payload))
+            value = new URLSearchParams(payload).get(path) || '';
+        }
         return typeof value === 'string' ? value : '';
       },
 
@@ -1622,14 +1623,8 @@
        * anotado el valor anterior y la diferencia para `storagePreviousValue` y `storageChangeDelta`.
        */
       _storageChangePasses: function (sc, e) {
-        var before = this._extractPathFromValue(
-          e.oldValue === null || e.oldValue === undefined ? '' : e.oldValue,
-          sc.path
-        );
-        var after = this._extractPathFromValue(
-          e.newValue === null || e.newValue === undefined ? '' : e.newValue,
-          sc.path
-        );
+        var before = this._extractPathFromValue(e.oldValue || '', sc.path);
+        var after = this._extractPathFromValue(e.newValue || '', sc.path);
         var numbers = before !== '' && after !== '' && !isNaN(Number(before)) && !isNaN(Number(after));
         var delta = numbers ? Number(after) - Number(before) : '';
         if (sc.path && String(before) === String(after)) return false;
