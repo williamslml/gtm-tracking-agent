@@ -129,7 +129,10 @@ export const qaSpecSchema = z.object({
           .string()
           .optional()
           .describe('ID de la cuenta/pixel/tag esperado en el hit (ej. `G-XXXX`, `900000000000001`).'),
-        params: z.record(z.string()).optional().describe('Parámetros que el hit tiene que traer con ese valor.'),
+        params: z
+          .record(z.string(), z.string())
+          .optional()
+          .describe('Parámetros que el hit tiene que traer con ese valor.'),
       })
     )
     .optional(),

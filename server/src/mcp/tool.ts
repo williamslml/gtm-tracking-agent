@@ -113,7 +113,8 @@ export function createRegistrar(server: McpServer) {
       {
         title: spec.title,
         description: spec.description,
-        inputSchema: spec.input as z.ZodRawShape,
+        // Estricto: un parámetro inventado da un error que el modelo puede corregir, en vez de ignorarse.
+        inputSchema: z.strictObject(spec.input),
         annotations: {
           title: spec.title,
           readOnlyHint: spec.access === 'read',
