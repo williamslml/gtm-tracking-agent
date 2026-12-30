@@ -1,13 +1,14 @@
 /**
  * Una versión de Tag Manager no cambia de contenido, y leerla completa cuesta
  * muchas consultas (Stape deja 2,5 s entre cada una). Se guarda por huella: si
- * Google informa otra, se vuelve a leer.
+ * Google informa otra, se vuelve a leer. En disco va cifrada, porque de ella sale el diálogo de publicar: un
+ * archivo dañado o cambiado a mano no se abre y se lee otra vez de GTM.
  */
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import path from 'node:path';
+import { decrypt, encrypt } from '../lib/crypto.js';
 import { dataPath } from '../lib/data-dir.js';
 import { childLogger } from '../lib/logger.js';
+import { readTextIfExists, writeTextAtomic } from '../store/atomic-file.js';
 
 const log = childLogger('stape');
 
@@ -30,7 +31,9 @@ export function createVersionCache(persist: boolean): VersionCache {
       const file = fileFor(key);
       if (!entry && file) {
         try {
-          entry = JSON.parse(await readFile(file, 'utf8')) as Entry;
+          const saved = readTextIfExists(file);
+          if (saved === null) return null;
+          entry = JSON.parse(await decrypt(saved)) as Entry;
           memory.set(key, entry);
         } catch {
           return null;
@@ -45,10 +48,7 @@ export function createVersionCache(persist: boolean): VersionCache {
       const file = fileFor(key);
       if (!file) return;
       try {
-        const temporary = `${file}.${process.pid}.tmp`;
-        await mkdir(path.dirname(file), { recursive: true });
-        await writeFile(temporary, JSON.stringify(entry), { encoding: 'utf8', mode: 0o600 });
-        await rename(temporary, file);
+        writeTextAtomic(file, await encrypt(JSON.stringify(entry)));
       } catch (error) {
         log.warn({ error: (error as Error).name }, 'no se pudo guardar la versión leída');
       }
