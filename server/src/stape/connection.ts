@@ -7,7 +7,14 @@ import { openCallbackServer, type CallbackServer } from './callback-server.js';
 import { callStape, reconnectError, type StapeCall } from './gateway.js';
 import { StoredOAuthProvider } from './oauth-provider.js';
 import { STAPE_SERVERS, stapeServerUrl, type StapeServer } from './servers.js';
-import { deleteRecord, readRecord, setAsideUnreadableRecord, updateRecord, type GoogleRecord } from './store.js';
+import {
+  deleteRecord,
+  readRecord,
+  setAsideUnreadableRecord,
+  updateRecord,
+  type GoogleRecord,
+  type ServerCredentials,
+} from './store.js';
 
 const PENDING_TTL_MS = 10 * 60_000;
 
@@ -25,22 +32,43 @@ export interface ConnectionAttempt {
   completed: Promise<{ email: string }>;
 }
 
+interface Waiting {
+  receiver: CallbackServer;
+  abandon: (error: AppError) => void;
+  /** Lo que había antes de este intento, para recuperarlo si no termina. */
+  previous: ServerCredentials | undefined;
+}
+
 export function createConnections(authorize: Authorize = auth, call: StapeCall = callStape) {
-  const open = new Map<StapeServer, { receiver: CallbackServer; abandon: (error: AppError) => void }>();
+  const open = new Map<StapeServer, Waiting>();
 
   /** Cierra la espera en curso y avisa a quien la esperaba; si no, quedaría esperando para siempre. */
-  function stopWaiting(server: StapeServer): void {
+  function stopWaiting(server: StapeServer): Waiting | undefined {
     const waiting = open.get(server);
     open.delete(server);
     waiting?.receiver.close();
     waiting?.abandon(
       new AppError('VALIDATION_ERROR', 'Se canceló la autorización en curso. Vuelve a conectar cuando quieras.')
     );
+    return waiting;
+  }
+
+  /** Un intento que no termina deja la conexión como estaba, salvo que otra sesión ya la haya cambiado. */
+  async function restore(server: StapeServer, { receiver, previous }: Waiting): Promise<void> {
+    if (!previous?.tokens) return;
+    await updateRecord((record) => {
+      const current = record[server];
+      const client = current?.clientInformation;
+      const isOther =
+        client && 'redirect_uris' in client ? !client.redirect_uris.includes(receiver.redirectUrl) : false;
+      if (current && !current.tokens && !isOther) record[server] = previous;
+    });
   }
 
   async function begin(server: StapeServer): Promise<ConnectionAttempt> {
-    stopWaiting(server);
+    await cancel(server);
     await setAsideUnreadableRecord();
+    const previous = (await readRecord())[server];
     const state = randomBytes(32).toString('base64url');
     let resolve!: (value: { email: string }) => void;
     let reject!: (error: unknown) => void;
@@ -56,15 +84,23 @@ export function createConnections(authorize: Authorize = auth, call: StapeCall =
       ttlMs: PENDING_TTL_MS,
       onCode: async (code) => {
         try {
-          resolve({ email: await finish(server, receiver.redirectUrl, state, code) });
+          resolve({ email: await finish(server, waiting, state, code) });
         } catch (error) {
           reject(error);
           throw error;
+        } finally {
+          if (open.get(server) === waiting) open.delete(server);
         }
       },
-      onAbandoned: reject,
+      onAbandoned: (error) => {
+        if (open.get(server) === waiting) open.delete(server);
+        // Quien espera se entera cuando la conexión anterior ya volvió.
+        void restore(server, waiting)
+          .catch(() => undefined)
+          .then(() => reject(error));
+      },
     });
-    const waiting = { receiver, abandon: reject };
+    const waiting: Waiting = { receiver, abandon: reject, previous };
     open.set(server, waiting);
     try {
       const provider = new StoredOAuthProvider(server, receiver.redirectUrl, state);
@@ -83,17 +119,22 @@ export function createConnections(authorize: Authorize = auth, call: StapeCall =
     } catch (error) {
       receiver.close();
       if (open.get(server) === waiting) open.delete(server);
+      await restore(server, waiting).catch(() => undefined);
       reject(error);
       throw error;
     }
   }
 
-  async function finish(server: StapeServer, redirectUrl: string, state: string, code: string): Promise<string> {
-    const provider = new StoredOAuthProvider(server, redirectUrl, state);
-    const result = await authorize(provider, { serverUrl: stapeServerUrl(server), authorizationCode: code });
-    if (result !== 'AUTHORIZED')
-      throw new AppError('EXTERNAL_SERVICE_ERROR', 'No se completó la autorización con Stape.');
+  async function finish(server: StapeServer, waiting: Waiting, state: string, code: string): Promise<string> {
+    const provider = new StoredOAuthProvider(server, waiting.receiver.redirectUrl, state);
     try {
+      const result = await authorize(provider, { serverUrl: stapeServerUrl(server), authorizationCode: code });
+      if (result !== 'AUTHORIZED') {
+        throw new AppError(
+          'EXTERNAL_SERVICE_ERROR',
+          'No se completó la autorización con Stape. Vuelve a conectar tu cuenta de Google.'
+        );
+      }
       const email = await authorizedEmail(server);
       if (!email) {
         throw new AppError(
@@ -108,7 +149,13 @@ export function createConnections(authorize: Authorize = auth, call: StapeCall =
       });
       return email;
     } catch (error) {
-      await forget(server);
+      // Si no se sabe de quién es, el acceso nuevo no se queda.
+      const { previous } = waiting;
+      if (previous?.tokens) {
+        await updateRecord((record) => {
+          if (record[server]) record[server] = previous;
+        });
+      } else await forget(server);
       throw error;
     }
   }
@@ -175,13 +222,14 @@ export function createConnections(authorize: Authorize = auth, call: StapeCall =
     if (!STAPE_SERVERS.some((other) => record[other]?.tokens)) await deleteRecord();
   }
 
-  /** Deja de esperar una autorización en curso, sin tocar un acceso ya guardado. */
-  function cancel(server: StapeServer): void {
-    stopWaiting(server);
+  /** Deja de esperar una autorización en curso y recupera el acceso que había. */
+  async function cancel(server: StapeServer): Promise<void> {
+    const waiting = stopWaiting(server);
+    if (waiting) await restore(server, waiting).catch(() => undefined);
   }
 
-  function closeAll(): void {
-    for (const server of [...open.keys()]) stopWaiting(server);
+  async function closeAll(): Promise<void> {
+    await Promise.all([...open.keys()].map(cancel));
   }
 
   return { begin, status, requireGtmEmail, requireSameAccount, disconnect, cancel, closeAll };

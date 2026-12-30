@@ -69,6 +69,7 @@ async function syncAndRemember() {
 
 function waitFor<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     work.then(resolve, reject);
   });
@@ -84,22 +85,25 @@ async function connect(name: 'gtm' | 'ga4', { server, signal, operation }: ToolC
         'Muestra esta dirección a la persona para que la abra y autorice. Vale 10 minutos. Después consulta gtm_get_connection_status.',
     };
   }
-  const accepted = await askToOpen(
-    server,
-    `Autoriza ${LABEL[name]} con tu cuenta de Google, mediante Stape.`,
-    authorizationUrl,
-    randomUUID(),
-    signal
-  );
-  if (!accepted) {
-    connections.cancel(name);
-    throw new AppError('VALIDATION_ERROR', `No se conectó ${LABEL[name]}: la persona no abrió la autorización.`);
-  }
-  operation.progress?.(0, 1, 'Esperando la autorización en el navegador');
   try {
+    const accepted = await askToOpen(
+      server,
+      `Autoriza ${LABEL[name]} con tu cuenta de Google, mediante Stape.`,
+      authorizationUrl,
+      randomUUID(),
+      signal
+    );
+    if (!accepted) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `No se conectó ${LABEL[name]}: la persona no abrió la autorización. La conexión quedó como estaba.`
+      );
+    }
+    operation.progress?.(0, 1, 'Esperando la autorización en el navegador');
     await waitFor(completed, signal);
   } catch (error) {
-    connections.cancel(name);
+    // Sin esto, el receptor seguiría abierto y la conexión anterior, sin usar.
+    await connections.cancel(name);
     throw error;
   }
   const { failed } = await syncAndRemember();

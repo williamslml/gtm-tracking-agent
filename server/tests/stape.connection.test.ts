@@ -6,6 +6,7 @@ import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setKeyProtectorForTests } from '../src/lib/crypto.js';
 import { dataDir, dataPath } from '../src/lib/data-dir.js';
+import { AppError } from '../src/lib/errors.js';
 import { emailFromAccessToken } from '../src/stape/account.js';
 import { openCallbackServer } from '../src/stape/callback-server.js';
 import { createConnections, type Authorize } from '../src/stape/connection.js';
@@ -218,11 +219,73 @@ describe('intentos de conexión', () => {
     expect((await fetch(second.callback({ state: second.state, code: 'codigo' }))).status).toBe(200);
   });
 
+  describe('con una conexión anterior', () => {
+    const OTHER = 'otra@example.com';
+    /** Conecta y abre un segundo intento, con otra cuenta. */
+    async function reconnecting(second: Connections = connectionsAs(OTHER)) {
+      await connect(connectionsAs());
+      const before = (await readRecord()).gtm;
+      return { before, connections: second, attempt: await start(second) };
+    }
+
+    it('cancelar el intento la deja como estaba', async () => {
+      const { before, connections, attempt } = await reconnecting();
+      const rejected = expect(attempt.completed).rejects.toThrow(/canceló/);
+      await connections.cancel('gtm');
+      await rejected;
+      expect((await readRecord()).gtm).toEqual(before);
+      expect((await connections.status()).gtm).toEqual({ state: 'connected', email: EMAIL });
+    });
+
+    it('rechazar el permiso en Google la deja como estaba', async () => {
+      const { before, attempt } = await reconnecting();
+      const rejected = expect(attempt.completed).rejects.toThrow(/No se dio el permiso/);
+      await fetch(attempt.callback({ state: attempt.state, error: 'access_denied' }));
+      await rejected;
+      expect((await readRecord()).gtm).toEqual(before);
+    });
+
+    it('si no se sabe de quién es el acceso nuevo, se descarta y vuelve el anterior', async () => {
+      const { before, attempt } = await reconnecting(connectionsAs(OTHER, async () => ({})));
+      const rejected = expect(attempt.completed).rejects.toThrow(/No se pudo comprobar/);
+      await fetch(attempt.callback({ state: attempt.state, code: 'codigo' }));
+      await rejected;
+      expect((await readRecord()).gtm).toEqual(before);
+    });
+
+    it('dos intentos seguidos sin terminar tampoco la pierden', async () => {
+      const { before, connections, attempt } = await reconnecting();
+      attempt.completed.catch(() => undefined);
+      await start(connections);
+      await connections.cancel('gtm');
+      expect((await readRecord()).gtm).toEqual(before);
+    });
+
+    it('desconectar no la recupera', async () => {
+      const { connections } = await reconnecting();
+      await connections.disconnect('gtm');
+      expect((await readRecord()).gtm).toBeUndefined();
+    });
+
+    it('si otra sesión conectó o desconectó mientras tanto, manda lo de esa sesión', async () => {
+      const { connections } = await reconnecting();
+      await connect(connectionsAs('tercera@example.com'));
+      await connections.cancel('gtm');
+      expect((await readRecord()).gtm?.email).toBe('tercera@example.com');
+
+      const again = connectionsAs(OTHER);
+      await start(again);
+      await connectionsAs().disconnect('gtm');
+      await again.cancel('gtm');
+      expect((await readRecord()).gtm).toBeUndefined();
+    });
+  });
+
   it('cancelar un servicio no toca el acceso guardado del otro', async () => {
     const connections = connectionsAs();
     await connect(connections, 'ga4');
     await start(connections, 'gtm');
-    connections.cancel('gtm');
+    await connections.cancel('gtm');
     expect((await connections.status()).ga4.state).toBe('connected');
   });
 
@@ -427,6 +490,16 @@ describe('almacenamiento', () => {
     expect(readdirSync(dataDir()).some((name) => name.startsWith('google.enc.unreadable-'))).toBe(true);
     // La clave seguía sirviendo: no se aparta.
     expect(readdirSync(dataDir()).some((name) => name.startsWith('credentials.key.unreadable-'))).toBe(false);
+  });
+
+  it('si Windows no contesta, no se aparta nada de lo guardado', async () => {
+    await connect(connectionsAs());
+    const timeout = async (): Promise<Buffer> => {
+      throw new AppError('CONFIG_ERROR', 'Windows no respondió.', { retryable: true });
+    };
+    setKeyProtectorForTests({ protect: timeout, unprotect: timeout });
+    await expect(connectionsAs().begin('gtm')).rejects.toMatchObject({ code: 'CONFIG_ERROR' });
+    expect(readdirSync(dataDir()).filter((name) => name.includes('.unreadable-'))).toEqual([]);
   });
 
   it('si Windows ya no abre la clave, se puede conectar otra vez', async () => {
