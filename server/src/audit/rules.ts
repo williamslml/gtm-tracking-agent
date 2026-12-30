@@ -7,10 +7,14 @@ import { groupedTriggerIds, references } from '../catalog/config-fingerprint.js'
 import { readSdkSource } from '../config/sdk-release.js';
 import type { Knowledge } from '../gtm/knowledge.js';
 import { suggestPlatforms } from '../gtm/platform-suggestions.js';
+import { PERSONAL, fixedPersonalData } from '../gtm/personal-data.js';
 import { isBaseTag } from '../gtm/tagging-style-qa.js';
 import { mapGtmParameters } from '../gtm/parameter-mapper.js';
 import { canonicalTriggerType, extractSdkEventName, extractTagEventName, isSdkInstallTag } from '../gtm/tagging-style.js';
 import { stripAgentPrefix } from '../gtm/attribution.js';
+import { firesBeforeSdk } from '../gtm/event-tag-trigger.js';
+import { isEventTagHtml } from '../gtm/mappers.js';
+import { plain as plainText, sdkEventKeys } from '../gtm/sdk-action.js';
 import { levenshteinDistance } from '../lib/similarity.js';
 import { validateCustomHTML } from '../security/validator.js';
 
@@ -151,6 +155,10 @@ function duplicateDestinations({ version }: AuditContent): Finding[] {
     if (together.length > 1) {
       report('evento-duplicado', together, `El evento «${extractTagEventName(together[0]!)}» se envía ${together.length} veces al mismo destino`, 'Ese evento se cuenta más de una vez.');
     }
+  }
+  const sdkTags = tags.filter((tag) => !isSdkInstallTag(tag));
+  for (const [, group] of groupBy(sdkTags, sdkEventKeys)) {
+    if (group.length > 1) report('evento-duplicado', group, `El evento «${extractSdkEventName(group[0]!)}» se registra ${group.length} veces sobre el mismo elemento y ruta`, 'Ese evento se cuenta más de una vez.');
   }
   return findings;
 }
@@ -306,7 +314,7 @@ function customHtml({ version }: AuditContent): Finding[] {
     const findings: Finding[] = [];
     const add = (severity: Severity, confidence: Confidence, evidence: string, impact: string, fix: string) =>
       findings.push({ rule: 'html-riesgoso', severity, confidence, entity: tagEntity(tag), evidence, impact, fix });
-    const { errors, warnings: all } = validateCustomHTML(html);
+    const { errors, warnings: all } = validateCustomHTML(html, { es5: false });
     // Lo que carga sin cifrar tiene su propio hallazgo.
     const warnings = all.filter((warning) => !warning.endsWith('sin https'));
     if (warnings.length > 0) {
@@ -318,9 +326,6 @@ function customHtml({ version }: AuditContent): Finding[] {
     return findings;
   });
 }
-
-const PERSONAL = /^(e?mail|correo|user_?email|phone|tel(efono|éfono)?|celular|m[oó]vil|dni|rut|cpf|curp|cedula|documento|passport|pasaporte|(first|last|full)_?name|nombres?|apellidos?|address|direcci[oó]n|birth(_?date|day)?|fecha_nacimiento)$/i;
-const EMAIL = /[\w.+-]+@[\w-]+\.[a-z]{2,}/i;
 
 /** «DLV - user_email» → «user_email». */
 const lastPart = (name: string) => name.split(/[\s.:-]+/).at(-1) ?? '';
@@ -334,15 +339,15 @@ function personalData({ version }: AuditContent): Finding[] {
       if (PERSONAL.test(name)) suspicious.add(name);
     }
     for (const name of referencesIn(tag.parameter)) if (PERSONAL.test(lastPart(name))) suspicious.add(name);
-    const literal = flatten(tag.parameter).some((item) => item.key !== 'html' && EMAIL.test(item.value ?? ''));
-    if (suspicious.size === 0 && !literal) return [];
+    const literal = fixedPersonalData(tag).map(plainText);
+    if (suspicious.size === 0 && literal.length === 0) return [];
     return [
       {
         rule: 'datos-personales',
         severity: 'alta',
-        confidence: 'por revisar',
+        confidence: literal.length > 0 ? 'comprobado' : 'por revisar',
         entity: tagEntity(tag),
-        evidence: literal ? 'Tiene escrita una dirección de correo.' : `Envía campos que suelen ser datos personales: ${listNames([...suspicious])}.`,
+        evidence: literal.length > 0 ? `Tiene un dato personal escrito como valor fijo en: ${listNames(literal)}.` : `Envía campos que suelen ser datos personales: ${listNames([...suspicious])}.`,
         impact: 'Las plataformas pueden prohibir recibir datos personales sin cifrar, y puede requerir consentimiento.',
         fix: 'Confirma qué valor llega. Si identifica a una persona, quítalo o envíalo como la plataforma lo exige.',
       } satisfies Finding,
@@ -414,7 +419,23 @@ function trackingSdk({ version }: AuditContent): Finding[] {
     : add('baja', 'comprobado', installed[0]!, 'Carga el SDK desde otra dirección.', 'Depende de que ese servidor siga activo: no lo apagues.', 'Migra este sitio a jsDelivr cuando te convenga.');
 }
 
-const RULES = [duplicateDestinations, brokenReferences, trackingSdk, customHtml, personalData, consent, names, unusedAndInactive];
+function eventsBeforeSdk({ version }: AuditContent): Finding[] {
+  const typeOf = (id: string) => version.trigger?.find((trigger) => trigger.triggerId === id)?.type;
+  return activeTags(version)
+    .filter((tag) => isEventTagHtml(htmlOf(tag)) && (tag.firingTriggerId ?? []).some((id) => firesBeforeSdk(id, typeOf(id))))
+    .map((tag) => ({
+      rule: 'sdk',
+      severity: 'alta',
+      confidence: 'comprobado',
+      entity: tagEntity(tag),
+      tagIds: idsOf([tag]),
+      evidence: 'Registra eventos en el SDK y se activa al iniciar la página.',
+      impact: 'Puede ejecutarse antes que el SDK: falla y el evento no se mide.',
+      fix: 'Cambia su trigger por Page View, Dom Ready o uno de interacción.',
+    }));
+}
+
+const RULES = [duplicateDestinations, brokenReferences, trackingSdk, eventsBeforeSdk, customHtml, personalData, consent, names, unusedAndInactive];
 const RANK: Record<Severity, number> = { alta: 0, media: 1, baja: 2 };
 
 export const sortFindings = (findings: Finding[]) =>

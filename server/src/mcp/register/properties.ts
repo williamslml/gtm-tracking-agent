@@ -5,6 +5,7 @@ import { withCancellableBrowser } from '../../browser/cancellable.js';
 import { detectContainerRoles } from '../../gtm/container-detection.js';
 import { describeScopeText, findBuilderConflicts, getContainerRole, listContainerRoles, normalizeHost, planContainerRoles } from '../../gtm/container-roles.js';
 import {
+  assertCanRegister,
   confirmWrites,
   forgetProperty,
   getProperty,
@@ -21,6 +22,8 @@ import { gtm_detect_tagging_style } from '../tools/gtm.tools.js';
 import { AppError } from '../../lib/errors.js';
 import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
 import { googleSync } from '../../stape/sync.js';
+import { connections } from '../../stape/connection.js';
+import { clientAccounts, rememberAccount } from '../../store/client-accounts.js';
 import { propertyState } from '../../store/state.js';
 import { findPropertyNote } from '../../store/properties.js';
 import { confirmSites, isOwnHost } from '../sites.js';
@@ -62,6 +65,7 @@ async function describeProperty(alias: string) {
     scope: describeScopeText(role.scope),
     receivesFrom: role.receivesFrom,
     writesConfirmed: propertyState(alias).writeConfirmed !== null,
+    googleAccount: clientAccounts().find((item) => item.client === property.client)?.googleAccount ?? null,
   };
 }
 
@@ -75,27 +79,56 @@ export function registerPropertyTools(tool: Registrar): void {
   });
 
   tool('gtm_register_property', {
-    title: 'Registrar una propiedad',
+    title: 'Registrar propiedades',
     description:
-      'Registra un contenedor web en el plugin. Elige accountId y containerId de gtm_list_accounts, nunca los escribas de memoria. No cambia nada en GTM. Devuelve cómo está etiquetado hoy, para proponer los roles y los estilos.',
+      'Registra en el plugin uno o varios contenedores web de un cliente. Manda todos los que haya que registrar en properties: así se pide permiso una sola vez, con la lista completa. Elige accountId y containerId de gtm_list_accounts, nunca los escribas de memoria. Si uno no es válido, no se registra ninguno. No cambia nada en GTM. Devuelve cómo está etiquetado hoy cada uno, para proponer los roles y los estilos.',
     input: {
-      alias: z.string().trim().min(1).max(80).describe('Nombre corto y único.'),
-      client: z.string().trim().min(1).max(80).describe('Cliente al que pertenece: agrupa sus contenedores y notas.'),
-      accountId: idParam,
-      containerId: idParam,
-      baseUrl: urlParam.describe('Página donde se prueba el sitio. Mejor una de pruebas que producción.'),
-      description: z.string().max(300).optional(),
+      client: z.string().trim().min(1).max(80).describe('Cliente al que pertenecen: agrupa sus contenedores y notas.'),
+      properties: z
+        .array(
+          z.object({
+            alias: z.string().trim().min(1).max(80).describe('Nombre corto y único.'),
+            accountId: idParam,
+            containerId: idParam,
+            baseUrl: urlParam.describe('Página donde se prueba el sitio. Mejor una de pruebas que producción.'),
+            description: z.string().max(300).optional(),
+          })
+        )
+        .min(1)
+        .max(10),
     },
     access: 'local',
     idempotent: true,
-    run: async (input, context) => {
+    run: async ({ client, properties }, context) => {
+      const repeated = (values: string[]) => new Set(values).size !== values.length;
+      if (repeated(properties.map((item) => item.alias)) || repeated(properties.map((item) => `${item.accountId}/${item.containerId}`))) {
+        throw new AppError('VALIDATION_ERROR', 'Hay un nombre o un contenedor repetido en la lista.');
+      }
       // Volver a registrar una propiedad con otro sitio es cambiarle la dirección.
-      const saved = findPropertyNote(input.alias)?.baseUrl;
-      if (saved && normalizeHost(saved) !== normalizeHost(input.baseUrl)) await confirmSites(context, [input.baseUrl]);
-      await assertPublicHttpUrl(input.baseUrl);
-      const container = await findContainer(input.accountId, input.containerId);
-      await registerProperty({ ...input, containerPublicId: container.publicId });
-      return { ...(await describeProperty(input.alias)), detected: await gtm_detect_tagging_style(input.alias) };
+      const moved = properties.filter((item) => {
+        const saved = findPropertyNote(item.alias)?.baseUrl;
+        return saved && normalizeHost(saved) !== normalizeHost(item.baseUrl);
+      });
+      if (moved.length > 0) await confirmSites(context, moved.map((item) => item.baseUrl));
+      const inputs = [];
+      for (const item of properties) {
+        await assertPublicHttpUrl(item.baseUrl);
+        const container = await findContainer(item.accountId, item.containerId);
+        await assertCanRegister({ ...item, client });
+        inputs.push({ ...item, client, containerPublicId: container.publicId });
+      }
+      for (const input of inputs) await registerProperty(input);
+      // La conexión llegó a sus contenedores: esa es la cuenta del cliente.
+      const { gtm } = await connections.status();
+      if (gtm.state === 'connected' && gtm.email) rememberAccount(inputs[0]!.client, gtm.email);
+      const saved = [];
+      for (const [index, { alias }] of inputs.entries()) {
+        context.operation.progress?.(index, inputs.length, 'Leyendo cómo está etiquetado');
+        // Ya quedó registrada: si no se puede leer el contenedor, se dice y se sigue.
+        const detected = await gtm_detect_tagging_style(alias).catch((error: unknown) => ({ notReviewed: error instanceof AppError ? error.message : 'No se pudo leer el contenedor.' }));
+        saved.push({ ...(await describeProperty(alias)), detected });
+      }
+      return { properties: saved };
     },
   });
 

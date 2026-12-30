@@ -21,7 +21,7 @@ Si pide volver a una versión anterior, o publicar una más antigua que la actua
 2. Si alguna prueba envía un formulario, registra una cuenta o compra y la persona no lo autorizó, pregúntalo al inicio, con lo de todas las propiedades junto.
 3. Corre `gtm_run_qa`, con `itemIds` si pidió solo algunos. Si una propiedad falla, sigue con las demás.
 4. Cuenta el resultado al final: primero lo que falló o quedó bloqueado, con su causa en palabras, y después lo que pasó. Un resultado bloqueado o sin correr no es un aprobado.
-5. Si algo falló, propón corregirlo con `/gtm-tracking:fix`. No detiene lo demás.
+5. Lo que falló no detiene lo demás.
 6. Si el sitio bloqueó la prueba, da los pasos de la vista previa al final, juntos. Cuando la persona confirme lo que vio, usa `gtm_approve_blocked_qa` una sola vez, con todos los que comprobó en `itemIds`: abre un solo diálogo.
 
 Si solo pidió probar, termina aquí.
@@ -30,13 +30,13 @@ Si solo pidió probar, termina aquí.
 
 Con varias propiedades, haz los pasos 1 a 5 en todas antes de pedir cualquier confirmación.
 
-1. Llama a `gtm_review_changes`. Lo que se agrega, cambia o quita y lo que queda en espera va en el resumen.
+1. Llama a `gtm_review_changes`. Lo que se agrega, cambia o quita y lo que queda en espera va en el resumen. Si un cambio toca un envío del mapa del cliente (`gtm_get_client_context` con `part: 'map'`), di qué plataforma lo recibe.
 2. Si pidió publicar o preparar, sigue en el mismo turno con lo que pasó la prueba. Si solo quería ver los cambios, termina aquí.
 3. Lo que no pasó la prueba queda en espera: no detiene lo demás. Dilo.
 4. Prepara la versión con `gtm_prepare_version` y un nombre que diga qué cambia, por ejemplo «Medición de cotizaciones». Usa `itemIds` si eligió solo algunos. No pidas permiso. Di lo que devuelva en `warnings`.
 5. Si hay conflictos, explica las dos opciones de cada uno y deja que la persona decida, todos juntos.
 6. Si la herramienta avisa que se apagaría algo que hoy funciona: si la persona pidió apagarlo o pidió publicar, repite con `allowPausingLive` sin preguntar en el chat; el diálogo de publicar lo lista y ahí decide. Si solo pidió preparar y no pidió apagarlo, di qué es y pregunta antes de usarlo.
-7. **Si pidió publicar,** di en una línea por contenedor qué versión vas a publicar y qué cambia, empezando por lo que dejará de medir y por qué, y llama una sola vez a `gtm_publish_version` con todas en `versions`, la distribuidora primero. El diálogo es la única confirmación. Si cancela, no insistas ni preguntes si lo abres otra vez: di que no se publicó, deja el enlace y los pasos, y que puede pedirlo cuando quiera. Si la versión apagaba algo, di además que esos cambios siguen en el workspace: publicar desde la web de GTM los apagaría sin este aviso.
+7. **Si pidió publicar,** di en una línea por contenedor qué versión vas a publicar y qué cambia, empezando por lo que dejará de medir y por qué, y llama una sola vez a `gtm_publish_version` con todas en `versions`, la distribuidora primero. El diálogo es la única confirmación. Si cancela, no insistas ni preguntes si lo abres otra vez: di que no se publicó, deja en **Pendiente** una línea con el enlace para publicarla a mano y avisarte, y en **Siguiente** solo que puede pedírtelo cuando quiera. Si la versión apagaba algo, di además que esos cambios siguen en el workspace: publicar desde la web de GTM los apagaría sin este aviso.
 8. **Si solo pidió prepararla,** entrega el enlace y di en una línea que puede pedirte publicarla o hacerlo en GTM.
 
 Según lo que devuelva, di cuáles se publicaron (`published`), cuál falló y por qué (`failed`; con `unconfirmed`, que no se sabe si salió: no digas que se publicó ni que no, pide revisarlo en GTM o compruébalo con `gtm_sync_published`, y no ofrezcas repetir la publicación hasta saberlo), cuáles quedaron fuera (`excluded`) y cuáles no se intentaron (`notAttempted`).

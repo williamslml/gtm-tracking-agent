@@ -71,19 +71,21 @@ Se sigue preguntando, además de lo que no sea del plugin:
 | `gtm_adopt_entity` | Pone bajo gestión algo de otra persona, y no hay cómo devolverlo. |
 | `gtm_resolve_conflict` | Descarta una de las dos versiones de un cambio, sin diálogo. |
 | `gtm_register_property`, `gtm_update_property` | Su dirección decide qué sitios abre el navegador sin preguntar. |
-| `gtm_set_notes_folder` | Cambia de dónde se leen y dónde se escriben las notas. |
+| `gtm_set_notes_folder` | Cambia de dónde se leen y dónde se escriben las notas, y puede renombrar la carpeta compartida (con su diálogo). |
 | Cargar una skill que Claude eligió | Es de Claude Code. Desaparece con la regla `Skill(gtm-tracking:*)`. |
 | Cualquier herramienta después de que respondes | El permiso de la skill ya venció. Desaparece con la regla del servidor ([README](../README.md#permitir-las-herramientas)). |
 
 Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin esa pregunta. Lo que impide enviar un formulario o comprar en tu sitio es el acuerdo previo que exige la skill, no el permiso de Claude Code. Publicar queda preaprobado en `publish` y `rollback`: la confirmación es su diálogo.
 
-`client-context` y `events` preaprueban anotar convenciones, notas del cliente y Knowledge. Un texto ajeno podría dejar algo anotado que después influya en nombres o datos; son archivos `.md` que puedes leer y corregir.
+`client-context` y `events` preaprueban anotar convenciones, notas del cliente y Knowledge. `client-context` no preaprueba registrar, vincular GA4 ni definir qué es del cliente, y los roles siguen en su diálogo. Tampoco `gtm_find_container_sites`, que lee contenedores sin registrar: Claude Code muestra cuáles antes de leerlos, y el servidor rechaza los de otro cliente, los descartados y sus GA4 antes de leer nada. No abre las direcciones que halla: el navegador las abre sin preguntar recién cuando quedan en una propiedad registrada. Sí preaprueba desvincular GA4 y renombrar una propiedad (`gtm_unlink_ga4`, `gtm_rename_property`), que antes estaban en `setup` y no tienen diálogo: solo cambian lo que guarda el plugin, nada en GTM ni en Google. Un texto ajeno podría dejar algo anotado que después influya en nombres o datos; son archivos `.md` que puedes leer y corregir. El servidor no vincula una GA4 que ya usa otro cliente, rechaza las correcciones que parecen órdenes y guarda solo una huella de los contenedores sin registrar. Ese filtro atrapa descuidos, no a alguien que redacta para esquivarlo.
+
+El análisis de un cliente lee su HTML personalizado y sus variables de JavaScript como texto: no los ejecuta. No devuelve el código ni lo guarda: de él salen nombres de patrones, direcciones de librerías sin parámetros, nombres de eventos y de datos y, como mucho, una línea por patrón sin comentarios. A los nombres, también a los que van a `map.md`, se les quitan credenciales, correos y números largos. Riesgo que queda: la línea de ejemplo conserva sus textos tal como están, así que una clave, un correo o un identificador escrito en ella llega a la carpeta compartida y la ve todo el que tenga acceso; solo se ocultan las credenciales con una forma conocida.
 
 Con la regla del servidor para toda la sesión tampoco se pregunta antes de borrar notas, desconectar Google, incorporar algo ajeno o registrar una propiedad nueva, cuya dirección desde entonces se abre sin diálogo.
 
 ## Direcciones que abre el navegador
 
-El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance, con los subdominios). Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con el sitio y la dirección (hasta 300 caracteres), porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre. Una dirección con usuario o contraseña se rechaza.
+El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance, con los subdominios). Riesgo que queda: con una carpeta de notas compartida, el sitio que agregue otra persona también se abre sin preguntar. Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con el sitio y la dirección (hasta 300 caracteres), porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre. Una dirección con usuario o contraseña se rechaza.
 
 Cambiar la dirección de una propiedad a un sitio que no es de ninguna pasa por el mismo diálogo, y el de roles dice en una línea aparte qué sitio nuevo se abrirá sin preguntar.
 
@@ -102,6 +104,7 @@ La persona confirma en un diálogo:
 - la política de ubicación;
 - el cambio de estilo de una propiedad confirmada;
 - olvidar una propiedad;
+- cambiar el nombre de la carpeta de notas anterior a `workspace-gtm-tracking`;
 - abrir con el navegador un sitio que no es de ninguna propiedad;
 - la aprobación de las pruebas que el sitio bloqueó, cada una descrita, con una nota.
 
@@ -136,7 +139,7 @@ Los nombres, notas, HTML, páginas y métricas que vienen de GTM, GA4 y los siti
 
 ## HTML personalizado
 
-Todo HTML pasa por `security/validator.ts` antes de escribirse: revisa la sintaxis y rechaza patrones como `eval`, `document.write`, `innerHTML` o manejadores en línea. Es una primera barrera, no una garantía: la persona revisa el código antes de publicar.
+Todo HTML y JavaScript personalizado pasa por `security/validator.ts` antes de escribirse: revisa la sintaxis, exige ES5 estricto en lo que GTM compila (no publica otra cosa) y rechaza patrones como `eval`, `document.write`, `innerHTML` o manejadores en línea. Al editar un tag, ES5 se exige solo si cambia su código, para poder cambiar los triggers de uno ajeno. Los patrones peligrosos se revisan también si cambia su trigger, su tipo o sus parámetros; solo cambiar el nombre o la pausa no revisa el código. ES5 se comprueba por la sintaxis, no por las funciones que se llaman. Es una primera barrera, no una garantía: la persona revisa el código antes de publicar.
 
 ## SDK
 
@@ -150,6 +153,8 @@ El SDK del plugin es opcional y lo confirma la persona. Estas reglas son para el
 - Si la política de contenido del sitio no permite `cdn.jsdelivr.net`, se agrega ahí o se usa etiquetado nativo. No se busca otra forma de cargarlo.
 
 ## Datos personales
+
+El informe de una implementación desde un archivo guarda direcciones y correos completos en la carpeta compartida: lo que venga en ellos, también en la consulta de una dirección, lo ve todo el que tenga acceso.
 
 El SDK convierte `user_id` en un hash antes de enviarlo a la capa de datos. Otros parámetros viajan como están: la auditoría avisa si parecen datos personales, pero decidir qué se mide es responsabilidad de quien publica.
 

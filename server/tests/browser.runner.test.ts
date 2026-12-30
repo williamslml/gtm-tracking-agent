@@ -13,6 +13,11 @@ vi.mock('../src/browser/datalayer.js', async (importOriginal) => ({
   waitForDataLayerEvent: vi.fn().mockResolvedValue(undefined),
   readDataLayer: vi.fn().mockResolvedValue([{ event: 'generate_lead' }]),
 }));
+// Quién envió el evento se comprueba con un navegador real (browser.qa-attribution.chromium.test.ts).
+vi.mock('../src/browser/attribution.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/browser/attribution.js')>()),
+  attributionProblem: vi.fn().mockResolvedValue(null),
+}));
 // Sin DNS real: la guarda SSRF tiene sus propias pruebas.
 vi.mock('../src/lib/ssrf-guard.js', () => ({ assertPublicHttpUrl: vi.fn().mockResolvedValue(undefined) }));
 

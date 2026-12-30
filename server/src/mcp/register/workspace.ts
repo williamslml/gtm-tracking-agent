@@ -203,7 +203,7 @@ export function registerWorkspaceTools(tool: Registrar): void {
 
   tool('gtm_validate_custom_html', {
     title: 'Revisar un HTML personalizado',
-    description: 'Revisa la sintaxis y los patrones peligrosos (eval, document.write, innerHTML, new Function) antes de guardar. No reemplaza la revisión de una persona.',
+    description: 'Revisa la sintaxis, que el JavaScript sea ES5 estricto y los patrones peligrosos (eval, document.write, innerHTML, new Function) antes de guardar. No reemplaza la revisión de una persona.',
     input: { html: z.string().max(100_000) },
     access: 'read',
     run: ({ html }) => gtm.gtm_validate_custom_html(html),

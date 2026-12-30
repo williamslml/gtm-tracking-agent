@@ -135,6 +135,8 @@ describe('qué se puede afirmar', () => {
     ['page.waitForFunction: Timeout 5000ms exceeded.', 'failed', /no llegó/],
     ['se esperaban 1 evento(s) y llegaron 2', 'failed', /duplicado/],
     ['no cumple el contrato por plataforma', 'failed', /plataforma no recibió/],
+    ['No se puede confirmar quién envió el evento: al SDK le falta getTrace.', 'unavailable', /quién envió/],
+    ['El evento llegó al dataLayer, pero no lo envió la configuración probada: "x" no lo envió.', 'failed', /no lo envió este tag/],
     ['algo desconocido', 'failed', /no se pudo identificar/],
     [undefined, 'failed', /no se pudo identificar/],
   ])('%s: %s', (error, outcome, reason) => {

@@ -46,7 +46,7 @@ export const TRACKING_SDK_INSTALL_MARKER = 'SDK de Tracking';
  * (ver `TRACKING_SDK_INSTALL_MARKER`).
  */
 export function isEventTagHtml(html: string | null | undefined): boolean {
-  return typeof html === 'string' && html.includes('window.tracker') && !html.includes(TRACKING_SDK_INSTALL_MARKER);
+  return typeof html === 'string' && /window\.tracker|\bregisterEvent\s*\(/.test(html) && !html.includes(TRACKING_SDK_INSTALL_MARKER);
 }
 
 /**

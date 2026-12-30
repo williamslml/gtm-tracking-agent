@@ -60,7 +60,7 @@ export interface CatalogFilters {
 
 const PLATFORM_OF_TYPE: Partial<Record<string, PlatformId>> = { gaawe: 'ga4', googtag: 'ga4', awct: 'google_ads', sp: 'google_ads', flc: 'floodlight', fls: 'floodlight', baut: 'bing' };
 
-function platformLabel(tag: tagmanager_v2.Schema$Tag, templates: readonly tagmanager_v2.Schema$CustomTemplate[], usesSdk: boolean): string {
+export function platformLabel(tag: tagmanager_v2.Schema$Tag, templates: readonly tagmanager_v2.Schema$CustomTemplate[], usesSdk: boolean): string {
   if (usesSdk) return 'SDK de Tracking';
   if (tag.type === 'html') return 'Código personalizado';
   const id = PLATFORM_OF_TYPE[tag.type ?? ''] ?? platformOfTemplate(tag.type ?? '', templates);

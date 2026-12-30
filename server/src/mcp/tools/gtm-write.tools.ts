@@ -16,6 +16,7 @@ import { registerPendingItem, getMostRecentPendingItemForEntity } from '../../gt
 import { isSdkInstallTag } from '../../gtm/tagging-style.js';
 import { platformOfTemplate } from '../../gtm/platform-suggestions.js';
 import { assertSpecProvesTag, firesOnPageLoad, resolveQaSpecTaggingStyle } from '../../gtm/tagging-style-qa.js';
+import { plain, sdkEventKeys } from '../../gtm/sdk-action.js';
 import { resolveDiscoveryScreenshot } from '../../gtm/discovery-screenshot.js';
 import { resolveContextHeadIds } from '../../gtm/tag-context.js';
 import { getPlatformSpec, type PlatformBaseSpec, type PlatformId, type PlatformSpec } from '../../gtm/platform-catalog.js';
@@ -29,6 +30,7 @@ import {
   assertCustomHtmlIsSafe,
   assertCustomJavaScriptIsSafe,
   assertEventNameFilters,
+  assertNoFixedPersonalData,
   assertTagAllowedForTaggingStyles,
   assertVariableReferencesExist,
   resolveTagTypeForWrite,
@@ -256,6 +258,7 @@ export async function gtm_create_tag(
   const payload = tagConfigToPayload({ ...config, type, name: config.name });
   assertTagAllowedForTaggingStyles(property, payload);
   assertCustomHtmlIsSafe(payload);
+  assertNoFixedPersonalData(payload);
   await assertVariableReferencesExist(client, property, workspaceId, payload.parameter ?? []);
   const trigger = await resolveEventTagFiringTrigger(
     client,
@@ -266,6 +269,7 @@ export async function gtm_create_tag(
     payload.firingTriggerId
   );
   payload.firingTriggerId = trigger.firingTriggerIds;
+  const repeated = await repeatedEventWarnings(client, property, workspaceId, payload);
   const created = await client.createTag(property, workspaceId, payload);
   if (!created.tagId) {
     throw new AppError('GTM_API_ERROR', 'GTM no devolvió tagId al crear el tag');
@@ -275,14 +279,24 @@ export async function gtm_create_tag(
 
   // Ads y Floodlight necesitan «Vinculación de conversiones»: se crea si falta, también si no llegó `platform`.
   const platform = config.platform ?? PLATFORM_OF_TYPE[type];
-  if (!platform) return gtmTagToEntity(created);
+  if (!platform) return { ...gtmTagToEntity(created), ...(repeated.length > 0 ? { warnings: repeated } : {}) };
   try {
     const { creadas } = await ensurePlatformExtraBases(propertyAlias, workspaceId, platform);
-    return { ...gtmTagToEntity(created), ...(creadas.length > 0 ? { alsoCreated: creadas } : {}) };
+    return { ...gtmTagToEntity(created), ...(creadas.length > 0 ? { alsoCreated: creadas } : {}), ...(repeated.length > 0 ? { warnings: repeated } : {}) };
   } catch (error) {
     log.warn({ err: error, propertyAlias, platform }, 'no se pudieron asegurar las bases extra de la plataforma');
-    return { ...gtmTagToEntity(created), warnings: ['El tag se creó, pero no se pudo comprobar ni crear «Vinculación de conversiones», que esta plataforma necesita. Revísala antes de probar.'] };
+    return { ...gtmTagToEntity(created), warnings: [...repeated, 'El tag se creó, pero no se pudo comprobar ni crear «Vinculación de conversiones», que esta plataforma necesita. Revísala antes de probar.'] };
   }
+}
+
+/** Avisa, sin bloquear, si otro tag activo ya registra el mismo evento sobre lo mismo. */
+async function repeatedEventWarnings(client: GtmClient, property: GtmPropertyRecord, workspaceId: string, tag: tagmanager_v2.Schema$Tag): Promise<string[]> {
+  const keys = sdkEventKeys(tag);
+  if (keys.length === 0) return [];
+  const others = (await client.listTags(property, workspaceId)).filter((other) => other.paused !== true && sdkEventKeys(other).some((key) => keys.includes(key)));
+  if (others.length === 0) return [];
+  const names = others.slice(0, 5).map((other) => `«${plain(other.name ?? other.tagId ?? '')}»`).join(', ');
+  return [`Ya registran el mismo evento sobre el mismo elemento y ruta: ${names}. Se contará más de una vez: deja uno solo.`];
 }
 
 /**
@@ -376,8 +390,12 @@ export async function gtm_update_tag(
       : patch;
   const merged = mergeTagPatch(current, resolvedPatch);
   assertTagAllowedForTaggingStyles(property, merged);
-  // El tag del SDK conserva su código: aquí solo pueden cambiar su nombre, su pausa o sus triggers.
-  if (!isSdkInstallTag(current)) assertCustomHtmlIsSafe(merged);
+  // ES5 se exige al código que se escribe. Uno que ya estaba igual se revisa por peligros si cambia cuándo o cómo se ejecuta.
+  // El del SDK no llega cambiado hasta aquí.
+  const isCodeChanged = htmlCode(merged) !== htmlCode(current);
+  const isRunChanged = [patch.type, patch.parameter, patch.firingTriggerId].some((value) => value !== undefined);
+  if (isCodeChanged || (isRunChanged && !isSdkInstallTag(current))) assertCustomHtmlIsSafe(merged, { es5: isCodeChanged });
+  assertNoFixedPersonalData(merged);
   await assertVariableReferencesExist(client, property, workspaceId, merged.parameter ?? []);
   const trigger = await resolveEventTagFiringTrigger(
     client,
@@ -391,6 +409,9 @@ export async function gtm_update_tag(
   const updated = await client.updateTag(property, workspaceId, tagId, merged);
   return gtmTagToEntity(updated);
 }
+
+const htmlCode = (tag: tagmanager_v2.Schema$Tag) =>
+  tag.type === 'html' ? (tag.parameter?.find((item) => item.key === 'html')?.value ?? '') : null;
 
 /**
  * Publicación parcial: pausar un tag lo deja presente pero inerte en la versión que se publica, en vez de

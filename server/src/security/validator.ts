@@ -1,17 +1,20 @@
 /**
- * Revisa la sintaxis y la seguridad de un Custom HTML antes de enviarlo a GTM. Es la primera línea de
- * defensa, no una garantía: la revisión de una persona sigue siendo obligatoria.
+ * Revisa la sintaxis, que sea ES5 (`es5.ts`) y la seguridad del JavaScript antes de enviarlo a GTM. Es la
+ * primera línea de defensa, no una garantía: la revisión de una persona sigue siendo obligatoria.
  *
- * Los errores de sintaxis van a `errors` y los patrones peligrosos a `warnings`. Cualquiera de los dos deja
+ * Los errores de sintaxis y lo que no es ES5 van a `errors` y los patrones peligrosos a `warnings`. Cualquiera de los dos deja
  * `valid: false`: el punto es bloquear, no solo advertir.
  */
 import { parse, type Node } from 'acorn';
+import { es5Errors } from './es5.js';
 
 const MAX_LENGTH = 200_000;
 /** Todo lo demás se revisa: el navegador acepta nombres viejos de JavaScript y entidades en el tipo. */
 const DATA_TYPE = /^(application\/(ld\+)?json|text\/(template|html|x-template|x-handlebars-template|plain)|importmap|speculationrules)$/i;
 /** Dentro de estas etiquetas el navegador no lee otras, salvo en SVG o sin JavaScript. */
 const RAW_TEXT = /^(style|textarea|title|xmp|iframe|noembed|noframes|noscript)$/;
+/** Sin `type` o con uno de JavaScript: lo que GTM compila al publicar. */
+const JAVASCRIPT_TYPE = /^((text|application)\/(x-)?(java|ecma)script|text\/(javascript1\.\d|jscript|livescript))?$/i;
 const MAX_NESTING = 4;
 const HTML_WRITES = new Set(['innerHTML', 'outerHTML']);
 const TIMERS = new Set(['setTimeout', 'setInterval']);
@@ -25,7 +28,7 @@ interface Tag {
 
 interface Markup {
   tags: Tag[];
-  scripts: Array<{ code: string; isModule: boolean }>;
+  scripts: Array<{ code: string; isModule: boolean; compiled: boolean; line: number }>;
   problems: string[];
 }
 
@@ -80,16 +83,21 @@ function readMarkup(html: string, depth = 0): Markup {
     closing.lastIndex = end;
     const close = closing.exec(html);
     const content = html.slice(end, close?.index);
+    const line = html.slice(0, end).split('\n').length;
     if (tag.name === 'script') {
       const type = (tag.attributes.get('type') ?? '').trim();
-      if (!DATA_TYPE.test(type)) markup.scripts.push({ code: content, isModule: type.toLowerCase() === 'module' });
+      if (!DATA_TYPE.test(type)) {
+        const isModule = type.toLowerCase() === 'module';
+        // Con `src` el navegador no usa lo de adentro, y GTM no compila la librería.
+        markup.scripts.push({ code: content, isModule, compiled: !tag.attributes.has('src') && (isModule || JAVASCRIPT_TYPE.test(type)), line });
+      }
       // Con las dos cosas adentro, el navegador no cierra el script donde parece.
       if (content.includes('<!--') && /<script[\s/>]/i.test(content)) markup.problems.push('Error de sintaxis: un <script> tiene otro dentro de un comentario.');
       if (!close) markup.problems.push('Error de sintaxis: falta cerrar un <script>.');
     } else {
       const inner = readMarkup(content, depth + 1);
       markup.tags.push(...inner.tags);
-      markup.scripts.push(...inner.scripts);
+      markup.scripts.push(...inner.scripts.map((script) => ({ ...script, line: line + script.line - 1 })));
       markup.problems.push(...inner.problems);
     }
     if (!close) break;
@@ -182,12 +190,20 @@ export interface ValidateCustomHtmlResult {
 }
 
 /** GTM reemplaza cada {{Variable}} por una expresión antes de ejecutar el código. */
-const withoutVariables = (source: string) => source.replace(/\{\{[^{}]+\}\}/g, 'gtmVariable');
+const withoutVariables = (source: string) => {
+  // Un nombre distinto por cada una: dos variables como claves de un objeto no son una propiedad repetida.
+  let count = 0;
+  return source.replace(/\{\{[^{}]+\}\}/g, () => `gtmVariable${++count}`);
+};
 
-function review(scripts: Markup['scripts'], dangers: string[], errors: string[]): ValidateCustomHtmlResult {
-  for (const { code, isModule } of scripts) {
+function review(scripts: Markup['scripts'], dangers: string[], errors: string[], es5: boolean): ValidateCustomHtmlResult {
+  for (const { code, isModule, compiled, line } of scripts) {
+    if (es5 && compiled && isModule) errors.push(`No es ES5, línea ${line}: \`<script type="module">\`. En ES5, usa \`<script>\` sin \`type\` y sin \`import\`.`);
     try {
-      dangers.push(...dangersInCode(parse(code, { ecmaVersion: 'latest', sourceType: isModule ? 'module' : 'script' })));
+      // Se lee como JavaScript actual para revisar los peligros aunque después no sea ES5.
+      const tree = parse(code, { ecmaVersion: 'latest', sourceType: isModule ? 'module' : 'script' });
+      dangers.push(...dangersInCode(tree));
+      if (es5 && compiled && !isModule) errors.push(...es5Errors(code, tree, line));
     } catch (error) {
       errors.push(`Error de sintaxis: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -198,18 +214,21 @@ function review(scripts: Markup['scripts'], dangers: string[], errors: string[])
 
 const TOO_LONG: ValidateCustomHtmlResult = { valid: false, errors: ['El código es demasiado largo para revisarlo.'], warnings: [] };
 
-export function validateCustomHTML(source: string): ValidateCustomHtmlResult {
+/** `es5: false` es para leer lo ya publicado. Todo lo que se escribe en GTM es ES5. */
+export function validateCustomHTML(source: string, { es5 = true } = {}): ValidateCustomHtmlResult {
   if (source.length > MAX_LENGTH) return TOO_LONG;
   const html = withoutVariables(source);
   const { tags, scripts, problems } = readMarkup(html);
   // Sin ningún `<script>` se trata todo como JavaScript a propósito: GTM nunca lo ejecutaría (ver
   // `ensureScriptWrappedHtml` en `mappers.ts`) y así se informa en vez de pasar en silencio.
-  const code = tags.some((tag) => tag.name === 'script') ? scripts : [{ code: html, isModule: false }];
-  return review(code, dangersInMarkup(tags), problems);
+  const code = tags.some((tag) => tag.name === 'script') ? scripts : [{ code: html, isModule: false, compiled: true, line: 1 }];
+  return review(code, dangersInMarkup(tags), problems, es5);
 }
 
 /** Variable de JavaScript personalizado: GTM espera una función sin nombre. */
 export function validateCustomJavaScript(source: string): ValidateCustomHtmlResult {
   if (source.length > MAX_LENGTH) return TOO_LONG;
-  return review([{ code: `(${withoutVariables(source).trim().replace(/;\s*$/, '')}\n)`, isModule: false }], [], []);
+  const code = withoutVariables(source);
+  const line = code.slice(0, code.length - code.trimStart().length).split('\n').length;
+  return review([{ code: `(${code.trim().replace(/;\s*$/, '')}\n)`, isModule: false, compiled: true, line }], [], [], true);
 }

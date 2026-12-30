@@ -18,24 +18,26 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
 | `gtm_connect(service)` | P D | Conecta `gtm` o `ga4` mediante Stape. La persona autoriza en su navegador. |
-| `gtm_get_connection_status()` | L | Estado y cuenta de Google de cada servicio. |
-| `gtm_disconnect(service)` | P | Borra el acceso guardado en este equipo y explica cómo quitar el permiso en Google. |
+| `gtm_get_connection_status()` | L | Estado y cuenta de Google de cada servicio. En `clients`, con qué cuenta se trabajó cada cliente en este equipo (`googleAccount`, `null` si no se sabe) y si es la conectada (`isConnected`). `gtm_connect` devuelve lo mismo. |
+| `gtm_disconnect(service)` | P | Borra el acceso guardado en este equipo, dice qué cuenta era en `account` y qué queda conectado, y explica cómo quitar el permiso en Google. |
 | `gtm_list_accounts(refresh?)` | L | Cuentas y contenedores de GTM y propiedades de GA4 a las que llega la conexión. |
 | `gtm_diagnose()` | L | Node, navegador, carpeta de datos, notas, conexión, SDK y versión del plugin. |
-| `gtm_set_notes_folder(folder?)` | P | Sin `folder`, propone dónde guardar las notas. Con `folder`, la usa y la crea si falta. |
+| `gtm_set_notes_folder(folder?)` | P D | Sin `folder`, busca la carpeta `workspace-gtm-tracking` en Google Drive, también en unidades compartidas, y propone dónde crearla: `found` son las que hay, `previous` las que conservan el nombre anterior (`GTM Tracking Agent`) y `options` dónde se puede crear. Con `folder`, la usa y la crea si falta. Renombrar la anterior lo confirma la persona en un diálogo; con las dos en el mismo lugar se detiene. |
 
 ## Propiedades y roles
 
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
-| `gtm_list_properties()` | L | Propiedades registradas, con sus roles, estilos y vínculos. |
-| `gtm_register_property(alias, client, accountId, containerId, baseUrl, description?)` | P | Registra un contenedor web. Comprueba que la conexión llegue a él. |
+| `gtm_list_properties()` | L | Propiedades registradas, con sus roles, estilos, vínculos y la cuenta de Google de su cliente (`googleAccount`). |
+| `gtm_register_property(client, properties)` | P | Registra de 1 a 10 contenedores web de un cliente. Comprueba que la conexión llegue a ellos. |
 | `gtm_update_property(propertyAlias, baseUrl?, description?, taggingStyles?)` | P D | Cambia los datos de una propiedad. Con los roles confirmados, la persona confirma el cambio de estilos. |
 | `gtm_rename_property(propertyAlias, newAlias)` | P | Cambia el nombre en el plugin, no en GTM. |
 | `gtm_remove_property(propertyAlias, forget?)` | P D | La quita del plugin. Con `forget`, la persona confirma que se borren también su ficha y sus pruebas. El contenedor no cambia. |
 | `gtm_get_container_roles(client?)` | L | Roles, alcance y relaciones de los contenedores, con sus conflictos. |
 | `gtm_detect_container_roles(client, urls)` | L | Abre de 1 a 6 páginas y sugiere el rol de cada contenedor. |
 | `gtm_confirm_container_roles(containers)` | P D | La persona confirma en un diálogo los roles (`builder`, `tracking`, o ninguno) de uno o varios contenedores y, en los que tienen rol, la primera escritura. |
+
+`properties` tiene elementos `{ alias, accountId, containerId, baseUrl, description? }`. Se revisan todos antes de guardar: si uno no es válido, no se registra ninguno.
 
 `containers` tiene de 1 a 10 elementos `{ propertyAlias, roles, scope?, receivesFrom?, taggingStyles? }`, sin propiedades repetidas. Si uno no es válido, no se guarda ninguno.
 
@@ -74,13 +76,13 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | `gtm_update_trigger(propertyAlias, workspaceId, triggerId, patch)` | G | Edita un trigger. Lo que no se manda se conserva. |
 | `gtm_enable_built_in_variables(propertyAlias, workspaceId, types)` | G | Habilita variables integradas. |
 | `gtm_create_variable(propertyAlias, workspaceId, config)` | G | Crea una variable. |
-| `gtm_create_tag(propertyAlias, workspaceId, config)` | G | Crea un tag. Con Ads o Floodlight agrega «Vinculación de conversiones» si falta y lo dice en `alsoCreated`. |
+| `gtm_create_tag(propertyAlias, workspaceId, config)` | G | Crea un tag. Con Ads o Floodlight agrega «Vinculación de conversiones» si falta y lo dice en `alsoCreated`. Si otro tag activo ya registra el mismo evento del SDK sobre lo mismo, lo crea y lo dice en `warnings`. |
 | `gtm_update_tag(propertyAlias, workspaceId, tagId, patch)` | G | Edita un tag. |
 | `gtm_pause_tag(propertyAlias, workspaceId, tagId, reason)` | G | Pausa un tag y guarda el motivo. |
 | `gtm_unpause_tag(propertyAlias, workspaceId, tagId)` | G | Reactiva un tag. |
 | `gtm_delete_elements(elements)` | B D | Borra del workspace tags, triggers y variables. La persona confirma en un solo diálogo la lista completa, con sus nombres. |
 | `gtm_adopt_entity(propertyAlias, workspaceId, entityType, entityId)` | G | Pone bajo gestión algo que ya existía. Solo si la persona lo pide. |
-| `gtm_validate_custom_html(html)` | L | Revisa la sintaxis y los patrones peligrosos. |
+| `gtm_validate_custom_html(html)` | L | Revisa la sintaxis, que el JavaScript sea ES5 estricto y los patrones peligrosos. |
 
 `gtm_delete_elements` recibe de 1 a 50 elementos `{ propertyAlias, workspaceId, type, id }`, con `type` `tag`, `trigger` o `variable`, de una o varias propiedades.
 
@@ -99,7 +101,10 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 
 - Un dato del evento se lee con una variable de capa de datos: `type: 'v'`, `name: 'event_data.<parámetro>'`, `dataLayerVersion: '2'`, y se usa como `{{DataLayer - <parámetro>}}`.
 - `parameter` acepta listas y mapas anidados.
-- En un tag de evento, el servidor envuelve el código en `<script>` si falta y cambia Initialization por Page View, porque en Init el SDK todavía no existe.
+- El JavaScript que GTM compila (los `<script>` de un `html` sin `type` o con `type` de JavaScript, y la variable `jsm`) es ES5 con las reglas del modo estricto, sin agregar `"use strict"` a lo guardado. No se exige a lo que se carga con `src` ni a `<script>` de otro tipo. El código de un `<script type="module">` se rechaza. Si no lo es, no se escribe y el error dice qué sobra, en qué línea y cómo escribirlo. `gtm_update_tag` lo revisa solo cuando cambia el código.
+- En un tag de evento (el que llama a `registerEvent` o usa `window.tracker`), el servidor envuelve el código en `<script>` si falta. `gtm_create_tag` y `gtm_update_tag` lo rechazan con un trigger de inicialización o de consentimiento, porque en ese momento el SDK todavía no existe; sin trigger, pone Page View. El tag del SDK no entra en esta regla. La auditoría marca los que ya están así.
+- `gtm_create_tag` y `gtm_update_tag` rechazan un dato personal escrito como valor fijo, sea un parámetro de un evento del SDK (`source: 'fixed'`) o de un tag de GA4 o de píxel: un correo en cualquier campo, o un teléfono, documento, nombre, dirección o fecha de nacimiento en un campo que lo nombra. No cuentan las variables `{{...}}`. El error nombra los campos, sin el valor. La auditoría los marca como comprobados.
+- Un evento del SDK está repetido cuando otro tag tiene el mismo nombre, trigger, selector, filtros de ruta y sección y valores fijos, aunque cambie su `id`. No se afirma de lo que no está escrito tal cual. La auditoría lo marca como `evento-duplicado`.
 - `type: 'gallery'` con `platform` y `tagRole` (`base` o `event`) usa la plantilla instalada de esa plataforma. El modelo nunca escribe el tipo `cvt_`.
 
 ## Plataformas de destino
@@ -149,7 +154,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `gtm_run_qa(propertyAlias, workspaceId?, itemIds?)` | G | QA completo. Sin `itemIds`, todos los pendientes sin aprobar. |
 | `gtm_approve_blocked_qa(propertyAlias, itemIds)` | P D | La persona aprueba con una nota, en un solo diálogo, lo que el sitio no dejó probar. |
 | `gtm_reject_pending_items(propertyAlias, note, workspaceId?, itemIds?)` | P | Rechaza pendientes con un motivo. |
-| `gtm_quick_preview_check(propertyAlias, workspaceId)` | L | Comprueba que el workspace compile. |
+| `gtm_quick_preview_check(propertyAlias, workspaceId)` | L | Comprueba que el workspace compile. GTM no compila lo que no usa ningún tag con trigger: `notChecked` nombra los tags HTML (`tags`) y las variables de JavaScript (`variables`) que quedaron sin comprobar, o es `null` si no se pudo leer. |
 | `gtm_bind_qa_environment(propertyAlias, containerVersionId)` | L | Prepara el environment `latest` en solo lectura. |
 | `browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent)` | L | Prueba un evento del SDK en el sitio sin tocar GTM. |
 | `browser_find_element(baseUrl, description, mode?)` | L | Busca un botón, enlace, campo, lista, casilla o formulario, o un componente repetido con `mode: 'pattern'`. |
@@ -162,7 +167,8 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 - `gtm_approve_blocked_qa` recibe de 1 a 20 pendientes de una propiedad. El diálogo describe cada prueba y pide una nota para todas. Lo que no está en `manual_required`, es de otra propiedad o cambió queda en `excluded` con su motivo; si no queda ninguno, no hay diálogo. Vuelve a comprobar cada uno después de la respuesta y devuelve `approved`, `excluded` y la nota.
 - Toda herramienta que abre una dirección (las tres `browser_*` de arriba, `browser_run_qa_suite`, `gtm_register_pending_item` y `gtm_detect_container_roles`) abre sin preguntar solo los sitios de las propiedades registradas; para otro, incluido el de un `goto`, muestra un diálogo (ver [SECURITY](SECURITY.md#direcciones-que-abre-el-navegador)).
 - `browser_observe_page` nunca devuelve valores guardados: solo las claves, los caminos dentro de un JSON (`user.balance`) y su tipo. De un cambio dice si es nuevo, se quitó, cambió, subió o bajó. Los pedidos van sin parámetros de la dirección.
-- `interactions` admite `goto`, `click`, `fill`, `wait` y `advance`, que adelanta el reloj del SDK en esa página para probar un vencimiento. Cuando una prueba previa falla, `sdkTrace` trae las últimas decisiones del SDK: qué paso se cumplió y qué frenó el evento.
+- `interactions` admite `goto`, `click`, `fill`, `wait` y `advance`, que adelanta el reloj del SDK en esa página para probar un vencimiento. Cuando una prueba previa falla, `sdkTrace` trae las últimas decisiones del SDK: qué paso se cumplió y qué frenó el evento. En la prueba previa solo cuenta lo que produce la configuración probada: se registra con un id y un nombre temporales, que no aparecen en ningún resultado, así que un evento igual que el sitio ya envíe no la aprueba ni figura en `observedDataLayer` o `sdkTrace`.
+- En `browser_run_qa_suite`, `gtm_run_qa` y la validación de lo publicado, que el evento esté en la capa de datos no basta: con `eventConfig`, el SDK tiene que haber registrado esa configuración y anotado que la envió (`getTrace`). Si la envió otro, falla. Si no se puede saber (SDK sin `getTrace`, o la página registra con ese `id` algo distinto en nombre, trigger, selector, filtros, pasos o condiciones), tampoco aprueba: el error lo dice y el pendiente queda en `manual_required`. Sin `eventConfig` (eventos nativos o del código del sitio) se prueba como siempre.
 - `gtm_bind_qa_environment` devuelve en `authorizationCode` una referencia que solo sirve dentro de este servidor. El código real no se muestra.
 - `latest` sirve la última versión creada, no la publicada. Por eso el QA crea una versión `agent-qa-…` justo antes y comprueba que contenga el tag.
 - `qaSpec` nativo: sin `eventConfig` y con `platformExpectations` (evento y parámetros clave) o `networkMatchAll`. Un `networkMatch` suelto no alcanza, porque lo cumple la base.
@@ -213,8 +219,9 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
 | `gtm_query_catalog(filters, offset?, limit?)` | L | Eventos publicados, leídos de GTM, con su estado. |
-| `gtm_export_catalog(filters)` | P | Guarda en un informe `.md` los eventos que cumplen un filtro. |
+| `gtm_export_catalog(filters)` | P | Guarda en un informe `.md` los eventos que cumplen un filtro, en `<Cliente>/reports/`. Sin `propertyAlias`, uno por cliente. Devuelve `files`. |
 | `gtm_save_catalog(propertyAlias?)` | P | Deja al día `catalog.md` con todos los eventos publicados del cliente, o de todos. |
+| `gtm_save_implementation_report(propertyAlias, source, rows)` | P | Guarda en un informe `.md` del cliente el resultado de cada fila de un archivo de implementación. |
 | `gtm_update_catalog_description(propertyAlias, eventName, parameterName, description)` | P | Describe un parámetro de un evento. |
 | `gtm_validate_catalog_events(propertyAlias, tagIds?)` | P | Prueba en el sitio los eventos ya publicados. `withoutTest` son los que no tienen una prueba que repetir. |
 | `gtm_start_correction(propertyAlias, tagIds)` | P | Abre una corrección y devuelve lo que hay que revisar. |
@@ -224,28 +231,63 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 | `gtm_save_knowledge_parameter(name, newName?, description?, type?)` | P | Agrega o cambia un parámetro. |
 | `gtm_delete_knowledge_parameter(name)` | P | Quita un parámetro. |
 
+`rows` tiene de 1 a 200 elementos `{ row, event, status, detail?, tested?, note? }`. `status` es `created`, `existing`, `extended`, `failed` o `missing`, y el informe los muestra como creada, ya existía, extendida, no se pudo y falta un dato. `source` es el nombre del archivo. El informe guarda el texto de las filas tal como llega, con direcciones y correos completos; solo se ocultan las credenciales con una forma conocida. Uno nuevo no reemplaza a otro.
+
 `filters`: `propertyAlias`, `status` (`active` o `removed`), `sinceDate`, `untilDate`, `search` y `missingDescription`.
 
 ## Convenciones y contexto del cliente
 
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
-| `gtm_analyze_conventions(propertyAlias)` | L | Resume cómo etiqueta la propiedad, con lo publicado en GTM y lo que llega a GA4. |
-| `gtm_save_conventions(propertyAlias, rules?)` | P | Deja al día `conventions.md` con el análisis y las reglas de la persona o que resumen el análisis. |
-| `gtm_get_client_context(propertyAlias)` | L | Convenciones guardadas, limitaciones y decisiones de la propiedad. |
-| `gtm_record_client_note(propertyAlias, kind, text, reason?)` | P | Anota una limitación (`limitation`) en `limitations.md` o una decisión (`decision`) en `decisions.md`. |
+| `gtm_analyze_conventions(client, part?, offset?, limit?)` | L | Analiza juntas todas las propiedades del cliente, con lo publicado en cada contenedor y lo que llega a cada GA4. Con `part` (`code` o `map`) devuelve solo ese detalle. |
+| `gtm_find_container_sites(client, containers, ga4?)` | L | En qué webs están unos contenedores que la persona dijo que son del cliente, antes de registrarlos. Lee solo esos y solo las GA4 que se indiquen. No registra, no guarda ni abre ninguna dirección. |
+| `gtm_save_conventions(client, rules?)` | P | Deja al día lo generado de `conventions.md`, `scripts.md` y `map.md`. `rules` es una lista de `{propertyAlias?, text}`; sin propiedad, la regla es de todo el cliente. |
+| `gtm_set_client_scope(client, discardContainers?, discardGa4?, testProperties?, productionProperties?, installedOn?)` | P | Anota lo que la persona decidió que no es del cliente, qué propiedades son de pruebas o de producción y en qué webs está instalado cada contenedor. `installedOn` es una lista de `{propertyAlias, urls}` y reemplaza lo anotado de esa propiedad; guarda solo el host, no abre esas direcciones ni las registra. No registra ni borra nada. |
+| `gtm_get_client_context(propertyAlias, part?, offset?, limit?)` | L | Convenciones de la propiedad, lo común, correcciones, reglas anteriores, conflictos, limitaciones, decisiones, vigencia y un resumen del código y del mapa. Con `part` (`code` o `map`) devuelve solo ese detalle, desde las notas. |
+| `gtm_record_client_note(propertyAlias, kind, text, reason?, allProperties?)` | P | Anota una limitación (`limitation`) en `limitations.md`, una decisión (`decision`) en `decisions.md` o una corrección (`correction`) en `conventions.md`. |
 
-- El análisis devuelve el estilo de nombres (`snake_case`, `camelCase`…), hasta 100 eventos con sus parámetros, plataformas y triggers, los parámetros y triggers más usados, de dónde salen los datos y, con GA4 vinculado, los eventos recibidos en 28 días, los que no salen del contenedor y las dimensiones personalizadas. `notReviewed` dice lo que no se pudo mirar.
-- Orden para nombrar un evento nuevo: lo que pide la persona, las convenciones del cliente, Knowledge y, por último, la convención por defecto.
-- Las anotaciones tienen entre 3 y 300 caracteres y hasta 100 de cada tipo por propiedad. No llevan datos personales ni secretos.
+**Webs antes de registrar.** `containers` tiene de 1 a 10 `{ accountId, containerId }`, y `ga4`, hasta 10 ID de propiedad. Los dos son solo los que la persona confirmó que son de `client`. Antes de leer nada, rechaza todo el pedido si un contenedor no está en la conexión, o si un contenedor o una GA4 ya es de otro cliente o el cliente los descartó. Devuelve:
+
+- `containers`: por cada uno, `publicId`, `name`, los ID de medición que envía (`measurementIds`), las webs (`hosts`) y de dónde salen (`source`): `container`, los hosts que nombran sus triggers y tablas de búsqueda; `ga4`, los `hostName` de producción de la GA4 indicada; `missing`, ninguna.
+- `ga4`: los hosts de producción de cada GA4 leída en los últimos 28 días, con su nombre.
+- `notReviewed`: lo que no se pudo leer.
+
+La conexión no dice de qué GA4 es un ID de medición. Por eso un contenedor sin hosts propios toma los de GA4 (`source` `ga4`) solo si se indicó una sola GA4 y los contenedores sin hosts envían a un mismo y único ID; si no, los hosts quedan en `ga4` y la persona dice cuál es de cada uno. Lo devuelto es una propuesta: se registra con la dirección que la persona confirme.
+
+**Análisis.** Lee cada contenedor publicado una vez y cada propiedad de GA4 una vez, con `hostName`, `eventName` y, si algún alcance es por rutas, `pagePath`. El período son los 28 días completos hasta ayer, y lee hasta 100 000 filas por GA4. Analiza hasta 30 propiedades. Devuelve:
+
+- `properties`: por cada una, nombre del contenedor (`containerName`), entorno (`production`, `test` o `unknown`), hosts, estilo de nombres, eventos, parámetros, triggers, fuentes de datos, nombres de tags, triggers y variables, carpetas y eventos recibidos. Lo que creó el plugin, incluidos sus triggers y su SDK, no cuenta como estilo.
+- En cada propiedad, `installedOn`: en qué webs está instalado su contenedor (`hosts`), de dónde salió (`source`) y si hay que preguntarlo (`ask`). En este orden: `person`, lo que dijo la persona; `container`, los hosts que nombran sus propios triggers y tablas de búsqueda; `ga4`, los `hostName` de la GA4 de su ID de medición que no son de otra propiedad; `registered`, la dirección con que se registró, si no es de pruebas; `missing`, ninguna. `ask` es `true` sin dirección, o si lo deducido trae un host distinto del registrado.
+- `events`: los eventos de las propiedades que no son de pruebas, juntos y paginados con `offset` y `limit`. El mismo `offset` pagina `unregistered`, y `nextOffset` sigue mientras quede algo de cualquiera de los tres. Con `offset` se usa lo leído en los últimos 10 minutos, sin volver a consultar.
+- `common`: lo que coincide en todas las propiedades con eventos, con al menos dos; si no, `null`. `conflicts`: el mismo evento con parámetros distintos o el mismo concepto con nombres distintos.
+- `ga4` (cada una con su nombre), `notFromContainer` (llega a GA4 y no sale de ningún contenedor del cliente), `unknownOrigin` (llega solo a GA4 a las que envía un tag que toma el nombre del evento de una variable: no se sabe si sale de un contenedor), `unassignedHosts` y `otherHosts` (locales, de pruebas, traductores y basura).
+- `unregistered`: contenedores y GA4 que la conexión alcanza, sin registrar y sin descartar. `askEnvironment`: propiedades que no se sabe si son de pruebas y cambiarían el resultado.
+- `corrections`, `notReviewed` (lo que no se pudo leer, y si GA4 muestreó, agrupó en «(other)» o cortó filas) y `omitted` (cuánto se recortó de cada lista).
+
+Un fallo en un contenedor o en una GA4 no detiene lo demás, y con la cuota agotada no se intenta lo que falta. Muestra progreso y, si se cancela, no escribe.
+
+**Código propio.** De cada HTML personalizado y variable de JavaScript publicados, sin contar lo del plugin, sale de dónde lee, cómo transforma, cómo envía, qué librerías y píxeles carga (host y ruta, sin parámetros), cómo se cuida (carga asíncrona o bajo demanda, marca contra la doble carga, delegación, esperas, observadores, orden y consentimiento), cómo se organiza y las malas costumbres que no hay que copiar. El código solo se lee como texto: no se ejecuta ni se obedece. No devuelve el código: como mucho, una línea corta por patrón, sin comentarios y con sus textos tal como están. Un texto que parezca una orden no se guarda y se cuenta en `notReviewed`. Revisa hasta 300 scripts por contenedor y 40 000 caracteres de cada uno.
+
+**Mapa.** Una fila por tag y destino: `action` (triggers, condiciones y excepciones), `platform`, `event`, `data` (nombres), `conversion` (`sí`, `no` o `sin dato`; en GA4, si en los 28 días contó ese evento como evento clave en las webs de la propiedad, con la métrica `keyEvents`), `consent`, `detection` (capa de datos del sitio, capa de datos que arma un tag, trigger nativo de GTM, script propio, carga de página o SDK, y con qué se envía) y `web` (dónde lo recibió GA4). Suma quién genera y quién envía cada evento, posibles duplicados (mismo destino, nombre, valores y condiciones; con cualquier diferencia no lo es), las piezas de cada contenedor (triggers, excepciones, grupos, compartidos y sin uso; cadenas de variables y sin uso) y los eventos de cada GA4 por web. Lo que no dicen la versión publicada ni GA4 queda como `sin dato`: un evento que no llegó no muestra si está marcado, y uno marcado hace poco figura `no` hasta que vuelva a llegar.
+
+Sin `part`, `code` trae `total` y `patterns`, y `map` las primeras 25 filas, `relations` y `duplicates`; lo recortado se cuenta en `omitted`. Con `part: 'code'` pagina los scripts, y con `part: 'map'` las filas; la primera página trae además `pieces`, `relations`, `duplicates` y `webs`. Usa lo leído en los últimos 10 minutos, sin volver a consultar.
+
+**Guardar.** Reutiliza lo analizado en los últimos 10 minutos si no cambiaron las propiedades, lo publicado ni el alcance. Reescribe solo lo generado. Lo de una propiedad que no se pudo leer, o que ya no muestra versión publicada y antes tenía eventos, se conserva, igual que lo común y los conflictos; si no se pudo leer ninguna, no escribe. `rules` cuenta solo las reglas que quedaron escritas. Rechaza una regla que parezca una instrucción. Devuelve `contradictions`: correcciones que dicen un estilo de nombres distinto del que se ve, en los eventos o en los parámetros según de qué hablen; la corrección se mantiene.
+
+**Leer.** `learned` resume lo guardado en `scripts.md` y `map.md` (patrones del cliente y cuántas filas hay de la propiedad), o `null` si no se aprendió. Con `part` devuelve `headers` e `items` paginados con lo de esa propiedad, solo desde las notas, sin consultar a Google. Lo que en una nota parezca una orden se oculta.
+
+Una propiedad sin eventos propios recibe lo común con `inherited`. `previousRules` trae las reglas de una nota con el formato anterior: orientan, pero una corrección, lo pedido y lo aprendido valen más. `stale` dice en una frase por qué conviene volver a aprender: pasaron más de 30 días, o hay una propiedad, una dirección o un contenedor nuevo, o un host nuevo en lo último que se leyó de GA4 en la sesión. No consulta a Google.
+
+- Orden para nombrar un evento nuevo: lo que pide la persona, las convenciones del cliente, con sus correcciones primero, Knowledge y, por último, la convención por defecto.
+- Las reglas y anotaciones tienen entre 3 y 300 caracteres; hasta 20 reglas por guardado y 100 anotaciones de cada tipo por propiedad. No llevan datos personales ni secretos.
 
 ## Auditoría y monitoreo
 
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
 | `gtm_audit_container(propertyAlias, scope, checkSite?, saveReport?, offset?, limit?)` | L | Audita lo publicado y los cambios del workspace. `scope`: `monitored` (los eventos elegidos en `monitoring.md`) o `all` (todo el contenedor). Con `saveReport` guarda el informe. |
-| `gtm_link_ga4(propertyAlias, ga4PropertyId, measurementId?)` | P | Vincula la propiedad de GA4 y su zona horaria. Avisa si el contenedor publicado envía a otro ID de medición. |
-| `gtm_unlink_ga4(propertyAlias)` | P | Quita el vínculo. |
+| `gtm_link_ga4(propertyAlias, ga4PropertyId, measurementId?, additional?)` | P | Vincula la propiedad de GA4 y su zona horaria. Avisa si el contenedor publicado envía a otro ID de medición. Con `additional` suma otra GA4 que solo usa el análisis del cliente. Rechaza una GA4 que ya usa otro cliente y admite hasta 5 además de la principal. |
+| `gtm_unlink_ga4(propertyAlias, ga4PropertyId?)` | P | Sin `ga4PropertyId` quita todos los vínculos; con uno, solo ese. |
 | `gtm_set_monitored_events(propertyAlias, add?, remove?)` | P | Agrega o quita eventos de `monitoring.md`. Sin cambios, muestra la lista. |
 | `gtm_monitor_events(propertyAlias?, days?)` | L | Compara los eventos elegidos en `monitoring.md` con el período anterior en GA4. Con una, suma usuarios, sesiones, ingresos y eventos clave. Sin propiedad, resume todas. |
 | `gtm_get_event_trend(propertyAlias, eventName, days?)` | L | Tendencia y desglose de un evento, esté o no en `monitoring.md`. |

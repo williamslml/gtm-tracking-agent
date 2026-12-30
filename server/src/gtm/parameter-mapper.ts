@@ -5,7 +5,7 @@
  *
  * Un tag de evento de GA4 no manda sus parámetros ("Event Parameters", "User Properties") como parámetros
  * planos: los manda como `type: 'list'` de filas `type: 'map'`, cada una con dos entradas,
- * `{key: 'name', value: '<nombre>'}` y `{key: 'value', value: '<variable o literal>'}`. Esas filas se
+ * `{key: 'name', value: '<nombre>'}` y `{key: 'value', value: '<variable o literal>'}` (o `parameter` y `parameterValue`). Esas filas se
  * expanden en un parámetro cada una.
  *
  * Límites:
@@ -43,6 +43,9 @@ function resolveValueSource(value: string | null | undefined): string {
   return variableRef ?? value ?? '';
 }
 
+/** La tabla de ajustes de un evento de GA4 llama a sus columnas `parameter` y `parameterValue`; las demás, `name` y `value`. */
+export const rowName = (row: tagmanager_v2.Schema$Parameter) => row.map?.find((entry) => entry.key === 'name' || entry.key === 'parameter')?.value;
+
 /**
  * Una fila de tabla nombre/valor tiene la forma `{type: 'map', map: [{key: 'name', value: '...'}, {key: 'value', value: '...'}]}`
  * — la convención real de GTM para "Event Parameters"/"User Properties" (GA4),
@@ -51,17 +54,17 @@ function resolveValueSource(value: string | null | undefined): string {
  */
 function mapNameValueRow(row: tagmanager_v2.Schema$Parameter): CatalogParameter | null {
   if (row.type !== 'map' || !row.map) return null;
-  const nameEntry = row.map.find((entry) => entry.key === 'name');
-  const valueEntry = row.map.find((entry) => entry.key === 'value');
-  if (!nameEntry?.value) return null;
+  const name = rowName(row);
+  const valueEntry = row.map.find((entry) => entry.key === 'value' || entry.key === 'parameterValue');
+  if (!name) return null;
 
-  return { name: nameEntry.value, source: resolveValueSource(valueEntry?.value), type: 'string' };
+  return { name, source: resolveValueSource(valueEntry?.value), type: 'string' };
 }
 
 /** `true` solo si TODAS las filas de la lista respetan la convención nombre/valor — una lista mixta o de otro uso no se fuerza. */
 function isNameValueTable(param: tagmanager_v2.Schema$Parameter): boolean {
   if (param.type !== 'list' || !param.list || param.list.length === 0) return false;
-  return param.list.every((row) => row.type === 'map' && row.map?.some((entry) => entry.key === 'name'));
+  return param.list.every((row) => row.type === 'map' && row.map?.some((entry) => entry.key === 'name' || entry.key === 'parameter'));
 }
 
 /** `null` para parámetros que no son datos del evento en sí — referencias internas de GTM a otro trigger/tag, o una tabla nombre/valor (se expande aparte, ver `mapGtmParameters`). */

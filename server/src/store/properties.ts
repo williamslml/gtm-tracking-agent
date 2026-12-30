@@ -21,6 +21,8 @@ export interface PropertyNote {
   ga4PropertyId: string | null;
   measurementId: string | null;
   timezone: string | null;
+  /** Otras propiedades de GA4 a las que envía, como `300000001 G-ABC1234`. Solo las usa el análisis del cliente. */
+  otherGa4: string[];
 }
 
 const INTRO =
@@ -42,6 +44,7 @@ const LABELS = {
   ga4PropertyId: 'Propiedad de GA4',
   measurementId: 'ID de medición',
   timezone: 'Zona horaria',
+  otherGa4: 'Otras propiedades de GA4',
 } as const satisfies Partial<Record<keyof PropertyNote, string>>;
 
 const STYLES = { sdk: 'SDK', native: 'nativo' } as const;
@@ -77,8 +80,10 @@ function toRows(note: PropertyNote): string[][] {
     ga4PropertyId: note.ga4PropertyId ?? '',
     measurementId: note.measurementId ?? '',
     timezone: note.timezone ?? '',
+    otherGa4: joined(note.otherGa4),
   };
-  return (Object.keys(LABELS) as Array<keyof typeof LABELS>).map((key) => [LABELS[key], values[key]]);
+  // La fila de otras GA4 solo aparece en quien las tiene.
+  return (Object.keys(LABELS) as Array<keyof typeof LABELS>).filter((key) => key !== 'otherGa4' || values[key]).map((key) => [LABELS[key], values[key]]);
 }
 
 function fromSection(client: string, alias: string, section: string): PropertyNote | null {
@@ -112,6 +117,7 @@ function fromSection(client: string, alias: string, section: string): PropertyNo
     ga4PropertyId: get('ga4PropertyId') || null,
     measurementId: get('measurementId') || null,
     timezone: get('timezone') || null,
+    otherGa4: list(get('otherGa4')),
   };
 }
 
@@ -139,7 +145,7 @@ export const findPropertyNote = (alias: string) => listPropertyNotes().find((not
 
 export function assertAlias(alias: string): string {
   const clean = alias.trim();
-  if (!clean || clean.length > 60 || /[\r\n#|·,]|^container:/.test(clean) || clean in {}) {
+  if (!clean || clean.length > 60 || /[\r\n#|·,]|^container:/.test(clean) || clean in {} || clean.toLowerCase() === 'todas') {
     throw new AppError('VALIDATION_ERROR', `"${alias}" no sirve como nombre de propiedad. No uses comas, barras verticales ni saltos de línea.`);
   }
   return clean;

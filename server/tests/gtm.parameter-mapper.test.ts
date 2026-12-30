@@ -86,6 +86,17 @@ describe('mapGtmParameters', () => {
     ]);
   });
 
+  it('expande la tabla de ajustes del evento, con columnas parameter y parameterValue', () => {
+    const result = mapGtmParameters([
+      {
+        type: 'list',
+        key: 'eventSettingsTable',
+        list: [{ type: 'map', map: [{ type: 'template', key: 'parameter', value: 'currency' }, { type: 'template', key: 'parameterValue', value: '{{DLV - currency}}' }] }],
+      },
+    ]);
+    expect(result).toEqual([{ name: 'currency', source: 'DLV - currency', type: 'string' }]);
+  });
+
   it('una lista que NO es tabla nombre/valor (sin key "name" en sus filas) no se expande, queda como un solo parámetro tipo array', () => {
     const result = mapGtmParameters([
       { type: 'list', key: 'otraLista', list: [{ type: 'template', key: 'x', value: '1' }] },

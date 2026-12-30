@@ -73,13 +73,21 @@ async function tableOf(rows: readonly CatalogRow[], withProperty = false): Promi
   };
 }
 
-/** Una foto de lo que pasa el filtro, en la carpeta de informes. */
-export async function gtm_export_catalog(filters: CatalogFilters): Promise<{ file: string; events: number }> {
+/** Una foto de lo que pasa el filtro, en los informes de cada cliente: sin propiedad, uno por cliente. */
+export async function gtm_export_catalog(filters: CatalogFilters): Promise<{ files: string[]; events: number }> {
   const rows = await queryFilteredCatalog(filters);
-  const file = await reportPath('catalog', filters.propertyAlias);
-  const table = rows.length > 0 ? renderTable(await tableOf(rows, !filters.propertyAlias)) : 'Ningún evento cumple el filtro.';
-  writeTextAtomic(file, `# Catálogo de eventos\n\nLeído de Google Tag Manager el ${new Date().toISOString().slice(0, 10)}. Eventos: ${rows.length}.\n\n${table}\n`);
-  return { file, events: rows.length };
+  const { propertyAlias } = filters;
+  const properties = propertyAlias ? [await getProperty(propertyAlias)] : await listProperties();
+  const files: string[] = [];
+  for (const client of new Set(properties.map((property) => property.client))) {
+    const own = new Set(properties.filter((property) => property.client === client).map((property) => property.alias));
+    const mine = rows.filter((row) => own.has(row.propertyAlias));
+    const file = reportPath('catalog', client, propertyAlias);
+    const table = mine.length > 0 ? renderTable(await tableOf(mine, !propertyAlias)) : 'Ningún evento cumple el filtro.';
+    writeTextAtomic(file, `# Catálogo de eventos\n\nLeído de Google Tag Manager el ${new Date().toISOString().slice(0, 10)}. Eventos: ${mine.length}.\n\n${table}\n`);
+    files.push(file);
+  }
+  return { files, events: rows.length };
 }
 
 const CATALOG_INTRO =

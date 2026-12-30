@@ -10,6 +10,7 @@
  */
 import type { BrowserContext, Page } from 'playwright';
 import type { DataLayerEvent } from './types.js';
+import { SDK_SNAPSHOT, type SdkSnapshot } from './sdk-watch.js';
 
 // globalThis, no `window`: estas funciones se serializan y corren dentro de
 // la página (contexto DOM real), pero el proyecto no incluye la lib "dom" de
@@ -22,7 +23,7 @@ async function readCurrentDataLayer(page: Page): Promise<DataLayerEvent[]> {
  * dataLayer de cada documento que empezó a descargarse, por su hora de inicio. Un clic en un enlace
  * dispara el evento y cambia de página: sin esto, el evento desaparece antes de que la prueba lo lea.
  */
-const leavingDocuments = new WeakMap<Page, Map<number, DataLayerEvent[]>>();
+const leavingDocuments = new WeakMap<Page, Map<number, { entries: DataLayerEvent[]; sdk: SdkSnapshot | null }>>();
 
 const REMEMBER = '__qaRememberDataLayer';
 
@@ -31,12 +32,12 @@ const REMEMBER = '__qaRememberDataLayer';
  * pendiente. Repite hasta descargarse, porque los tags pueden agregar datos en ese lapso.
  */
 export async function rememberDataLayerOnLeave(context: BrowserContext, page: Page): Promise<void> {
-  const documents = new Map<number, DataLayerEvent[]>();
+  const documents = new Map<number, { entries: DataLayerEvent[]; sdk: SdkSnapshot | null }>();
   leavingDocuments.set(page, documents);
-  await context.exposeBinding(REMEMBER, ({ frame }, id: number, entries: DataLayerEvent[]) => {
-    if (frame === page.mainFrame()) documents.set(id, entries);
+  await context.exposeBinding(REMEMBER, ({ frame }, id: number, entries: DataLayerEvent[], sdk: SdkSnapshot | null) => {
+    if (frame === page.mainFrame()) documents.set(id, { entries, sdk });
   });
-  await context.addInitScript((binding) => {
+  await context.addInitScript(([binding, snapshot]) => {
     const scope = globalThis as unknown as Record<string, unknown> & {
       dataLayer?: unknown[];
       addEventListener: (type: string, listener: () => void) => void;
@@ -44,20 +45,32 @@ export async function rememberDataLayerOnLeave(context: BrowserContext, page: Pa
     if (scope.top !== scope.self) return;
     scope.addEventListener('beforeunload', () => {
       const send = () => {
-        if (scope.dataLayer) (scope[binding] as (id: number, entries: unknown[]) => void)(performance.timeOrigin, [...scope.dataLayer]);
+        if (!scope.dataLayer) return;
+        const sdk = (scope[snapshot] as (() => unknown) | undefined)?.() ?? null;
+        (scope[binding] as (id: number, entries: unknown[], sdk: unknown) => void)(performance.timeOrigin, [...scope.dataLayer], sdk);
       };
       send();
       setInterval(send, 100);
     });
-  }, REMEMBER);
+  }, [REMEMBER, SDK_SNAPSHOT] as const);
 }
 
 /** Lo que dejaron las páginas anteriores. La actual no cuenta: pudo avisar que se iba y no irse. */
-async function readPreviousPages(page: Page): Promise<DataLayerEvent[]> {
+async function readPreviousDocuments(page: Page) {
   const documents = leavingDocuments.get(page);
   if (!documents?.size) return [];
   const current = await page.evaluate(() => performance.timeOrigin);
-  return [...documents].flatMap(([id, entries]) => (id === current ? [] : entries));
+  return [...documents].flatMap(([id, left]) => (id === current ? [] : [left]));
+}
+
+async function readPreviousPages(page: Page): Promise<DataLayerEvent[]> {
+  return (await readPreviousDocuments(page)).flatMap((left) => left.entries);
+}
+
+/** Registros y decisiones del SDK en las páginas anteriores. */
+export async function readPreviousSdk(page: Page): Promise<SdkSnapshot[]> {
+  const left = await readPreviousDocuments(page).catch(() => []);
+  return left.flatMap(({ sdk }) => (sdk ? [sdk] : []));
 }
 
 /** Un `goto` de la prueba empieza de nuevo: lo anterior no cuenta para la página que se abre. */
@@ -71,10 +84,9 @@ export async function readDataLayer(page: Page): Promise<DataLayerEvent[]> {
 }
 
 /**
- * Qué se espera en el dataLayer: un string compara contra `entry.event`
- * (evento externo, que no empuja el SDK — ej. un `dataLayer.push` que ya
- * existía en el contenedor del cliente); el par `{event, eventName}` es
- * exactamente lo que deja `dispatch()` del SDK.
+ * Qué se espera en el dataLayer: el par `{event, eventName}` es exactamente lo que deja `dispatch()` del SDK.
+ * Un string es un evento sin `eventConfig` y vale de dos formas: como `entry.event` (un push propio del sitio)
+ * o como `event_name` de un evento del SDK (un tag que solo recibe lo que otro contenedor o el sitio envían).
  */
 export type DataLayerMatcher = string | { event: 'custom.track' | 'ecommerce.track'; eventName: string };
 
@@ -107,7 +119,7 @@ export function toSnakeCase(str: string): string {
 /**
  * Arma el matcher a partir del `qaSpec` de un pendiente: con `eventConfig` (el evento lo genera el SDK)
  * compara el par tipo y nombre que empuja `dispatch()`; sin él (el evento ya existía en el sitio)
- * compara `expectedEvent` contra `entry.event`.
+ * busca `expectedEvent` con cualquiera de sus dos formas (ver `DataLayerMatcher`).
  */
 export function buildDataLayerMatcher(
   expectedEvent: string,
@@ -137,7 +149,7 @@ export async function waitForDataLayerEvent(
     (expected: DataLayerMatcher) =>
       ((globalThis as unknown as { dataLayer?: DataLayerEvent[] }).dataLayer ?? []).some((entry) =>
         typeof expected === 'string'
-          ? entry.event === expected
+          ? entry.event === expected || ((entry.event === 'custom.track' || entry.event === 'ecommerce.track') && entry.event_name === expected)
           : entry.event === expected.event && entry.event_name === expected.eventName
       ),
     matcher,
@@ -167,6 +179,8 @@ export function matchesDataLayerEntry(
 }
 
 function matchesEntry(entry: DataLayerEvent, matcher: DataLayerMatcher): boolean {
-  if (typeof matcher === 'string') return entry.event === matcher;
+  if (typeof matcher === 'string') {
+    return entry.event === matcher || ((entry.event === 'custom.track' || entry.event === 'ecommerce.track') && entry.event_name === matcher);
+  }
   return entry.event === matcher.event && entry.event_name === matcher.eventName;
 }

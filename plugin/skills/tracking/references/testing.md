@@ -33,6 +33,7 @@ Registra cada tag que crees o cambies con `gtm_register_pending_item`, también 
   | X | El ID del evento de conversión, si el tag lo lleva |
 
 - Con el SDK, el tag que registra el evento necesita `eventConfig`.
+- El `eventConfig` de la prueba es el mismo que lleva el tag: la prueba aprueba solo si esa configuración envió el evento. Cada evento usa un `id` propio.
 - Si el alcance tiene excepciones, prueba también una página donde no debe medir, con `browser_preview_event_config`. Lo esperado ahí es que no aparezca.
 - Rellena formularios con datos ficticios. Antes de un envío, un registro o una compra, acuerda la página de pruebas con la persona. Nunca uses una tarjeta real.
 
@@ -49,7 +50,7 @@ Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada u
 | `manual_required` | El sitio bloqueó la prueba. Sigue abajo |
 | `paused` | No se prueba mientras el tag esté pausado |
 
-- Corrige según el motivo. Repetir sin cambiar nada no lo arregla.
+- Corrige según el motivo. Repetir sin cambiar nada no lo resuelve.
 - Si el selector ya no aparece, búscalo otra vez en el sitio. Si falta un dato, revisa su fuente. Si el evento llega y la plataforma no lo recibe, revisa el trigger, las variables y la base.
 - Después de dos correcciones sin éxito, detente. Cuenta qué probaste y qué ves.
 - Cambiar algo aprobado obliga a probarlo de nuevo.
@@ -58,6 +59,8 @@ Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada u
 ## El sitio bloquea la prueba
 
 También queda en `manual_required` si el sitio carga GTM desde su propio dominio: la vista previa automática no se aplica y se habría probado lo publicado. Comprueba primero que la página tenga ese contenedor.
+
+Un error «No se puede confirmar quién envió el evento» también deja `manual_required`, pero no es un bloqueo: revisa el `id` y el `eventConfig` contra el tag, y la versión del SDK del sitio. No lo apruebes a mano sin ver en la vista previa que disparó ese tag.
 
 No insistas, no cambies de navegador ni intentes evitar el bloqueo. Tampoco resuelvas un CAPTCHA.
 

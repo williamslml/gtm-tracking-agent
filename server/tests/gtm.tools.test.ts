@@ -108,6 +108,51 @@ describe('gtm_create_tag — validación de Custom HTML', () => {
   });
 });
 
+describe('gtm_create_tag / gtm_update_tag — datos personales como valor fijo', () => {
+  const code = "<script>window.tracker.registerEvent({ name: 'alta', parameters: [{ key: 'email', source: 'fixed', value: 'ana@example.com' }] });</script>";
+  const sdkEvent = { type: 'html', parameter: [{ type: 'template', key: 'html', value: code }] };
+  const ga4 = { type: 'gaawe', parameter: [{ type: 'template', key: 'email', value: 'ana@example.com' }] };
+
+  it.each([sdkEvent, ga4])('rechaza crearlo, sin repetir el dato: $type', async (config) => {
+    const client = fakeClient();
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+
+    const failure = await gtm_create_tag('demo', 'ws1', { name: 'alta', ...config }).catch((error: Error) => error);
+
+    expect(failure).toMatchObject({ code: 'VALIDATION_ERROR', message: expect.stringContaining('email') });
+    expect((failure as Error).message).not.toContain('ana@example.com');
+    expect(client.createTag).not.toHaveBeenCalled();
+  });
+
+  it('rechaza editar un tag para ponerlo', async () => {
+    const client = fakeClient();
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+    await recordAgentEntity('demo', 'tag', 't1');
+
+    await expect(gtm_update_tag('demo', 'ws1', 't1', { parameter: ga4.parameter })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(client.updateTag).not.toHaveBeenCalled();
+  });
+});
+
+describe('gtm_create_tag — evento del SDK repetido', () => {
+  const eventTag = (id: string, selector: string) => ({ type: 'html', parameter: [{ type: 'template', key: 'html', value: `<script>window.tracker.registerEvent({ id: '${id}', name: 'cta_click', trigger: 'click', selector: '${selector}' });</script>` }] });
+  const create = async (selector: string) => {
+    const client = fakeClient({ listTags: vi.fn().mockResolvedValue([{ tagId: '7', name: 'CTA', ...eventTag('a', '#cta') }]), listTriggers: vi.fn().mockResolvedValue([{ triggerId: 'trg-page', type: 'pageview' }]) });
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+    const created = await gtm_create_tag('demo', 'ws1', { name: 'CTA 2', ...eventTag('b', selector), firingTriggerId: ['trg-page'] });
+    expect(client.createTag).toHaveBeenCalled();
+    return created.warnings ?? [];
+  };
+
+  it('lo crea y avisa con el nombre del otro tag', async () => {
+    expect(await create('#cta')).toEqual([expect.stringContaining('«CTA»')]);
+  });
+
+  it('no avisa con otro selector', async () => {
+    expect(await create('#otro')).toEqual([]);
+  });
+});
+
 describe('gtm_create_tag — type de plantilla de galería', () => {
   // `cvt_<id>` solo lo conoce GTM: el modelo manda `gallery` + `platform` y se resuelve aquí.
   const GALLERY_ALIAS = `demo-gallery-${Math.random()}`;
@@ -303,6 +348,38 @@ describe('gtm_update_tag — validación de Custom HTML sobre el resultado del m
     await gtm_update_tag('demo', 'ws1', 't1', { paused: true });
 
     expect(client.updateTag).toHaveBeenCalled();
+  });
+
+  it('no bloquea cambiar el trigger o el nombre de un tag ajeno que no es ES5 si no se toca su código', async () => {
+    const parameter = [{ type: 'template', key: 'html', value: '<script>const a = 1;</script>' }];
+    const client = fakeClient({ getTag: vi.fn().mockResolvedValue({ tagId: 't1', type: 'html', parameter }) });
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+
+    await gtm_update_tag('demo', 'ws1', 't1', { firingTriggerId: ['7'], name: 'otro' });
+    await gtm_update_tag('demo', 'ws1', 't1', { parameter: [...parameter, { type: 'boolean', key: 'supportDocumentWrite', value: 'false' }] });
+
+    expect(client.updateTag).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['el trigger', { firingTriggerId: ['7'] }],
+    ['el tipo', { type: 'html' }],
+  ])('rechaza cambiar %s de un tag con HTML peligroso aunque no cambie su código', async (_name, patch) => {
+    const client = fakeClient({ getTag: vi.fn().mockResolvedValue({ tagId: 't1', type: 'html', parameter: [{ type: 'template', key: 'html', value: '<script>eval("x")</script>' }] }) });
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+
+    await expect(gtm_update_tag('demo', 'ws1', 't1', patch)).rejects.toThrow(/eval/);
+    expect(client.updateTag).not.toHaveBeenCalled();
+    await gtm_update_tag('demo', 'ws1', 't1', { name: 'otro', paused: true });
+    expect(client.updateTag).toHaveBeenCalledTimes(1);
+  });
+
+  it('exige ES5 al cambiar el código de un tag', async () => {
+    const client = fakeClient({ getTag: vi.fn().mockResolvedValue({ tagId: 't1', type: 'html', parameter: [{ type: 'template', key: 'html', value: '<script>const a = 1;</script>' }] }) });
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+
+    await expect(gtm_update_tag('demo', 'ws1', 't1', { parameter: [{ type: 'template', key: 'html', value: '<script>const a = 2;</script>' }] })).rejects.toThrow(/`const`/);
+    expect(client.updateTag).not.toHaveBeenCalled();
   });
 });
 

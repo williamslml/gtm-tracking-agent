@@ -131,6 +131,8 @@ export interface LocalState {
   version: 1;
   /** Carpeta raíz de las notas; null mientras no se elija. */
   notesFolder: string | null;
+  /** Cuenta de Google con la que se trabaja cada cliente en este equipo. */
+  clientAccounts: Record<string, string>;
   properties: Record<string, PropertyState>;
   pendingItems: PendingItem[];
   managedEntities: ManagedEntity[];
@@ -143,6 +145,7 @@ export interface LocalState {
 const emptyState = (): LocalState => ({
   version: 1,
   notesFolder: null,
+  clientAccounts: {},
   properties: {},
   pendingItems: [],
   managedEntities: [],

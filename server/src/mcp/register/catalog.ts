@@ -3,6 +3,7 @@ import { getProperty } from '../../gtm/client.js';
 import { defaultVocabulary, deleteKnowledgeEvent, deleteKnowledgeParameter, listKnowledge, saveKnowledgeEvent, saveKnowledgeParameter } from '../../gtm/knowledge.js';
 import { saveDescription } from '../../catalog/descriptions.js';
 import { gtm_export_catalog, saveCatalog } from '../../catalog/export.js';
+import { IMPLEMENTATION_STATUSES, saveImplementationReport, type ImplementationRow } from '../../catalog/implementation.js';
 import { queryFilteredCatalog, readPropertyCatalog, type CatalogRow } from '../../catalog/query.js';
 import { startCorrection, validateCatalogEvents } from '../../catalog/validation/service.js';
 import { MAX_EVENTS_PER_CORRECTION } from '../../catalog/validation/correction.js';
@@ -22,6 +23,14 @@ const filtersParam = z.object({
 });
 const nameParam = z.string().trim().min(1).max(100);
 const textParam = z.string().trim().max(200);
+const implementationRow = z.object({
+  row: nameParam.describe('Cómo se ubica en el archivo: número de fila, hoja, página o título.'),
+  event: nameParam,
+  status: z.enum(Object.keys(IMPLEMENTATION_STATUSES) as [ImplementationRow['status'], ...ImplementationRow['status'][]]),
+  detail: z.string().trim().max(500).optional().describe('Qué se mide, dónde, con qué datos y a qué plataformas.'),
+  tested: z.boolean().optional(),
+  note: z.string().trim().max(300).optional().describe('El motivo, el dato que falta o lo que se cambió respecto del archivo.'),
+});
 
 function withStatus(row: CatalogRow) {
   const state = propertyState(row.propertyAlias);
@@ -51,7 +60,7 @@ export function registerCatalogTools(tool: Registrar): void {
 
   tool('gtm_export_catalog', {
     title: 'Exportar el catálogo',
-    description: 'Guarda en un informe .md los eventos que cumplen un filtro y devuelve su ruta. Para el listado completo usa gtm_save_catalog.',
+    description: 'Guarda en un informe .md los eventos que cumplen un filtro, en la carpeta del cliente, y devuelve las rutas en files. Sin propertyAlias, un informe por cliente. Para el listado completo usa gtm_save_catalog.',
     input: { filters: filtersParam },
     access: 'local',
     run: ({ filters }) => gtm_export_catalog(filters),
@@ -65,6 +74,15 @@ export function registerCatalogTools(tool: Registrar): void {
     access: 'local',
     idempotent: true,
     run: ({ propertyAlias }) => saveCatalog(propertyAlias),
+  });
+
+  tool('gtm_save_implementation_report', {
+    title: 'Guardar el resumen de una implementación',
+    description:
+      'Guarda en la carpeta del cliente un informe .md con el resultado de cada fila de un archivo de implementación, para el equipo, y devuelve su ruta. Una llamada por propiedad. No escribe en GTM ni lee el archivo. source es solo el nombre del archivo. No mandes secretos.',
+    input: { propertyAlias: aliasParam, source: nameParam, rows: z.array(implementationRow).min(1).max(200) },
+    access: 'local',
+    run: ({ propertyAlias, source, rows }) => saveImplementationReport(propertyAlias, source, rows),
   });
 
   tool('gtm_update_catalog_description', {

@@ -20,7 +20,7 @@ export const qaSuiteItemSchema = z.object({
   interactions: z.array(interactionSchema),
   expectedEvent: z.string(),
   // Opcional: con el EventConfig, el matcher del dataLayer sale del propio SDK (tipo genérico y event_name de
-  // su `name`) en vez de comparar `expectedEvent` contra `entry.event` (ver buildDataLayerMatcher en
+  // su `name`) en vez de buscar `expectedEvent` solo por su nombre (ver buildDataLayerMatcher en
   // browser/datalayer.ts).
   eventConfig: z.record(z.string(), z.unknown()).optional(),
 });
@@ -150,7 +150,7 @@ export const tagConfigSchema = z.object({
     .array(z.string())
     .optional()
     .describe(
-      "Ids de los triggers que disparan el tag. Para un tag de evento (el que llama a window.tracker.registerEvent) usa 'Page View', 'Dom Ready' o un trigger de interacción (Click, Custom Event, Form Submit). NUNCA 'Initialization - All Pages': ese es el trigger del tag del SDK (el que deja disponible window.tracker.registerEvent) y el tag puede dispararse antes que él y reventar con \"Cannot read properties of undefined (reading 'registerEvent')\". Si mandas un trigger de Init, el servidor lo reemplaza por 'Page View - All Pages' igual."
+      "Ids de los triggers que disparan el tag. Para un tag de evento (el que llama a window.tracker.registerEvent) usa 'Page View', 'Dom Ready' o un trigger de interacción (Click, Custom Event, Form Submit). NUNCA 'Initialization - All Pages': ese es el trigger del tag del SDK (el que deja disponible window.tracker.registerEvent) y el tag puede dispararse antes que él y reventar con \"Cannot read properties of undefined (reading 'registerEvent')\". Con un trigger de inicialización o de consentimiento, el servidor lo rechaza."
     ),
   paused: z.boolean().optional(),
 });

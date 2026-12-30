@@ -141,22 +141,68 @@ export function extractTagEventName(tag: tagmanager_v2.Schema$Tag): string | nul
   return null;
 }
 
-/** Nombre del evento que registra un Custom HTML con `tracker.registerEvent({...})`. */
-export function extractSdkEventName(tag: tagmanager_v2.Schema$Tag): string | null {
-  if (tag.type !== 'html') return null;
+/** Marca de un valor de la configuración que no está escrito tal cual: una variable, una llamada. */
+export const UNREADABLE = Symbol('sin dato');
+export type SdkConfig = Record<string, unknown>;
+
+interface Node {
+  type: string;
+  value?: unknown;
+  name?: string;
+  operator?: string;
+  computed?: boolean;
+  argument?: Node;
+  elements?: Array<Node | null>;
+  properties?: Node[];
+  expressions?: Node[];
+  quasis?: Array<{ value: { cooked?: string } }>;
+  key?: Node;
+}
+
+/** El valor de un literal, sin ejecutar nada. Un objeto con `...` no se puede leer: pisa lo que sea. */
+function literalOf(node: Node | undefined, depth = 0): unknown {
+  if (!node || depth > 8) return UNREADABLE;
+  if (node.type === 'Literal') return node.value instanceof RegExp ? UNREADABLE : node.value;
+  if (node.type === 'TemplateLiteral') return node.expressions?.length === 0 ? node.quasis?.[0]?.value.cooked : UNREADABLE;
+  if (node.type === 'UnaryExpression' && node.argument?.type === 'Literal') {
+    if (node.operator === '!') return !node.argument.value;
+    if (node.operator === '-') return -Number(node.argument.value);
+  }
+  if (node.type === 'ArrayExpression') return (node.elements ?? []).map((item) => literalOf(item ?? undefined, depth + 1));
+  if (node.type !== 'ObjectExpression') return UNREADABLE;
+  const entries: Array<[string, unknown]> = [];
+  for (const property of node.properties ?? []) {
+    if (property.type !== 'Property' || property.computed) return UNREADABLE;
+    entries.push([String(property.key?.name ?? property.key?.value), literalOf(property.value as Node, depth + 1)]);
+  }
+  return Object.fromEntries(entries);
+}
+
+interface SdkEvent {
+  name: string;
+  config: SdkConfig | null;
+}
+
+/** Cada `tracker.registerEvent({...})` de un Custom HTML con el nombre escrito tal cual. */
+export function readSdkEvents(tag: tagmanager_v2.Schema$Tag): SdkEvent[] {
+  if (tag.type !== 'html') return [];
+  const events: SdkEvent[] = [];
   const html = tag.parameter?.find((parameter) => parameter.key === 'html')?.value ?? '';
   for (const [, script = ''] of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)) {
     if (!script.includes('registerEvent')) continue;
-    let found: string | null = null;
     const visit = (node: unknown): void => {
-      if (found || node === null || typeof node !== 'object') return;
+      if (node === null || typeof node !== 'object') return;
       if (Array.isArray(node)) return node.forEach(visit);
-      const item = node as { type?: string; callee?: { property?: { name?: string } }; arguments?: Array<{ type: string; properties?: unknown[] }> };
-      if (item.type === 'CallExpression' && item.callee?.property?.name === 'registerEvent' && item.arguments?.[0]?.type === 'ObjectExpression') {
-        for (const property of (item.arguments[0].properties ?? []) as Array<{ key?: { name?: string; value?: unknown }; value?: { value?: unknown } }>) {
-          const value = property.value?.value;
-          if ((property.key?.name ?? property.key?.value) === 'name' && typeof value === 'string' && !value.includes('{{')) found = value;
+      const item = node as { type?: string; callee?: { property?: { name?: string } }; arguments?: Node[] };
+      const argument = item.arguments?.[0];
+      if (item.type === 'CallExpression' && item.callee?.property?.name === 'registerEvent' && argument?.type === 'ObjectExpression') {
+        let name: string | null = null;
+        for (const property of argument.properties ?? []) {
+          const value = (property.value as Node | undefined)?.value;
+          if ((property.key?.name ?? property.key?.value) === 'name' && typeof value === 'string' && !value.includes('{{')) name = value;
         }
+        const config = literalOf(argument);
+        if (name) events.push({ name, config: config === UNREADABLE ? null : (config as SdkConfig) });
       }
       Object.values(item).forEach(visit);
     };
@@ -165,9 +211,16 @@ export function extractSdkEventName(tag: tagmanager_v2.Schema$Tag): string | nul
     } catch {
       // Un script con variables de GTM sueltas no es JavaScript válido: no se puede saber el evento.
     }
-    if (found) return found;
   }
-  return null;
+  return events;
+}
+
+/** El primero: el que da nombre al tag. */
+export const readSdkEvent = (tag: tagmanager_v2.Schema$Tag): SdkEvent | null => readSdkEvents(tag)[0] ?? null;
+
+/** Nombre del evento que registra un Custom HTML con `tracker.registerEvent({...})`. */
+export function extractSdkEventName(tag: tagmanager_v2.Schema$Tag): string | null {
+  return readSdkEvent(tag)?.name ?? null;
 }
 
 export function isSdkInstallTag(tag: tagmanager_v2.Schema$Tag): boolean {

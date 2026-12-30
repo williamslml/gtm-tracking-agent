@@ -269,7 +269,7 @@ async function persistAndClassify(
   const qaStatus =
     classification.action === 'retry'
       ? 'pending'
-      : classification.category === 'external_block' || classification.category === 'preview_not_served'
+      : ['external_block', 'preview_not_served', 'unattributable'].includes(classification.category ?? '')
         ? 'manual_required'
         : classification.action;
   // `result.error` es el mensaje crudo de Playwright y no se muestra tal cual. `classification.reason` es la
