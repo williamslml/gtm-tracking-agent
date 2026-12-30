@@ -85,12 +85,14 @@ describe('SDK - datos', () => {
       contents: [{ user_id: 'ana@correo.com', id: 'SKU-Ab', quantity: 2, item_price: '10' }],
       content_ids: ['SKU-Ab', 'Ñ-1'],
       video: { user_id: { crudo: 'ana@correo.com' } },
+      provider: { toJSON: () => ({ userId: 'ana@correo.com', plan: 'Pro' }) },
       item_id: 'SKU-Ab',
     }`);
     expect(event).toMatchObject({
       identity: { userId: hash, fullName: 'Ana María' },
       contents: [{ user_id: hash, id: 'SKU-Ab', quantity: 2, item_price: '10' }],
       content_ids: ['SKU-Ab', 'Ñ-1'],
+      provider: { userId: hash, plan: 'Pro' },
       item_id: 'SKU-Ab',
     });
     expect(event.identity.creado).toBeTruthy();
