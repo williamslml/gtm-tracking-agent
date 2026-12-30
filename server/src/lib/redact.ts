@@ -37,18 +37,25 @@ const PATTERNS: ReadonlyArray<[RegExp, string]> = [
   ],
   [/\b((?:set-)?cookie:\s*)[^\s=;]+=[^\n"']*/gi, `$1${HIDDEN}`],
   [/\b(Bearer|Basic)\s+[\w.~+/=-]{8,}/gi, `$1 ${HIDDEN}`],
-  [/\bya29\.[\w-]+/g, HIDDEN],
-  [/\b1\/\/[\w-]{20,}/g, HIDDEN],
+  [/\b(Bearer)(?:%(?:25)*20|\+)+[\w.~+/=-]{8,}/gi, `$1 ${HIDDEN}`],
+  [/(?:\b|(?<=%3D))ya29\.[\w-]+/g, HIDDEN],
+  // El permiso y el código de autorización de Google, también como viajan en un formulario.
+  [/(?:\b|(?<=%3D))1(?:\/|%(?:25)*2F){2}[\w-]{20,}/gi, HIDDEN],
+  [/(?:\b|(?<=%3D))4(?:\/|%(?:25)*2F)0A[\w-]{20,}/gi, HIDDEN],
+  [/\bGOCSPX-[\w-]{16,}/g, HIDDEN],
+  [/-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]{0,30}PRIVATE KEY-----|$)/g, HIDDEN],
+  // `https://usuario:clave@sitio`
+  [/(:\/\/[^\s/?#:@"'<>]{0,200}:)[^\s/?#@"'<>]{1,200}(?=@)/g, `$1${HIDDEN}`],
   [/\bAIza[\w-]{30,}/g, HIDDEN],
   [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, HIDDEN],
   // Claves de acceso que se reconocen por su prefijo. Se exige un número para no tomar un nombre común.
   [/\b(?:sk|pk|rk|whsec|ghp|gho|ghu|ghs|ghr|github_pat|glpat|npm|shpat|xox[abprs])[_-](?=[\w-]*\d)[\w-]{8,}/g, HIDDEN],
-  [/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, HIDDEN],
+  [/(?:\b|(?<=%3D))eyJ[\w-]+\.[\w-]+\.[\w-]*/g, HIDDEN],
 ];
 
-/** `nombre=valor`, `"nombre": "valor"` y lo mismo codificado para una dirección. */
+/** `nombre=valor`, `"nombre": "valor"`, `usuario[nombre]=valor` y lo mismo codificado para una dirección. */
 const PAIR =
-  /(?:(?<![\p{L}\p{N}_$.-]|%(?=[\dA-F]{2}))|(?<=%(?:25)*(?:26|3F|3B|7B|2C|22)))([\p{L}\p{N}_$.-]{2,200})((?:\\*["']|%(?:25)*2[27])?\s*(?:=(?!=)|:|%(?:25)*3[AD])\s*)(\{\{[^{}\n]*\}\}(?=$|[\s&"',;)}\\])|(?:\\*["']|%(?:25)*2[27])?)/giu;
+  /(?:(?<![\p{L}\p{N}_$.-]|%(?=[\dA-F]{2}))|(?<=%(?:25)*(?:26|3F|3B|7B|5B|2C|22)))([\p{L}\p{N}_$.-]{2,200})((?:\\*["']|%(?:25)*2[27])?(?:\]|%(?:25)*5D)?\s*(?:=>(?=\s*["'])|=(?!=)|:|%(?:25)*3[AD])\s*)(\{\{[^{}\n]*\}\}(?=$|[\s&"',;)}\\])|(?:\\*["']|%(?:25)*2[27])?)/giu;
 /** Hasta dónde llega el valor, según cómo empieza. */
 const END: Record<string, RegExp> = {
   '"': /(?<!\\)"|\n/g,

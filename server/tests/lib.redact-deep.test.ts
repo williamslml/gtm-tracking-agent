@@ -60,6 +60,18 @@ describe('textos', () => {
     [`llave AKIA${'A1'.repeat(8)}`, 'llave [oculto]'],
     [`llave AIza${'a1'.repeat(18)}`, 'llave [oculto]'],
     [`llave 1//0${'a1'.repeat(18)}`, 'llave [oculto]'],
+    [`llave 1%2F%2F0${'a1'.repeat(18)}`, 'llave [oculto]'],
+    [`llave 1%252F%252F0${'a1'.repeat(18)}`, 'llave [oculto]'],
+    [`callback?code=4/0A${'b1'.repeat(18)}&scope=x`, 'callback?code=[oculto]&scope=x'],
+    [`code%3D4%2F0A${'b1'.repeat(18)}`, 'code%3D[oculto]'],
+    [`cliente GOCSPX-${'a1'.repeat(14)}`, 'cliente [oculto]'],
+    [`x%3Dya29.${'a1'.repeat(9)}`, 'x%3D[oculto]'],
+    ['Bearer%20abcdef123456&b=1', 'Bearer [oculto]&b=1'],
+    ['-----BEGIN PRIVATE KEY-----\nMIIEabc\n-----END PRIVATE KEY----- fin', '[oculto] fin'],
+    ['https://ana:clave-1@x.test/a', 'https://ana:[oculto]@x.test/a'],
+    ['user[password]=clave-1&b=1', 'user[password]=[oculto]&b=1'],
+    ['user%5Bpassword%5D=clave-1&b=1', 'user%5Bpassword%5D=[oculto]&b=1'],
+    ["Map { 'token' => 'abc' }", "Map { 'token' => '[oculto]' }"],
   ])('%s', (text, expected) => {
     expect(redactSecrets(text)).toBe(expected);
     expect(redactSecrets(expected)).toBe(expected);
@@ -71,11 +83,30 @@ describe('textos', () => {
     'if (token === null) return;',
     'access_token={{DLV - token}}&b=1',
     'https://x.test/ruta?utm_source=correo&gclid=abc',
+    'tokens.map((token) => token.id)',
+    'https://x.test:8080/npm/@marca/a@1.2.3/a.js',
+    'plan=basic+mensualidad',
+    'lista[0]=uno&items%5B0%5D=dos',
   ])('no toca «%s»', (text) => expect(redactSecrets(text)).toBe(text));
 
   it('el tiempo no se dispara con un texto largo', () => {
     const started = Date.now();
-    for (const piece of ['a', 'token', 'token=', '%26', '"token":"', 'a.b-c_', '\\"', '{{', 'x: '])
+    for (const piece of [
+      'a',
+      'token',
+      'token=',
+      '%26',
+      '"token":"',
+      'a.b-c_',
+      '\\"',
+      '{{',
+      'x: ',
+      '://a:',
+      '://',
+      '-----BEGIN PRIVATE KEY-----',
+      '%5B',
+      '1%2F',
+    ])
       redactSecrets(piece.repeat(200_000 / piece.length));
     expect(Date.now() - started).toBeLessThan(5_000);
   });
