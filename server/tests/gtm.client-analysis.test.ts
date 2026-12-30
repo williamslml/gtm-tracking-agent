@@ -491,7 +491,7 @@ describe('cuántas lecturas hace', () => {
     const before = live();
     await analyzeConventions('Cliente');
     const perAnalysis = live() - before;
-    expect(perAnalysis).toBeLessThanOrEqual(2);
+    expect(perAnalysis).toBe(2);
     expect(reports).toEqual(['300000001']);
     await saveConventions('Cliente');
     expect(live() - before).toBe(perAnalysis);
