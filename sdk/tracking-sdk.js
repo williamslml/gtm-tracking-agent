@@ -314,7 +314,8 @@
       // Era sólo la moneda, sin ningún número: no hay valor que extraer (el
       // string vacío lo descarta `cleanSync`, así que no viaja "usd" suelto).
       // Un texto sin cifras sigue siendo un texto.
-      if (!/\d/.test(sinMoneda)) return /^[\s.,/():;+-]*$/.test(sinMoneda) ? '' : value;
+      // «Cup», «Pen», «Try» o «Ron» son palabras: un código solo cuenta como moneda en mayúsculas.
+      if (!/\d/.test(sinMoneda)) return /^[\s.,/():;+-]*$/.test(sinMoneda) && !/^.[a-z]{2}$/.test(trimmed) ? '' : value;
       trimmed = sinMoneda;
     }
 

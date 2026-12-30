@@ -129,6 +129,16 @@ describe('SDK - datos', () => {
     await site.close();
   });
 
+  it('una palabra que coincide con un código de moneda no se descarta', async () => {
+    expect(await track("{ a: 'Cup', b: 'Pen', c: 'Try', d: 'Ron', e: 'PEN', f: 'S/', g: 'Bs.' }")).toEqual({
+      name: 'prueba',
+      a: 'cup',
+      b: 'pen',
+      c: 'try',
+      d: 'ron',
+    });
+  });
+
   it('`capturedValue` sobre un texto que no es JSON lee el texto simple, y nunca uno que puede traer más datos', async () => {
     const token = `eyJhbGciOiJIUzI1NiJ9.${'eyJlbWFpbCI6ImFuYUBjb3JyZW8ucGUifQ'.repeat(3)}.firma`;
     const saved: Record<string, string> = {
