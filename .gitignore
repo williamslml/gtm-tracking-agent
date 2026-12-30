@@ -32,4 +32,5 @@ playwright-report/
 # Ajustes personales de Claude Code
 .claude/settings.local.json
 plugin/evals/results/
+plugin/evals-sin-herramientas/results/
 plugin/evals/mocks/gtm/_tools.json

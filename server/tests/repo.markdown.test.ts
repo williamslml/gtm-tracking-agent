@@ -56,6 +56,7 @@ describe('revisión de los .md', () => {
 
   it('en las evals revisa el frontmatter y no el texto simulado', () => {
     expect(check('plugin/evals/uno/prompt.md', '[x](nada.md)\n')).toEqual([]);
+    expect(check('plugin/evals-sin-herramientas/uno/prompt.md', '[x](nada.md)\n')).toEqual([]);
     expect(check('plugin/evals/uno/prompt.md', '---\nname: uno\nhola\n')).toEqual([
       'plugin/evals/uno/prompt.md:1: el frontmatter no se cierra',
     ]);

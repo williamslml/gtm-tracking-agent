@@ -224,6 +224,12 @@ describe('evals: herramientas simuladas', () => {
     expect(mocks.filter((mock) => !outputs.has(mock.tool)).map(label)).toEqual([]);
   });
 
+  it('los casos sin herramientas no simulan ninguna', () => {
+    const files = readdirSync(join(server, '../plugin/evals-sin-herramientas'), { recursive: true, encoding: 'utf8' });
+    expect(files.filter((name) => name.endsWith('prompt.md')).length).toBeGreaterThan(0);
+    expect(files.filter((name) => /(^|[\\/])mocks([\\/]|$)/.test(name))).toEqual([]);
+  });
+
   it('cada comprobación nombra solo herramientas que existen', () => {
     const unknown = graders.flatMap((grader) =>
       toolsIn(grader.text)

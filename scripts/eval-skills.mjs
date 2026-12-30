@@ -2,9 +2,11 @@
  * Prueba las skills con Claude y un servidor simulado. Antes copia las firmas
  * reales de las herramientas, para que Claude las llame como en el plugin.
  * Los argumentos pasan a `claude plugin eval`, por ejemplo `--case publish-con-confirmacion`.
+ * En `evals-sin-herramientas` no hay respuestas simuladas: así Claude ve lo mismo que cuando
+ * el servidor no arranca. Es otra carpeta porque un caso no puede quitar las de `evals`.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +37,19 @@ try {
   rmSync(data, { recursive: true, force: true });
 }
 
-const options = ['--runs', '1', '--ablation', 'none', '--no-publish', '--trust-plugin', ...process.argv.slice(2)];
-const result = spawnSync('claude', ['plugin', 'eval', plugin, ...options], { stdio: 'inherit' });
-if (result.status === null) console.error(`Las evals se interrumpieron: ${result.error?.message ?? result.signal}.`);
-process.exitCode = result.status ?? 1;
+const args = process.argv.slice(2);
+const at = args.findIndex((arg) => /^--case(=|$)/.test(arg));
+const wanted = at < 0 ? '*' : (args[at].split('=')[1] ?? args[at + 1] ?? '*');
+const pattern = new RegExp(`^${wanted.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*')}$`);
+const folders = ['evals-sin-herramientas', 'evals'].filter((folder) =>
+  readdirSync(join(plugin, folder)).some((name) => pattern.test(name))
+);
+
+const options = ['--runs', '1', '--ablation', 'none', '--no-publish', '--trust-plugin', ...args];
+for (const folder of folders.length > 0 ? folders : ['evals']) {
+  const result = spawnSync('claude', ['plugin', 'eval', plugin, '--eval-dir', folder, ...options], {
+    stdio: 'inherit',
+  });
+  if (result.status === null) console.error(`Las evals se interrumpieron: ${result.error?.message ?? result.signal}.`);
+  process.exitCode = Math.max(Number(process.exitCode ?? 0), result.status ?? 1);
+}

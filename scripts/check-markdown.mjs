@@ -9,7 +9,7 @@ import { basename, dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Las evals simulan textos de personas y de sitios: solo se revisa su frontmatter. */
-const isEval = (file) => file.startsWith('plugin/evals/');
+const isEval = (file) => /^plugin\/evals(-sin-herramientas)?\//.test(file);
 /** Se leen como texto dentro de otra cosa, sin título propio. */
 const hasNoTitle = (file) => file.startsWith('.claude/commands/') || file.startsWith('.github/');
 function requiredKeys(file) {
