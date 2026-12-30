@@ -143,6 +143,26 @@ describe('la herramienta Monitor también ejecuta órdenes', () => {
   });
 });
 
+describe('la carpeta que contiene los datos, con un servidor de archivos', () => {
+  const claude = 'C:/Users/a/.claude';
+
+  it.each<[string, unknown]>([
+    ['mcp__filesystem__move_file', { source: `${claude}/plugins/data`, destination: 'C:/tmp/x' }],
+    ['mcp__filesystem__move_file', { source: claude, destination: 'C:/tmp/x' }],
+    ['mcp__filesystem__delete_file', { path: `${claude}/plugins` }],
+  ])('niega %s %j', (name, input) => expect(outcome(name, input)).toBe('deny'));
+
+  it.each<[string, unknown]>([
+    ['mcp__filesystem__move_file', { source: 'C:/tmp/ajustes.json', destination: claude }],
+    ['mcp__filesystem__write_file', { path: `${claude}/plugins/otro.json` }],
+    ['mcp__filesystem__create_file', { path: claude }],
+  ])('deja pasar %s %j', (name, input) => expect(outcome(name, input)).toBe('normal'));
+
+  it('pregunta antes de borrar la carpeta .claude de un proyecto', () => {
+    expect(outcome('mcp__filesystem__delete_file', { path: './mi-proyecto/.claude' })).toBe('ask');
+  });
+});
+
 describe('la carpeta .claude que no es la del usuario', () => {
   const run = (command: string) =>
     ['Bash', 'PowerShell'].map((tool) => decide(tool, { command })?.permissionDecision ?? 'normal');

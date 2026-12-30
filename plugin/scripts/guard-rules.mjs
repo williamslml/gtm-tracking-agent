@@ -546,10 +546,17 @@ function decideOtherServer(tool, input, dataDir) {
   const decisions = [];
   if (RUNS_COMMANDS.test(tool))
     decisions.push(...ofKey(/^(commands?|cmd|script|text|input)$/).map((command) => decideTerminal(command, dataDir)));
-  if (CHANGES_FILES.test(tool))
-    decisions.push(
-      ...ofKey(/path|source|destination|^(file|target|file_?name)$/).map((path) => decideFile(path, dataDir))
-    );
+  if (CHANGES_FILES.test(tool)) {
+    const takesAway = /(move|delete)_file/.test(tool);
+    for (const [key, path] of texts.filter(([key]) => /path|source|destination|^(file|target|file_?name)$/.test(key))) {
+      decisions.push(decideFile(path, dataDir));
+      // Borrar o mover la carpeta que contiene los datos se los lleva; como destino, no.
+      if (!takesAway || /destination|target/.test(key)) continue;
+      const kind = locate(path, dataDir);
+      if (kind === 'parent') decisions.push(PROTECTED_DATA);
+      if (kind === 'folder') decisions.push(CLAUDE_FOLDER);
+    }
+  }
   if (RUNS_CODE.test(tool) || HTTP_TOOL.test(tool)) {
     const api = texts.map(([, value]) => value).join('\n');
     decisions.push(decideApi(HTTP_TOOL.test(tool) && ofKey(/^(body|data|json)$/).length > 0 ? `${api}\nPOST` : api));
