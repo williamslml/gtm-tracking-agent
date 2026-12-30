@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"exactMatch":{"entityType":"tag","entityId":"1","name":"GA4 base"},"similarMatches":[]}
+{"exactMatch":{"entityType":"tag","entityId":"1","name":"GA4 base","raw":{"tagId":"1","name":"GA4 base","type":"googtag","firingTriggerId":["2147479573"],"parameter":[{"type":"template","key":"tagId","value":"G-DEMO12345"}]}},"similarMatches":[]}
