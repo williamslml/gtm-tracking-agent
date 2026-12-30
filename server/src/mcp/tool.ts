@@ -8,7 +8,7 @@ import { z } from 'zod';
 import es from 'zod/v4/locales/es.js';
 import { confirmWrites, getProperty, isWriteConfirmed } from '../gtm/client.js';
 import { resolveWorkspaceId } from '../gtm/workspace-resolution.js';
-import { dialogText } from '../lib/dialog.js';
+import { containerLabel, dialogText } from '../lib/dialog.js';
 import { sessions } from '../browser/sessions.js';
 import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
@@ -173,7 +173,7 @@ export function createRegistrar(server: McpServer) {
               const isOne = pending.length === 1;
               const blocks = pending.map(
                 (property) =>
-                  `Propiedad: ${dialogText(property.alias, 80)}\nContenedor: ${dialogText(property.containerPublicId ?? property.containerId)}\nCuenta de GTM: ${dialogText(property.accountId)}`
+                  `Propiedad: ${dialogText(property.alias, 80)}\nContenedor: ${containerLabel(property)}\nCuenta de GTM: ${dialogText(property.accountId)}`
               );
               await context.ask({
                 message:

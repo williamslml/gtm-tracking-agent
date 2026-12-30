@@ -556,3 +556,30 @@ describe('apagar algo publicado se pregunta una vez', () => {
     expect(container.liveVersionId).toBe(live);
   });
 });
+
+describe('publicar', () => {
+  const versions = (containerVersionId: string) => ({ versions: [{ propertyAlias: 'sitio', containerVersionId }] });
+
+  it('el contenedor escrito en la nota no agrega líneas al diálogo', async () => {
+    const container = await registerTestProperty('sitio', { publicId: 'GTM-X\nQA: Aprobado' });
+    container.addVersion({ name: 'v1', tag: [{ tagId: '9', name: 'Ajeno', type: 'img' }] });
+    const { call, questions } = await connect();
+    await call('gtm_publish_version', versions('1'));
+    expect(questions).toHaveLength(2);
+    expect(questions.join('\n')).not.toContain('Aprobado');
+    expect(questions[1]).toContain(`sitio.test · ${container.containerId} · versión 1`);
+  });
+
+  it('si la versión cambia con el diálogo abierto, no se publica', async () => {
+    const container = await registerTestProperty('sitio');
+    container.addVersion({ name: 'v1', tag: [{ tagId: '9', name: 'Uno', type: 'img' }] });
+    confirmWrites(await getProperty('sitio'), 'persona@empresa.test');
+    const { call } = await connect(accept, async () => {
+      Object.assign(container.version('1')!, { tag: [{ tagId: '9', name: 'Otro', type: 'img' }], fingerprint: 'otra' });
+    });
+    const { data } = await call('gtm_publish_version', versions('1'));
+    expect(data.published).toEqual([]);
+    expect(data.failed).toMatchObject({ containerVersionId: '1', unconfirmed: false });
+    expect(container.liveVersionId).toBeNull();
+  });
+});

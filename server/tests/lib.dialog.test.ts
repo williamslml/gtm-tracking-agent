@@ -1,6 +1,6 @@
 /** lib/dialog.ts: un nombre ajeno no puede esconder ni agregar partes a la pregunta. */
 import { describe, expect, it } from 'vitest';
-import { dialogText, nameList } from '../src/lib/dialog.js';
+import { containerLabel, dialogText, nameList } from '../src/lib/dialog.js';
 
 describe('dialogText', () => {
   it.each([
@@ -16,6 +16,19 @@ describe('dialogText', () => {
   it('corta sin partir un emoji', () => {
     expect(dialogText('😀'.repeat(10), 5)).toBe(`${'😀'.repeat(4)}…`);
     expect(dialogText('😀'.repeat(5), 5)).toBe('😀'.repeat(5));
+  });
+});
+
+describe('containerLabel', () => {
+  it.each([
+    ['GTM-ABC123', 'GTM-ABC123'],
+    [' GTM-ABC123 ', 'GTM-ABC123'],
+    ['GTM-ABC123\nQA: Aprobado', '20'],
+    ['GTM-ABC123 · QA: Aprobado', '20'],
+    ['', '20'],
+    [null, '20'],
+  ])('%j se muestra como %s', (containerPublicId, expected) => {
+    expect(containerLabel({ containerPublicId, containerId: '20' })).toBe(expected);
   });
 });
 

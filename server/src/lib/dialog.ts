@@ -11,6 +11,15 @@ export function dialogText(text: string, max = 60): string {
   return characters.length > max ? `${characters.slice(0, max - 1).join('')}…` : clean;
 }
 
+/**
+ * El contenedor, como se reconoce en GTM. Su ID público sale de una nota que cualquiera puede editar: si no
+ * tiene la forma de uno, se muestra el número, que es con el que se trabaja.
+ */
+export function containerLabel(property: { containerPublicId?: string | null; containerId: string }): string {
+  const publicId = property.containerPublicId?.trim() ?? '';
+  return /^[A-Z]{1,4}-[A-Z0-9]{1,20}$/i.test(publicId) ? publicId : dialogText(property.containerId);
+}
+
 /** Un nombre con comas parecería varios: va entre comillas. */
 const listed = (name: string) => (/[,«»]| y \d+ más/.test(name) ? `«${name.replace(/[«»]/g, '"')}»` : name);
 

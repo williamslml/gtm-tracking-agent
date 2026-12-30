@@ -10,7 +10,7 @@ import { getGtmClient, getProperty, type GtmPropertyRecord } from '../gtm/client
 import { suggestPlatforms } from '../gtm/platform-suggestions.js';
 import { listProperties } from '../gtm/property-registry.js';
 import { QA_VERSION_PREFIX } from '../gtm/versions.js';
-import { dialogText, nameList } from '../lib/dialog.js';
+import { containerLabel, dialogText, nameList } from '../lib/dialog.js';
 import { AppError } from '../lib/errors.js';
 import type { Operation } from '../lib/operation.js';
 import { withPropertyLocks } from '../lib/process-lock.js';
@@ -165,7 +165,6 @@ const siteOf = (baseUrl: string | null | undefined, fallback: string) => {
   }
 };
 
-const containerOf = (property: GtmPropertyRecord) => property.containerPublicId ?? property.containerId;
 const refOf = ({ propertyAlias, containerVersionId }: VersionRef): VersionRef => ({
   propertyAlias,
   containerVersionId,
@@ -354,15 +353,15 @@ export async function publishVersions(
       }
 
       const all = await listProperties();
-      const siteName = (property: GtmPropertyRecord) => siteOf(property.baseUrl, containerOf(property));
+      const siteName = (property: GtmPropertyRecord) => siteOf(property.baseUrl, containerLabel(property));
       // Con dos contenedores en el mismo sitio, el sitio solo no dice cuál se publica.
       const where = (property: GtmPropertyRecord) => {
         const site = siteName(property);
         const isShared = all.some((other) => other.alias !== property.alias && siteOf(other.baseUrl, '') === site);
-        return isShared && site !== containerOf(property) ? `${site} (${containerOf(property)})` : site;
+        return isShared && site !== containerLabel(property) ? `${site} (${containerLabel(property)})` : site;
       };
       const title = (property: GtmPropertyRecord, id: string) =>
-        `${siteName(property)} · ${containerOf(property)} · versión ${id}`;
+        `${siteName(property)} · ${containerLabel(property)} · versión ${id}`;
       const [first] = ready;
       const isRollback = first!.isRollback;
       const question =

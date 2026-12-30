@@ -7,6 +7,7 @@ import { getGtmClient, getProperty } from '../gtm/client.js';
 import { getSdkRoleBlockReason } from '../gtm/tracking-sdk-hub.js';
 import { installTrackingSdk, readSdkInstallation, type SdkChange } from '../gtm/tracking-sdk-install.js';
 import { isSdkInstallTag } from '../gtm/tagging-style.js';
+import { containerLabel, dialogText } from '../lib/dialog.js';
 import { AppError } from '../lib/errors.js';
 import type { Operation } from '../lib/operation.js';
 import type { Question } from '../mcp/ask.js';
@@ -67,7 +68,7 @@ export async function installTrackingSdkWithConsent(
   }
   await ask({
     message: [
-      `Propiedad: ${propertyAlias} (${property.containerPublicId ?? property.containerId})`,
+      `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})`,
       `Se agregará un tag que carga el SDK del plugin, versión ${sdkRelease().version}, desde jsDelivr.`,
       siteNotChecked
         ? `No se pudo revisar si el sitio ya tiene uno: ${siteNotChecked}`

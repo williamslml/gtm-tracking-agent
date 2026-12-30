@@ -21,7 +21,7 @@ import {
 } from '../../gtm/platform-consents.js';
 import { buildScope, describeScopeText } from '../../gtm/container-roles.js';
 import { suggestPlatforms } from '../../gtm/platform-suggestions.js';
-import { dialogText } from '../../lib/dialog.js';
+import { containerLabel, dialogText } from '../../lib/dialog.js';
 import { AppError } from '../../lib/errors.js';
 import { aliasParam, idParam, workspaceParam, type Registrar } from '../tool.js';
 import * as gtm from '../tools/gtm.tools.js';
@@ -217,7 +217,7 @@ export function registerPlatformTools(tool: Registrar): void {
       await ask({
         message: [
           isOne ? '¿Conectar este destino?' : `¿Conectar ${ready.length} destinos?`,
-          `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})`,
+          `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})`,
           ...ready.map(describeConnection),
           ...(hasTemplates
             ? [
@@ -294,7 +294,7 @@ export function registerPlatformTools(tool: Registrar): void {
         const property = await getProperty(current.propertyAlias);
         await ask({
           message: [
-            `${getPlatformSpec(current.platform as PlatformId)?.label ?? current.platform} en ${dialogText(current.propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})`,
+            `${getPlatformSpec(current.platform as PlatformId)?.label ?? current.platform} en ${dialogText(current.propertyAlias, 80)} (${containerLabel(property)})`,
             `ID de hoy: ${dialogText(current.platformId ?? 'ninguno', 200)}`,
             `ID nuevo: ${dialogText(patch.platformId, 200)}`,
           ].join('\n'),

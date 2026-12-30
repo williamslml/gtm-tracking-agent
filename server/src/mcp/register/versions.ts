@@ -7,6 +7,7 @@ import { getContainerRole } from '../../gtm/container-roles.js';
 import { listEventContracts, recordEventContract } from '../../gtm/contracts.js';
 import { getTagPlacementPolicy, setTagPlacementPolicy } from '../../gtm/tag-placement-policy.js';
 import { QA_VERSION_PREFIX } from '../../gtm/versions.js';
+import { dialogText } from '../../lib/dialog.js';
 import { aliasParam, idParam, workspaceParam, type Registrar } from '../tool.js';
 import * as gtm from '../tools/gtm.tools.js';
 
@@ -187,7 +188,7 @@ export function registerVersionTools(tool: Registrar): void {
       const by = await email();
       const lines = (input.pairs ?? []).map(
         (pair) =>
-          `- ${pair.customHtmlProperty} construye los eventos y ${pair.listenerProperty} los envía a las plataformas`
+          `- ${dialogText(pair.customHtmlProperty, 80)} construye los eventos y ${dialogText(pair.listenerProperty, 80)} los envía a las plataformas`
       );
       await ask({
         message:

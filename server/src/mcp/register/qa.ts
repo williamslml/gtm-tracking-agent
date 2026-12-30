@@ -4,7 +4,7 @@ import { markPendingItemsRejected, recordRejection } from '../../approval/reject
 import { getProperty } from '../../gtm/client.js';
 import { getPendingItem, listPendingItemsForWorkspace } from '../../gtm/pending-items.js';
 import { resolveWorkspaceId } from '../../gtm/workspace-resolution.js';
-import { dialogText } from '../../lib/dialog.js';
+import { containerLabel, dialogText } from '../../lib/dialog.js';
 import { AppError } from '../../lib/errors.js';
 import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
 import { approveBlockedItems, describeBlockedItems, qaPartners, runQa } from '../../qa/service.js';
@@ -202,7 +202,7 @@ export function registerQaTools(tool: Registrar): void {
       const { note } = await ask({
         message: [
           isOne ? '¿Aprobar 1 prueba que no se pudo comprobar?' : `¿Aprobar ${ready.length} pruebas que no se pudieron comprobar?`,
-          `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})`,
+          `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})`,
           ...ready.map((item) => `«${dialogText(item.entityName)}»\n${item.summary}`),
           ...(reasons.length > 0 ? [`Quedan fuera:\n${reasons.join('\n')}`] : []),
           isOne

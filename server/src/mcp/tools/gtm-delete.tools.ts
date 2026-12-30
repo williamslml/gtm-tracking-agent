@@ -14,7 +14,7 @@ import {
   stripAgentPrefix,
 } from '../../gtm/attribution.js';
 import { resolveWorkspaceId } from '../../gtm/workspace-resolution.js';
-import { dialogText } from '../../lib/dialog.js';
+import { containerLabel, dialogText } from '../../lib/dialog.js';
 import { AppError } from '../../lib/errors.js';
 import { withPropertyLocks } from '../../lib/process-lock.js';
 import type { Operation } from '../../lib/operation.js';
@@ -225,7 +225,7 @@ export async function deleteElements(
         };
         blocks.push(
           [
-            `${dialogText(alias)} (${property.containerPublicId ?? property.containerId})`,
+            `${dialogText(alias)} (${containerLabel(property)})`,
             ...mine.map(
               (item) => `• ${LABEL[item.type]} «${dialogText(item.name, 80)}»${isLive(item) ? ' (publicado)' : ''}`
             ),

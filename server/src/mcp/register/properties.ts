@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dialogText } from '../../lib/dialog.js';
+import { containerLabel, dialogText } from '../../lib/dialog.js';
 import { withProcessLock } from '../../lib/process-lock.js';
 import { withCancellableBrowser } from '../../browser/cancellable.js';
 import { detectContainerRoles } from '../../gtm/container-detection.js';
@@ -183,7 +183,7 @@ export function registerPropertyTools(tool: Registrar): void {
         const after = normalizeTaggingStyles(patch.taggingStyles);
         if (before.join() !== after.join() && (await getContainerRole(propertyAlias)).confirmed) {
           await ask({
-            message: `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})\nEstilos de hoy: ${stylesText(before)}\nEstilos nuevos: ${stylesText(after)}`,
+            message: `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})\nEstilos de hoy: ${stylesText(before)}\nEstilos nuevos: ${stylesText(after)}`,
             confirm: 'Cambiar los estilos de esta propiedad',
           });
         }
@@ -220,7 +220,7 @@ export function registerPropertyTools(tool: Registrar): void {
         const property = await getProperty(propertyAlias);
         await ask({
           message:
-            `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})\n\n` +
+            `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})\n\n` +
             'Se borran de este equipo su ficha, sus pendientes y pruebas, las plataformas aceptadas, los contratos de eventos y los roles confirmados. No se puede deshacer.\n' +
             'El contenedor de Google Tag Manager no cambia. Se conserva qué elementos creó el plugin, por si lo registras otra vez.',
           confirm: 'Borrar los datos de esta propiedad',
@@ -311,7 +311,7 @@ export function registerPropertyTools(tool: Registrar): void {
         const scope = scopes[index]!;
         const where = `${dialogText(describeScopeText(scope), 300)}${input.scope ? '' : ' (el mismo que tiene hoy)'}`;
         return [
-          `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})`,
+          `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})`,
           `Rol: ${input.roles.map((role) => ROLE[role]).join(' y ') || 'no lo gestiona el plugin'}`,
           `Alcance: ${where}`,
           ...(newHosts[index]

@@ -6,7 +6,7 @@ import { getSdkRoleBlockReason, TRACKING_SDK_ROLE_MESSAGES } from '../../gtm/tra
 import { readSdkInstallation, replaceTrackingSdk } from '../../gtm/tracking-sdk-install.js';
 import { checkTrackingSdk } from '../../qa/sdk-check.js';
 import { installTrackingSdkWithConsent, lookForSiteSdk } from '../../qa/site-sdk.js';
-import { dialogText } from '../../lib/dialog.js';
+import { containerLabel, dialogText } from '../../lib/dialog.js';
 import { propertyState } from '../../store/state.js';
 import { aliasParam, workspaceParam, type Registrar } from '../tool.js';
 
@@ -91,7 +91,7 @@ export function registerSdkTools(tool: Registrar): void {
       const current = readSdkInstallation(await getGtmClient().listTags(property, workspaceId));
       if (current.state === 'other-origin') {
         await ask({
-          message: `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})\nHoy carga el SDK desde: ${dialogText(current.url ?? 'una dirección desconocida', 300)}\nDespués lo cargará desde jsDelivr, versión ${sdkRelease().version}.\n\nNo apagues ese servidor hasta migrar y revisar todos los sitios que lo usan.`,
+          message: `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})\nHoy carga el SDK desde: ${dialogText(current.url ?? 'una dirección desconocida', 300)}\nDespués lo cargará desde jsDelivr, versión ${sdkRelease().version}.\n\nNo apagues ese servidor hasta migrar y revisar todos los sitios que lo usan.`,
           confirm: 'Migrar el SDK de esta propiedad',
         });
       }
