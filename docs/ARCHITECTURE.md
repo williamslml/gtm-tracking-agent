@@ -129,7 +129,7 @@ Por qué así:
 
 Un evento nativo se prueba por el envío a la plataforma, con su nombre y sus parámetros. No basta con ver tráfico de la plataforma, porque la base sola ya lo genera. Con un constructor y un distribuidor, la prueba cruzada comprueba que el evento pase de uno a otro. Sin un acuerdo registrado entre los dos pendientes, un evento nuevo que el constructor no publicó no está en el sitio: la prueba del distribuidor carga también la versión de prueba del constructor si su evento está aprobado, y si no, dice que se pruebe primero.
 
-Hay hasta 3 intentos por tag. Si el sitio bloquea la prueba, no se insiste: queda para que una persona la compruebe y la apruebe con una nota.
+Hay hasta 3 intentos por tag, y uno solo si la prueba hizo un envío real al sitio. Si el sitio bloquea la prueba, no se insiste: queda para que una persona la compruebe y la apruebe con una nota.
 
 **La aprobación vale para una configuración.** Se guarda una huella del tag, sus triggers y sus variables. Si algo cambia, hay que probar de nuevo.
 
@@ -211,7 +211,7 @@ Decisiones del análisis por cliente:
 - **Dónde está instalado, sin inventarlo.** Vale lo que dijo la persona; si no, lo que muestra el propio contenedor, después GA4 y por último la dirección registrada. Sin ninguna, o si lo deducido no coincide con la registrada, se pregunta. Un contenedor sin registrar no se lee hasta que la persona dice que es del cliente, porque la conexión llega a varios. Entonces `gtm_find_container_sites` lee solo esos, y las GA4 que ella indicó, para proponer sus webs antes de registrar. La conexión no dice de qué GA4 es un ID de medición, así que sus hosts solo se atribuyen sin ambigüedad.
 - **La conversión de GA4 sale del mismo reporte.** El análisis pide también la métrica `keyEvents`, así que no hace falta otra herramienta de Stape ni abrir la política. Solo se ve en lo que llegó en el período.
 - **Lo común no se promedia.** Con eventos propios gana lo de la propiedad; los conflictos se muestran.
-- **El código se lee como texto.** Se reconoce con criterios (de dónde lee, cómo transforma, cómo envía, cómo se cuida), no con una lista de casos, y sin ejecutarlo. Sale de las mismas versiones ya leídas, así que no cuesta consultas. A las notas van nombres de patrones y, como mucho, una línea de ejemplo por patrón, con sus textos tal como están.
+- **El código se lee como texto.** Se reconoce con criterios (de dónde lee, cómo transforma, cómo envía, cómo se cuida), no con una lista de casos, y sin ejecutarlo. Sale de las mismas versiones ya leídas, así que no cuesta consultas. A las notas van nombres de patrones y, como mucho, una línea de ejemplo por patrón, con los correos, las credenciales y los números largos ocultos.
 - **Aprender no es auditar.** Las malas costumbres se anotan para no copiarlas; proponer correcciones es de `audit`.
 - **Duplicado es idéntico.** Solo se avisa con el mismo destino, nombre, valores y condiciones, en contenedores que comparten web. Con cualquier diferencia son dos mediciones.
 - **Lo de la persona, en su sección.** Así volver a aprender no depende de que el modelo reenvíe sus reglas.

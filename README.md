@@ -40,7 +40,7 @@ El SDK de tracking del plugin es opcional: puedes usar el tuyo, instalado en GTM
 
 ## Permitir las herramientas
 
-Los comandos ya traen permiso para sus herramientas hasta tu siguiente mensaje. Después, Claude Code puede pedirte permiso cada vez que el plugin usa una herramienta. Es de Claude Code, no del plugin: el plugin no cambia tus permisos. Si quieres dejar de confirmar cada paso, agrega esta regla en `%USERPROFILE%\.claude\settings.json` (todos tus proyectos) o en `.claude/settings.local.json` (solo uno):
+Los comandos ya traen permiso para casi todas sus herramientas, y Claude lo renueva cuando respondes. Claude Code puede pedirte permiso para las demás. Es de Claude Code, no del plugin: el plugin no cambia tus permisos. Si quieres dejar de confirmar cada paso, agrega esta regla en `%USERPROFILE%\.claude\settings.json` (todos tus proyectos) o en `.claude/settings.local.json` (solo uno):
 
 ```json
 {
@@ -54,6 +54,7 @@ Qué implica:
 
 - Claude lee, crea, edita y pausa en el workspace, prueba en tu sitio y prepara versiones sin que Claude Code te pregunte. Las pruebas visitan el sitio de verdad.
 - Los diálogos del plugin siguen apareciendo: publicar, borrar tags, triggers y variables, el primer cambio en un contenedor y los demás. Borrar versiones de prueba también se sigue preguntando.
+- Registrar una propiedad o cambiar su dirección tampoco pregunta, y el navegador abre esa dirección sin avisar.
 - Publicar y borrar quedan con una sola confirmación, la del diálogo. Si prefieres dos, agrega en `permissions` la regla `"ask": ["mcp__plugin_gtm-tracking_gtm__gtm_publish_version", "mcp__plugin_gtm-tracking_gtm__gtm_delete_elements"]`.
 - Si tienes un hook que contesta diálogos, podría confirmarlos sin que los veas. Lee [Seguridad](docs/SECURITY.md#riesgo-aceptado-publicar-tiene-una-sola-confirmación).
 
@@ -70,8 +71,8 @@ Un equipo técnico puede usar el SDK sin el plugin: se instala copiando un códi
 | `/gtm-tracking:audit` | Auditar un contenedor sin modificarlo. |
 | `/gtm-tracking:manage` | Crear, cambiar, pausar o borrar la medición de un evento, también a partir de un archivo de implementación. |
 | `/gtm-tracking:fix` | Encontrar por qué falla un evento y corregirlo. |
-| `/gtm-tracking:publish` | Probar los cambios, preparar la versión y publicarla con tu confirmación. |
-| `/gtm-tracking:rollback` | Volver a una versión anterior, con tu confirmación. |
+| `/gtm-tracking:publish` | Probar los cambios, preparar la versión y publicarla con tu confirmación. Sin texto, hace los tres pasos con lo pendiente. |
+| `/gtm-tracking:rollback` | Volver a una versión anterior, con tu confirmación. Sin texto, propone la publicación anterior. |
 | `/gtm-tracking:events` | Consultar, documentar y exportar los eventos publicados. |
 | `/gtm-tracking:health` | Ver si los eventos que vigilas llegan a GA4, probarlos en el sitio y saber si el SDK tiene una versión nueva. |
 

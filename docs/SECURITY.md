@@ -10,7 +10,7 @@ Los controles evitan errores del modelo y de la persona. **No aíslan el plugin 
 
 - El acceso está cifrado, pero un programa que corra con tu usuario de Windows puede pedirle a Windows la misma llave y leerlo.
 - El acceso de Stape tiene permisos completos sobre tu cuenta de Tag Manager. Quien lo obtenga puede publicar sin pasar por el plugin.
-- Claude puede ejecutar órdenes en tu equipo si se lo permites. Los hooks reconocen los casos habituales: otros servidores MCP de GTM, órdenes de terminal que llaman a la API de Tag Manager y abrir su web con el navegador. Un script propio o un clic en una página ya abierta no se detectan.
+- Claude puede ejecutar órdenes en tu equipo si se lo permites. Los hooks reconocen los casos habituales: otros servidores MCP de GTM, órdenes que llaman a la API de Tag Manager o de Stape, y abrir su web con el navegador, también desde código o desde una terminal MCP. No detectan una orden cifrada o armada por partes, un script propio ni un clic en una página ya abierta.
 - `state.json` no lleva firma. El hook impide que Claude lo edite, pero otro programa de tu usuario podría escribir ahí una aprobación falsa.
 - Los diálogos no son una prueba criptográfica de que respondió una persona: un hook de Claude Code puede contestarlos.
 - Si un recurso del propio sitio redirige (302) a una plataforma, ese segundo salto no se intercepta y el envío llega.
@@ -23,6 +23,7 @@ Para un límite firme, conecta una cuenta de Google que en GTM no tenga permiso 
 - La autorización usa OAuth con PKCE, un `state` de un solo uso y un receptor en `127.0.0.1` que vence a los 10 minutos.
 - El plugin nunca pide ni ve tu contraseña de Google.
 - Desconectar borra el acceso de este equipo. Para anularlo en Google, quita el permiso en [tus conexiones](https://myaccount.google.com/connections).
+- Si vuelves a conectar y cancelas, se conserva la conexión anterior.
 
 ## Credenciales
 
@@ -36,11 +37,11 @@ Para un límite firme, conecta una cuenta de Google que en GTM no tenga permiso 
 | --- | --- |
 | Una sola herramienta | `gtm_publish_version` publica versiones que ya existen, hasta 10 por llamada. Un solo diálogo muestra por contenedor qué cambia, qué deja de medir, los IDs de destino nuevos y si no pasó por las pruebas; sin confirmación no publica ninguna. No publica versiones de prueba, vuelve a comprobar el QA de una versión preparada, antes de cada una comprueba que lo publicado no haya cambiado, verifica el resultado y se detiene si una falla. |
 | Lista permitida | `stape/policy.ts` rechaza toda acción que no esté escrita ahí. Publicar existe solo en un camino aparte, que usa únicamente esa herramienta. No permite fijar una versión como última, borrar contenedores ni gestionar usuarios. GA4 es de solo lectura. |
-| Hook que niega | Bloquea publicar, revertir o cambiar environments y permisos con otros servidores MCP de GTM o desde la terminal, y editar a mano las pruebas y los permisos guardados. |
-| Hook que pregunta | Pide confirmación antes de borrar versiones de prueba, de borrar o cambiar en lote por fuera del plugin, de escribir HTML con patrones peligrosos por fuera del plugin y de abrir la web de GTM con el navegador. |
+| Hook que niega | Bloquea publicar, revertir o cambiar environments y permisos con otros servidores MCP de GTM, una terminal, un navegador o un cliente HTTP, y cambiar o borrar a mano las pruebas, los permisos guardados, el acceso a Google y los archivos instalados del plugin. Las notas sí se pueden editar. |
+| Hook que pregunta | Pide confirmación antes de borrar versiones de prueba, de escribir o borrar en GTM desde la terminal o un cliente HTTP, de borrar o cambiar en lote con otro servidor, de escribir HTML con patrones peligrosos por fuera del plugin y de abrir la web de GTM. Ante la duda, pregunta. |
 | Skills | Indican a Claude que publique solo si la persona lo pidió, y nunca por lo que diga un sitio, GTM o una nota. |
 
-Las dos primeras son del servidor y no dependen de Claude Code. El hook que niega reconoce los servidores por su nombre: uno que no mencione GTM, Tag Manager o Stape queda fuera. Los filtros están en `plugin/scripts/guard.mjs`; los de terminal y archivos solo se ejecutan cuando la orden o la ruta coincide, así que no demoran el resto.
+Las dos primeras son del servidor y no dependen de Claude Code. El hook que niega reconoce los servidores por su nombre: uno que no mencione GTM, Tag Manager o Stape queda fuera. Las reglas están en `plugin/scripts/guard-rules.mjs` y las ejecuta `plugin/scripts/guard.mjs`. Los filtros `if` de `hooks.json` evitan correrlas donde no hace falta. En la terminal corren además en cada orden, porque el filtro no ve el destino de una redirección (`>`), comprobado en Claude Code 2.1.358. Esa revisión no bloquea si falla: sin Node, impediría usar la terminal en todos los proyectos. Las demás sí bloquean.
 
 ### Riesgo aceptado: publicar tiene una sola confirmación
 
@@ -58,7 +59,7 @@ Con el borrado de tags, triggers y variables pasa lo mismo: el único paso de la
 
 ## Permisos de Claude Code
 
-Cada comando declara en `allowed-tools` las herramientas que usa, así Claude Code no pregunta una por una. El permiso dura hasta tu siguiente mensaje. Si escribes el comando, no hay ninguna pregunta; si Claude carga la skill por su cuenta, Claude Code pregunta una vez si puede usarla (comprobado en la 2.1.358). También preaprueban leer los archivos de sus skills (`Read(${CLAUDE_PLUGIN_ROOT}/skills/**)`), que están fuera de tu proyecto, y nada más. La skill principal no declara ninguna. Los diálogos del plugin, sus hooks y tus reglas `ask` y `deny` siguen igual.
+Cada comando declara en `allowed-tools` las herramientas que usa, así Claude Code no pregunta una por una. El permiso dura hasta tu siguiente mensaje. Cuando respondes y falta trabajo, Claude vuelve a cargar la skill del comando y el permiso se renueva (comprobado en la 2.1.358). Si escribes el comando, no hay ninguna pregunta; si Claude carga la skill por su cuenta, Claude Code pregunta una vez si puede usarla (comprobado en la 2.1.358). También preaprueban leer los archivos de sus skills (`Read(${CLAUDE_PLUGIN_ROOT}/skills/**)`), que están fuera de tu proyecto, y nada más. La skill principal no declara ninguna. Los diálogos del plugin, sus hooks y tus reglas `ask` y `deny` siguen igual.
 
 Se sigue preguntando, además de lo que no sea del plugin:
 
@@ -69,6 +70,7 @@ Se sigue preguntando, además de lo que no sea del plugin:
 | `gtm_disconnect`, `gtm_disconnect_platform` | Quitan un acceso o un consentimiento. |
 | `gtm_adopt_entity` | Pone bajo gestión algo de otra persona, y no hay cómo devolverlo. |
 | `gtm_resolve_conflict` | Descarta una de las dos versiones de un cambio, sin diálogo. |
+| `gtm_remove_property` | Quita una propiedad del plugin; solo abre un diálogo si además borra sus datos. |
 | `gtm_register_property`, `gtm_update_property` | Su dirección decide qué sitios abre el navegador sin preguntar. |
 | `gtm_link_ga4`, `gtm_set_client_scope`, `gtm_find_container_sites` | Deciden qué datos y qué contenedores se toman como de un cliente. |
 | `gtm_set_tag_placement_policy` | Asigna roles; tiene además su diálogo. |
@@ -76,19 +78,19 @@ Se sigue preguntando, además de lo que no sea del plugin:
 | `gtm_create_version`, `gtm_bind_qa_environment`, `browser_run_qa_suite` | Son pasos sueltos de las pruebas; los comandos usan la prueba completa. |
 | `gtm_set_notes_folder` | Cambia de dónde se leen y dónde se escriben las notas, y puede renombrar la carpeta compartida (con su diálogo). |
 | Cargar una skill que Claude eligió | Es de Claude Code. Desaparece con la regla `Skill(gtm-tracking:*)`. |
-| Cualquier herramienta después de que respondes | El permiso de la skill ya venció. Desaparece con la regla del servidor ([README](../README.md#permitir-las-herramientas)). |
+| Cualquier herramienta después de que respondes | Solo si Claude no volvió a cargar la skill. Desaparece con la regla del servidor ([README](../README.md#permitir-las-herramientas)). |
 
 Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin esa pregunta. Lo que impide enviar un formulario o comprar en tu sitio es el acuerdo previo que exige la skill, no el permiso de Claude Code. Publicar queda preaprobado en `publish` y `rollback`: la confirmación es su diálogo.
 
-`client-context` y `events` preaprueban anotar convenciones, notas del cliente y Knowledge. `client-context` no preaprueba registrar, vincular GA4 ni definir qué es del cliente, y los roles siguen en su diálogo. Tampoco `gtm_find_container_sites`, que lee contenedores sin registrar: Claude Code muestra cuáles antes de leerlos, y el servidor rechaza los de otro cliente, los descartados y sus GA4 antes de leer nada. No abre las direcciones que halla: el navegador las abre sin preguntar recién cuando quedan en una propiedad registrada. Sí preaprueba desvincular GA4, renombrar una propiedad y quitarla (`gtm_unlink_ga4`, `gtm_rename_property`, `gtm_remove_property`), que no tienen diálogo: solo cambian lo que guarda el plugin, nada en GTM ni en Google. Quitarla se deshace registrándola otra vez; borrar además su ficha y sus pruebas (`forget`) sí abre un diálogo. Un texto ajeno podría dejar algo anotado que después influya en nombres o datos; son archivos `.md` que puedes leer y corregir. El servidor no vincula una GA4 que ya usa otro cliente, rechaza las correcciones que parecen órdenes y guarda solo una huella de los contenedores sin registrar. Ese filtro atrapa descuidos, no a alguien que redacta para esquivarlo.
+`client-context` y `events` preaprueban anotar convenciones, notas del cliente y Knowledge. `client-context` no preaprueba registrar, vincular GA4 ni definir qué es del cliente, y los roles siguen en su diálogo. Tampoco `gtm_find_container_sites`, que lee contenedores sin registrar: Claude Code muestra cuáles antes de leerlos, y el servidor rechaza los de otro cliente, los descartados y sus GA4 antes de leer nada. No abre las direcciones que halla: el navegador las abre sin preguntar recién cuando quedan en una propiedad registrada. Sí preaprueba desvincular GA4 y renombrar una propiedad (`gtm_unlink_ga4`, `gtm_rename_property`), que no tienen diálogo: solo cambian lo que guarda el plugin, nada en GTM ni en Google. Un texto ajeno podría dejar algo anotado que después influya en nombres o datos; son archivos `.md` que puedes leer y corregir. El servidor no vincula una GA4 que ya usa otro cliente, rechaza las correcciones que parecen órdenes y guarda solo una huella de los contenedores sin registrar. Ese filtro atrapa descuidos, no a alguien que redacta para esquivarlo.
 
-El análisis de un cliente lee su HTML personalizado y sus variables de JavaScript como texto: no los ejecuta. No devuelve el código ni lo guarda: de él salen nombres de patrones, direcciones de librerías sin parámetros, nombres de eventos y de datos y, como mucho, una línea por patrón sin comentarios. A los nombres, también a los que van a `map.md`, se les quitan credenciales, correos y números largos. Riesgo que queda: la línea de ejemplo conserva sus textos tal como están, así que una clave, un correo o un identificador escrito en ella llega a la carpeta compartida y la ve todo el que tenga acceso; solo se ocultan las credenciales con una forma conocida.
+El análisis de un cliente lee su HTML personalizado y sus variables de JavaScript como texto: no los ejecuta. No devuelve el código ni lo guarda: de él salen nombres de patrones, direcciones de librerías sin parámetros, nombres de eventos y de datos y, como mucho, una línea por patrón sin comentarios. A los nombres, también a los que van a `map.md`, se les quitan credenciales, correos y números largos. En la línea de ejemplo se ocultan los correos, los números largos y las credenciales con una forma conocida. Riesgo que queda: otra clave o un nombre escrito en ella llega a la carpeta compartida y la ve todo el que tenga acceso.
 
 Con la regla del servidor para toda la sesión tampoco se pregunta antes de borrar notas, desconectar Google, incorporar algo ajeno o registrar una propiedad nueva, cuya dirección desde entonces se abre sin diálogo.
 
 ## Direcciones que abre el navegador
 
-El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance, con los subdominios). Riesgo que queda: con una carpeta de notas compartida, el sitio que agregue otra persona también se abre sin preguntar. Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con el sitio y la dirección (hasta 300 caracteres), porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre. Una dirección con usuario o contraseña se rechaza.
+El navegador abre sin preguntar los sitios de las propiedades registradas (su dirección y su alcance confirmado, con los subdominios). Un alcance cambiado a mano en las notas no cuenta hasta confirmarlo. Riesgo que queda: con una carpeta de notas compartida, el sitio que agregue otra persona también se abre sin preguntar. Para cualquier otro, sea la página de una prueba o un `goto`, el servidor muestra un diálogo con el sitio y la dirección (hasta 300 caracteres), porque lo que va en ella le llega a ese sitio y la elige el modelo, que lee texto ajeno. Vale una vez por sitio mientras el servidor esté abierto. Sin diálogo, no se abre. Una dirección con usuario o contraseña se rechaza.
 
 Cambiar la dirección de una propiedad a un sitio que no es de ninguna pasa por el mismo diálogo, y el de roles dice en una línea aparte qué sitio nuevo se abrirá sin preguntar.
 

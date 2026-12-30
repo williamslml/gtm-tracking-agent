@@ -38,7 +38,7 @@ Los nombres de herramientas y parámetros se escriben como código y no se tradu
 | Dónde | Estados |
 | --- | --- |
 | Catálogo | Estado: Pendiente, Activo, Pausado, Eliminado. Salud: Correcto, Degradado, Fallido, Sin datos ([significado](ARCHITECTURE.md#10-catálogo)) |
-| Pendientes | Sin probar, Aprobado, Con un problema por revisar, El sitio bloqueó la prueba, En pausa, Rechazado |
+| Pendientes | Sin probar, Aprobado, Con un problema por revisar, El sitio bloqueó la prueba, Pausado, Rechazado |
 
 ## Mensajes
 
@@ -53,7 +53,7 @@ Los nombres de herramientas y parámetros se escriben como código y no se tradu
 
 Las skills guían la conversación. El detalle está en `tracking/SKILL.md` y los modelos en `references/wording.md`.
 
-- **Sin plan que aprobar.** El pedido autoriza lo que se puede deshacer. Se pregunta solo si cambia el sitio, no se puede deshacer, algo dejaría de medir, una prueba tendría efectos reales o falta un dato; todas las preguntas van juntas al inicio. Lo opcional se menciona en una línea.
+- **Sin plan que aprobar.** El pedido autoriza lo que se puede deshacer. Se pregunta solo si cambia el sitio, no se puede deshacer, algo dejaría de medir, una prueba tendría efectos reales o falta un dato; todas las preguntas van en un solo mensaje, después de hacer lo que no depende de las respuestas. Lo opcional se menciona en una línea.
 - **Conversación** igual en todos los comandos: la primera línea dice el resultado, sin IDs ni nombres de herramientas, y si algo se corta o se cancela se cuenta qué quedó. El criterio está en «Cómo seguir».
 - **Bloques** con título de una palabra, en este orden y solo los que tengan algo: Cambios, Pruebas, Hallazgos, Avisos, Riesgos, Pendiente, Siguiente.
 - **Cierre** con una sola recomendación en Siguiente o una sola pregunta, nunca las dos.
