@@ -2468,7 +2468,7 @@
       /** ¿El pedido es el que espera este trigger de red? `type` solo limita si se conoce. */
       _matchesXhrConfig: function (config, url, method, status, type) {
         var xhrConfig = config.xhrConfig || {};
-        if (url.indexOf(xhrConfig.endpoint || '') === -1) return false;
+        if (!urlContains(url, xhrConfig.endpoint || '')) return false;
         if (xhrConfig.method && xhrConfig.method !== 'ANY' && xhrConfig.method !== (method || '').toUpperCase())
           return false;
         if (xhrConfig.statusCodes && xhrConfig.statusCodes.length && !includes(xhrConfig.statusCodes, status))

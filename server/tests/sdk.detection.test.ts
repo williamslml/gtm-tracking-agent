@@ -502,6 +502,19 @@ describe('SDK - detección', () => {
     await site.close();
   });
 
+  it('un pedido se reconoce por una parte de su dirección completa, aunque el sitio use la corta', async () => {
+    const event = (id: string, endpoint: string) => ({
+      ...{ id, name: id, eventType: 'custom', trigger: 'http-request', xhrConfig: { endpoint } },
+    });
+    const site = await open({
+      api: { '/api/pedido': { body: '{}' } },
+      events: [event('completa', `${ORIGIN}/api/pedido`), event('corta', '/api/pedido'), event('otra', '/api/x')],
+    });
+    await site.page.evaluate(() => fetch('/api/pedido'));
+    expect((await site.names()).sort()).toEqual(['completa', 'corta']);
+    await site.close();
+  });
+
   it('lo que se registra en el <head> ve la página que llega después, y también un <body> que el sitio cambia entero', async () => {
     const site = await open({ pages: { '*': '<button id="go">Ir</button><p class="aviso">Uno</p>' } });
     await site.page.addInitScript(() => {
