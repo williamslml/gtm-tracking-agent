@@ -35,6 +35,16 @@ const MOMENTS: Record<string, string> = {
   triggergroup: 'Cuando ocurren varias condiciones',
 };
 
+/** Los eventos del SDK se activan por lo que dice su configuración; el trigger de GTM solo los registra. */
+const SDK_MOMENTS: Record<string, string> = {
+  clic: MOMENTS.click!,
+  'envío de formulario': MOMENTS.formsubmission!,
+  'vista de página': MOMENTS.pageview!,
+  'elemento visible': MOMENTS.elementvisibility!,
+  desplazamiento: MOMENTS.scrolldepth!,
+  temporizador: MOMENTS.timer!,
+};
+
 const SUBJECTS: Record<string, string> = {
   '{{Page Path}}': 'la ruta',
   '{{Page URL}}': 'la dirección',
@@ -55,7 +65,7 @@ interface Condition {
 }
 
 /** Cuándo se activa, sin nombres de GTM. */
-export function momentOf(trigger: { triggerName: string; triggerType: string | null; triggerConditionDetail: string | null }): string {
+export function momentOf(trigger: { triggerName: string; triggerType: string | null; triggerConditionDetail: string | null; detection?: string | null }): string {
   const type = canonicalTriggerType(trigger.triggerType);
   const detail = trigger.triggerConditionDetail ? (JSON.parse(trigger.triggerConditionDetail) as Condition[] | Record<string, Condition[]>) : [];
   let conditions = (Array.isArray(detail) ? detail : Object.values(detail).flat()).map(({ type: operator = '', parameter = [] }) => {
@@ -71,6 +81,8 @@ export function momentOf(trigger: { triggerName: string; triggerType: string | n
     } else moment = 'Cuando el sitio avisa un evento';
   }
   if (!moment) moment = trigger.triggerName === 'sin trigger asociado' ? 'Sin un momento definido' : trigger.triggerName;
+  const { detection } = trigger;
+  if (detection && detection !== 'sin dato') moment = SDK_MOMENTS[detection] ?? `Al detectar ${detection}`;
   const rest = conditions.map(
     (item) => `${SUBJECTS[item.subject] ?? `«${item.subject.replace(/[{}]/g, '')}»`} ${item.negate ? 'no ' : ''}${OPERATORS[item.operator] ?? item.operator} «${item.value}»`
   );

@@ -49,7 +49,7 @@ const row = (eventName: string, overrides: Partial<CatalogRow> = {}): CatalogRow
   platform: 'GA4',
   triggerName: 'x',
   triggerType: null,
-  triggerConditionDetail: null,
+  triggerConditionDetail: null, detection: null,
   parameters: [],
   status: 'active',
   statusText: 'Activo',

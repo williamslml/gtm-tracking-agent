@@ -8,7 +8,8 @@ import { getGtmClient, getProperty, listProperties, type GtmPropertyRecord } fro
 import { mapGtmParameters, type CatalogParameter } from '../gtm/parameter-mapper.js';
 import { getMostRecentApprovedPendingItemForEntity } from '../gtm/pending-items.js';
 import { readWorkspace } from '../approval/workspace-snapshot.js';
-import { extractSdkEventName, extractTagEventName, isSdkInstallTag } from '../gtm/tagging-style.js';
+import { describeSdkAction } from '../gtm/sdk-action.js';
+import { extractSdkEventName, extractTagEventName, isSdkInstallTag, readSdkEvent } from '../gtm/tagging-style.js';
 import { PLATFORM_CATALOG, type PlatformId } from '../gtm/platform-catalog/catalog.js';
 import { platformOfTemplate } from '../gtm/platform-suggestions.js';
 import { listVocabulary } from '../gtm/knowledge.js';
@@ -40,6 +41,8 @@ export interface CatalogRow {
   triggerType: string | null;
   /** Condiciones del trigger en JSON; null si no tiene. */
   triggerConditionDetail: string | null;
+  /** Cómo detecta la acción un evento del SDK; null si el tag no lo declara. */
+  detection: string | null;
   parameters: CatalogParameter[];
   /** Parámetros con un valor escrito en el tag, sin variables: es el único que pueden tener. */
   fixed?: Record<string, string>;
@@ -106,7 +109,7 @@ function fixedValues(tag: tagmanager_v2.Schema$Tag): Record<string, string> {
 type TagEvent = Pick<
   CatalogRow,
   | 'id' | 'propertyAlias' | 'tagId' | 'eventName' | 'tagName' | 'tagType' | 'platform' | 'triggerName' | 'triggerType'
-  | 'triggerConditionDetail' | 'parameters' | 'fixed' | 'containerVersionId' | 'paused' | 'managed' | 'expectedInGa4' | 'configFingerprint'
+  | 'triggerConditionDetail' | 'detection' | 'parameters' | 'fixed' | 'containerVersionId' | 'paused' | 'managed' | 'expectedInGa4' | 'configFingerprint'
 >;
 
 export function eventsInVersion(
@@ -137,6 +140,7 @@ export function eventsInVersion(
         triggerName: trigger?.name ? stripAgentPrefix(trigger.name) : 'sin trigger asociado',
         triggerType: trigger?.type ?? null,
         triggerConditionDetail: conditionsOf(trigger),
+        detection: sdkEvent !== null ? describeSdkAction(readSdkEvent(tag)!.config).detection : null,
         parameters: mapGtmParameters(tag.parameter),
         fixed: fixedValues(tag),
         containerVersionId: version.containerVersionId ?? '',
