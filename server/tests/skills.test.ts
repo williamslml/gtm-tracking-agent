@@ -356,12 +356,27 @@ describe('contenido', () => {
     }
   });
 
-  it('setup ofrece una vez la regla de la sesión, con lo que implica, sin agregarla', () => {
+  it('setup ofrece una vez la regla de permisos, con lo que implica, sin agregarla', () => {
     const setup = skills.find((skill) => skill.dir === 'setup')!.text;
-    expect(setup).toContain('mcp__plugin_gtm-tracking_gtm');
+    // La misma regla del README, y dice que vale en todos los proyectos y abre las direcciones registradas.
+    expect(setup.match(/mcp__plugin_gtm-tracking_gtm__\*/g)).toHaveLength(2);
+    expect(readDoc('README.md')).toContain('mcp__plugin_gtm-tracking_gtm__*');
+    expect(setup).toContain('en todos tus proyectos, hasta que la quites');
+    expect(setup).toContain('que el navegador abrirá sin avisar');
     expect(setup).toContain('Skill(gtm-tracking:*)');
     expect(setup).toMatch(/una sola vez\*\*, en una línea antes del paso siguiente y sin preguntar/);
     expect(setup).toMatch(/no agregues la regla por tu cuenta/);
+  });
+
+  it('sin las herramientas del plugin, setup lo reconoce y da un paso', () => {
+    const setup = skills.find((skill) => skill.dir === 'setup')!.text;
+    const section = setup.split('\n## Sin herramientas\n')[1]!.split('\n## ')[0]!;
+    expect(section).toContain('Node.js 22.1');
+    expect(section).toContain('`node --version`');
+    expect(section).toContain('nodejs.org');
+    expect(setup).toContain('sigue **Sin herramientas**');
+    const main = skills.find((skill) => skill.dir === MAIN)!.text;
+    expect(main).toMatch(/las herramientas del plugin no aparecen, usa `setup`/);
   });
 
   it('publicar se menciona solo donde se explica cuándo hacerlo', () => {
