@@ -302,7 +302,18 @@ function decideFiles(command, dataDir, depth = 0) {
 
 const OPENS_APP = /(^|[\s;&|(])(start|open|xdg-open|explorer|start-process|chrome|msedge|firefox)(\.exe)?\s/i;
 
+/** Partir una orden enorme, o con comillas sin cerrar, podría agotar el tiempo del hook, y entonces no decidiría. */
+const MAX_COMMAND = 20_000;
+const MENTIONS_PROTECTED = /tag_?manager|stape|gtm-tracking|\.claude|plugins/i;
+const TOO_LONG = ask(
+  'Esta orden es demasiado larga para revisarla y nombra Google Tag Manager o los archivos del plugin. Confirma que es lo que quieres, o pide que la divida.'
+);
+
 function decideTerminal(command, dataDir) {
+  if (command.length > MAX_COMMAND) {
+    const mentions = MENTIONS_PROTECTED.test(command) || (dataDir && normal(command).includes(normal(dataDir)));
+    return mentions ? TOO_LONG : null;
+  }
   const { text, bodies } = takeHeredocs(withoutMessages(command));
   const steps = stepsOf(text);
   const all = steps.flat();

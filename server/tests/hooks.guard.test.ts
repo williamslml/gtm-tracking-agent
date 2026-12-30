@@ -394,6 +394,31 @@ describe('terminal y archivos', () => {
     'claude plugin update gtm-tracking@gtm-tracking-agent',
   ])('no bloquea de más: %s', (command) => expect(terminal(command)).toEqual(['normal', 'normal']));
 
+  it.each([
+    ['comillas sin cerrar', '"' + '\\"'.repeat(500_000)],
+    ['espacios', ' '.repeat(1_000_000)],
+    ['heredocs sin cerrar', 'cat <<A\n'.repeat(125_000)],
+    ['sustituciones sin cerrar', '$(cat <<EOF\n'.repeat(83_000)],
+  ])('una orden de 1 MB con %s se decide a tiempo, y pregunta si nombra algo protegido', (_name, filler) => {
+    const start = Date.now();
+    const decision = (command: string) => decide('Bash', { command }, 'D:/datos/otra')?.permissionDecision ?? 'normal';
+    expect(decision(filler)).toBe('normal');
+    for (const mention of [API, STAPE, `${DATA}/state.json`, `${CODE}/hooks/hooks.json`, 'D:\\datos\\otra\\state.json'])
+      for (const command of [`${filler} > ${mention}`, `echo > ${mention}; ${filler}`])
+        expect(decision(command)).toBe('ask');
+    // El hook tiene 10 segundos por orden.
+    expect(Date.now() - start).toBeLessThan(10_000);
+  });
+
+  it('justo debajo del límite, la peor orden también se decide a tiempo', () => {
+    for (const filler of ['\\"', ' ', 'cat <<A\n', '$(cat <<EOF\n', 'A=plugins; ', 'sed ', "'"]) {
+      const command = `echo > ${DATA}/state.json; "${filler.repeat(Math.floor(19_900 / filler.length) - 10)}`;
+      const start = Date.now();
+      expect(decide('Bash', { command: command.slice(0, 20_000) })?.permissionDecision, filler).toBe('deny');
+      expect(Date.now() - start, filler).toBeLessThan(5_000);
+    }
+  });
+
   it('no deja cambiar a mano los archivos instalados del plugin', () => {
     const at = (path: string) => decide('Write', { file_path: path })?.permissionDecision ?? 'normal';
     expect(
