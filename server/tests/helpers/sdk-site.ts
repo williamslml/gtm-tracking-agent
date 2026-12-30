@@ -22,7 +22,11 @@ export interface SiteOptions {
 export interface Site {
   page: Page;
   context: BrowserContext;
-  /** Los eventos de la página actual, en una sola pieza por evento. */
+  /**
+   * Los eventos de la página actual, en una sola pieza por evento. Antes de leer espera a que terminen los
+   * pedidos en curso y a que pase `waitMs` en el reloj de la página: con el equipo cargado, los dos se
+   * atrasan juntos y no se lee antes de tiempo.
+   */
   events: (waitMs?: number) => Promise<any[]>;
   names: (waitMs?: number) => Promise<string[]>;
   go: (path: string) => Promise<void>;
@@ -57,6 +61,27 @@ export async function attach(
       });
     }
   );
+  let inFlight = 0;
+  page.on('request', () => inFlight++);
+  page.on('requestfinished', () => inFlight--);
+  page.on('requestfailed', () => inFlight--);
+  /** Una navegación en curso destruye la página en la que se preguntó: se vuelve a preguntar en la nueva. */
+  const inPage = async <T>(work: () => Promise<T>): Promise<T> => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await work();
+      } catch (error) {
+        if (attempt >= 5 || !/Execution context was destroyed|navigation/i.test(String(error))) throw error;
+        await page.waitForLoadState('domcontentloaded');
+      }
+    }
+  };
+  const settle = async (waitMs: number) => {
+    const until = Date.now() + 10_000;
+    do {
+      await inPage(() => page.evaluate((ms) => new Promise((resolve) => setTimeout(resolve, ms)), waitMs));
+    } while (inFlight > 0 && Date.now() < until);
+  };
   if (before) await page.addInitScript(before);
   await page.addInitScript({ path: SDK_PATH });
   await page.addInitScript((list) => {
@@ -67,15 +92,17 @@ export async function attach(
   }, events as any[]);
   await page.goto(ORIGIN + path);
   const read = async (waitMs = 350) => {
-    await page.waitForTimeout(waitMs);
-    return page.evaluate(() =>
-      ((window as any).dataLayer ?? [])
-        .filter((entry: any) => /\.track$/.test(entry.event))
-        .map((entry: any) => ({
-          name: entry.event_name,
-          ...(entry.event_data ?? {}),
-          ...(entry.ecommerce ? { ecommerce: entry.ecommerce } : {}),
-        }))
+    if (waitMs > 0) await settle(waitMs);
+    return inPage(() =>
+      page.evaluate(() =>
+        ((window as any).dataLayer ?? [])
+          .filter((entry: any) => /\.track$/.test(entry.event))
+          .map((entry: any) => ({
+            name: entry.event_name,
+            ...(entry.event_data ?? {}),
+            ...(entry.ecommerce ? { ecommerce: entry.ecommerce } : {}),
+          }))
+      )
     );
   };
   return {
