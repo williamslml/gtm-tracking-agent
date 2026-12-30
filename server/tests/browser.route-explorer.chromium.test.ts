@@ -22,6 +22,8 @@ const button = (attributes: string, text: string) =>
 const ACTS: Array<[string, string]> = [
   ['aria-controls="panel"', 'Agregar al carrito'],
   ['aria-expanded="false"', 'Comprar ahora'],
+  ['aria-expanded="false"', 'Añadir a la cesta'],
+  ['aria-haspopup="true"', 'Agregar a la bolsa'],
   ['aria-haspopup="dialog"', 'Eliminar cuenta'],
   ['aria-haspopup="menu"', 'Cerrar sesión'],
   ['role="tab"', 'Log out'],

@@ -88,7 +88,7 @@ function markTriggers(): Trigger[] {
   const CHANGES =
     /^(borrar|eliminar|quitar|vaciar|enviar|cerrar (la )?sesion|salir|desconectar(se|me)?|delete|remove|clear|empty|send|submit|(log|sign) ?(out|off))\b/;
   const BUYS =
-    /^(comprar(?! por\b)|pagar|finalizar|confirmar|(agregar|anadir|sumar) al? (carr|bols|cest)|(buy|pay|check ?out|place order|order now|confirm|add to (cart|bag|basket))\b)/;
+    /^(comprar(?! por\b)|pagar|finalizar|confirmar|(agregar|anadir|sumar) al? (?:(?:la|el) )?(carr|bols|cest)|(buy|pay|check ?out|place order|order now|confirm|add to (cart|bag|basket))\b)/;
   const plain = (text: string | null | undefined) =>
     (text ?? '')
       .normalize('NFD')
