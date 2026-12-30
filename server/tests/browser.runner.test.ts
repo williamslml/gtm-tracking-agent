@@ -435,6 +435,7 @@ describe('runQaSuite', () => {
               method: () => 'POST',
               resourceType: () => 'fetch',
               isNavigationRequest: () => false,
+              postData: () => null,
             }),
             fallback: pass,
           });

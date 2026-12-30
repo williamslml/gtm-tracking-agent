@@ -37,6 +37,20 @@ const SHOWS: Array<[string, string]> = [
   ['aria-expanded="false"', 'Payments'],
 ];
 const LINK_MENU = `<a href="javascript:void(0)" aria-expanded="false" onclick="document.getElementById('sub').hidden = false">Servicios</a><div id="sub" hidden><a href="/hogar">Hogar</a></div>`;
+/** Menús que tardan en recorrerse y que, al abrirse, intentan escribir. */
+const MANY_MENUS =
+  `<button aria-expanded="false" onclick="fetch('/abrio'); fetch('/escribe', { method: 'POST' })">Menú</button>`.repeat(
+    12
+  );
+/** Una página que arma su contenido con pedidos POST, como las que usan GraphQL. */
+const LOADS_BY_POST = `<main id="lista"></main><script>
+  let count = 0;
+  const next = () => fetch('/graphql', { method: 'POST', body: '{"pagina":' + count + '}' }).then(() => {
+    lista.insertAdjacentHTML('beforeend', '<button type="button">Producto ' + 'abc'[count] + '</button>');
+    if (++count < 3) next();
+  });
+  next();
+</script>`;
 /** Un correo escrito para que no lo lea un robot. */
 const EMAIL = 'Hola, ana&#x200B;@ejemplo.com';
 
@@ -44,6 +58,8 @@ beforeAll(async () => {
   site = await localServer((request, response) => {
     requests.push(`${request.method} ${decodeURIComponent(request.url!)}`);
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    if (request.url === '/muchos-menus') return void response.end(MANY_MENUS);
+    if (request.url === '/carga-por-post') return void response.end(LOADS_BY_POST);
     response.end(
       `${LINK_MENU}<div id="panel">Panel</div><button type="button">${EMAIL}</button>${[...ACTS, ...SHOWS].map(([attributes, text]) => button(attributes, text)).join('')}
         <script>addEventListener('pagehide', () => fetch('/al-cerrar', { method: 'POST', keepalive: true, body: 'x' }))</script>`
@@ -74,4 +90,23 @@ it('abre los menús, no pulsa lo que actúa y no deja salir lo pendiente al cerr
   expect(visit.elements).toContainEqual(expect.objectContaining({ label: 'Hogar', revealedBy: 'Servicios' }));
   expect(requests).not.toContain('POST /al-cerrar');
   expect(visit.elements.map((element) => element.label)).toContain('Hola, [correo]');
+});
+
+it('abrir menús en un contexto no frena lo que otro pide para cargar', async () => {
+  const browser = await shared.launcher();
+  const [pressing, loading] = await Promise.all([
+    createExplorer(browser, 'mobile', 'accept'),
+    createExplorer(browser, 'desktop', 'accept'),
+  ]);
+  const url = (path: string) => `http://public.test:${site.port}${path}`;
+  const menus = pressing.visit(url('/muchos-menus'), () => true);
+  await vi.waitFor(() => expect(requests).toContain('GET /abrio'), { timeout: 60_000, interval: 50 });
+  const visit = await loading.visit(url('/carga-por-post'), () => true);
+  await menus;
+  await Promise.all([pressing.close(), loading.close()]);
+  await browser.close();
+  if ('skipped' in visit) throw new Error(visit.skipped);
+  expect(visit.endpoints).toEqual([expect.objectContaining({ path: '/graphql', status: 200, count: 3 })]);
+  expect(visit.elements.map((element) => element.label)).toEqual(['Producto a', 'Producto b', 'Producto c']);
+  expect(requests).not.toContain('POST /escribe');
 });

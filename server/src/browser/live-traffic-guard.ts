@@ -27,7 +27,7 @@
  * servidor registre al servir la página (visitas en sus logs). Las
  * WebSockets no pasan por esta intercepción.
  */
-import type { BrowserContext, Request, Route } from 'playwright';
+import type { Browser, BrowserContext, Request, Route } from 'playwright';
 import { knownThirdPartyVendor } from '../tracking/catalog.js';
 import { TRACKING_PROVIDERS } from '../tracking/providers/index.js';
 import { hostnameOf, pathnameOf } from '../tracking/providers/shared.js';
@@ -129,17 +129,35 @@ function closeSideChannels(): void {
   };
 }
 
+/** Una escritura que la intercepción de su contexto dejó salir. */
+interface PassedWrite {
+  key: string;
+  at: number;
+}
+
+const PASSED_WRITE_MS = 2_000;
+const writeKey = (method: string, url: string, body?: string | null) => `${method} ${url} ${body ?? ''}`;
+/** Las escrituras que cada guarda del navegador debe dejar pasar, porque otro contexto ya las dejó salir. */
+const guardsOf = new WeakMap<Browser, Set<PassedWrite[]>>();
+
 /**
  * Última revisión antes de salir. La intercepción de Playwright no ve los saltos de una redirección ni lo que una
  * página envía al irse (`pagehide`, `visibilitychange`), que es cuando varias plataformas mandan lo pendiente. La
  * sesión es la del navegador porque la de una página no ve el primer pedido de una ventana nueva, el de un iframe
  * de otro sitio ni lo que sale con la página ya cerrada. Lo que la intercepción corta o contesta no llega aquí.
+ *
+ * Por eso ve también los pedidos de los demás contextos: el inventario mira varios a la vez, y el que frena sus
+ * escrituras no puede frenar las que necesita otro para cargar. `passedElsewhere` trae las que ese otro ya aprobó.
  */
 async function guardLastExit(
   context: BrowserContext,
+  passedElsewhere: PassedWrite[],
   mustStop: (request: { url: string; method: string; body?: string; resourceType: string }) => boolean
 ): Promise<void> {
-  const session = await context.browser()!.newBrowserCDPSession();
+  const browser = context.browser()!;
+  const session = await browser.newBrowserCDPSession();
+  const guards = guardsOf.get(browser) ?? new Set();
+  guardsOf.set(browser, guards.add(passedElsewhere));
   session.on('Fetch.requestPaused', ({ requestId, resourceType, request }) => {
     const { url, method, postData: body } = request;
     const answer = mustStop({ url, method, body, resourceType: resourceType.toLowerCase() })
@@ -149,7 +167,10 @@ async function guardLastExit(
     void answer.catch(() => {});
   });
   await session.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
-  context.on('close', () => void session.detach().catch(() => {}));
+  context.on('close', () => {
+    guards.delete(passedElsewhere);
+    void session.detach().catch(() => {});
+  });
 }
 
 /**
@@ -188,12 +209,27 @@ export async function installLiveTrafficGuard(
   const noteSiteWrite = (url: string): void => {
     if (log.isActing && !knownThirdPartyVendor(hostnameOf(url) ?? '')) log.sentToSite = true;
   };
-  await guardLastExit(context, (request) => {
+  const passedElsewhere: PassedWrite[] = [];
+  const wasPassedElsewhere = (key: string): boolean => {
+    const index = passedElsewhere.findIndex((write) => write.key === key && Date.now() - write.at < PASSED_WRITE_MS);
+    return index >= 0 && passedElsewhere.splice(index, 1).length > 0;
+  };
+  /** Avisa a las guardas de los demás contextos, que verán este pedido sin saber de quién es. */
+  const announce = (key: string): void => {
+    const at = Date.now();
+    for (const passed of guardsOf.get(context.browser()!) ?? []) {
+      if (passed === passedElsewhere) continue;
+      while (passed[0] && at - passed[0].at >= PASSED_WRITE_MS) passed.shift();
+      passed.push({ key, at });
+    }
+  };
+  await guardLastExit(context, passedElsewhere, (request) => {
     if (isPlatformHitRequest(request.url, request.resourceType)) {
       recordHit(request);
       return true;
     }
     if (!isSideEffectRequest(request.method)) return false;
+    if (wasPassedElsewhere(writeKey(request.method, request.url, request.body))) return false;
     if (blockSiteWrites) log.blockedSiteRequests.push({ method: request.method, url: withoutQuery(request.url) });
     else if (!isHoldingWrites()) noteSiteWrite(request.url);
     return blockSiteWrites || isHoldingWrites();
@@ -230,7 +266,10 @@ export async function installLiveTrafficGuard(
       return;
     }
 
-    if (isSideEffectRequest(method)) noteSiteWrite(url);
+    if (isSideEffectRequest(method)) {
+      noteSiteWrite(url);
+      announce(writeKey(method, url, request.postData()));
+    }
     await route.fallback();
   });
 
