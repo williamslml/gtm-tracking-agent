@@ -56,7 +56,7 @@ export async function checkTrackingSdk(
       progress?.(1, 2, 'Comprobando el SDK en el sitio');
       return checkSdkInBrowser({ baseUrl, expected, environment }, { signal });
     });
-    await setSdkCheck(propertyAlias, {
+    setSdkCheck(propertyAlias, {
       passed: result.passed,
       sdkVersion: expected.version,
       tagFingerprint: testedFingerprint(version, tagId)!,

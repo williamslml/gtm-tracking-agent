@@ -1,4 +1,6 @@
 /** Diagnóstico: cada problema dice qué hacer y ninguno impide ver los demás. */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('../src/browser/sessions.js', async (original) => ({
@@ -9,6 +11,8 @@ vi.mock('../src/browser/sessions.js', async (original) => ({
 import { defaultLauncher } from '../src/browser/sessions.js';
 import { diagnose } from '../src/diagnosis/service.js';
 import { AppError } from '../src/lib/errors.js';
+import { dataPath } from '../src/lib/data-dir.js';
+import { notesRoot } from '../src/store/notes.js';
 import { connections } from '../src/stape/connection.js';
 
 const launch = vi.mocked(defaultLauncher);
@@ -42,4 +46,28 @@ it('un punto que falla no oculta los demás ni muestra detalles internos', async
   expect(checks['Tag Manager']).toMatchObject({ ok: false, detail: 'No se pudo comprobar.' });
   expect(checks.Node!.ok).toBe(true);
   vi.restoreAllMocks();
+});
+
+it('una carpeta de datos que no sirve dice la causa y la salida', async () => {
+  const file = dataPath('ocupado');
+  mkdirSync(dataPath(), { recursive: true });
+  writeFileSync(file, '');
+  vi.stubEnv('GTM_AGENT_DATA_DIR', file);
+  try {
+    const { ok, detail } = (await byName())['Carpeta de datos']!;
+    expect(ok).toBe(false);
+    expect(detail).toContain(file);
+    expect(detail).toMatch(/hay un archivo con ese nombre.*reinicia Claude Code/);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('avisa las carpetas que no se leen como clientes', async () => {
+  expect((await byName())['Carpetas de clientes']!.ok).toBe(true);
+  mkdirSync(join(notesRoot(), 'x'.repeat(90)), { recursive: true });
+  expect((await byName())['Carpetas de clientes']).toMatchObject({
+    ok: false,
+    detail: expect.stringContaining('x'.repeat(90)),
+  });
 });

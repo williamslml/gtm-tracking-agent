@@ -6,8 +6,7 @@ import type { tagmanager_v2 } from 'googleapis';
 import { readLiveVersion } from '../catalog/published.js';
 import { ga4LinkOf, runFullReport } from '../ga4/report.js';
 import type { GtmPropertyRecord } from '../gtm/gtm-client.js';
-import { readTextIfExists } from '../store/atomic-file.js';
-import { clientNotePath } from '../store/notes.js';
+import { clientNotePath, readNote } from '../store/notes.js';
 
 export interface SourceRoutes {
   /** Rutas o direcciones completas, sin filtrar: el inventario aplica el alcance. */
@@ -65,7 +64,7 @@ async function ga4Pages(property: GtmPropertyRecord): Promise<string[]> {
 
 function noteRoutes(property: GtmPropertyRecord): string[] {
   return (['catalog', 'map'] as const).flatMap((note) => {
-    const text = readTextIfExists(clientNotePath(property.client, note)) ?? '';
+    const text = readNote(clientNotePath(property.client, note)) ?? '';
     return [...text.matchAll(/https?:\/\/[^\s|)<>"'`]+|(?<=[\s«"'`])\/[a-z0-9][\w\-/.]*(?=[\s»"'`|,])/gi)].map(
       (match) => match[0]
     );

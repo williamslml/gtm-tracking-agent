@@ -9,7 +9,13 @@ import { dataDir } from '../lib/data-dir.js';
 import { AppError } from '../lib/errors.js';
 import { sameAccount } from '../stape/account.js';
 import { connections } from '../stape/connection.js';
-import { findConflictCopies, NOTES_FOLDER_NAME, notesRoot, PREVIOUS_NOTES_FOLDER_NAME } from '../store/notes.js';
+import {
+  findConflictCopies,
+  ignoredClientFolders,
+  NOTES_FOLDER_NAME,
+  notesRoot,
+  PREVIOUS_NOTES_FOLDER_NAME,
+} from '../store/notes.js';
 import { readState } from '../store/state.js';
 
 const MIN_NODE = 22;
@@ -38,6 +44,30 @@ const fail = (message: string): never => {
   throw new AppError('CONFIG_ERROR', message);
 };
 
+const FOLDER_PROBLEMS: Record<string, string> = {
+  EACCES: 'este usuario no tiene permiso para escribir en ella. Dale permiso de escritura',
+  EPERM: 'este usuario no tiene permiso para escribir en ella. Dale permiso de escritura',
+  EROFS: 'está en un disco de solo lectura. Elige otra carpeta',
+  EEXIST: 'hay un archivo con ese nombre. Cámbiale el nombre a ese archivo',
+  ENOTDIR: 'una parte de esa ruta es un archivo. Elige otra carpeta',
+  ENOENT: 'esa ubicación no existe. Elige otra carpeta',
+  ENOSPC: 'el disco está lleno. Libera espacio',
+};
+
+function checkDataFolder(): string {
+  const folder = dataDir();
+  try {
+    mkdirSync(folder, { recursive: true });
+    accessSync(folder, constants.W_OK);
+  } catch (error) {
+    const problem =
+      FOLDER_PROBLEMS[(error as NodeJS.ErrnoException).code ?? ''] ??
+      'el sistema no dejó abrirla. Comprueba que exista y que puedas escribir en ella';
+    fail(`No se puede usar la carpeta de datos ${folder}: ${problem} y reinicia Claude Code.`);
+  }
+  return folder;
+}
+
 export async function diagnose(): Promise<{ pluginVersion: string; ok: boolean; checks: Check[] }> {
   const checks = await Promise.all([
     check('Node', () =>
@@ -54,12 +84,7 @@ export async function diagnose(): Promise<{ pluginVersion: string; ok: boolean; 
         await closeBrowser(browser);
       }
     }),
-    check('Carpeta de datos', () => {
-      const folder = dataDir();
-      mkdirSync(folder, { recursive: true });
-      accessSync(folder, constants.W_OK);
-      return folder;
-    }),
+    check('Carpeta de datos', checkDataFolder),
     check('Pendientes y resultados', () => `${readState().pendingItems.length} guardados`),
     check('Notas', async () => {
       const root = notesRoot();
@@ -77,6 +102,14 @@ export async function diagnose(): Promise<{ pluginVersion: string; ok: boolean; 
         ? 'No hay'
         : fail(
             `Google Drive dejó copias en conflicto: ${copies.join(', ')}. Pasa a cada nota lo que valga de su copia y borra la copia.`
+          );
+    }),
+    check('Carpetas de clientes', () => {
+      const ignored = ignoredClientFolders();
+      return ignored.length === 0
+        ? 'Todas se leen'
+        : fail(
+            `No se leen estas carpetas porque su nombre no puede ser el de un cliente: ${ignored.join(', ')}. Cámbiales el nombre o sácalas de ahí.`
           );
     }),
     ...(['gtm', 'ga4'] as const).map((service) =>
