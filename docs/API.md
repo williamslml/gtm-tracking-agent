@@ -38,6 +38,8 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | `gtm_detect_container_roles(client, urls)` | L | Abre de 1 a 6 páginas y sugiere el rol de cada contenedor. |
 | `gtm_confirm_container_roles(containers)` | P D | La persona confirma en un diálogo los roles (`builder`, `tracking`, o ninguno) de uno o varios contenedores y, en los que tienen rol, la primera escritura. |
 
+Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `containers.md` sea el del ID interno. Si no coincide, da `VALIDATION_ERROR` y no abre el diálogo ni escribe.
+
 `properties` tiene elementos `{ alias, accountId, containerId, baseUrl, description? }`. Se revisan todos antes de guardar: si uno no es válido, no se registra ninguno.
 
 `containers` tiene de 1 a 10 elementos `{ propertyAlias, roles, scope?, receivesFrom?, taggingStyles? }`, sin propiedades repetidas. Si uno no es válido, no se guarda ninguno.
