@@ -233,7 +233,7 @@ Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo
 
 `rows` tiene de 1 a 200 elementos `{ row, event, status, detail?, tested?, note? }`. `status` es `created`, `existing`, `extended`, `failed` o `missing`, y el informe los muestra como creada, ya existía, extendida, no se pudo y falta un dato. `source` es el nombre del archivo. El informe guarda el texto de las filas tal como llega, con direcciones y correos completos; solo se ocultan las credenciales con una forma conocida. Uno nuevo no reemplaza a otro.
 
-`filters`: `propertyAlias`, `status` (`active` o `removed`), `sinceDate`, `untilDate`, `search` y `missingDescription`.
+`filters`: `propertyAlias`, `status` (`active`, `paused`, `deleted` o `pending`; `removed` se entiende como `deleted`), `sinceDate`, `untilDate`, `search` y `missingDescription`. Cada fila trae `status`, `statusText`, `stateSince`, `paused`, `isLive`, `health`, `healthText` y `correcting`. `gtm_monitor_events` devuelve `health` y `ga4Health` y, aparte, lo pausado en `paused`.
 
 ## Convenciones y contexto del cliente
 
@@ -333,3 +333,5 @@ gtm_save_site_audit(propertyAlias, summary, coverage, rows, nextStep)           
 ```
 
 Estados (`catalog/states.ts`): `gtm_query_catalog` y `gtm_export_catalog` filtran por `status` `active`, `paused`, `deleted` o `pending`; la salud es `ok`, `degraded`, `failed` o `no_data`. La evidencia de una prueba es `qa/evidence-types.ts`.
+
+Reparto entre áreas: `browser/response-simulator.ts` exporta `applyResponseSimulation(page, rules)` (tipo `browser/simulation-types.ts`) y el QA lo llama. El catálogo y los requerimientos exportan `onQaApproved(itemIds)` y `onPublished(propertyAlias)`; el coordinador los conecta. `PendingItem` suma `requirementId`, `parameterValues` y `evidence`.

@@ -37,7 +37,7 @@ Los nombres de herramientas y parámetros se escriben como código y no se tradu
 
 | Dónde | Estados |
 |---|---|
-| Catálogo | Activo, Degradado, Fallido, Pendiente, Inactivo, Ya no está publicado ([significado](ARCHITECTURE.md#10-catálogo)) |
+| Catálogo | Estado: Pendiente, Activo, Pausado, Eliminado. Salud: Correcto, Degradado, Fallido, Sin datos ([significado](ARCHITECTURE.md#10-catálogo)) |
 | Pendientes | Sin probar, Aprobado, Con un problema por revisar, El sitio bloqueó la prueba, En pausa, Rechazado |
 
 ## Mensajes

@@ -3,6 +3,7 @@
  * guardan. No va a Drive: ahí alguien podría cambiar «falló» por «aprobado» sin
  * querer. Si se pierde, se repiten las pruebas y se vuelven a dar los permisos.
  */
+import type { TestEvidence } from '../qa/evidence-types.js';
 import { dataPath } from '../lib/data-dir.js';
 import { AppError } from '../lib/errors.js';
 import type { EntityRef, QASpec, DiscoveryScreenshot, EntityType } from '../gtm/types.js';
@@ -33,6 +34,16 @@ export interface PendingItem {
   manualApprovedBy: string | null;
   manualApprovedAt: string | null;
   discoveryScreenshot: DiscoveryScreenshot | null;
+  /** Requerimiento al que pertenece el cambio. */
+  requirementId?: string;
+  parameterValues?: Record<string, ParameterValues>;
+  /** Lo que dejó la última prueba. */
+  evidence?: TestEvidence[];
+}
+
+export interface ParameterValues {
+  values: string[];
+  coverage: 'all' | 'examples' | 'unconfirmed';
 }
 
 export interface ManagedEntity {

@@ -1,3 +1,4 @@
+import type { SimulationRule } from '../browser/simulation-types.js';
 /**
  * Tipos compartidos de las herramientas gtm_* (docs/API.md). Reflejan la forma real de la Tag Manager API
  * v2 (objetos `parameter: {type, key, value}[]`), simplificada a lo que se usa.
@@ -128,6 +129,9 @@ export interface VariableConfig {
  * `eventConfig` (opcional): el mismo `EventConfig` que recibe `window.tracker.registerEvent` en ese tag.
  */
 export interface QASpec {
+  /** Respuestas del servidor que la prueba simula; nada llega a él. */
+  simulate?: SimulationRule[];
+  viewport?: 'desktop' | 'mobile';
   baseUrl: string;
   /**
    * Estilo del evento (ver gtm/tagging-style.ts). `native`: no hay push del SDK,

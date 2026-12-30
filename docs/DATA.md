@@ -108,7 +108,7 @@ Una sección por propiedad con la tabla `Evento | Parámetro | Descripción`. De
 
 ### catalog.md
 
-Todos los eventos publicados del cliente, una sección por propiedad: `Evento | Qué mide | Plataforma | Tag | Se activa con | Datos | Estado | Versión`. Incluye los que dejaron de publicarse en las últimas versiones vistas. Se actualiza con `gtm_save_catalog`, al pedirlo o después de publicar, y las tablas se reescriben. Lo que mide cada evento sale de `glossary.md` y el significado de cada dato, de `parameters.md`.
+Todos los eventos publicados del cliente, una sección por propiedad: `Evento | Qué mide | Plataforma | Tag | Se activa con | Datos | Estado | Versión`. Incluye lo pausado, lo pendiente y lo que dejó de publicarse. Se actualiza con `gtm_save_catalog`, al pedirlo o después de publicar, y las tablas se reescriben. Lo que mide cada evento sale de `glossary.md` y el significado de cada dato, de `parameters.md`.
 
 ### monitoring.md
 

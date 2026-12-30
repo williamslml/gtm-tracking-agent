@@ -24,7 +24,7 @@ const STATUS: Record<PendingItem['qaStatus'], string> = {
   pending: 'Sin probar',
   approved: 'Aprobado',
   in_review: 'Con un problema por revisar',
-  paused: 'En pausa',
+  paused: 'Pausado',
   manual_required: 'El sitio bloqueó la prueba',
 };
 

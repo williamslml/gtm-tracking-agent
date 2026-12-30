@@ -150,18 +150,27 @@ Se publica **la versión indicada**, no el workspace ni una `agent-qa-…`. La p
 
 Se arma en el momento con la versión publicada, las validaciones locales y, si está vinculado, GA4.
 
+Cada evento tiene un estado y, si está publicado sin pausar, una salud. Separarlos evita que «Pendiente» signifique a la vez que falta publicar y que falta corregir.
+
 | Estado | Significado |
 |---|---|
-| Activo | La última validación pasó o los datos llegan con normalidad. |
+| Pendiente | Aprobado por QA, en borrador y sin publicar. Si cambia uno publicado, la fila muestra lo publicado. |
+| Activo | Publicado, sin pausar y sin cambios aprobados por publicar. |
+| Pausado | Publicado con el tag en pausa. |
+| Eliminado | Estuvo publicado y ya no está, también tras volver a una versión anterior. |
+
+Con varios tags, el evento está activo si alguno lo está. La fecha de cambio es desde cuándo tiene su estado, o vacía si el plugin no lo vio.
+
+| Salud | Significado |
+|---|---|
+| Correcto | La última validación pasó o los datos llegan con normalidad. |
 | Degradado | Llega a GA4 menos de lo habitual. |
 | Fallido | La última validación no pasó o dejó de llegar a GA4. |
-| Pendiente | Tiene una corrección abierta. |
-| Inactivo | Sin validación ni datos. |
-| Ya no está publicado | Estuvo en una versión anterior y hoy no: se revirtió, se pausó o se borró. |
+| Sin datos | Sin validación ni datos. |
 
-El catálogo usa la última validación en el sitio. Lo que llega a GA4 se suma al monitorear: si la validación pasó después de una baja, el evento queda Activo y se avisa que puede ser una falsa alarma. Una validación solo cuenta para la configuración que probó.
+El catálogo usa la última validación en el sitio. Lo que llega a GA4 se suma al monitorear: si la validación pasó después de una baja, el evento queda Correcto y se avisa que puede ser una falsa alarma. Una validación solo cuenta para la configuración que probó.
 
-Una corrección se cierra cuando lo publicado de *ese* evento cambió y volvió a validarse. Vence a los 14 días.
+Una corrección abierta se indica aparte (`correcting`), sin cambiar el estado. Se cierra cuando lo publicado de *ese* evento cambió y volvió a validarse. Vence a los 14 días.
 
 ## 11. Auditoría
 
@@ -173,7 +182,7 @@ Reglas puras sobre lo publicado (`audit/rules.ts`), más comprobaciones opcional
 
 Revisa solo los eventos que la persona eligió en `monitoring.md`. Un catálogo completo mezcla eventos sin importancia con los que sostienen el negocio, y una caída real se pierde entre avisos. Para un evento suelto está la tendencia.
 
-Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4 terminó de procesar. Usa la mediana y su desviación, que resisten mejor los picos que un promedio. Ayer y hoy no cuentan como caída, porque GA4 puede tardar 48 horas; una baja reciente se muestra como señal temprana.
+Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4 terminó de procesar. Usa la mediana y su desviación, que resisten mejor los picos que un promedio. Ayer y hoy no cuentan como caída, porque GA4 puede tardar 48 horas; una baja reciente se muestra como señal temprana. Lo pausado se informa aparte y lo que nunca se publicó no se revisa.
 
 ## 13. Lo que se aprende de cada cliente
 

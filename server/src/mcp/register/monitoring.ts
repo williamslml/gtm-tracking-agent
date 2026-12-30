@@ -37,8 +37,8 @@ async function monitorAll(days: MonitorPeriod | undefined, { operation }: ToolCo
       }
       const { rows } = await readPropertyCatalog(property);
       const { events, ...report } = await monitorProperty(link, rows, { days, only });
-      const attention = events.filter((event) => event.health === 'caido' || event.health === 'degradado' || event.count === 0 || event.earlySignal !== null || event.anomalousRise);
-      reviewed.push({ ...report, notInGa4: report.notInGa4.length, totalEvents: events.length, needAttention: attention.length + report.notPublished.length, attention: attention.slice(0, 10) });
+      const attention = events.filter((event) => event.health === 'failed' || event.health === 'degraded' || event.count === 0 || event.earlySignal !== null || event.anomalousRise);
+      reviewed.push({ ...report, notInGa4: report.notInGa4.length, totalEvents: events.length, needAttention: attention.length + report.notPublished.length + report.paused.length, attention: attention.slice(0, 10) });
     } catch (error) {
       operation.signal?.throwIfAborted();
       notReviewed.push({ propertyAlias: property.alias, reason: error instanceof AppError ? error.message : 'Ocurrió un error inesperado.' });
@@ -133,7 +133,7 @@ export function registerMonitoringTools(tool: Registrar): void {
   tool('gtm_monitor_events', {
     title: 'Revisar los datos',
     description:
-      'Compara en GA4 los eventos elegidos en monitoring.md con el período anterior y dice cuáles van bien, bajaron, cayeron o nunca llegaron, ordenados por urgencia. No revisa el resto del catálogo. notPublished son los elegidos que ya no están publicados. Incluye usuarios, sesiones, ingresos y eventos clave. Sin propertyAlias resume todas las propiedades. dataUntil es el último día que GA4 terminó de procesar: un día sin terminar no es una caída.',
+      'Compara en GA4 los eventos elegidos en monitoring.md con el período anterior y dice cuáles van bien, bajaron, cayeron o nunca llegaron, ordenados por urgencia. No revisa el resto del catálogo. notPublished son los elegidos que ya no están publicados y paused, los que están en pausa. health es la salud (ok, degraded, failed o no_data). Incluye usuarios, sesiones, ingresos y eventos clave. Sin propertyAlias resume todas las propiedades. dataUntil es el último día que GA4 terminó de procesar: un día sin terminar no es una caída.',
     input: { propertyAlias: aliasParam.optional(), days: daysParam.optional() },
     access: 'read',
     run: async ({ propertyAlias, days }, context) => {
