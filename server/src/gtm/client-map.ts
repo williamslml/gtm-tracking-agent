@@ -8,7 +8,7 @@ import { groupedTriggerIds, references } from '../catalog/config-fingerprint.js'
 import { platformLabel } from '../catalog/query.js';
 import { cleanName, type ScriptProfile } from './code-style.js';
 import { rowName } from './parameter-mapper.js';
-import { describeSdkAction, plain } from './sdk-action.js';
+import { describeSdkAction, exact, plain } from './sdk-action.js';
 import { safeName, tally } from './style.js';
 import { canonicalTriggerType, extractSdkEventName, extractTagEventName, isSdkInstallTag, readSdkEvent, UNREADABLE, type SdkConfig } from './tagging-style.js';
 
@@ -126,7 +126,7 @@ function describeConditions(trigger: Trigger): string {
       if (variable === '{{_event}}') return [];
       const type = canonicalTriggerType(condition.type);
       const negated = valueOf(condition, 'negate') === 'true' ? 'no ' : '';
-      return [`${plain(variable.replace(/[{}]/g, ''))} ${negated}${OPERATORS[type] ?? safeName(condition.type ?? '', 20)} ${plain(valueOf(condition, 'arg1'))}`];
+      return [`${plain(variable.replace(/[{}]/g, ''))} ${negated}${OPERATORS[type] ?? safeName(condition.type ?? '', 20)} ${exact(valueOf(condition, 'arg1'))}`];
     })
     .join(' y ');
 }
@@ -142,7 +142,7 @@ function describeTrigger(id: string, byId: ReadonlyMap<string, Trigger>, seen: R
   const members = seen.has(id) ? [] : groupedTriggerIds(trigger);
   if (members.length > 0) return `${labelOf(trigger)} «${cleanName(trigger.name ?? '')}» (${members.map((member) => describeTrigger(member, byId, new Set([...seen, id]))).join(' + ')})`;
   const selector = valueOf(trigger, 'elementSelector') || valueOf(trigger, 'elementId');
-  const conditions = [selector ? `elemento ${plain(selector)}` : '', describeConditions(trigger)].filter(Boolean).join(' y ');
+  const conditions = [selector ? `elemento ${exact(selector)}` : '', describeConditions(trigger)].filter(Boolean).join(' y ');
   return `${labelOf(trigger)} «${cleanName(trigger.name ?? '')}»${conditions ? `: ${conditions}` : ''}`;
 }
 

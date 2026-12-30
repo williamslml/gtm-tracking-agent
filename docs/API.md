@@ -154,7 +154,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `gtm_run_qa(propertyAlias, workspaceId?, itemIds?)` | G | QA completo. Sin `itemIds`, todos los pendientes sin aprobar. |
 | `gtm_approve_blocked_qa(propertyAlias, itemIds)` | P D | La persona aprueba con una nota, en un solo diálogo, lo que el sitio no dejó probar. |
 | `gtm_reject_pending_items(propertyAlias, note, workspaceId?, itemIds?)` | P | Rechaza pendientes con un motivo. |
-| `gtm_quick_preview_check(propertyAlias, workspaceId)` | L | Comprueba que el workspace compile. |
+| `gtm_quick_preview_check(propertyAlias, workspaceId)` | L | Comprueba que el workspace compile. GTM no compila lo que no usa ningún tag con trigger: `notChecked` nombra los tags HTML (`tags`) y las variables de JavaScript (`variables`) que quedaron sin comprobar, o es `null` si no se pudo leer. |
 | `gtm_bind_qa_environment(propertyAlias, containerVersionId)` | L | Prepara el environment `latest` en solo lectura. |
 | `browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent)` | L | Prueba un evento del SDK en el sitio sin tocar GTM. |
 | `browser_find_element(baseUrl, description, mode?)` | L | Busca un botón, enlace, campo, lista, casilla o formulario, o un componente repetido con `mode: 'pattern'`. |
@@ -259,7 +259,7 @@ La conexión no dice de qué GA4 es un ID de medición. Por eso un contenedor si
 - En cada propiedad, `installedOn`: en qué webs está instalado su contenedor (`hosts`), de dónde salió (`source`) y si hay que preguntarlo (`ask`). En este orden: `person`, lo que dijo la persona; `container`, los hosts que nombran sus propios triggers y tablas de búsqueda; `ga4`, los `hostName` de la GA4 de su ID de medición que no son de otra propiedad; `registered`, la dirección con que se registró, si no es de pruebas; `missing`, ninguna. `ask` es `true` sin dirección, o si lo deducido trae un host distinto del registrado.
 - `events`: los eventos de las propiedades que no son de pruebas, juntos y paginados con `offset` y `limit`. El mismo `offset` pagina `unregistered`, y `nextOffset` sigue mientras quede algo de cualquiera de los tres. Con `offset` se usa lo leído en los últimos 10 minutos, sin volver a consultar.
 - `common`: lo que coincide en todas las propiedades con eventos, con al menos dos; si no, `null`. `conflicts`: el mismo evento con parámetros distintos o el mismo concepto con nombres distintos.
-- `ga4` (cada una con su nombre), `notFromContainer` (llega a GA4 y no sale de ningún contenedor del cliente), `unassignedHosts` y `otherHosts` (locales, de pruebas, traductores y basura).
+- `ga4` (cada una con su nombre), `notFromContainer` (llega a GA4 y no sale de ningún contenedor del cliente), `unknownOrigin` (llega solo a GA4 a las que envía un tag que toma el nombre del evento de una variable: no se sabe si sale de un contenedor), `unassignedHosts` y `otherHosts` (locales, de pruebas, traductores y basura).
 - `unregistered`: contenedores y GA4 que la conexión alcanza, sin registrar y sin descartar. `askEnvironment`: propiedades que no se sabe si son de pruebas y cambiarían el resultado.
 - `corrections`, `notReviewed` (lo que no se pudo leer, y si GA4 muestreó, agrupó en «(other)» o cortó filas) y `omitted` (cuánto se recortó de cada lista).
 
