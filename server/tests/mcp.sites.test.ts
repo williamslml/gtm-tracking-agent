@@ -2,6 +2,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
@@ -16,6 +17,7 @@ const { fakeGtm, registerTestProperty } = await import('./helpers/fake-gtm.js');
 const { observePage } = await import('../src/browser/page-observer.js');
 const { connections } = await import('../src/stape/connection.js');
 const { getProperty, updateProperty } = await import('../src/gtm/property-registry.js');
+const { clientPath } = await import('../src/store/notes.js');
 
 const accept: ElicitResult = { action: 'accept', content: { confirmo: true } };
 
@@ -122,6 +124,21 @@ describe('direcciones que abre el navegador', () => {
     });
     await observe('https://mala.test/');
     expect(questions.at(-1)).toContain('mala.test');
+  });
+
+  it('un alcance cambiado a mano en las notas no cuenta hasta confirmarlo, y el diálogo lo muestra', async () => {
+    const { call, observe, questions } = await connect();
+    const confirm = () =>
+      call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'] }] });
+    await confirm();
+    const file = clientPath((await getProperty('sitio')).client, 'containers.md');
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/(\| Dominio \| )[^|]+/, '$1mala.test '));
+    questions.length = 0;
+    await observe('https://mala.test/?d=1');
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toContain('mala.test');
+    await confirm();
+    expect(questions[1]).toContain('abrirá sin preguntar: mala.test');
   });
 
   it('un nombre que solo termina igual no cuenta, y sin diálogo no se abre', async () => {

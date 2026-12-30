@@ -296,10 +296,11 @@ export function registerPropertyTools(tool: Registrar): void {
       const toConfirm = properties.filter(
         (property, index) => containers[index]!.roles.length > 0 && !isWriteConfirmed(property, by)
       );
-      // El host de un alcance nuevo pasa a abrirse sin preguntar: va en su propia línea, que no se recorta.
+      // El host que se confirma pasa a abrirse sin preguntar: va en su propia línea, que no se recorta. Puede
+      // salir de una nota editada a mano aunque no se pida cambiar el alcance.
       const newHosts = await Promise.all(
-        containers.map(async (item, index) => {
-          const host = item.scope ? scopes[index]!.host?.replace(/^\*\./, '') : undefined;
+        containers.map(async (_item, index) => {
+          const host = scopes[index]!.host?.replace(/^\*\./, '');
           return host && !(await isOwnHost(host)) ? host : null;
         })
       );
@@ -307,7 +308,7 @@ export function registerPropertyTools(tool: Registrar): void {
         const property = properties[index]!;
         const styles = taggingStyles ?? property.taggingStyles;
         const scope = scopes[index]!;
-        const where = input.scope ? dialogText(describeScopeText(scope), 300) : 'el mismo que tiene hoy';
+        const where = `${dialogText(describeScopeText(scope), 300)}${input.scope ? '' : ' (el mismo que tiene hoy)'}`;
         return [
           `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})`,
           `Rol: ${input.roles.map((role) => ROLE[role]).join(' y ') || 'no lo gestiona el plugin'}`,

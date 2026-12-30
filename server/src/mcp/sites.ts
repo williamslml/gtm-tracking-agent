@@ -15,7 +15,10 @@ const confirmed = new WeakMap<McpServer, Set<string>>();
 async function ownHosts(): Promise<string[]> {
   const properties = await listProperties();
   const aliases = new Set(properties.map((property) => property.alias));
-  const scopes = (await listContainerRoles()).filter((record) => aliases.has(record.propertyAlias));
+  const scopes = (await listContainerRoles()).filter(
+    // Un alcance editado a mano en las notas no cuenta hasta que la persona confirme los roles.
+    (record) => record.confirmed && aliases.has(record.propertyAlias)
+  );
   return [
     ...properties.map((property) => normalizeHost(property.baseUrl)),
     ...scopes.map((record) => record.scope.host?.replace(/^\*\./, '')),
