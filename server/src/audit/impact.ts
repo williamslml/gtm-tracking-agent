@@ -8,7 +8,7 @@ import { listEventContracts } from '../gtm/contracts.js';
 import { extractSdkEventName, isSdkInstallTag } from '../gtm/tagging-style.js';
 import type { EntityType } from '../gtm/types.js';
 import { AppError } from '../lib/errors.js';
-import { basesFor, eventOf } from './rules.js';
+import { basesOf, eventOf } from './rules.js';
 
 type Version = tagmanager_v2.Schema$ContainerVersion;
 type Tag = tagmanager_v2.Schema$Tag;
@@ -51,6 +51,8 @@ export interface Impact {
   notReviewed: string[];
 }
 
+type Bases = ReturnType<typeof basesOf>;
+
 interface Ref {
   type: EntityType;
   id: string;
@@ -88,7 +90,7 @@ function triggersListeningTo(version: Version, eventName: string): Trigger[] {
   );
 }
 
-function dependentsOfTag(version: Version, tag: Tag): Dependent[] {
+function dependentsOfTag(version: Version, tag: Tag, bases: Bases): Dependent[] {
   const found: Dependent[] = [];
   const add = (other: Tag, use: Use) =>
     found.push({ type: 'tag', id: other.tagId ?? '', name: nameOf(other, other.tagId ?? ''), use });
@@ -105,11 +107,11 @@ function dependentsOfTag(version: Version, tag: Tag): Dependent[] {
       for (const other of active) if (extractSdkEventName(other)) add(other, 'necesita el SDK');
     return found;
   }
-  for (const other of active) {
+  for (const other of bases.has(tag) ? active : []) {
     if (extractSdkEventName(other) || !eventOf(other)) continue;
-    const bases = basesFor(version, [other]).filter((base) => base.tagId !== other.tagId);
+    const needed = bases.for([other]).filter((base) => base.tagId !== other.tagId);
     // Con otro tag base para el mismo destino, el evento sigue saliendo.
-    if (bases.length === 1 && bases[0]!.tagId === tag.tagId) add(other, 'necesita su tag base');
+    if (needed.length === 1 && needed[0]!.tagId === tag.tagId) add(other, 'necesita su tag base');
   }
   const eventName = extractSdkEventName(tag);
   if (eventName && !active.some((other) => extractSdkEventName(other) === eventName)) {
@@ -121,10 +123,10 @@ function dependentsOfTag(version: Version, tag: Tag): Dependent[] {
 }
 
 /** Lo que usa directamente a esa entidad. */
-export function dependentsOf(version: Version, { type, id }: Ref): Dependent[] {
+export function dependentsOf(version: Version, { type, id }: Ref, bases?: Bases): Dependent[] {
   if (type === 'tag') {
     const tag = version.tag?.find((item) => item.tagId === id);
-    return tag ? dependentsOfTag(version, tag) : [];
+    return tag ? dependentsOfTag(version, tag, bases ?? basesOf(version)) : [];
   }
   const found: Dependent[] = [];
   if (type === 'trigger') {
@@ -171,8 +173,9 @@ export function dependentsOf(version: Version, { type, id }: Ref): Dependent[] {
 export function affectedTags(version: Version, start: Ref): Tag[] {
   const seen = new Set([`${start.type} ${start.id}`]);
   const queue: Ref[] = [start];
+  const bases = basesOf(version);
   for (const ref of queue) {
-    for (const { type, id } of dependentsOf(version, ref)) {
+    for (const { type, id } of dependentsOf(version, ref, bases)) {
       if (type === 'zone' || seen.has(`${type} ${id}`)) continue;
       seen.add(`${type} ${id}`);
       queue.push({ type, id });

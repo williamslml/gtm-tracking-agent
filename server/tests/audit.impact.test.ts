@@ -244,3 +244,23 @@ describe('en el contenedor', () => {
     expect(impact.usedBy).toEqual([expect.objectContaining({ id: platform.tagId, use: 'escucha su evento' })]);
   });
 });
+
+it('en un contenedor grande sigue la cadena sin comparar todos los tags entre sí', () => {
+  const version: Version = {
+    tag: [
+      base('1'),
+      ...Array.from({ length: 300 }, (_, i) =>
+        ga4(String(i + 2), `evento_${i}`, {
+          parameter: [t('eventName', `evento_${i}`), t('measurementIdOverride', '{{ID}}'), t('plan', '{{Plan}}')],
+        })
+      ),
+    ],
+    variable: [
+      { variableId: '1', name: 'Plan', type: 'v' },
+      { variableId: '2', name: 'ID', type: 'c', parameter: [t('value', 'G-AAAA1111')] },
+      ...Array.from({ length: 200 }, (_, i) => ({ variableId: `${i + 3}`, name: `V${i}`, type: 'c' })),
+    ],
+  };
+  expect(affectedTags(version, { type: 'variable', id: '1' })).toHaveLength(300);
+  expect(uses(version, 'tag', '1')).toHaveLength(300);
+}, 5_000);

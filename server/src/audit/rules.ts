@@ -82,8 +82,8 @@ function flatten(parameters: Parameter[] | undefined): Parameter[] {
   return (parameters ?? []).flatMap((item) => [item, ...flatten(item.list), ...flatten(item.map)]);
 }
 
-/** El tag con las variables constantes ya reemplazadas: un ID suele estar en una de ellas. */
-function withConstants(version: Version, tag: Tag): Tag {
+/** Reemplaza en un tag las variables constantes: un ID suele estar en una de ellas. */
+function constantsIn(version: Version): (tag: Tag) => Tag {
   const constants = new Map(
     (version.variable ?? [])
       .filter((item) => item.type === 'c')
@@ -97,7 +97,7 @@ function withConstants(version: Version, tag: Tag): Tag {
     ...(item.list ? { list: item.list.map(walk) } : {}),
     ...(item.map ? { map: item.map.map(walk) } : {}),
   });
-  return { ...tag, parameter: tag.parameter?.map(walk) };
+  return (tag) => ({ ...tag, parameter: tag.parameter?.map(walk) });
 }
 
 /** Destinos que carga un tag base. Si el ID sale de una variable, la variable lo identifica. */
@@ -133,20 +133,31 @@ const isBase = (version: Version, tag: Tag) =>
     !eventOf(tag)) ||
   isBaseTag(tag, { onPageLoad: firesOnEveryPage(version, tag) });
 
-/** Tags base que cargan alguno de los destinos de `tags`. Un evento del SDK no declara el suyo: cuentan todos. */
-export function basesFor(version: Version, tags: Tag[]): Tag[] {
-  const usesSdk = tags.some((tag) => extractSdkEventName(tag));
-  const sent = JSON.stringify(tags.map((tag) => withConstants(version, tag)));
-  return activeTags(version).filter(
-    (tag) =>
-      (usesSdk && isSdkInstallTag(tag)) ||
-      (isBase(version, tag) &&
-        (usesSdk ||
-          baseDestinations(version, withConstants(version, tag)).some((destination) =>
-            sent.includes(destination.replace(/^\w+ /, ''))
-          )))
-  );
+/** Los tags base de un contenedor. Se arma una vez: buscar en todos por cada evento tardaba minutos en uno grande. */
+export function basesOf(version: Version) {
+  const resolve = constantsIn(version);
+  const bases = activeTags(version).flatMap((tag) => {
+    const isSdk = isSdkInstallTag(tag);
+    if (!isSdk && !isBase(version, tag)) return [];
+    return [{ tag, isSdk, destinations: isSdk ? [] : baseDestinations(version, resolve(tag)) }];
+  });
+  return {
+    has: (tag: Tag): boolean => bases.some((base) => base.tag === tag),
+    /** Los que cargan alguno de los destinos de `tags`. Un evento del SDK no declara el suyo: cuentan todos. */
+    for(tags: Tag[]): Tag[] {
+      const usesSdk = tags.some((tag) => extractSdkEventName(tag));
+      const sent = JSON.stringify(tags.map(resolve));
+      return bases
+        .filter(
+          ({ isSdk, destinations }) =>
+            usesSdk || (!isSdk && destinations.some((destination) => sent.includes(destination.replace(/^\w+ /, ''))))
+        )
+        .map(({ tag }) => tag);
+    },
+  };
 }
+
+export const basesFor = (version: Version, tags: Tag[]): Tag[] => basesOf(version).for(tags);
 
 function fireTogether(version: Version, a: Tag, b: Tag): boolean {
   if (String([...(a.blockingTriggerId ?? [])].sort()) !== String([...(b.blockingTriggerId ?? [])].sort())) return false;
@@ -178,7 +189,7 @@ function duplicateDestinations({ version }: AuditContent): Finding[] {
       fix: 'Deja un solo tag para ese destino o separa sus triggers para que no coincidan.',
     });
   };
-  const tags = activeTags(version).map((tag) => withConstants(version, tag));
+  const tags = activeTags(version).map(constantsIn(version));
   const bases = tags.filter((tag) => isBase(version, tag));
   for (const [key, group] of groupBy(bases, (tag) => baseDestinations(version, tag))) {
     if (group.length > 1)
