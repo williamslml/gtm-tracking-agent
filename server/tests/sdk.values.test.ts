@@ -162,6 +162,15 @@ describe('SDK - datos', () => {
     });
   });
 
+  it('un modelo con muchas referencias cruzadas se envía, sin multiplicar su tamaño', async () => {
+    const event = await track(`(() => {
+      const products = Array.from({ length: 60 }, (_, i) => ({ sku: 'P' + i, price: i + 1 }));
+      products.forEach((p, i) => { p.related = Array.from({ length: 15 }, (_, j) => products[(i * 7 + j * 3 + 1) % 60]); });
+      return { product: products[0], plan: 'Oro' };
+    })()`);
+    expect(event).toMatchObject({ plan: 'oro', product: { sku: 'P0', related: [{ sku: 'P1' }] } });
+  });
+
   it('lee los montos con la moneda del país en cuentas, condiciones y `number`', async () => {
     const cases: Array<[string, number | undefined]> = [
       ['S/. 20.50', 20.5],

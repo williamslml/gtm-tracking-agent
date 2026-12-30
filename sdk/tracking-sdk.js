@@ -581,8 +581,7 @@
         var item = cleanSync(value[i], null, depth + 1, seen);
         if (item !== null && item !== undefined) cleanedArr.push(item);
       }
-      // `seen` es solo la rama actual: corta un ciclo, no un objeto repetido.
-      seen.pop();
+      leave(seen);
       return cleanedArr.length > 0 ? cleanedArr : null;
     }
     if (type === 'object') {
@@ -599,10 +598,19 @@
           log('Campo descartado por clean:' + snakeKey);
         }
       }
-      seen.pop();
+      leave(seen);
       return any ? cleanedObj : null;
     }
-    return type === 'string' ? normalizeVal(value, key) : value;
+    return normalizeVal(value, key);
+  }
+
+  /**
+   * `seen` es solo la rama actual: corta un ciclo, no un objeto repetido. En un modelo con muchas
+   * referencias cruzadas eso multiplicaría el trabajo y el tamaño: pasado un tope, cada objeto va una vez.
+   */
+  function leave(seen) {
+    seen.done = (seen.done || 0) + 1;
+    if (seen.done < 500) seen.pop();
   }
 
   function hasAnyKey(value) {
@@ -644,7 +652,7 @@
       if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
       out[key] = isUserIdKey(toSnakeCase(key)) ? hashUserId(value[key]) : keepAsIs(value[key], depth + 1, seen);
     }
-    seen.pop();
+    leave(seen);
     return out;
   }
 
@@ -3134,11 +3142,7 @@
       _extractSingleParam: function (element, param, triggerId) {
         var value = this._extractSourceValue(element, param, triggerId);
         var alternatives = param.fallbacks;
-        for (
-          var i = 0;
-          alternatives && i < alternatives.length && (value === '' || value === null || value === undefined);
-          i++
-        ) {
+        for (var i = 0; alternatives && i < alternatives.length && isEmpty(value); i++) {
           if (alternatives[i] && alternatives[i].source)
             value = this._extractSourceValue(element, alternatives[i], triggerId);
         }
