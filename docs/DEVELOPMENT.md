@@ -63,6 +63,7 @@ Ninguna es obligatoria.
 | `QA_NETWORK_MATCH_TIMEOUT_MS` | Espera del envío | `10000` |
 | `QA_TRACKING_GRACE_MS` | Espera final para envíos tardíos | `1500` |
 | `QA_NAV_DELAY_MS` | Retraso de la navegación tras un clic | `1500` |
+| `QA_PAGE_HANG_MS` | Tiempo sin respuesta tras el que se cierra una página | `45000` |
 | `QA_JS_HOOKS` | Con `false`, no lee las llamadas JavaScript de las plataformas |  |
 
 ## Registros
