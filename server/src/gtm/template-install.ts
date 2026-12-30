@@ -108,14 +108,20 @@ export function findInstalledTemplate(
 }
 
 /** Con una revisión fijada en el catálogo, solo se usa ese código: es el que se revisó. */
-export function assertPinnedRevision(template: ContainerTemplateInfo, sha: string | undefined): void {
+export function assertPinnedRevision(
+  template: ContainerTemplateInfo,
+  sha: string | undefined,
+  origin: 'existing' | 'just-installed' = 'existing'
+): void {
   if (!sha || (template.gallerySha === sha && !template.modified)) return;
   const found = template.modified
     ? 'con cambios hechos a mano'
     : `con otra revisión (${template.gallerySha ?? 'desconocida'})`;
   throw new AppError(
     'VALIDATION_ERROR',
-    `La plantilla "${template.name}" ya está en el contenedor ${found} y el plugin solo usa la revisión ${sha}, así que no se usó. Si ningún tag depende de ella, la persona puede borrarla en Google Tag Manager; al repetir la instalación se agrega la correcta.`
+    origin === 'existing'
+      ? `La plantilla "${template.name}" ya está en el contenedor ${found} y el plugin solo usa la revisión ${sha}, así que no se usó. Si ningún tag depende de ella, la persona puede borrarla en Google Tag Manager; al repetir la instalación se agrega la correcta.`
+      : `Google Tag Manager instaló la plantilla "${template.name}" ${found} y el plugin solo usa la revisión ${sha}, así que no se usó. Quedó en el workspace, sin publicar y sin ningún tag: la persona puede borrarla en Google Tag Manager, en Plantillas, y repetir la instalación.`
   );
 }
 
@@ -182,8 +188,13 @@ export async function installGalleryTemplate(
   const created = await client.importTemplateFromGallery(property, workspaceId, ref);
   const template = toContainerTemplateInfo(created);
   if (!template.templateId) {
-    throw new AppError('GTM_API_ERROR', 'GTM no devolvió templateId al instalar la plantilla de la galería');
+    throw new AppError(
+      'GTM_API_ERROR',
+      'Google Tag Manager no confirmó que la plantilla quedó instalada. Repite la instalación: si ya está, no se duplica.'
+    );
   }
+  // Se pide una revisión, pero lo que cuenta es la que GTM dice que instaló.
+  assertPinnedRevision(template, ref.sha, 'just-installed');
 
   log.info(
     {

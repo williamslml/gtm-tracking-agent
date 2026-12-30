@@ -235,7 +235,12 @@ describe('resolveGalleryTagType', () => {
       importTemplateFromGallery: vi.fn().mockResolvedValue({
         templateId: '41',
         name: 'TikTok',
-        galleryReference: { owner: 'luratic', repository: 'TikTok', galleryTemplateId: '5TN5N' },
+        galleryReference: {
+          owner: 'luratic',
+          repository: 'TikTok',
+          version: TIKTOK_BASE_GALLERY_SHA,
+          galleryTemplateId: '5TN5N',
+        },
       }),
     });
     vi.mocked(getGtmClient).mockReturnValue(client as never);
