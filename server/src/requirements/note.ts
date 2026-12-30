@@ -28,9 +28,12 @@ export interface EventSection {
   parameters: Array<[name: string, values: string]>;
   images: string[];
   isSensitive: boolean;
+  /** Hubo una captura de página completa que no se copió. */
+  withheld: boolean;
 }
 
 const WARNING = 'Aviso: la captura puede mostrar datos personales. Revísala antes de compartir.';
+const WITHHELD = 'La captura de la página completa no se copió: puede mostrar datos personales. Queda en el equipo donde se probó.';
 
 export const headingOf = (propertyAlias: string, event: string) => inertText(`${propertyAlias} · ${event.replace(/\s+/g, ' ')}`);
 
@@ -98,6 +101,7 @@ export function readEvent(text: string, heading: string): EventSection | null {
     parameters: (start < 0 ? [] : parseTable(body.slice(start))!.rows).map(([name = '', values = '']) => [name, values]),
     images: [...body.matchAll(/^!\[[^\]]*\]\((img\/[\w.-]+)\)$/gm)].map((match) => match[1]!),
     isSensitive: body.includes(WARNING),
+    withheld: body.includes(WITHHELD),
   };
 }
 
@@ -123,6 +127,7 @@ function renderEvent(section: EventSection): string {
     ...(section.parameters.length > 0 ? [renderTable({ headers: ['Parámetro', 'Valores posibles'], rows: section.parameters.map((row) => row.map(inertText)) })] : []),
     ...section.images.map((image) => `![${alt}](${image})`),
     ...(section.isSensitive ? [WARNING] : []),
+    ...(section.withheld ? [WITHHELD] : []),
   ].join('\n\n');
 }
 

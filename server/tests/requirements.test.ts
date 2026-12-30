@@ -105,12 +105,22 @@ describe('al aprobar la prueba', () => {
     expect(existsSync(clientPath('Cliente', 'work', requirementId, 'img'))).toBe(false);
   });
 
-  it('avisa si la captura puede mostrar datos personales', async () => {
+  it('no copia a la carpeta compartida una captura de página completa, y lo dice en la nota', async () => {
     const { requirementId } = await open();
     const { itemId } = await approved(requirementId, 'contacto');
     updateState((state) => void (state.pendingItems.find((item) => item.id === itemId)!.evidence![0]!.screenshot!.of = 'page'));
-    expect((await onQaApproved([itemId])).warnings).toEqual([expect.stringContaining('datos personales')]);
-    expect(note(requirementId)).toContain('puede mostrar datos personales');
+    expect((await onQaApproved([itemId])).warnings).toEqual([expect.stringContaining('no se copió')]);
+    expect(note(requirementId)).toContain('no se copió: puede mostrar datos personales');
+    expect(note(requirementId)).not.toContain('![');
+    expect(existsSync(clientPath('Cliente', 'work', requirementId, 'img'))).toBe(false);
+  });
+
+  it('avisa si la captura del elemento puede mostrar datos personales', async () => {
+    const { requirementId } = await open();
+    const { itemId } = await approved(requirementId, 'contacto');
+    updateState((state) => void state.pendingItems.find((item) => item.id === itemId)!.qaSpec!.interactions.push({ type: 'fill', selector: '#nombre', value: 'prueba' }));
+    expect((await onQaApproved([itemId])).warnings).toEqual([expect.stringContaining('revísala')]);
+    expect(note(requirementId)).toContain('puede mostrar datos personales. Revísala');
   });
 
   it('lo leído de la nota que parece una orden no se muestra, tampoco el estado ni el alias', async () => {

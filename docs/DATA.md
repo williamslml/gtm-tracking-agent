@@ -71,7 +71,7 @@ Dentro, una carpeta creada antes usaba otros nombres (`knowledge.md`, `knowledge
 
 Los informes van siempre en la carpeta del cliente; uno de todos los clientes se parte en uno por cliente. Una carpeta antigua puede tener además `_reports/`: el plugin ya no la usa, y no la borra ni la mueve.
 
-Todo lo que el plugin guarda en esta carpeta es `.md`, salvo las capturas de `img/` en cada requerimiento, que se copian de las pruebas que pasaron. Los resultados del QA quedan en el equipo.
+Todo lo que el plugin guarda en esta carpeta es `.md`, salvo las capturas de `img/` en cada requerimiento, que se copian de las pruebas que pasaron; las de página completa no. Los resultados del QA quedan en el equipo.
 
 El plugin lee cada archivo antes de escribirlo y solo cambia la tabla que corresponde. Puedes agregar texto alrededor.
 
@@ -168,4 +168,4 @@ Al reinstalar sin esos datos, elige la misma carpeta de notas para recuperar las
 
 `<Cliente>/work/AAAA-MM-DD_descripcion/` (o `AAAA-MM-DD_TICKET_descripcion/`): un `.md` con el nombre de la carpeta e `img/`. Descripción de tres a cinco palabras, sin tildes y con guiones; si existe, `-2`. No se renombra.
 
-El `.md` lleva título, fecha, quién lo pidió, rutas y estado del pedido y, por evento, nombre, momento, endpoint (sin datos), plataforma, fecha, parámetros con valores posibles y la captura. Se completa hasta publicar y después no cambia. Solo pasa a `Publicado` desde el equipo que tiene sus pendientes. Avisa si una captura puede mostrar datos personales. Las capturas se copian antes de que la evidencia local se borre a los 90 días.
+El `.md` lleva título, fecha, quién lo pidió, rutas y estado del pedido y, por evento, nombre, momento, endpoint (sin datos), plataforma, fecha, parámetros con valores posibles y la captura. Se completa hasta publicar y después no cambia. Solo pasa a `Publicado` desde el equipo que tiene sus pendientes. Avisa si una captura puede mostrar datos personales, y la de página completa no se copia: la nota lo dice. Las capturas se copian antes de que la evidencia local se borre a los 90 días.
