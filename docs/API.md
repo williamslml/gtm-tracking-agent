@@ -148,7 +148,9 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 
 | Herramienta | Tipo | Qué hace |
 |---|---|---|
-| `gtm_register_pending_item(propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions?, discoverySessionId?)` | P | Anota un tag creado o modificado, con la prueba que necesita. |
+| `gtm_register_pending_item(propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions?, discoverySessionId?, requirementId?, parameterValues?)` | P | Anota un tag creado o modificado, con la prueba que necesita. |
+| `gtm_open_requirement(client, description, ticket?, requestedBy?, routes?, requirementId?)` | P | Abre `<Cliente>/work/AAAA-MM-DD_descripcion/` o retoma la de `requirementId`. |
+| `gtm_get_requirement(client, requirementId?)` | L | Sin id, los requerimientos. Con id, sus eventos, qué creó, qué cambió y cómo revertirlo. |
 | `gtm_list_pending_items(propertyAlias, workspaceId?, offset?, limit?)` | L | Pendientes y su estado. |
 | `gtm_get_pending_item(itemId)` | L | Detalle, evidencia y último resultado. |
 | `gtm_run_qa(propertyAlias, workspaceId?, itemIds?)` | G | QA completo. Sin `itemIds`, todos los pendientes sin aprobar. |
@@ -169,6 +171,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 - `browser_observe_page` nunca devuelve valores guardados: solo las claves, los caminos dentro de un JSON (`user.balance`) y su tipo. De un cambio dice si es nuevo, se quitó, cambió, subió o bajó. Los pedidos van sin parámetros de la dirección.
 - `interactions` admite `goto`, `click`, `fill`, `wait` y `advance`, que adelanta el reloj del SDK en esa página para probar un vencimiento. Cuando una prueba previa falla, `sdkTrace` trae las últimas decisiones del SDK: qué paso se cumplió y qué frenó el evento. En la prueba previa solo cuenta lo que produce la configuración probada: se registra con un id y un nombre temporales, que no aparecen en ningún resultado, así que un evento igual que el sitio ya envíe no la aprueba ni figura en `observedDataLayer` o `sdkTrace`.
 - En `browser_run_qa_suite`, `gtm_run_qa` y la validación de lo publicado, que el evento esté en la capa de datos no basta: con `eventConfig`, el SDK tiene que haber registrado esa configuración y anotado que la envió (`getTrace`). Si la envió otro, falla. Si no se puede saber (SDK sin `getTrace`, o la página registra con ese `id` algo distinto en nombre, trigger, selector, filtros, pasos o condiciones), tampoco aprueba: el error lo dice y el pendiente queda en `manual_required`. Sin `eventConfig` (eventos nativos o del código del sitio) se prueba como siempre.
+- Cada prueba deja evidencia (`qa/evidence-types.ts`): una captura del elemento solo si pasó, lo enviado con los datos personales ocultos, si fue en escritorio o teléfono y si la respuesta fue real o simulada. Si la configuración cambia, deja de valer y `gtm_run_qa` sin `itemIds` la repite. `qaSpec` admite `viewport` (solo cambia el tamaño) y hasta 10 reglas `simulate`.
 - `gtm_bind_qa_environment` devuelve en `authorizationCode` una referencia que solo sirve dentro de este servidor. El código real no se muestra.
 - `latest` sirve la última versión creada, no la publicada. Por eso el QA crea una versión `agent-qa-…` justo antes y comprueba que contenga el tag.
 - `qaSpec` nativo: sin `eventConfig` y con `platformExpectations` (evento y parámetros clave) o `networkMatchAll`. Un `networkMatch` suelto no alcanza, porque lo cumple la base.
@@ -316,14 +319,6 @@ browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent, 
   Los pedidos observados traen ruta, método, estado y la forma de lo enviado y recibido (clave y tipo),
   más el valor solo de los campos de resultado.
   En qaSpec, `simulate` vale lo mismo y `viewport` elige el tamaño.
-
-gtm_open_requirement(client, description, ticket?, requestedBy?, routes?, requirementId?)  P
-  server/src/requirements/
-  Abre <Cliente>/work/AAAA-MM-DD[_TICKET]_descripcion/ o retoma `requirementId`. Devuelve { requirementId, folder }.
-gtm_get_requirement(client, requirementId?)                                            L
-  Sin id, la lista. Con id: eventos, estado, qué creó, qué cambió y cómo revertirlo.
-gtm_register_pending_item(..., requirementId?, parameterValues?)
-  parameterValues: { <parámetro>: { values: string[], coverage: 'all' | 'examples' | 'unconfirmed' } }
 
 gtm_save_site_audit(propertyAlias, summary, coverage, rows, nextStep)                   P
   server/src/audit/site-report.ts

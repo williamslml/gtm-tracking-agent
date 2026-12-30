@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { publishVersions } from '../../approval/publish.js';
 import { explainRollback, prepareRelease, releaseHistory, reviewRelease } from '../../approval/release.js';
 import { syncPublished } from '../../catalog/published.js';
+import { onPublished } from '../../requirements/index.js';
 import { getContainerRole } from '../../gtm/container-roles.js';
 import { listEventContracts, recordEventContract } from '../../gtm/contracts.js';
 import { getTagPlacementPolicy, setTagPlacementPolicy } from '../../gtm/tag-placement-policy.js';
@@ -44,7 +45,8 @@ export function registerVersionTools(tool: Registrar): void {
     idempotent: true,
     run: async ({ propertyAlias }) => {
       const { current, previous, changed, waiting } = await syncPublished(propertyAlias);
-      return { current, previous, changed, waiting };
+      const notes = changed ? await onPublished(propertyAlias) : undefined;
+      return { current, previous, changed, waiting, ...(notes ? { notes } : {}) };
     },
   });
 
@@ -72,7 +74,13 @@ export function registerVersionTools(tool: Registrar): void {
     access: 'write',
     ownLock: true,
     destructive: true,
-    run: ({ versions }, context) => publishVersions(versions, { ask: (question) => context.ask(question), allowWrites: context.allowWrites, operation: context.operation }),
+    run: async ({ versions }, context) => {
+      const result = await publishVersions(versions, { ask: (question) => context.ask(question), allowWrites: context.allowWrites, operation: context.operation });
+      // Anotar en el catálogo va después: si falla, la publicación ya está hecha y solo se avisa.
+      const notes = [];
+      for (const { propertyAlias } of result.published) notes.push(await onPublished(propertyAlias));
+      return notes.length > 0 ? { ...result, notes } : result;
+    },
   });
 
   tool('gtm_create_version', {

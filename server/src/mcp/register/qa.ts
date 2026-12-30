@@ -9,6 +9,7 @@ import { dialogText } from '../../lib/dialog.js';
 import { AppError } from '../../lib/errors.js';
 import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
 import { approveBlockedItems, describeBlockedItems, runQa } from '../../qa/service.js';
+import { gtm_get_requirement, gtm_open_requirement, onQaApproved } from '../../requirements/index.js';
 import type { PendingItem } from '../../store/state.js';
 import { hideCode, revealCode } from '../preview-access.js';
 import { confirmSites, visitedUrls } from '../sites.js';
@@ -53,15 +54,48 @@ export function registerQaTools(tool: Registrar): void {
       qaSpec: qaSpecSchema,
       parameterDescriptions: z.record(z.string(), z.string().max(200)).optional(),
       discoverySessionId: idParam.optional(),
+      requirementId: z.string().max(120).optional().describe('El que devolvió gtm_open_requirement.'),
+      parameterValues: z
+        .record(z.string(), z.object({ values: z.array(z.string().max(200)).max(50), coverage: z.enum(['all', 'examples', 'unconfirmed']) }))
+        .optional()
+        .describe('Valores posibles de cada parámetro, sin datos personales.'),
     },
     access: 'local',
-    run: async ({ propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions, discoverySessionId }, context) => {
+    run: async ({ propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions, discoverySessionId, requirementId, parameterValues }, context) => {
       await confirmSites(context, visitedUrls(qaSpec.baseUrl, qaSpec.interactions));
       await assertPublicHttpUrl(qaSpec.baseUrl);
       await resolveWorkspaceId(propertyAlias, workspaceId);
-      const { registered } = await gtm.gtm_register_pending_item(propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions, discoverySessionId);
+      // Con un id que no existe, el cambio quedaría fuera de su requerimiento sin avisar.
+      if (requirementId) await gtm_get_requirement((await getProperty(propertyAlias)).client, requirementId);
+      const requirement: [{ requirementId?: string; parameterValues?: typeof parameterValues }] | [] =
+        requirementId || parameterValues ? [{ requirementId, parameterValues }] : [];
+      const { registered } = await gtm.gtm_register_pending_item(propertyAlias, workspaceId, entity, qaSpec, parameterDescriptions, discoverySessionId, ...requirement);
       return registered > 0 ? { registered } : { registered, note: 'Ningún tag usa esa entidad, así que no hay nada que probar.' };
     },
+  });
+
+  tool('gtm_open_requirement', {
+    title: 'Abrir un requerimiento',
+    description:
+      'Abre la carpeta del pedido en las notas del cliente, o retoma una con requirementId. Ábrelo antes de crear o cambiar eventos, sin preguntar la descripción (de tres a cinco palabras).',
+    input: {
+      client: z.string().trim().min(1).max(60),
+      description: z.string().trim().min(3).max(120),
+      ticket: z.string().trim().max(40).optional(),
+      requestedBy: z.string().trim().max(100).optional(),
+      routes: z.array(z.string().max(500)).max(100).optional(),
+      requirementId: z.string().max(120).optional(),
+    },
+    access: 'local',
+    run: (input) => gtm_open_requirement(input),
+  });
+
+  tool('gtm_get_requirement', {
+    title: 'Ver requerimientos',
+    description: 'Sin requirementId, los requerimientos del cliente. Con él, sus eventos, qué creó, qué cambió y cómo revertirlo.',
+    input: { client: z.string().trim().min(1).max(60), requirementId: z.string().max(120).optional() },
+    access: 'read',
+    run: ({ client, requirementId }) => gtm_get_requirement(client, requirementId),
   });
 
   tool('gtm_list_pending_items', {
@@ -101,7 +135,9 @@ export function registerQaTools(tool: Registrar): void {
       const contracts = await Promise.all(items.map(findConfirmedContractForItem));
       const partners = new Set(contracts.flatMap((contract) => (contract ? [contract.emitterProperty, contract.receiverProperty] : [])));
       await context.allowWrites(propertyAlias, ...partners);
-      return runQa(propertyAlias, { workspaceId: workspace, itemIds }, context.operation);
+      const report = await runQa(propertyAlias, { workspaceId: workspace, itemIds }, context.operation);
+      const approved = report.items.filter((item) => item.status === 'approved').map((item) => item.itemId);
+      return approved.length > 0 ? { ...report, notes: await onQaApproved(approved) } : report;
     },
   });
 
@@ -130,7 +166,8 @@ export function registerQaTools(tool: Registrar): void {
         note: 'Cómo lo comprobaste',
       });
       const result = await approveBlockedItems(propertyAlias, ready, note, by);
-      return { approved: result.approved, excluded: [...excluded, ...result.excluded], note };
+      const notes = result.approved.length > 0 ? await onQaApproved(result.approved.map((item) => item.itemId)) : undefined;
+      return { approved: result.approved, excluded: [...excluded, ...result.excluded], note, ...(notes ? { notes } : {}) };
     },
   });
 

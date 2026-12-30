@@ -17,7 +17,8 @@ export async function registerPendingItem(
   entity: EntityRef,
   qaSpec: QASpec,
   parameterDescriptions?: Record<string, string>,
-  discoveryScreenshot?: DiscoveryScreenshot | null
+  discoveryScreenshot?: DiscoveryScreenshot | null,
+  requirement: Pick<PendingItem, 'requirementId' | 'parameterValues'> = {}
 ): Promise<{ id: string }> {
   const id = randomUUID();
   updateState((state) => {
@@ -27,6 +28,10 @@ export async function registerPendingItem(
         .filter((item) => item.propertyAlias === propertyAlias && item.entityType === entity.entityType && item.entityId === entity.entityId)
         .map((item) => item.id)
     );
+    // Probar de nuevo lo mismo no lo saca de su requerimiento.
+    const previous = state.pendingItems.find((item) => replaced.has(item.id) && item.requirementId);
+    const requirementId = requirement.requirementId ?? previous?.requirementId;
+    const parameterValues = requirement.parameterValues ?? previous?.parameterValues;
     for (const contract of state.contracts) {
       if (contract.emitterItemId && replaced.has(contract.emitterItemId)) contract.emitterItemId = id;
       if (contract.receiverItemId && replaced.has(contract.receiverItemId)) contract.receiverItemId = id;
@@ -52,6 +57,8 @@ export async function registerPendingItem(
       manualApprovedBy: null,
       manualApprovedAt: null,
       discoveryScreenshot: discoveryScreenshot ?? null,
+      ...(requirementId ? { requirementId } : {}),
+      ...(parameterValues ? { parameterValues } : {}),
     });
   });
   return { id };

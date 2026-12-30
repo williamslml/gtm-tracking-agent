@@ -315,7 +315,8 @@ export async function gtm_register_pending_item(
   entity: EntityRef,
   qaSpec: QASpec,
   parameterDescriptions?: Record<string, string>,
-  discoverySessionId?: string
+  discoverySessionId?: string,
+  requirement?: Parameters<typeof registerPendingItem>[6]
 ): Promise<{ registered: number }> {
   // Valida que la propiedad exista y que la spec corresponda al estilo del
   // evento (un evento nativo se valida por el hit de red, ver tagging-style-qa.ts).
@@ -356,7 +357,7 @@ export async function gtm_register_pending_item(
   }
   // Se registran juntos: una prueba que no sirve no deja la lista a medias.
   for (const { head, spec } of registrations) {
-    await registerPendingItem(propertyAlias, workspaceId, head, spec, parameterDescriptions, discoveryScreenshot);
+    await registerPendingItem(propertyAlias, workspaceId, head, spec, parameterDescriptions, discoveryScreenshot, ...(requirement ? [requirement] : []));
   }
   return { registered: heads.length };
 }
