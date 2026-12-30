@@ -2623,6 +2623,10 @@
           if (reason) self._note(config.id, reason);
           if (onRejected) onRejected();
         };
+        if (document.prerendering)
+          return whenActivated(function () {
+            self._handleEvent(config, event, element, onRejected);
+          });
         try {
           var filters = config.filters;
           if (filters && filters.pageFilter && filters.pageFilter.enabled && !this._checkPageFilter(filters.pageFilter))

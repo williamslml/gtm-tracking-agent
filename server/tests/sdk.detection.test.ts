@@ -455,4 +455,36 @@ describe('SDK - detección', () => {
     });
     await site.close();
   });
+
+  it('una página cargada por adelantado no mide red, almacenamiento ni mensajes hasta que se abre', async () => {
+    const custom = { eventType: 'custom' };
+    const site = await open({
+      api: { '/api/x': { body: '{}' } },
+      before: () =>
+        Object.defineProperty(document, 'prerendering', { configurable: true, get: () => !(window as any).abierta }),
+      events: [
+        { ...custom, id: 'r', name: 'red', trigger: 'http-request', xhrConfig: { endpoint: '/api/x' } },
+        {
+          ...custom,
+          id: 's',
+          name: 'guardado',
+          trigger: 'storage-change',
+          storageChangeConfig: { storageType: 'localStorage', key: 'k' },
+        },
+        { ...custom, id: 'm', name: 'mensaje', trigger: 'postmessage' },
+      ],
+    });
+    await site.page.evaluate(async () => {
+      await fetch('/api/x');
+      localStorage.setItem('k', '1');
+      window.postMessage('hola', '*');
+    });
+    expect(await site.names()).toEqual([]);
+    await site.page.evaluate(() => {
+      Object.assign(window, { abierta: true });
+      document.dispatchEvent(new Event('prerenderingchange'));
+    });
+    expect((await site.names()).sort()).toEqual(['guardado', 'mensaje', 'red']);
+    await site.close();
+  });
 });
