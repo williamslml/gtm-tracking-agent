@@ -184,4 +184,38 @@ describe('SDK - datos', () => {
     expect(events).toHaveLength(4);
     await site.close();
   });
+
+  it('una fecha, una hora, un rango o varios precios no se convierten en un número', async () => {
+    const texts = [
+      '2026-12-30',
+      '30/12/2026',
+      '10:30',
+      '18-25',
+      '18 – 25',
+      '1/2',
+      '100, 200',
+      '1,299.00 999.00',
+      '19 99',
+    ];
+    const numbers: Array<[string, number]> = [
+      ['1 234,56', 1234.56],
+      ['1\u00a0234\u00a0567', 1234567],
+      ["1'234.50", 1234.5],
+      ['19 .99', 19.99],
+      ['19.\n99', 19.99],
+      ['(20)', 20],
+      ['+15 %', 15],
+      ['$ 1.299,00', 1299],
+      ['10 000', 10000],
+    ];
+    const event = await track(
+      JSON.stringify({
+        ...Object.fromEntries(texts.map((text, i) => [`t${i}`, text])),
+        ...Object.fromEntries(numbers.map(([text], i) => [`n${i}`, text])),
+      })
+    );
+    expect(texts.map((_, i) => typeof event[`t${i}`])).toEqual(texts.map(() => 'string'));
+    expect([event.t0, event.t2, event.t5]).toEqual(['2026-12-30', '10:30', '1/2']);
+    expect(numbers.map(([text], i) => [text, event[`n${i}`]])).toEqual(numbers);
+  });
 });

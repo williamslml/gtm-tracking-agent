@@ -280,6 +280,16 @@
   }
 
   /**
+   * «2026-12-30», «10:30», «18-25» o «1/2» no son una cifra: juntar sus dígitos inventaría un número.
+   * Los espacios y apóstrofos valen si agrupan miles («1 234,56»), y un precio partido en dos líneas
+   * («19 .99») sigue siendo uno solo.
+   */
+  function hasSeveralFigures(text) {
+    var joined = text.replace(/\s*(\.|,(?!\s))\s*(?=\d\d?\D*$)/, '$1');
+    return /\d[.,]*[^\d.,]\D*\d/.test(joined) && !/^\D*\d{1,3}([\s'’]\d{3})+(?!\d)([.,]\d+)?\D*$/.test(joined);
+  }
+
+  /**
    * Convierte un string numérico a number sin asumir un locale fijo (el SDK
    * es un filtro: corrige lo que llegue mal formateado, no confía en que la
    * fuente ya venga limpia, sea data-attribute, texto visible o lo que sea).
@@ -318,6 +328,7 @@
       var ch = trimmed.charAt(i);
       if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) return value;
     }
+    if (hasSeveralFigures(trimmed)) return value;
     var digitsOnly = '';
     for (var j = 0; j < trimmed.length; j++) {
       var c = trimmed.charAt(j);
