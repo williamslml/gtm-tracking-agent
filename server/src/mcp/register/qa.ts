@@ -36,6 +36,7 @@ const summary = (item: PendingItem) => ({
   entityId: item.entityId,
   entityName: item.entityName,
   workspaceId: item.workspaceId,
+  requirementId: item.requirementId,
   requestedAt: item.requestedAt,
   qaStatus: item.qaStatus,
   statusText: item.rejectedAt ? 'Rechazado' : STATUS[item.qaStatus],
