@@ -107,6 +107,8 @@ export interface ClientAnalysis {
   ga4: Array<{ propertyId: string; name: string; events: Array<{ name: string; count: number }>; customDimensions: Array<{ parameterName: string; displayName: string; scope: string }> }>;
   /** Llegan a GA4 y no salen de ningún contenedor del cliente. */
   notFromContainer: string[];
+  /** Llegan solo a GA4 con un reenviador de nombre variable: puede que salgan de ahí. */
+  unknownOrigin: string[];
   unassignedHosts: HostCount[];
   otherHosts: Array<HostCount & { kind: Exclude<HostKind, 'production'> }>;
   /** Lo que la conexión alcanza, no está registrado y la persona no descartó: ella decide si es de este cliente. */
@@ -332,6 +334,8 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
   const containerName = (property: GtmPropertyRecord) =>
     snapshot?.gtm.find((account) => account.accountId === property.accountId)?.containers.find((item) => item.containerId === property.containerId)?.name ?? '';
   const generated = new Set<string>();
+  /** GA4 a las que envía un tag que toma el nombre del evento de una variable. */
+  const forwarded = new Set<string>();
   let sentNames = 0;
   // El código se lee de las mismas versiones: no cuesta consultas.
   let suspicious = 0;
@@ -395,6 +399,20 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
         )
       )
     );
+    for (const tag of live?.tag ?? []) {
+      if (tag.paused === true || tag.type !== 'gaawe' || extractTagEventName(tag)) continue;
+      const written = measurementIdsOf({ tag: [tag] });
+      const targets =
+        written.length > 0
+          ? properties.flatMap((item) =>
+              [{ propertyId: item.ga4PropertyId, measurementId: item.measurementId }, ...item.otherGa4].flatMap((link) =>
+                link.propertyId && (link.measurementId ? written.includes(link.measurementId) : item === property) ? [link.propertyId] : []
+              )
+            )
+          : // Sin ningún ID escrito y sin GA4 propia, puede ser cualquiera.
+            mineGa4.size > 0 || sends.length > 0 ? [...mineGa4] : data.ga4.map((item) => item.propertyId);
+      for (const id of targets) forwarded.add(id);
+    }
     const ofGa4 = new Map<string, number>();
     for (const row of data.ga4.filter((item) => mineGa4.has(item.propertyId)).flatMap((item) => item.rows)) {
       // Los que ya son de otra propiedad no dicen dónde está esta.
@@ -467,10 +485,11 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
   });
 
   if (unassigned.size > 0) notReviewed.push(`GA4: ${unassigned.size} host(s) no pertenecen a ninguna propiedad registrada.`);
-  const notFromContainer = screen(
-    [...allReceived.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name).filter((name) => !generated.has(name) && !AUTOMATIC_GA4.has(name)),
-    dropped
-  );
+  // Basta con que haya llegado a una GA4 sin reenviador para saber que no salió de GTM.
+  const direct = new Set(data.ga4.filter((item) => !forwarded.has(item.propertyId)).flatMap((item) => item.rows.map((row) => row.name)));
+  const outside = [...allReceived.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name).filter((name) => !generated.has(name) && !AUTOMATIC_GA4.has(name));
+  const notFromContainer = screen(outside.filter((name) => direct.has(name)), dropped);
+  const unknownOrigin = screen(outside.filter((name) => !direct.has(name)), dropped);
   if (notFromContainer.length > 0 && styles.some((item) => !item.read)) notReviewed.push('Origen de los eventos: falta leer algún contenedor, así que puede que alguno sí salga de ahí.');
 
   const mine = new Set(properties.map((property) => property.accountId));
@@ -548,6 +567,7 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     conflicts,
     ga4,
     notFromContainer,
+    unknownOrigin,
     unassignedHosts: counted(unassigned),
     otherHosts: counted(others).map((item) => ({ ...item, kind: classifyHost(item.host) as Exclude<HostKind, 'production'> })),
     unregistered,
@@ -631,6 +651,7 @@ export function compact(analysis: ClientAnalysis, { offset = 0, limit = 50 }: { 
     common: analysis.common && { ...analysis.common, events: cut('common.events', analysis.common.events), parameters: cut('common.parameters', analysis.common.parameters) },
     conflicts: cut('conflicts', analysis.conflicts, 20),
     notFromContainer: cut('notFromContainer', analysis.notFromContainer),
+    unknownOrigin: cut('unknownOrigin', analysis.unknownOrigin),
     unassignedHosts: cut('unassignedHosts', analysis.unassignedHosts, 20),
     otherHosts: cut('otherHosts', analysis.otherHosts, 20),
     unregistered: { containers: cut('unregistered.containers', containers, limit, offset), ga4: cut('unregistered.ga4', ga4, limit, offset) },

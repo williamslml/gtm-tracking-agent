@@ -164,6 +164,19 @@ describe('varios contenedores, GA4 y subdominios', () => {
     expect(reports).toEqual(['300000001', '300000002']);
   });
 
+  it('con un reenviador de nombre variable, lo que llega a su GA4 queda indeterminado; lo de otra GA4 se sabe', async () => {
+    const container = await site('tienda', 'tienda.com', { verPlan: {} }, { ga4: '300000001' });
+    container.addTag({ ...ga4Event('{{Event}}'), name: 'GA4 - Reenviador' });
+    container.publishWorkspace();
+    await site('blog', 'blog.tienda.com');
+    await linkGa4('blog', '300000002', 'G-BLOG1234');
+    ga4Rows['300000001'] = [['tienda.com', 'verPlan', 40], ['tienda.com', 'lead_crm', 7], ['tienda.com', 'page_view', 900]];
+    ga4Rows['300000002'] = [['blog.tienda.com', 'boletin', 5]];
+    const analysis = await analyzeConventions('Cliente');
+    expect(analysis.notFromContainer).toEqual(['boletin']);
+    expect(analysis.unknownOrigin).toEqual(['lead_crm']);
+  });
+
   it('constructor y distribuidor: el evento cuenta una vez y no sale como de fuera de GTM', async () => {
     const builder = await site('formularios', 'tienda.com', {}, { ga4: '300000001' });
     builder.addTag({ name: 'Evento - plan', type: 'html', parameter: [{ type: 'template', key: 'html', value: `<script>window.tracker.registerEvent({"id":"p","name":"plan_select","parameters":[{"key":"section","source":"fixed"},{"key":"option","source":"innerText"}]});</script>` }] });
