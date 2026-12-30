@@ -136,7 +136,7 @@ Cómo arma el cliente su código propio. La escribe `gtm_save_conventions`. `## 
 
 ### map.md
 
-El mapa acción, GA4 y plataformas. Cada propiedad tiene `## <propiedad>` con `Acción | Evento | Plataforma | Datos | Conversión | Consentimiento | Cómo se detecta | Tag | Web en GA4` y `## <propiedad> · piezas` con `Aspecto | Detalle` sobre sus triggers y variables. Del cliente: `Contenedores · cliente` (`Evento | Lo genera | Lo envía`), `Duplicados · cliente` (`Evento | Plataforma | Tags`) y `GA4 · cliente` (`GA4 | Web | Eventos`). `sin dato` es que lo publicado no lo dice.
+El mapa acción, GA4 y plataformas. Cada propiedad tiene `## <propiedad>` con `Acción | Evento | Plataforma | Datos | Conversión | Consentimiento | Cómo se detecta | Tag | Web en GA4` y `## <propiedad> · piezas` con `Aspecto | Detalle` sobre sus triggers y variables. Del cliente: `Contenedores · cliente` (`Evento | Lo genera | Lo envía`), `Duplicados · cliente` (`Evento | Plataforma | Tags`) y `GA4 · cliente` (`GA4 | Web | Eventos`). En un evento del SDK, la acción y la detección son las que declara la configuración de `registerEvent` en el tag (se lee sin ejecutarla); su trigger de GTM solo la registra y se anota si limita dónde. `sin dato` es que lo publicado no lo dice o no está escrito tal cual.
 
 En las dos, cada tabla guarda hasta 300 filas y avisa cuántas quedaron fuera. Las tablas se reescriben al volver a aprender; lo que se escriba fuera se conserva. Lo de una propiedad que no se pudo leer no cambia, y lo del cliente solo se reescribe si se leyeron todas. Como la carpeta es compartida, al leerlas se oculta lo que parezca una orden o una credencial.
 

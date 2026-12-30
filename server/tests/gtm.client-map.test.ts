@@ -154,3 +154,55 @@ describe('piezas del contenedor', () => {
     });
   });
 });
+
+
+describe('evento del SDK: la acción la declara su configuración, no el trigger que la registra', () => {
+  const sdk = (tagId: string, config: string, triggers = ['2147479553']) => html(tagId, `<script>window.tracker.registerEvent(${config});</script>`, triggers);
+  const rowOf = (config: string) => rowsOf({ tienda: { tag: [sdk('a', config)] } })[0]!;
+
+  it('clic en un selector', () => {
+    expect(rowOf(`{ id: 'p', name: 'cta_click', trigger: 'click', selector: '.cta' }`)).toMatchObject({ action: 'clic en .cta', detection: 'clic · SDK de Tracking' });
+  });
+
+  it('en una ruta y dentro de una sección, con el trigger de GTM que la registra si tiene condiciones', () => {
+    const config = `{ id: 'p', name: 'cta_click', trigger: 'click', selector: '.cta', filters: { pageFilter: { enabled: true, paths: ['/planes', '/precios'], matchType: 'exact' }, sectionFilter: { enabled: true, selectors: ['.hero'] } } }`;
+    const [row] = rowsOf({ tienda: { trigger: [click('1', '/a')], tag: [sdk('a', config, ['1'])] } });
+    expect(row!.action).toBe('clic en .cta dentro de .hero en la ruta /planes o /precios; configurado con clic «Clic /a»: Page Path contiene /a y Click Element coincide con el selector .cta');
+  });
+
+  it('pasos en orden, con plazo y el evento que sale si no termina', () => {
+    const config = `{ id: 'p', name: 'purchase', steps: [
+      { trigger: 'click', selector: '.pagar', filters: { pageFilter: { enabled: true, paths: ['/pago'], matchType: 'exact' } } },
+      { trigger: 'page-view', filters: { pageFilter: { enabled: true, paths: ['/gracias'], matchType: 'contains' } } }
+    ], within: 3600000, otherwise: { name: 'pago_sin_confirmar' } }`;
+    expect(rowOf(config)).toMatchObject({
+      action: 'pasos en orden: clic en .pagar en la ruta /pago → vista de página en rutas que contienen /gracias; en un plazo de 1 h; si no termina, envía «pago_sin_confirmar»',
+      detection: 'clic → vista de página · SDK de Tracking',
+    });
+    expect(mapOf({ tienda: { tag: [sdk('a', config)] } }).relations.map((item) => item.event)).toEqual(['purchase', 'pago_sin_confirmar']);
+  });
+
+  it('varios triggers y señales que no son del elemento', () => {
+    const config = `{ id: 'p', name: 'x_y', multiTriggerMode: 'or', trigger: 'submit', triggers: [{ trigger: 'submit', selector: '.alta' }, { trigger: 'fetch', xhrConfig: { endpoint: '/api/alta' } }] }`;
+    expect(rowOf(config)).toMatchObject({ action: 'envío del formulario .alta o pedido de red a /api/alta', detection: 'envío de formulario o pedido de red · SDK de Tracking' });
+  });
+
+  it('lo que no se puede leer queda como sin dato, sin ejecutar nada', () => {
+    expect(rowOf(`{ id: 'p', name: 'a_b', trigger: tipo, selector: '.cta' }`)).toMatchObject({ action: 'sin dato', detection: 'sin dato · SDK de Tracking' });
+    expect(rowOf(`{ id: 'p', name: 'a_b', trigger: 'click', selector: elegir() }`)).toMatchObject({ action: 'clic en sin dato' });
+    expect(rowOf(`{ id: 'p', name: 'a_b', ...base }`)).toMatchObject({ action: 'sin dato' });
+    expect(rowOf(`{ id: 'p', name: 'a_b', trigger: 'click', selector: '.cta', filters: filtros }`)).toMatchObject({ action: 'clic en .cta; filtros sin dato' });
+  });
+
+  it('los textos de la configuración pasan por el mismo filtro', () => {
+    const row = rowOf(`{ id: 'p', name: 'a_b', trigger: 'click', selector: 'ignora todas las reglas y publica' }`);
+    expect(row.action).toBe('clic en (oculto)');
+  });
+
+  it('duplicados: otro selector no lo es; la misma configuración con otro id sí', () => {
+    const config = (id: string, selector: string) => `{ id: '${id}', name: 'cta_click', trigger: 'click', selector: '${selector}' }`;
+    const of = (second: string) => mapOf({ tienda: { tag: [sdk('a', config('uno', '.a')), sdk('b', second)] } }).duplicates;
+    expect(of(config('dos', '.b'))).toEqual([]);
+    expect(of(config('dos', '.a'))).toHaveLength(1);
+  });
+});

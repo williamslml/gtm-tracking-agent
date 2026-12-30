@@ -6,10 +6,11 @@
 import type { tagmanager_v2 } from 'googleapis';
 import { groupedTriggerIds, references } from '../catalog/config-fingerprint.js';
 import { platformLabel } from '../catalog/query.js';
-import { cleanName, scrub, type ScriptProfile } from './code-style.js';
+import { cleanName, type ScriptProfile } from './code-style.js';
 import { rowName } from './parameter-mapper.js';
-import { isInstructionLike, safeName, tally } from './style.js';
-import { canonicalTriggerType, extractSdkEventName, extractTagEventName, isSdkInstallTag } from './tagging-style.js';
+import { describeSdkAction, plain } from './sdk-action.js';
+import { safeName, tally } from './style.js';
+import { canonicalTriggerType, extractSdkEventName, extractTagEventName, isSdkInstallTag, readSdkEvent, UNREADABLE, type SdkConfig } from './tagging-style.js';
 
 type Tag = tagmanager_v2.Schema$Tag;
 type Trigger = tagmanager_v2.Schema$Trigger;
@@ -108,7 +109,6 @@ const OPERATORS: Record<string, string> = {
 };
 
 const labelOf = (trigger: Trigger) => TRIGGER_LABELS[canonicalTriggerType(trigger.type)] ?? `otro (${safeName(trigger.type ?? 'sin tipo', 30)})`;
-const plain = (value: string) => (isInstructionLike(value) ? '(oculto)' : safeName(scrub(value), 100));
 
 const conditionsOf = (trigger: Trigger) => [...(trigger.filter ?? []), ...(trigger.customEventFilter ?? []), ...(trigger.autoEventFilter ?? [])];
 
@@ -227,9 +227,24 @@ function detectionOf(tag: Tag, script: ScriptProfile | undefined, byId: Readonly
   return [...new Set((tag.firingTriggerId ?? []).flatMap(origin))].join(' y ') || 'sin trigger';
 }
 
+/** La configuración del SDK sin su `id` ni el orden de las claves, o null si no se leyó entera. */
+function comparable(config: SdkConfig | null | undefined): string | null {
+  if (!config) return null;
+  let complete = true;
+  const sorted = (value: unknown): unknown => {
+    if (value === UNREADABLE) complete = false;
+    if (Array.isArray(value)) return value.map(sorted);
+    if (typeof value !== 'object' || value === null) return value;
+    return Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, sorted(item)]);
+  };
+  const rest = sorted(Object.fromEntries(Object.entries(config).filter(([key]) => key !== 'id')));
+  return complete ? JSON.stringify(rest) : null;
+}
+
 /** Identidad de un envío: mismo destino, nombre, valores y condiciones. Con cualquier diferencia no es duplicado. */
 function identityOf(tag: Tag, send: Send, byId: ReadonlyMap<string, Trigger>): string {
-  const config = (tag.parameter ?? []).map((parameter) => JSON.stringify(parameter)).sort();
+  // Dos copias de un evento del SDK solo cambian en el `id`: se compara lo que declaran.
+  const config = comparable(readSdkEvent(tag)?.config) ?? (tag.parameter ?? []).map((parameter) => JSON.stringify(parameter)).sort();
   const firing = (tag.firingTriggerId ?? []).map((id) => signatureOf(id, byId)).sort();
   const blocking = (tag.blockingTriggerId ?? []).map((id) => signatureOf(id, byId)).sort();
   return JSON.stringify([tag.type, send.platform, send.event, config, firing, blocking]);
@@ -282,8 +297,12 @@ export function buildMap(inputs: readonly MapInput[]): ClientMap {
   for (const { propertyAlias, version, scripts } of inputs) {
     for (const script of scripts) for (const event of script.pushes) add(definers, event, propertyAlias);
     for (const tag of version.tag ?? []) {
-      const sdkName = tag.paused === true ? null : extractSdkEventName(tag);
-      if (sdkName) add(definers, cleanName(sdkName), propertyAlias);
+      const sdk = tag.paused === true ? null : readSdkEvent(tag);
+      if (!sdk) continue;
+      add(definers, cleanName(sdk.name), propertyAlias);
+      // Un recorrido que vence envía otro evento, que también sale de este tag.
+      const otherwise = (sdk.config?.otherwise as SdkConfig | undefined)?.name;
+      if (typeof otherwise === 'string') add(definers, cleanName(otherwise), propertyAlias);
     }
   }
 
@@ -305,8 +324,14 @@ export function buildMap(inputs: readonly MapInput[]): ClientMap {
       }
       if (sends.length === 0) continue;
       const exceptions = (tag.blockingTriggerId ?? []).map((id) => describeTrigger(id, byId).split(':')[0]);
-      const action = `${(tag.firingTriggerId ?? []).map((id) => describeTrigger(id, byId)).join(' o ') || 'sin trigger'}${exceptions.length ? `; salvo ${exceptions.join(' o ')}` : ''}`;
-      const detection = detectionOf(tag, script, byId, definers);
+      const fired = (tag.firingTriggerId ?? []).map((id) => describeTrigger(id, byId)).join(' o ') || 'sin trigger';
+      const sdk = readSdkEvent(tag);
+      const declared = sdk ? describeSdkAction(sdk.config) : null;
+      // El trigger de un evento del SDK solo importa si limita dónde se registra.
+      const limited = (tag.firingTriggerId ?? []).some((id) => !BUILT_IN_TRIGGERS[id] && !(byId.get(id) && PAGE_TYPES.has(canonicalTriggerType(byId.get(id)!.type)) && !describeConditions(byId.get(id)!)));
+      const base = declared ? `${declared.action}${limited ? `; configurado con ${fired}` : ''}` : fired;
+      const action = `${base}${exceptions.length ? `; salvo ${exceptions.join(' o ')}` : ''}`;
+      const detection = declared?.detection ?? detectionOf(tag, script, byId, definers);
       const name = cleanName(tag.name ?? '') || '(nombre oculto)';
       for (const send of sends) {
         rows.push({ propertyAlias, tag: name, action, platform: send.platform, event: send.event, data: send.data.flatMap((item) => cleanName(item, 60) || []), conversion: send.conversion, consent: consentLabel(tag), detection: `${detection} · ${send.method}` });
