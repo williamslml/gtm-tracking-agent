@@ -62,6 +62,14 @@ Cuando la condición ya tiene un diálogo del plugin, como publicar o borrar, di
 
 Cuando falte un dato, o la persona responda a medias, no sepa, cancele o nadie pueda responder, sigue [references/interview.md](references/interview.md): trae cómo preguntar y, por comando, dónde buscar cada dato antes de hacerlo.
 
+## Si algo se corta
+
+Una falla, una cuota agotada o una conversación que se interrumpe no obligan a empezar de nuevo.
+
+- Registra cada tag con `gtm_register_pending_item` en cuanto lo termines, antes de seguir con el siguiente: eso es el avance guardado.
+- Con la cuota agotada (un error `QUOTA_EXCEEDED`, después de que la herramienta ya esperó y reintentó), no insistas contra esa conexión. Sigue con lo que no la use, di qué quedó hecho y qué falta, y que puede pedirte seguir más tarde.
+- Antes de repetir una escritura que falló o quedó sin confirmar, mira si llegó a hacerse. Al retomar, lee lo que hay como dice «Cómo seguir» y continúa desde ahí, sin crear nada dos veces.
+
 ## Varios contenedores
 
 - Un pedido con varios contenedores es un solo trabajo: prueba y prepara todos antes de pedir cualquier confirmación.
