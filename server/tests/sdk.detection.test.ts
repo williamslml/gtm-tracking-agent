@@ -1018,4 +1018,37 @@ describe('SDK - detección', () => {
     expect(await site.events()).toEqual([{ name: 'fijo', es_nuevo: false }]);
     await site.close();
   });
+
+  it('mover el puntero o el foco dentro del mismo elemento no cuenta otra vez', async () => {
+    const parameters = [param('uno', 'generatedId')];
+    const on = (trigger: string, selector: string) => ({
+      id: trigger,
+      name: trigger,
+      eventType: 'custom',
+      trigger,
+      selector,
+      parameters,
+    });
+    const site = await open({
+      pages: {
+        '*': '<div id="card"><p id="p1">uno</p><p id="p2">dos</p></div><form id="f"><input id="i1"><input id="i2"></form><input id="out">',
+      },
+      events: [on('mouseover', '#card'), on('focusin', '#f'), on('focusout', '#f')],
+    });
+    for (const [hover, focus] of [
+      ['#p1', '#i1'],
+      ['#p2', '#i2'],
+      ['#p1', '#i1'],
+    ] as const) {
+      await site.page.hover(hover);
+      await site.page.focus(focus);
+      await site.page.waitForTimeout(600);
+    }
+    expect(await site.names()).toEqual(['mouseover', 'focusin']);
+    await site.page.focus('#out');
+    await site.page.hover('#out');
+    await site.page.hover('#p2');
+    expect(await site.names()).toEqual(['mouseover', 'focusin', 'focusout', 'mouseover']);
+    await site.close();
+  });
 });

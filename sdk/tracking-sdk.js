@@ -1568,14 +1568,8 @@
               return;
 
             if (config.selector) {
-              var candidates = self._gatherCandidates(target, config.selector).filter(function (el) {
-                return self._matchesSignals(el, config);
-              });
-              var matchedEl = self._resolveTarget(candidates, config);
-              if (!matchedEl) return;
-              if (self._isRecentDuplicate(config, matchedEl)) return;
-
-              self._fire(config, e, matchedEl);
+              var matchedEl = self._matchInteraction(target, config, e);
+              if (matchedEl) self._fire(config, e, matchedEl);
             }
           },
           true // Captura: ver _listenFor.
@@ -1860,9 +1854,20 @@
         );
       },
 
+      /** El elemento de este evento sobre el que ocurrió la interacción, o null si no es suya o es un repetido. */
+      _matchInteraction: function (target, config, e) {
+        var self = this;
+        var candidates = this._gatherCandidates(target, config.selector).filter(function (el) {
+          return self._matchesSignals(el, config);
+        });
+        var el = this._resolveTarget(candidates, config);
+        // El navegador avisa también al pasar de un hijo a otro: el puntero o el foco no salió del elemento.
+        var inside = el && /^(mouseover|focus)/.test(e.type) && e.relatedTarget && el.contains(e.relatedTarget);
+        return el && !inside && !this._isRecentDuplicate(config, el) ? el : null;
+      },
+
       /** Busca qué eventos registrados corresponden a esta interacción y los dispara. `only` limita a uno. */
       _dispatchInteraction: function (type, target, e, only, done) {
-        var self = this;
         for (var id in this._events) {
           if (!Object.prototype.hasOwnProperty.call(this._events, id)) continue;
           var config = this._events[id];
@@ -1874,13 +1879,8 @@
           if ((config.trigger === 'form-submit' ? 'submit' : config.trigger) !== type || !config.selector) continue;
           if (done) done[id] = true;
           try {
-            var candidates = this._gatherCandidates(target, config.selector).filter(function (el) {
-              return self._matchesSignals(el, config);
-            });
-            var matchedEl = this._resolveTarget(candidates, config);
-            if (matchedEl && !this._isRecentDuplicate(config, matchedEl)) {
-              this._handleEvent(config, e, matchedEl);
-            }
+            var matchedEl = this._matchInteraction(target, config, e);
+            if (matchedEl) this._handleEvent(config, e, matchedEl);
           } catch (err) {
             // Un evento mal configurado no frena a los demás.
           }
