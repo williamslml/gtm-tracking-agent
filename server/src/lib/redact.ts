@@ -36,7 +36,9 @@ const PATTERNS: ReadonlyArray<[RegExp, string]> = [
     `$1${HIDDEN}`,
   ],
   [/\b((?:set-)?cookie:\s*)[^\s=;]+=[^\n"']*/gi, `$1${HIDDEN}`],
-  [/\b(Bearer|Basic)\s+[\w.~+/=-]{8,}/gi, `$1 ${HIDDEN}`],
+  [/\b(Bearer)\s+[\w.~+/=-]{8,}/gi, `$1 ${HIDDEN}`],
+  // «Basic Membership» es un nombre: lo codificado lleva un número, un `=` o mayúsculas en medio.
+  [/\b([Bb]asic|BASIC)\s+(?=[\w.~+/-]*(?:[\d=]|[a-z][A-Z]))[\w.~+/=-]{8,}/g, `$1 ${HIDDEN}`],
   [/\b(Bearer)(?:%(?:25)*20|\+)+[\w.~+/=-]{8,}/gi, `$1 ${HIDDEN}`],
   [/(?:\b|(?<=%3D))ya29\.[\w-]+/g, HIDDEN],
   // El permiso y el código de autorización de Google, también como viajan en un formulario.

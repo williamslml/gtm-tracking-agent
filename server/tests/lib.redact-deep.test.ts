@@ -69,6 +69,7 @@ describe('textos', () => {
     [`code%3D4%2F0A${'b1'.repeat(18)}`, 'code%3D[oculto]'],
     [`cliente GOCSPX-${'a1'.repeat(14)}`, 'cliente [oculto]'],
     [`x%3Dya29.${'a1'.repeat(9)}`, 'x%3D[oculto]'],
+    ['envía Basic dXN1YXJpbzpjbGF2ZQ== al sitio', 'envía Basic [oculto] al sitio'],
     ['Bearer%20abcdef123456&b=1', 'Bearer [oculto]&b=1'],
     ['-----BEGIN PRIVATE KEY-----\nMIIEabc\n-----END PRIVATE KEY----- fin', '[oculto] fin'],
     ['https://ana:clave-1@x.test/a', 'https://ana:[oculto]@x.test/a'],
@@ -90,6 +91,7 @@ describe('textos', () => {
     ...['pk_evento_2024', 'sk_checkout_step_1_done2', 'npm_install_click1', 'rk-rack-3000-negro', 'sk_test_paso_2'],
     'https://x.test:8080/npm/@marca/a@1.2.3/a.js',
     'plan=basic+mensualidad',
+    'Compra de Basic Membership y basic subscription',
     'lista[0]=uno&items%5B0%5D=dos',
   ])('no toca «%s»', (text) => expect(redactSecrets(text)).toBe(text));
 
