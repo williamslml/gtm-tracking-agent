@@ -1,9 +1,10 @@
 /**
- * Caminos que no pasan por la intercepción normal: redirecciones, iframes de otro sitio, ventanas nuevas y workers
- * compartidos. Las plataformas de esta prueba no están en la lista HSTS del navegador, así que sin la guarda sus
+ * Caminos que no pasan por la intercepción normal: redirecciones, iframes de otro sitio, ventanas nuevas, workers
+ * compartidos y lo que una página envía al irse. Las plataformas de esta prueba no están en la lista HSTS del navegador, así que sin la guarda sus
  * envíos sí llegan al servidor local: el control lo comprueba.
  */
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import type { Page } from 'playwright';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const HOSTS = vi.hoisted(() => new Set(['public.test', 'otro-sitio.test', 'analytics.tiktok.com']));
 vi.mock('../src/lib/ssrf-guard.js', async (importOriginal) => {
@@ -13,6 +14,7 @@ vi.mock('../src/lib/ssrf-guard.js', async (importOriginal) => {
 
 import { installLiveTrafficGuard } from '../src/browser/live-traffic-guard.js';
 import { gotoPublicUrl, newGuardedContext } from '../src/browser/navigation-guard.js';
+import type { NetworkCall } from '../src/browser/types.js';
 import { localServer, REAL_BROWSER_TIMEOUT_MS, sharedBrowser, type LocalServer } from './helpers/browser.js';
 
 vi.setConfig({ testTimeout: REAL_BROWSER_TIMEOUT_MS, hookTimeout: REAL_BROWSER_TIMEOUT_MS });
@@ -21,6 +23,7 @@ const shared = sharedBrowser();
 let platform: LocalServer;
 let site: LocalServer;
 let received: string[] = [];
+let siteWrites: string[] = [];
 
 const send = (from: string) => `new Image().src = '/salto?${from}';`;
 const PAGES: Record<string, () => string> = {
@@ -36,6 +39,17 @@ const PAGES: Record<string, () => string> = {
     `<script>new Worker(URL.createObjectURL(new Blob(["fetch('http://public.test:${site.port}/salto?worker', { mode: 'no-cors' }).catch(() => {})"])))</script>`,
   '/compartido': () =>
     `<script>try { new SharedWorker('/compartido.js') } catch { document.title = 'sin worker' }</script>`,
+  // Así mandan lo pendiente varias plataformas y las colas de analítica de los sitios.
+  '/al-irse': () => `<script>
+    const url = 'http://analytics.tiktok.com:${platform.port}/api/v2/pixel';
+    for (const type of ['beforeunload', 'pagehide', 'visibilitychange'])
+      addEventListener(type, () => {
+        navigator.sendBeacon(url + '?beacon-' + type, 'x');
+        fetch(url + '?fetch-' + type, { method: 'POST', mode: 'no-cors', keepalive: true, body: 'x' });
+        new Image().src = url + '?imagen-' + type;
+        fetch('/guardar', { method: 'POST', keepalive: true, body: 'x' });
+      }, true);
+  </script>`,
   '/libreria': () => `<script src="/libreria.js"></script>`,
 };
 
@@ -49,6 +63,7 @@ beforeAll(async () => {
   const target = `http://analytics.tiktok.com:${platform.port}`;
   site = await localServer((request, response) => {
     const [path, query] = request.url!.split('?');
+    if (request.method === 'POST' && path === '/guardar') siteWrites.push(path);
     const redirect = (location: string) => response.writeHead(302, { location }).end();
     if (path === '/salto') return void redirect(`${target}/api/v2/pixel?${query}`);
     if (path === '/antes') return void redirect(`/salto?${query}`);
@@ -62,6 +77,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   received = [];
+  siteWrites = [];
 });
 afterAll(async () => {
   await shared.close();
@@ -118,6 +134,68 @@ it('un worker compartido no envía por fuera de la guarda', async () => {
   received = [];
   expect((await visit('/compartido', true)).title).toBe('sin worker');
   expect(received).toEqual([]);
+});
+
+describe('lo que la página envía al irse', () => {
+  const AT_ONCE = 'se cierra todo enseguida';
+  const LEAVES: Array<[string, (page: Page) => Promise<unknown>]> = [
+    ['se cierra', (page) => page.close()],
+    ['se cierra avisando', (page) => page.close({ runBeforeUnload: true })],
+    ['cambia de página', (page) => gotoPublicUrl(page, `http://public.test:${site.port}/otra`)],
+    ['la página se va sola', (page) => page.evaluate(() => void (location.href = '/otra'))],
+    [AT_ONCE, (page) => page.close().then(() => page.context().close())],
+  ];
+  const leave = async (
+    how: (page: Page) => Promise<unknown>,
+    options?: Parameters<typeof installLiveTrafficGuard>[2]
+  ) => {
+    const context = await newGuardedContext(await shared.launcher());
+    const calls: NetworkCall[] = [];
+    const log = options ? await installLiveTrafficGuard(context, calls, options) : null;
+    const page = await context.newPage();
+    await gotoPublicUrl(page, `http://public.test:${site.port}/al-irse`);
+    if (log) log.isActing = true;
+    await how(page);
+    // Lo que se envía al salir tarda en verse: hasta la primera señal, y un momento más por si llega otra.
+    const isSeen = () =>
+      siteWrites.length > 1 || [...received, ...calls.map((call) => call.url)].some((url) => url.endsWith('-pagehide'));
+    for (let round = 0; round < 50 && !isSeen(); round += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await context.close();
+    return { log, calls };
+  };
+
+  it.each(LEAVES)('no llega a la plataforma ni al sitio: %s', async (name, how) => {
+    // Sin guarda, el navegador puede abandonar la navegación: el control solo vale al cerrar.
+    if (name.startsWith('se cierra')) {
+      await leave(how);
+      expect(received.length, 'control: sin la guarda sí llega').toBeGreaterThan(0);
+    }
+    received = [];
+    siteWrites = [];
+    const { log, calls } = await leave(how, {});
+    expect(received).toEqual([]);
+    expect(siteWrites).toEqual([]);
+    expect(log!.sentToSite).toBe(false);
+    // Un evento que se manda al salir también se puede comprobar.
+    if (name !== AT_ONCE)
+      expect(calls.map((call) => call.url)).toContainEqual(
+        expect.stringMatching(/pixel\?(beacon|fetch|imagen)-pagehide$/)
+      );
+  });
+
+  it('si el sitio sí debe recibirlo, queda anotado que hubo un envío real', async () => {
+    const { log } = await leave(LEAVES[0]![1], { blockSiteWrites: false });
+    expect(received).toEqual([]);
+    expect(siteWrites.length).toBeGreaterThan(0);
+    expect(log!.sentToSite).toBe(true);
+  });
+
+  it('mientras se frenan las escrituras, no llega', async () => {
+    const { log } = await leave(LEAVES[0]![1], { blockSiteWrites: false, isHoldingWrites: () => true });
+    expect(siteWrites).toEqual([]);
+    expect(log!.sentToSite).toBe(false);
+  });
 });
 
 it('la librería de una plataforma carga aunque llegue por una redirección', async () => {

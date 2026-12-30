@@ -262,7 +262,10 @@ export async function observePage(
     signal?.throwIfAborted();
     const context = await newGuardedContext(browser, contextOptionsFor(viewport));
     // Los envíos a plataformas se detienen; los pedidos del propio sitio siguen, para verlo funcionar.
-    await installLiveTrafficGuard(context, [], { blockSiteWrites: false });
+    await installLiveTrafficGuard(context, [], {
+      blockSiteWrites: false,
+      isHoldingWrites: () => writes.isHolding,
+    });
     const writes = await installWriteHold(context);
     await context.addInitScript(installRecorders);
     const page = (opened = await context.newPage());

@@ -19,7 +19,7 @@
  *    para que pase por la misma intercepción (Playwright no siempre ve los
  *    beacons). Los service workers se bloquean al crear el contexto y los
  *    `SharedWorker` se quitan de la página: enviarían por fuera de la intercepción.
- * 4. **Redirecciones**: la intercepción solo ve el primer salto. Los siguientes se
+ * 4. **Redirecciones y envíos al salir de la página**: la intercepción no los ve. Se
  *    miran por CDP; si esa vigilancia no se puede poner, la prueba no empieza.
  *
  * Lo que sigue pudiendo tener efecto en el sitio: requests GET con efectos
@@ -130,19 +130,19 @@ function closeSideChannels(): void {
 }
 
 /**
- * Corta los envíos a los que se llega por una redirección. La sesión es la del navegador porque la de una página
- * no ve el primer pedido de una ventana nueva ni el de un iframe de otro sitio.
+ * Última revisión antes de salir. La intercepción de Playwright no ve los saltos de una redirección ni lo que una
+ * página envía al irse (`pagehide`, `visibilitychange`), que es cuando varias plataformas mandan lo pendiente. La
+ * sesión es la del navegador porque la de una página no ve el primer pedido de una ventana nueva, el de un iframe
+ * de otro sitio ni lo que sale con la página ya cerrada. Lo que la intercepción corta o contesta no llega aquí.
  */
-async function blockRedirectedHits(
+async function guardLastExit(
   context: BrowserContext,
-  onHit: (hit: { url: string; method: string; body?: string; resourceType: string }) => void
+  mustStop: (request: { url: string; method: string; body?: string; resourceType: string }) => boolean
 ): Promise<void> {
   const session = await context.browser()!.newBrowserCDPSession();
-  session.on('Fetch.requestPaused', ({ requestId, redirectedRequestId, resourceType, request }) => {
-    const type = resourceType.toLowerCase();
-    const isHit = Boolean(redirectedRequestId) && isPlatformHitRequest(request.url, type);
-    if (isHit) onHit({ url: request.url, method: request.method, body: request.postData, resourceType: type });
-    const answer = isHit
+  session.on('Fetch.requestPaused', ({ requestId, resourceType, request }) => {
+    const { url, method, postData: body } = request;
+    const answer = mustStop({ url, method, body, resourceType: resourceType.toLowerCase() })
       ? session.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
       : session.send('Fetch.continueRequest', { requestId });
     // La página pudo cerrarse antes.
@@ -160,7 +160,16 @@ async function blockRedirectedHits(
 export async function installLiveTrafficGuard(
   context: BrowserContext,
   networkCalls: NetworkCall[],
-  { blockSiteWrites = true, answerSiteWrites = false }: { blockSiteWrites?: boolean; answerSiteWrites?: boolean } = {}
+  {
+    blockSiteWrites = true,
+    answerSiteWrites = false,
+    isHoldingWrites = () => false,
+  }: {
+    blockSiteWrites?: boolean;
+    answerSiteWrites?: boolean;
+    /** Quien frena las escrituras solo por momentos, con su propia intercepción, lo dice aquí para lo que esa no ve. */
+    isHoldingWrites?: () => boolean;
+  } = {}
 ): Promise<LiveTrafficLog> {
   const log: LiveTrafficLog = { blockedPlatformHits: [], blockedSiteRequests: [], isActing: false, sentToSite: false };
   await context.addInitScript(closeSideChannels);
@@ -176,7 +185,19 @@ export async function installLiveTrafficGuard(
     }
     log.blockedPlatformHits.push({ method, url: withoutQuery(url) });
   };
-  await blockRedirectedHits(context, recordHit);
+  const noteSiteWrite = (url: string): void => {
+    if (log.isActing && !knownThirdPartyVendor(hostnameOf(url) ?? '')) log.sentToSite = true;
+  };
+  await guardLastExit(context, (request) => {
+    if (isPlatformHitRequest(request.url, request.resourceType)) {
+      recordHit(request);
+      return true;
+    }
+    if (!isSideEffectRequest(request.method)) return false;
+    if (blockSiteWrites) log.blockedSiteRequests.push({ method: request.method, url: withoutQuery(request.url) });
+    else if (!isHoldingWrites()) noteSiteWrite(request.url);
+    return blockSiteWrites || isHoldingWrites();
+  });
 
   await context.route('**/*', async (route: Route) => {
     const request = route.request();
@@ -209,8 +230,7 @@ export async function installLiveTrafficGuard(
       return;
     }
 
-    if (log.isActing && isSideEffectRequest(method) && !knownThirdPartyVendor(hostnameOf(url) ?? ''))
-      log.sentToSite = true;
+    if (isSideEffectRequest(method)) noteSiteWrite(url);
     await route.fallback();
   });
 
