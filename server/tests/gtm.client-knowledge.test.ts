@@ -137,6 +137,36 @@ describe('aprender el código y el mapa', () => {
     ]);
   });
 
+  it('una tabla de la persona antes de la del plugin no se toma por lo aprendido, y volver a aprender la deja', async () => {
+    await store();
+    await saveConventions('Cliente');
+    const own = '| Reunión | Tema |\n|---|---|\n| lunes | Presupuesto |\n| martes | Pagos |\n';
+    for (const name of ['scripts.md', 'map.md'])
+      writeFileSync(
+        clientPath('Cliente', name),
+        file(name).replace('## tienda\n', (title) => `${title}\n${own}`)
+      );
+    expect((await getClientContext('tienda')).learned).toMatchObject({ code: { scripts: 1 }, map: { rows: 1 } });
+    expect(await getClientKnowledge('tienda', 'map')).toMatchObject({ total: 1 });
+    expect(JSON.stringify(await getClientKnowledge('tienda', 'code'))).not.toContain('Presupuesto');
+    await saveConventions('Cliente');
+    expect(file('scripts.md') + file('map.md')).toMatch(/Presupuesto[^]*Presupuesto/);
+  });
+
+  it('si el código propio desaparece, quita su tabla y deja lo escrito alrededor', async () => {
+    const container = await store();
+    await saveConventions('Cliente');
+    writeFileSync(
+      clientPath('Cliente', 'scripts.md'),
+      file('scripts.md').replace('## tienda\n', '## tienda\n\nEste código lo mantiene Ana.\n')
+    );
+    container.workspace().tag = container.workspace().tag.filter((tag) => tag.type !== 'html');
+    container.publishWorkspace();
+    await saveConventions('Cliente');
+    expect(file('scripts.md')).toContain('## tienda\n\nEste código lo mantiene Ana.\n');
+    expect(file('scripts.md')).not.toContain('| Escucha |');
+  });
+
   it('una orden escrita a mano en una nota compartida no se entrega', async () => {
     await store();
     await saveConventions('Cliente');

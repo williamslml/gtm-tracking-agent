@@ -151,6 +151,13 @@ export function readOwnTable(text: string, headers: readonly string[]): Markdown
   };
 }
 
+/** La tabla del plugin con sus columnas en el orden en que están escritas. */
+export function writtenSectionTable(text: string, heading: string, headers: readonly string[]): MarkdownTable | null {
+  const lines = (readSection(text, heading) ?? '').split(/\r?\n/);
+  const range = ownTableRange(lines, headers);
+  return range && tableFrom(lines, range.start, range.from, range.end);
+}
+
 export const readSectionTable = (text: string, heading: string, headers: readonly string[]): MarkdownTable | null =>
   readOwnTable(readSection(text, heading) ?? '', headers);
 
@@ -259,6 +266,18 @@ export function withoutTable(text: string, header: string): string {
   const lines = text.split(/\r?\n/);
   const range = namedTableRange(lines, header);
   return range ? [...lines.slice(0, range[0]), ...lines.slice(range[1])].join('\n') : text;
+}
+
+/** Quita la tabla del plugin y, si no queda nada de la persona, también la sección. */
+export function removeSectionTable(text: string, heading: string, headers: readonly string[]): string {
+  const lines = text.split(/\r?\n/);
+  const range = sectionRange(lines, heading);
+  if (!range) return text;
+  const body = lines.slice(range[0] + 1, range[1]);
+  const own = ownTableRange(body, headers);
+  const rest = own ? [...body.slice(0, own.start), ...body.slice(own.end)] : body;
+  if (!rest.some((line) => line.trim())) return removeSection(text, heading);
+  return writeSection(text, heading, () => rest.join('\n').replace(/\n{3,}/g, '\n\n'));
 }
 
 export function removeSection(text: string, heading: string): string {

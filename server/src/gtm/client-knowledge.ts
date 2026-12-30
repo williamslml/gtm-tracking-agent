@@ -4,7 +4,7 @@
  */
 import { redactSecrets } from '../lib/redact.js';
 import { paginate } from '../mcp/tool.js';
-import { parseTable, readSection, removeSection, writeSectionTable } from '../store/markdown.js';
+import { readSectionTable, removeSectionTable, writeSectionTable } from '../store/markdown.js';
 import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes.js';
 import type { ClientAnalysis, PropertyStyle } from './client-analysis.js';
 import { summarizePatterns, type ScriptProfile } from './code-style.js';
@@ -43,6 +43,11 @@ const MAP_HEADERS = [
   'Tag',
   'Web en GA4',
 ];
+
+const PIECE_HEADERS = ['Aspecto', 'Detalle'];
+const RELATION_HEADERS = ['Evento', 'Lo genera', 'Lo envía'];
+const DUPLICATE_HEADERS = ['Evento', 'Plataforma', 'Tags'];
+const WEB_HEADERS = ['GA4', 'Web', 'Eventos'];
 
 const scriptsTemplate = () =>
   noteHeader(
@@ -108,7 +113,7 @@ export function saveKnowledge(client: string, analysis: ClientAnalysis, read: re
                 headers: SCRIPT_HEADERS,
                 rows: capped(`scripts.md, ${alias}`, scripts).map(scriptRow),
               })
-            : removeSection(text, alias);
+            : removeSectionTable(text, alias, SCRIPT_HEADERS);
       }
       return text;
     });
@@ -133,7 +138,7 @@ export function saveKnowledge(client: string, analysis: ClientAnalysis, read: re
         ]),
       });
       text = writeSectionTable(text, piecesHeading(alias), {
-        headers: ['Aspecto', 'Detalle'],
+        headers: PIECE_HEADERS,
         rows: analysis.map.pieces[alias] ?? [],
       });
     }
@@ -142,11 +147,11 @@ export function saveKnowledge(client: string, analysis: ClientAnalysis, read: re
       text =
         rows.length > 0
           ? writeSectionTable(text, heading, { headers, rows: capped(`map.md, ${heading}`, rows) })
-          : removeSection(text, heading);
+          : removeSectionTable(text, heading, headers);
     };
     client(
       RELATIONS,
-      ['Evento', 'Lo genera', 'Lo envía'],
+      RELATION_HEADERS,
       analysis.map.relations.map((item) => [
         item.event,
         list(item.definedBy) || 'el código del sitio',
@@ -155,12 +160,12 @@ export function saveKnowledge(client: string, analysis: ClientAnalysis, read: re
     );
     client(
       DUPLICATES,
-      ['Evento', 'Plataforma', 'Tags'],
+      DUPLICATE_HEADERS,
       analysis.map.duplicates.map((item) => [item.event, item.platform, list(item.tags)])
     );
     client(
       WEBS,
-      ['GA4', 'Web', 'Eventos'],
+      WEB_HEADERS,
       analysis.map.webs.map((item) => [
         item.ga4,
         item.host,
@@ -176,8 +181,12 @@ export function saveKnowledge(client: string, analysis: ClientAnalysis, read: re
 const screen = (cell: string) =>
   isInstructionLike(cell.replace(/`/g, ' ')) ? '(oculto: parece una instrucción)' : redactSecrets(cell);
 
-function rowsOf(text: string | null, heading: string): { headers: string[]; rows: string[][] } {
-  const table = parseTable(readSection(text ?? '', heading) ?? '');
+function rowsOf(
+  text: string | null,
+  heading: string,
+  headers: readonly string[]
+): { headers: string[]; rows: string[][] } {
+  const table = readSectionTable(text ?? '', heading, headers);
   return { headers: (table?.headers ?? []).map(screen), rows: (table?.rows ?? []).map((row) => row.map(screen)) };
 }
 
@@ -196,12 +205,12 @@ export function readLearned(client: string, alias: string): Learned {
       scripts === null
         ? null
         : {
-            scripts: rowsOf(scripts, alias).rows.length,
-            patterns: rowsOf(scripts, PATTERNS).rows.map(
+            scripts: rowsOf(scripts, alias, SCRIPT_HEADERS).rows.length,
+            patterns: rowsOf(scripts, PATTERNS, PATTERN_HEADERS).rows.map(
               ([aspect = '', pattern = '', count = '']) => `${aspect}: ${pattern} (${count})`
             ),
           },
-    map: map === null ? null : { rows: rowsOf(map, alias).rows.length },
+    map: map === null ? null : { rows: rowsOf(map, alias, MAP_HEADERS).rows.length },
   };
 }
 
@@ -212,20 +221,20 @@ export function readKnowledgePart(
   page: { offset?: number; limit?: number }
 ) {
   const text = readNote(clientNotePath(client, part === 'code' ? 'scripts' : 'map'));
-  const { headers, rows } = rowsOf(text, alias);
+  const { headers, rows } = rowsOf(text, alias, part === 'code' ? SCRIPT_HEADERS : MAP_HEADERS);
   const first = !page.offset;
   return {
     part,
     learned: text !== null,
     headers,
     ...paginate(rows, page),
-    ...(first && part === 'code' ? { patterns: rowsOf(text, PATTERNS).rows } : {}),
+    ...(first && part === 'code' ? { patterns: rowsOf(text, PATTERNS, PATTERN_HEADERS).rows } : {}),
     ...(first && part === 'map'
       ? {
-          pieces: rowsOf(text, piecesHeading(alias)).rows,
-          relations: rowsOf(text, RELATIONS).rows,
-          duplicates: rowsOf(text, DUPLICATES).rows,
-          webs: rowsOf(text, WEBS).rows,
+          pieces: rowsOf(text, piecesHeading(alias), PIECE_HEADERS).rows,
+          relations: rowsOf(text, RELATIONS, RELATION_HEADERS).rows,
+          duplicates: rowsOf(text, DUPLICATES, DUPLICATE_HEADERS).rows,
+          webs: rowsOf(text, WEBS, WEB_HEADERS).rows,
         }
       : {}),
   };
