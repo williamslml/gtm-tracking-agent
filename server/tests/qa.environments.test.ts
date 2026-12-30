@@ -31,6 +31,7 @@ const property: GtmPropertyRecord = {
   ga4PropertyId: null,
   measurementId: null,
   timezone: null,
+  otherGa4: [],
   containerPublicId: null,
   baseUrl: null,
   description: null,

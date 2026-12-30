@@ -41,6 +41,11 @@ import {
 import * as versions from './api/versions.js';
 import * as accounts from './api/accounts.js';
 
+export interface OtherGa4 {
+  propertyId: string;
+  measurementId: string | null;
+}
+
 export interface GtmPropertyRecord {
   alias: string;
   /** Carpeta de notas a la que pertenece. */
@@ -61,6 +66,7 @@ export interface GtmPropertyRecord {
   ga4PropertyId: string | null;
   measurementId: string | null;
   timezone: string | null;
+  otherGa4: OtherGa4[];
 }
 
 export class GtmClient {

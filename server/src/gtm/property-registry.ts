@@ -3,6 +3,8 @@
  * corregir viven en sus notas; los identificadores de trabajo, en el estado local.
  */
 import { AppError } from '../lib/errors.js';
+import { assertRetaggable, retagClientNotes } from './client-notes.js';
+import { rememberAccount } from '../store/client-accounts.js';
 import { propertyState, readState, updateState, updatePropertyState, type SdkCheck } from '../store/state.js';
 import {
   assertAlias,
@@ -32,6 +34,10 @@ function toRecord(note: PropertyNote, state = readState()): GtmPropertyRecord {
     ga4PropertyId: note.ga4PropertyId,
     measurementId: note.measurementId,
     timezone: note.timezone,
+    otherGa4: note.otherGa4.flatMap((item) => {
+      const [propertyId = '', measurementId] = item.split(/\s+/);
+      return /^\d+$/.test(propertyId) ? [{ propertyId, measurementId: measurementId ?? null }] : [];
+    }),
     activeWorkspaceId: local.activeWorkspaceId,
     qaEnvironmentId: local.qaEnvironmentId,
     trackingSdkTagId: local.trackingSdkTagId,
@@ -40,7 +46,7 @@ function toRecord(note: PropertyNote, state = readState()): GtmPropertyRecord {
 
 function noteOrThrow(alias: string): PropertyNote {
   const note = findPropertyNote(alias);
-  if (!note) throw new AppError('CONFIG_ERROR', `La propiedad "${alias}" no está registrada. Regístrala con /gtm-tracking:setup.`);
+  if (!note) throw new AppError('CONFIG_ERROR', `La propiedad "${alias}" no está registrada. Regístrala con /gtm-tracking:client-context.`);
   return note;
 }
 
@@ -64,15 +70,8 @@ export async function findPropertyByGtmLocation(accountId: string, containerId: 
   return note ? toRecord(note) : null;
 }
 
-export async function registerProperty(input: {
-  alias: string;
-  client: string;
-  accountId: string;
-  containerId: string;
-  containerPublicId?: string | null;
-  baseUrl?: string | null;
-  description?: string | null;
-}): Promise<GtmPropertyRecord> {
+/** Lanza si ese registro chocaría con lo que ya hay. No guarda nada. */
+export async function assertCanRegister(input: { alias: string; client: string; accountId: string; containerId: string }) {
   const alias = assertAlias(input.alias);
   const client = assertClientName(input.client);
   const sameName = findPropertyNote(alias);
@@ -86,6 +85,19 @@ export async function registerProperty(input: {
   if (sameName && sameName.client !== client) {
     throw new AppError('VALIDATION_ERROR', `"${alias}" ya está en las notas de ${sameName.client}.`);
   }
+  return { alias, client, sameName };
+}
+
+export async function registerProperty(input: {
+  alias: string;
+  client: string;
+  accountId: string;
+  containerId: string;
+  containerPublicId?: string | null;
+  baseUrl?: string | null;
+  description?: string | null;
+}): Promise<GtmPropertyRecord> {
+  const { alias, client, sameName } = await assertCanRegister(input);
   savePropertyNote({
     taggingStyles: ['sdk'],
     roles: [],
@@ -96,6 +108,7 @@ export async function registerProperty(input: {
     ga4PropertyId: null,
     measurementId: null,
     timezone: null,
+    otherGa4: [],
     ...sameName,
     alias,
     client,
@@ -146,6 +159,8 @@ export async function renameProperty(oldAlias: string, requested: string): Promi
   const note = noteOrThrow(oldAlias);
   if (newAlias === oldAlias) return getProperty(oldAlias);
   if (findPropertyNote(newAlias)) throw new AppError('VALIDATION_ERROR', `Ya existe una propiedad llamada "${newAlias}". Elige otro nombre.`);
+  // Con la propiedad ya copiada, una nota que no se puede reescribir dejaría dos.
+  assertRetaggable(note.client);
 
   const renamed = (alias: string) => (alias === oldAlias ? newAlias : alias);
   // Primero la copia nueva: si algo se corta, quedan las dos y no se pierde ninguna.
@@ -172,6 +187,7 @@ export async function renameProperty(oldAlias: string, requested: string): Promi
       saveReceivesFrom(other, other.receivesFrom.map(renamed));
     }
   }
+  retagClientNotes(note.client, oldAlias, newAlias);
   deletePropertyNote(note);
   return getProperty(newAlias);
 }
@@ -186,6 +202,8 @@ const containerKey = (containerId: string) => `container:${containerId}`;
  */
 export async function forgetProperty(alias: string): Promise<void> {
   const note = noteOrThrow(alias);
+  // Con una nota que no se puede reescribir, se olvidaría a medias.
+  assertRetaggable(note.client);
   updateState((state) => {
     delete state.properties[alias];
     const others = <T extends { propertyAlias: string }>(rows: T[]) => rows.filter((row) => row.propertyAlias !== alias);
@@ -202,6 +220,7 @@ export async function forgetProperty(alias: string): Promise<void> {
       saveReceivesFrom(other, other.receivesFrom.filter((item) => item !== alias));
     }
   }
+  retagClientNotes(note.client, alias, null);
   deletePropertyNote(note);
 }
 
@@ -209,7 +228,12 @@ export async function setGa4Link(
   alias: string,
   link: { ga4PropertyId: string; measurementId: string | null; timezone: string } | null
 ): Promise<GtmPropertyRecord> {
-  patchNote(alias, link ?? { ga4PropertyId: null, measurementId: null, timezone: null });
+  patchNote(alias, link ?? { ga4PropertyId: null, measurementId: null, timezone: null, otherGa4: [] });
+  return getProperty(alias);
+}
+
+export async function setOtherGa4(alias: string, links: ReadonlyArray<{ propertyId: string; measurementId: string | null }>): Promise<GtmPropertyRecord> {
+  patchNote(alias, { otherGa4: links.map((link) => [link.propertyId, link.measurementId].filter(Boolean).join(' ')) });
   return getProperty(alias);
 }
 
@@ -255,6 +279,7 @@ export function isWriteConfirmed(property: GtmPropertyRecord, email: string): bo
 }
 
 export function confirmWrites(property: GtmPropertyRecord, email: string): void {
+  rememberAccount(property.client, email);
   updatePropertyState(property.alias, (state) => {
     state.writeConfirmed = { accountId: property.accountId, containerId: property.containerId, email, at: new Date().toISOString() };
   });

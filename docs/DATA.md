@@ -31,6 +31,7 @@ Se escribe completo y de una vez, con turno entre procesos.
 |---|---|
 | `version` | `1`. |
 | `notesFolder` | Carpeta de notas elegida. |
+| `clientAccounts` | Con qué cuenta de Google se trabaja cada cliente en este equipo. Se anota al registrar sus propiedades, al ver sus contenedores con la cuenta conectada y al confirmar la primera escritura. Nunca va a las notas. |
 | `properties` | Por propiedad: workspace activo, tag del SDK, su última comprobación y la última versión opcional que se avisó, confirmación de escritura y de roles, versiones preparadas y publicaciones vistas (50 de cada una), validaciones y correcciones por tag. |
 | `pendingItems` | Cambios por probar: entidad, prueba (`qaSpec`), estado, último resultado, huella aprobada y notas de aprobación o rechazo. |
 | `managedEntities` | IDs de lo que creó o adoptó el plugin en GTM. |
@@ -43,30 +44,37 @@ Si el archivo está dañado, el plugin se detiene y lo dice. No lo reemplaza por
 
 ## Carpeta de notas
 
-Se elige con `/gtm-tracking:setup`. Si detecta Google Drive para computadoras, propone `GTM Tracking Agent` en tu unidad. La primera vez copia ahí las notas locales. Si la carpeta deja de estar disponible, el plugin da un error en lugar de empezar otra.
+Se llama `workspace-gtm-tracking`, con una carpeta por cliente, y se elige con `/gtm-tracking:setup`. Con Google Drive para computadoras se busca en tu unidad y en las unidades compartidas (la raíz de cada una y sus carpetas directas; una carpeta compartida contigo aparece si le agregaste un acceso directo en tu unidad). Si existe se usa y si no se crea: compartida, un equipo trabaja con los mismos clientes, convenciones y decisiones. La primera vez copia ahí las notas locales. Si la carpeta deja de estar disponible, el plugin da un error en lugar de empezar otra.
 
 ```
-GTM Tracking Agent/
+workspace-gtm-tracking/
   glossary.md
-  _reports/                       informes de varios clientes
   <Cliente>/
     containers.md
     conventions.md
+    scripts.md
+    map.md
     decisions.md
     limitations.md
     catalog.md
     parameters.md
     monitoring.md
-    reports/audit_<propiedad>_<fecha>.md     también catalog_…
+    reports/audit_<propiedad>_<fecha>.md     también catalog_… e implementation_…
 ```
 
 `glossary.md` es Knowledge: el vocabulario propio de eventos y parámetros.
 
-Una carpeta creada antes usaba otros nombres (`knowledge.md`, `knowledge/catalogo.md`, `work/informes/`…). El plugin la renombra sola la primera vez que usa cada nota, sin tocar su contenido. Si encuentra a la vez la nota con el nombre anterior y con el nuevo, se detiene y lo dice: no elige cuál vale.
+Antes la carpeta general se llamaba `GTM Tracking Agent`. No se renombra sola: renombrar una carpeta compartida la cambia para todo el equipo, así que `gtm_set_notes_folder` lo hace solo cuando la persona lo confirma en un diálogo, y quien prefiera puede seguir usándola. Un equipo que todavía apunta al nombre anterior y ya no la encuentra usa la que está al lado con el nombre nuevo. Con las dos en el mismo lugar, el plugin se detiene y no elige. Una versión anterior del plugin no la encuentra tras el cambio de nombre y da un error; no crea otra.
+
+Dentro, una carpeta creada antes usaba otros nombres (`knowledge.md`, `knowledge/catalogo.md`, `work/informes/`…). El plugin la renombra sola la primera vez que usa cada nota, sin tocar su contenido. Si encuentra a la vez la nota con el nombre anterior y con el nuevo, se detiene y lo dice: no elige cuál vale.
+
+Los informes van siempre en la carpeta del cliente; uno de todos los clientes se parte en uno por cliente. Una carpeta antigua puede tener además `_reports/`: el plugin ya no la usa, y no la borra ni la mueve.
 
 Todo lo que el plugin guarda en esta carpeta es `.md`. Las capturas y los resultados del QA quedan en el equipo.
 
 El plugin lee cada archivo antes de escribirlo y solo cambia la tabla que corresponde. Puedes agregar texto alrededor.
+
+Cuando dos equipos guardan la misma nota a la vez, Google Drive deja una copia con ` (1)` o «conflicto» en el nombre. Con una copia junto a una nota, el plugin no elige: se detiene al usarla, nombra los dos archivos y `gtm_diagnose` lista todas. La persona pasa a la nota lo que valga y borra la copia.
 
 ### containers.md
 
@@ -90,7 +98,7 @@ Una sección por propiedad:
 | Zona horaria | America/Lima |
 ```
 
-También admite Descripción, Rutas, Recibe eventos de e ID de medición. Las listas se separan con ` · `. El nombre de la propiedad es único entre todos los clientes, tiene hasta 60 caracteres y no lleva `#`, `|`, `·`, `,` ni `;`.
+También admite Descripción, Rutas, Recibe eventos de, ID de medición y Otras propiedades de GA4 (cada una como `300000001 G-XXXXXXXXXX`). Las listas se separan con ` · `. El nombre de la propiedad es único entre todos los clientes, tiene hasta 60 caracteres y no lleva `#`, `|`, `·`, `,` ni `;`.
 
 Puedes editarlo a mano. Si cambias el contenedor o los roles, el plugin vuelve a pedir la confirmación antes de escribir en GTM.
 
@@ -108,7 +116,29 @@ Los eventos que la persona eligió vigilar, una sección por propiedad: `Evento 
 
 ### conventions.md
 
-Cómo etiqueta cada propiedad. La escribe `gtm_save_conventions` con lo publicado en GTM y lo que llega a GA4. Dos secciones por propiedad: `## <propiedad>` con `Aspecto | Lo que usa` (nombres, estilo, parámetros y triggers más usados, fuentes de los datos, dimensiones de GA4 y las reglas de la persona o que resumen el análisis) y `## <propiedad> · eventos` con `Evento | Parámetros | Plataformas | Se activa con`. El plugin la sigue al crear eventos nuevos.
+Cómo etiqueta el cliente. La escribe `gtm_save_conventions` y el plugin la sigue al crear eventos nuevos. Cada propiedad tiene dos secciones: `## <propiedad>` con `Aspecto | Lo que usa` (fecha, contenedor, entorno, dónde está instalado, hosts, nombres, estilo, parámetros y triggers más usados, fuentes de los datos, nombres de tags, triggers y variables, carpetas, dimensiones de GA4 y sus reglas) y `## <propiedad> · eventos` con `Evento | Parámetros | Plataformas | Se activa con`.
+
+Las secciones del cliente terminan en `· cliente`, que ningún nombre de propiedad puede usar:
+
+| Sección | Columnas | Quién la escribe |
+|---|---|---|
+| `Común · cliente` | `Aspecto \| Lo que usa` | Generada. Se quita si ya no hay nada común. |
+| `Conflictos · cliente` | `Qué \| Detalle` | Generada. |
+| `Análisis · cliente` | `Dato \| Valor`: fecha, período, propiedades leídas, hosts y contenedores sin registrar | Generada. Con ella se avisa que conviene volver a aprender. |
+| `Correcciones · cliente` | `Fecha \| Propiedad \| Corrección \| Motivo`; `todas` vale para el cliente. Lo descartado en `Alcance · cliente` se guarda como una huella, no como ID. Al renombrar una propiedad se actualizan sus filas y títulos; al olvidarla quedan marcados « · olvidada » | La persona, a mano o con `kind: 'correction'`. No se reescribe y vale por encima de lo generado. |
+| `Alcance · cliente` | `Tipo \| Valor`: `Contenedor descartado`, `GA4 descartada`, `Entorno de pruebas`, `Producción` o `Instalado en` (`<propiedad> → <host>`) | `gtm_set_client_scope`, o a mano. |
+
+Una nota anterior se sigue leyendo. La primera vez que se vuelve a guardar, sus reglas pasan a `Reglas anteriores · cliente` para no perderlas; ahí no tienen la autoridad de una corrección, y `gtm_get_client_context` las entrega como `previousRules`. El texto que la persona escribe fuera de las tablas se conserva.
+
+### scripts.md
+
+Cómo arma el cliente su código propio. La escribe `gtm_save_conventions`. `## Patrones · cliente` tiene `Aspecto | Patrón | En cuántos | Ejemplo` (los aspectos son Lee, Transforma, Envía, Cuida, Organiza y No copiar) y cada propiedad, `## <propiedad>` con `Script | Tipo | Lee | Transforma | Envía | Cuida | Organiza | No copiar | Carga | Usos`. No guarda código completo: como mucho un fragmento de una línea por patrón, sin comentarios y con sus textos tal como están en el código. No se crea si el cliente no tiene código propio.
+
+### map.md
+
+El mapa acción, GA4 y plataformas. Cada propiedad tiene `## <propiedad>` con `Acción | Evento | Plataforma | Datos | Conversión | Consentimiento | Cómo se detecta | Tag | Web en GA4` y `## <propiedad> · piezas` con `Aspecto | Detalle` sobre sus triggers y variables. Del cliente: `Contenedores · cliente` (`Evento | Lo genera | Lo envía`), `Duplicados · cliente` (`Evento | Plataforma | Tags`) y `GA4 · cliente` (`GA4 | Web | Eventos`). En un evento del SDK, la acción y la detección son las que declara la configuración de `registerEvent` en el tag (se lee sin ejecutarla); su trigger de GTM solo la registra y se anota si limita dónde. `sin dato` es que lo publicado no lo dice o no está escrito tal cual.
+
+En las dos, cada tabla guarda hasta 300 filas y avisa cuántas quedaron fuera. Las tablas se reescriben al volver a aprender; lo que se escriba fuera se conserva. Lo de una propiedad que no se pudo leer no cambia, y lo del cliente solo se reescribe si se leyeron todas. Como la carpeta es compartida, al leerlas se oculta lo que parezca una orden o una credencial.
 
 ### decisions.md
 

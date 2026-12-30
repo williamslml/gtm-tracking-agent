@@ -4,7 +4,7 @@
 
 1. Busca el nombre en este orden y usa el primero que represente la acción:
    1. El que dio la persona.
-   2. Las convenciones del cliente, que trae `gtm_get_client_context`: sus eventos, su estilo de nombres y sus reglas.
+   2. Las convenciones del cliente, que trae `gtm_get_client_context`: primero sus correcciones; después los eventos, el estilo de nombres y las reglas de la propiedad; y las reglas de `common`, que son de todo el cliente y valen aunque tenga eventos propios. Sin eventos propios, sigue lo común. Las `previousRules` solo orientan donde nada de lo anterior dice otra cosa.
    3. Su vocabulario propio, en `events` de `gtm_get_knowledge`.
    4. La convención por defecto del plugin, en `defaults` de `gtm_get_knowledge` y en [generated/default-events.md](generated/default-events.md). Un clic en un botón es `button_click` con `section`, `sub_section` y `option`, no un nombre nuevo por botón.
 
@@ -82,3 +82,12 @@ Las demás plataformas llevan un tag por evento con esa misma condición. Mira [
 Si la persona dice qué trigger o evento usar, o el sitio ya lo envía por su cuenta, no lo construyas de nuevo. Crea solo el tag que lo recibe. Necesitas saber en qué página ocurre para probarlo: si no lo dijo, pregúntalo. En esa prueba, `expectedEvent` es el nombre tal como lo envía el sitio.
 
 Para sumar otra plataforma a un evento que ya se mide, agrega solo el tag de esa plataforma.
+
+## Duplicados
+
+Dos envíos son duplicados solo si la misma acción llega dos veces al mismo destino: mismo nombre, mismos valores y mismas condiciones. Antes de crear o de corregir uno, compara todo eso.
+
+- El mismo nombre de evento con otro valor de parámetro no es duplicado: es la forma normal de distinguir botones, planes o secciones.
+- Tampoco lo es el mismo evento en otra ruta. Dos rutas pueden tener el DOM igual y un contenido distinto: confirma en cada una qué elemento es y qué dice antes de juntarlas o separarlas.
+- A veces basta sumar el selector o la ruta nueva al trigger de un tag que ya existe, en vez de crear otro. Antes mira con `gtm_check_impact` qué más usa ese trigger: si lo comparten otros tags, crea uno propio.
+- Si el mapa del cliente trae un posible duplicado, compruébalo en el sitio antes de pausar algo.

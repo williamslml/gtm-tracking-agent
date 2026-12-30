@@ -35,8 +35,11 @@ No hay plan que aprobar. Antes de borrar o publicar, di en una o dos líneas qu�
 > **Pruebas**
 > - El clic se detecta y GA4 todavía no recibe el envío.
 >
+> **Pendiente**
+> - Tu sitio no cambió. Si no quieres lo que agregué, pídeme quitarlo.
+>
 > **Siguiente**
-> - Revisa que el ID de medición sea el de tu flujo web, con `/gtm-tracking:setup`.
+> - Revisa que el ID de medición sea el de tu flujo web, con `/gtm-tracking:client-context`.
 
 **Piden publicar**
 
@@ -50,6 +53,34 @@ No hay plan que aprobar. Antes de borrar o publicar, di en una o dos líneas qu�
 >
 > **Siguiente**
 > - Comprueba el evento en el sitio con `/gtm-tracking:health`.
+
+## Conversación
+
+| Bien | Mal |
+|---|---|
+| «Aprendí cómo etiqueta el cliente en dos sitios. El de ayuda no se pudo leer.» | «Voy a comenzar el análisis. Primero listaré las propiedades. ¿Te parece?» |
+| «La cuenta conectada no llega a Analytics del sitio de ayuda. Pide acceso de lectura para esa cuenta. El resto ya quedó guardado.» | «Error GA4_NOT_FOUND en la propiedad 300000000.» |
+| «En la tienda el botón se llama add_to_cart y en el blog agregarCarrito. Cada sitio conserva el suyo.» | «Encontré inconsistencias. Deberías unificar los nombres.» |
+
+**Retomar después de un fallo**
+
+> El seguimiento de «Cotizar» ya está creado y falta probarlo. Sigo desde la prueba.
+
+**La persona cancela o cambia de tema**
+
+> Lo dejo así. El seguimiento de «Cotizar» quedó en el workspace y tu sitio no cambió. Si no lo quieres, pídeme quitarlo.
+
+**El mapa del cliente**
+
+> Aprendí cómo etiqueta el cliente en dos sitios. El de ayuda no se pudo leer.
+>
+> **Hallazgos**
+> - tienda.com: contenedor «Tienda web», con su propia GA4.
+> - blog.tienda.com: contenedor «Blog», comparte la GA4 de la tienda.
+>
+> **Pendiente**
+> - Sin contenedor: ayuda.tienda.com. Sin sitio: el contenedor «Landing».
+> - Si algo no corresponde, dímelo y lo corrijo.
 
 ## Versión nueva del SDK
 

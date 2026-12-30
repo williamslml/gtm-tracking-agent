@@ -56,6 +56,17 @@ async function start(connections: Connections, server: 'gtm' | 'ga4' = 'gtm') {
   const callback = (query: Record<string, string>) => `${url.searchParams.get('redirect_uri')}?${new URLSearchParams(query)}`;
   return { ...attempt, state: url.searchParams.get('state')!, redirect: url.searchParams.get('redirect_uri')!, callback };
 }
+describe('cambio de cuenta', () => {
+  it('lo leído con la cuenta anterior no queda como si fuera de la nueva', async () => {
+    await connect(connectionsAs());
+    await updateRecord((record) => {
+      record.snapshot = { syncedAt: '2026-01-01T00:00:00Z', gtm: [{ accountId: '1', name: 'Anterior', containers: [] }], ga4: [] };
+    });
+    await connect(connectionsAs('otra@example.com'));
+    expect((await readRecord()).snapshot?.gtm).toEqual([]);
+  });
+});
+
 const connect = async (connections: Connections, server: 'gtm' | 'ga4' = 'gtm') => {
   const { state, callback, completed } = await start(connections, server);
   const response = await fetch(callback({ state, code: 'codigo' }));

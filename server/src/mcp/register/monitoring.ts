@@ -4,10 +4,10 @@ import { auditProperty } from '../../audit/service.js';
 import { readLiveVersion } from '../../catalog/published.js';
 import { readPropertyCatalog } from '../../catalog/query.js';
 import { eventTrend, monitorProperty, propertyTotals, type MonitorPeriod } from '../../ga4/monitor.js';
-import { ga4LinkOf, linkGa4, readEventBreakdown, requireGa4Link } from '../../ga4/report.js';
+import { ga4LinkOf, linkGa4, linkOtherGa4, readEventBreakdown, requireGa4Link, unlinkGa4 } from '../../ga4/report.js';
 import { changeWatchlist, readWatchlist } from '../../ga4/watchlist.js';
 import { addDays } from '../../ga4/time.js';
-import { getProperty, listProperties, setGa4Link } from '../../gtm/client.js';
+import { getProperty, listProperties } from '../../gtm/client.js';
 import { AppError } from '../../lib/errors.js';
 import { aliasParam, pageParams, paginate, type Registrar, type ToolContext } from '../tool.js';
 
@@ -72,34 +72,35 @@ export function registerMonitoringTools(tool: Registrar): void {
 
   tool('gtm_link_ga4', {
     title: 'Vincular GA4',
-    description: 'Vincula una propiedad con su propiedad de GA4 para comparar lo publicado con lo que llega. Elige ga4PropertyId de gtm_list_accounts. Devuelve los ID de medición que usa el contenedor publicado, para confirmar que coincidan.',
+    description: 'Vincula una propiedad con su propiedad de GA4 para comparar lo publicado con lo que llega. Elige ga4PropertyId de gtm_list_accounts. Devuelve los ID de medición que usa el contenedor publicado, para confirmar que coincidan. Con additional suma otra GA4 a la que ese contenedor también envía: solo la usa el análisis del cliente, y la principal sigue siendo la que se vigila.',
     input: {
       propertyAlias: aliasParam,
       ga4PropertyId: z.string().regex(/^\d{5,15}$/, 'Usa el número de la propiedad de GA4.'),
       measurementId: z.string().regex(/^G-[A-Z0-9]{4,15}$/, 'El ID de medición tiene la forma G-XXXXXXXXXX.').optional(),
+      additional: z.boolean().optional(),
     },
     access: 'local',
     idempotent: true,
-    run: async ({ propertyAlias, ga4PropertyId, measurementId }) => {
-      const property = await linkGa4(propertyAlias, ga4PropertyId, measurementId ?? null);
+    run: async ({ propertyAlias, ga4PropertyId, measurementId, additional }) => {
+      const property = await (additional ? linkOtherGa4 : linkGa4)(propertyAlias, ga4PropertyId, measurementId ?? null);
       const published = await publishedMeasurementIds(property);
       const warnings =
         measurementId && published.length > 0 && !published.includes(measurementId)
           ? [`El contenedor publicado envía a ${published.join(', ')}, no a ${measurementId}. Confirma con la persona que sea la propiedad de GA4 correcta.`]
           : [];
-      return { propertyAlias, ga4PropertyId: property.ga4PropertyId, measurementId: property.measurementId, timezone: property.timezone, publishedMeasurementIds: published, warnings };
+      return { propertyAlias, ga4PropertyId: property.ga4PropertyId, measurementId: property.measurementId, timezone: property.timezone, otherGa4: property.otherGa4, publishedMeasurementIds: published, warnings };
     },
   });
 
   tool('gtm_unlink_ga4', {
     title: 'Desvincular GA4',
-    description: 'Quita el vínculo con GA4 en el plugin. En Google no cambia nada.',
-    input: { propertyAlias: aliasParam },
+    description: 'Quita el vínculo con GA4 en el plugin. Sin ga4PropertyId quita todos; con uno, solo ese. En Google no cambia nada.',
+    input: { propertyAlias: aliasParam, ga4PropertyId: z.string().regex(/^\d{5,15}$/).optional() },
     access: 'local',
     destructive: true,
     idempotent: true,
-    run: async ({ propertyAlias }) => {
-      await setGa4Link(propertyAlias, null);
+    run: async ({ propertyAlias, ga4PropertyId }) => {
+      await unlinkGa4(propertyAlias, ga4PropertyId);
       return { unlinked: propertyAlias };
     },
   });

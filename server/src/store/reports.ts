@@ -1,11 +1,10 @@
-/** Informes y exportaciones, en `<Cliente>/reports/`. Lo que abarca varios clientes va en la raíz. Siempre `.md`. */
+/** Informes y exportaciones, siempre `.md` y en `<Cliente>/reports/`: lo que abarca varios clientes se parte por cliente. */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { getProperty } from '../gtm/client.js';
 import { reportsFolder } from './notes.js';
 
-export async function reportPath(kind: string, propertyAlias?: string): Promise<string> {
-  const folder = reportsFolder(propertyAlias ? (await getProperty(propertyAlias)).client : undefined);
+export function reportPath(kind: string, client: string, propertyAlias?: string): string {
+  const folder = reportsFolder(client);
   const label = (propertyAlias ?? 'todas').normalize('NFD').replace(/[^\w-]+/g, '-').toLowerCase();
   const base = `${kind}_${label}_${new Date().toISOString().slice(0, 10)}`;
   // Un informe del mismo día no reemplaza al anterior.

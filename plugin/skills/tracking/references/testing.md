@@ -50,7 +50,7 @@ Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada u
 | `manual_required` | El sitio bloqueó la prueba. Sigue abajo |
 | `paused` | No se prueba mientras el tag esté pausado |
 
-- Corrige según el motivo. Repetir sin cambiar nada no lo arregla.
+- Corrige según el motivo. Repetir sin cambiar nada no lo resuelve.
 - Si el selector ya no aparece, búscalo otra vez en el sitio. Si falta un dato, revisa su fuente. Si el evento llega y la plataforma no lo recibe, revisa el trigger, las variables y la base.
 - Después de dos correcciones sin éxito, detente. Cuenta qué probaste y qué ves.
 - Cambiar algo aprobado obliga a probarlo de nuevo.

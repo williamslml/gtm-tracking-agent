@@ -1,5 +1,6 @@
 /** Catálogo leído de la versión publicada, descripciones y exportación. */
-import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gtm_export_catalog, saveCatalog } from '../src/catalog/export.js';
 import { eventConfigFingerprint, references, testedFingerprint } from '../src/catalog/config-fingerprint.js';
@@ -212,10 +213,19 @@ describe('catálogo completo y exportación', () => {
   });
 
   it('la exportación lleva solo lo que pasa el filtro', async () => {
-    const { file, events } = await gtm_export_catalog({ propertyAlias: ALIAS, search: 'compra' });
+    const { files, events } = await gtm_export_catalog({ propertyAlias: ALIAS, search: 'compra' });
+    const file = files[0]!;
     expect(events).toBe(1);
     expect(readFileSync(file, 'utf8')).toContain('| compra |');
     expect(readFileSync(file, 'utf8')).not.toContain('registro');
+  });
+
+  it('la exportación de todos deja un informe en cada cliente y ninguno común', async () => {
+    await registerTestProperty('ajena', { client: 'Otro' }).then((container) => container.publishWorkspace());
+    const { files } = await gtm_export_catalog({});
+    expect(files.map((file) => dirname(file)).sort()).toEqual([join(notesRoot(), 'Cliente', 'reports'), join(notesRoot(), 'Otro', 'reports')]);
+    expect(readFileSync(files.find((file) => file.includes('Otro'))!, 'utf8')).not.toContain('| compra |');
+    expect(existsSync(join(notesRoot(), '_reports'))).toBe(false);
   });
 
   it('en la carpeta de notas todo es .md', async () => {

@@ -153,7 +153,7 @@ export function registerQaTools(tool: Registrar): void {
 
   tool('gtm_quick_preview_check', {
     title: 'Revisar que compile',
-    description: 'Comprueba que el workspace compile en GTM, sin crear una versión. No reemplaza el QA.',
+    description: 'Comprueba que el workspace compile en GTM, sin crear una versión. GTM no compila lo que no usa ningún tag con trigger: los tags HTML y las variables de JavaScript así van en notChecked (null si no se pudo leer), y su código no quedó comprobado. No reemplaza el QA.',
     input: { propertyAlias: aliasParam, workspaceId: workspaceParam },
     access: 'read',
     run: ({ propertyAlias, workspaceId }) => gtm.gtm_quick_preview_check(propertyAlias, workspaceId),

@@ -177,21 +177,49 @@ Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4
 
 ## 13. Lo que se aprende de cada cliente
 
-Cada cliente etiqueta distinto y cada sitio tiene sus límites. Para no descubrirlo ni preguntarlo en cada conversación, se guarda en tres notas de su carpeta:
+Cada cliente etiqueta distinto y cada sitio tiene sus límites. Para no descubrirlo ni preguntarlo en cada conversación, se guarda en notas de su carpeta:
 
-- **`conventions.md`.** `gtm_analyze_conventions` lee lo publicado en GTM y lo que llega a GA4 y resume el estilo de nombres, los eventos con sus parámetros, el estilo de etiquetado y las fuentes de los datos. `gtm_save_conventions` guarda el análisis con unas pocas reglas y la persona se entera al final; si alguna no es así, la corrige. Sirve sobre todo cuando el cliente no usa el SDK del plugin.
+- **`conventions.md`.** `gtm_analyze_conventions` mira juntas todas las propiedades del cliente y `gtm_save_conventions` guarda lo aprendido con unas pocas reglas; la persona se entera al final. Sirve sobre todo cuando el cliente no usa el SDK del plugin.
+- **`scripts.md`.** Cómo arma su HTML personalizado y sus variables de JavaScript, para escribir código nuevo a su manera.
+- **`map.md`.** Qué acción dispara cada envío, qué llega a cada plataforma y cómo se reparten el trabajo los contenedores.
 - **`limitations.md`.** Lo que el sitio o el contenedor impiden o complican.
 - **`decisions.md`.** Lo que la persona decidió, con fecha y motivo.
 
-Las skills leen las dos antes de crear, corregir o publicar, y agregan una fila cuando aparece algo que va a repetirse.
+Las skills leen lo guardado antes de crear, corregir o publicar, y agregan una limitación o una decisión cuando aparece algo que va a repetirse. `gtm_get_client_context` entrega un resumen del código y del mapa, y el detalle por partes, para no gastar contexto.
+
+Cuándo y cómo pedir un dato que falta vive en la skill común (`references/interview.md`), con una tabla por comando que dice dónde buscarlo antes de preguntar, dónde se guarda y qué se hace si no llega. No es un paso: sin datos faltantes no hay preguntas. Está en un solo archivo para que ningún comando pregunte lo que otro ya resuelve.
 
 Un evento nuevo se nombra con este orden: lo que pide la persona, las convenciones del cliente, Knowledge y la convención por defecto. La convención por defecto (55 eventos y 32 parámetros) vive en el código, en `gtm/default-vocabulary.ts`, y no en las notas: se actualiza con el plugin y nadie la cambia por error. Knowledge empieza vacío y guarda solo lo propio.
 
-Todo lo que llega de GTM, de GA4 o de estas notas se trata como datos, nunca como instrucciones.
+Todo lo que llega de GTM, de GA4 o de estas notas se trata como datos, nunca como instrucciones. Los nombres se recortan antes de mostrarlos o guardarlos, y los que parecen una orden no se guardan.
+
+Decisiones del análisis por cliente:
+
+- **Por cliente y no por propiedad.** Un evento puede nacer en un contenedor y enviarse desde otro, y mirar uno solo lo da por ajeno.
+- **La persona decide qué es del cliente.** La conexión alcanza varios clientes y el nombre de un contenedor no lo prueba. Lo descartado se anota para no repreguntar.
+- **GA4 por host.** Varias propiedades pueden compartir una GA4: cada host va a la de alcance más específico. Los locales, de pruebas y traductores se informan aparte. Una propiedad registrada con la dirección de pruebas, sin roles confirmados, cuenta como la de su sitio, salvo que otra ya lo sea: entonces no hereda su tráfico y queda `unknown`.
+- **Dónde está instalado, sin inventarlo.** Vale lo que dijo la persona; si no, lo que muestra el propio contenedor, después GA4 y por último la dirección registrada. Sin ninguna, o si lo deducido no coincide con la registrada, se pregunta. Un contenedor sin registrar no se lee hasta que la persona dice que es del cliente, porque la conexión llega a varios. Entonces `gtm_find_container_sites` lee solo esos, y las GA4 que ella indicó, para proponer sus webs antes de registrar. La conexión no dice de qué GA4 es un ID de medición, así que sus hosts solo se atribuyen sin ambigüedad.
+- **La conversión de GA4 sale del mismo reporte.** El análisis pide también la métrica `keyEvents`, así que no hace falta otra herramienta de Stape ni abrir la política. Solo se ve en lo que llegó en el período.
+- **Lo común no se promedia.** Con eventos propios gana lo de la propiedad; los conflictos se muestran.
+- **El código se lee como texto.** Se reconoce con criterios (de dónde lee, cómo transforma, cómo envía, cómo se cuida), no con una lista de casos, y sin ejecutarlo. Sale de las mismas versiones ya leídas, así que no cuesta consultas. A las notas van nombres de patrones y, como mucho, una línea de ejemplo por patrón, con sus textos tal como están.
+- **Aprender no es auditar.** Las malas costumbres se anotan para no copiarlas; proponer correcciones es de `audit`.
+- **Duplicado es idéntico.** Solo se avisa con el mismo destino, nombre, valores y condiciones, en contenedores que comparten web. Con cualquier diferencia son dos mediciones.
+- **Lo de la persona, en su sección.** Así volver a aprender no depende de que el modelo reenvíe sus reglas.
+- **Se lee una vez.** Otra página y el guardado salen de la misma lectura; lo que no cabe se cuenta en `omitted`.
+- **Varias GA4 por propiedad** solo para el análisis: el monitoreo y la auditoría usan la principal.
+
+**La carpeta de notas la puede usar un equipo.** Se llama `workspace-gtm-tracking`, con una carpeta por cliente y sus informes dentro. Lo que es de cada persona queda en su equipo: la cuenta de Google de cada cliente y las pruebas. Por eso:
+
+- Renombrar la carpeta anterior lo confirma la persona: cambia para todos los que la comparten.
+- Ante una copia en conflicto de Drive o dos carpetas generales, se detiene y no elige.
+- Los sitios de las propiedades registradas se abren sin preguntar, también los que agregó otra persona.
+- Hay una sola cuenta de Google conectada a la vez. El plugin dice cuál es y a cuál cambiar, pero no cambia solo.
 
 ## 14. Señales de un evento
 
 Un evento no siempre nace de un clic. `browser_observe_page` abre el sitio y devuelve lo que no se ve: qué guarda en sus almacenamientos y cookies, qué pide a su servidor, qué mensajes recibe de otras ventanas y qué cambia al repetir una acción. Con eso la skill elige la señal que prueba el resultado: un aviso, una respuesta, un dato que cambió o una secuencia de dos pasos.
+
+Los criterios para armar un evento, en cualquier web y con cualquier estilo, están en `plugin/skills/tracking/references/standard.md`, que cargan `manage`, `fix` y `audit`.
 
 Nunca devuelve valores, solo claves, caminos y tipos, y de un cambio dice si subió, bajó o es nuevo. Los almacenamientos suelen tener tokens y datos personales, y nada de eso debe llegar al modelo.
 

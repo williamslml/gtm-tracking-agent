@@ -18,6 +18,8 @@ Antes de configurar nada, responde estas preguntas. Cada una se resuelve con un 
 | ¿Cuántas veces debe contar? | `frequency` |
 | ¿Qué hay que borrar cuando termina, o al cerrar sesión? | `cleanup` |
 
+Valen también sin el SDK, con triggers de GTM o un tag propio. Los criterios para cualquier estilo están en [standard.md](standard.md).
+
 Empieza por lo más simple. Si un clic con un selector responde la pregunta de la persona, eso es el evento: no agregues bloques por si acaso.
 
 ## Investigar antes de armar

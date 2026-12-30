@@ -1,0 +1,169 @@
+/**
+ * Formato de `conventions.md`. El plugin reescribe solo lo que genera; «Correcciones» y «Alcance» son
+ * de la persona y aquí solo se les agregan filas. Los títulos comunes llevan « · », que ningún nombre
+ * de propiedad puede usar.
+ */
+import { createHash } from 'node:crypto';
+import { listSections, parseTable, readSection, writeSectionTable } from '../store/markdown.js';
+import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes.js';
+import { isOrderInList, isOrderInRule } from './style.js';
+
+export const COMMON = 'Común · cliente';
+export const CONFLICTS = 'Conflictos · cliente';
+export const CORRECTIONS = 'Correcciones · cliente';
+export const SCOPE = 'Alcance · cliente';
+/** Reglas de una nota anterior: se conservan, sin la autoridad de una corrección. */
+export const OLD_RULES = 'Reglas anteriores · cliente';
+export const OLD_RULE_HEADERS = ['Fecha', 'Propiedad', 'Regla'];
+export const ANALYSIS = 'Análisis · cliente';
+export const eventsHeading = (alias: string) => `${alias} · eventos`;
+export const ALL_PROPERTIES = 'todas';
+
+export const CORRECTION_HEADERS = ['Fecha', 'Propiedad', 'Corrección', 'Motivo'];
+export const SCOPE_HEADERS = ['Tipo', 'Valor'];
+
+export const conventionsFile = (client: string) => clientNotePath(client, 'conventions');
+export const conventionsTemplate = () =>
+  noteHeader(
+    'Convenciones',
+    'Cómo etiqueta este cliente: nombres, estilo y de dónde salen los datos. Lo arma `/gtm-tracking:client-context` con lo publicado en GTM y lo que llega a GA4, y el plugin lo sigue al crear eventos nuevos. Las tablas se reescriben al volver a aprender. Lo que anotes en «Correcciones» no se toca y vale por encima de lo demás.'
+  );
+
+export function tableOf(text: string | null, heading: string): string[][] {
+  return parseTable(readSection(text ?? '', heading) ?? '')?.rows ?? [];
+}
+
+export const readConventions = (client: string) => readNote(conventionsFile(client));
+
+export interface ScopeChoices {
+  /** ID interno de contenedores que la persona dijo que no son de este cliente. */
+  containers: string[];
+  ga4: string[];
+  /** Propiedades del plugin que la persona dijo que son de pruebas, o de producción. */
+  testing: string[];
+  production: string[];
+  /** Una fila por web: `propiedad → host`. */
+  installed: string[];
+}
+
+export const SCOPE_LABELS: Record<keyof ScopeChoices, string> = {
+  containers: 'Contenedor descartado',
+  ga4: 'GA4 descartada',
+  testing: 'Entorno de pruebas',
+  production: 'Producción',
+  installed: 'Instalado en',
+};
+
+export const installedValue = (alias: string, host: string) => `${alias} → ${host}`;
+
+export const installedHostsOf = (choices: ScopeChoices, alias: string) =>
+  choices.installed.flatMap((value) => (value.startsWith(installedValue(alias, '')) ? [value.slice(installedValue(alias, '').length)] : []));
+
+export function scopeChoicesOf(text: string | null): ScopeChoices {
+  const rows = tableOf(text, SCOPE);
+  const of = (key: keyof ScopeChoices) =>
+    rows.flatMap(([type = '', value = '']) => (type.trim().toLowerCase() === SCOPE_LABELS[key].toLowerCase() ? [value.trim().split(/\s/)[0] ?? ''] : [])).filter(Boolean);
+  // Un nombre de propiedad puede tener espacios; los ID no.
+  const names = (key: keyof ScopeChoices) =>
+    rows.flatMap(([type = '', value = '']) => (type.trim().toLowerCase() === SCOPE_LABELS[key].toLowerCase() ? [value.trim()] : [])).filter(Boolean);
+  return { containers: of('containers'), ga4: of('ga4'), testing: names('testing'), production: names('production'), installed: names('installed') };
+}
+
+export interface Correction {
+  date: string;
+  /** null: vale para todas las propiedades del cliente. */
+  propertyAlias: string | null;
+  text: string;
+  reason: string;
+}
+
+export function correctionsOf(text: string | null): Correction[] {
+  return tableOf(text, CORRECTIONS).flatMap(([date = '', property = '', detail = '', reason = '']) =>
+    detail.trim()
+      ? [{ date: date.trim(), propertyAlias: !property.trim() || property.trim().toLowerCase() === ALL_PROPERTIES ? null : property.trim(), text: detail.trim(), reason: reason.trim() }]
+      : []
+  );
+}
+
+// Las notas se comparten: lo que se devuelve pasa por el mismo filtro que `scripts.md` y `map.md`. La nota no se toca.
+const HIDDEN = '(oculto: parece una instrucción)';
+export const shownRule = (value: string) => (isOrderInRule(value) ? HIDDEN : value);
+export const shownList = (value: string) => (isOrderInList(value) ? HIDDEN : value);
+
+export const shownCorrections = (text: string | null): Correction[] =>
+  correctionsOf(text).map((item) => ({ ...item, date: shownRule(item.date), text: shownRule(item.text), reason: shownRule(item.reason) }));
+
+export interface AnalysisStamp {
+  date: string;
+  properties: string[];
+  hosts: string[];
+  containers: string[];
+}
+
+const list = (value: string) => value.split(/[·,]/).map((item) => item.trim()).filter(Boolean);
+
+export function stampOf(text: string | null): AnalysisStamp | null {
+  const rows = new Map(tableOf(text, ANALYSIS).map(([key = '', value = '']) => [key.trim(), value]));
+  const date = rows.get('Analizado el')?.trim();
+  if (!date) return null;
+  return { date, properties: list(rows.get('Propiedades') ?? ''), hosts: list(rows.get('Hosts') ?? ''), containers: list(rows.get('Contenedores sin registrar') ?? '') };
+}
+
+/** En la nota de un cliente no quedan ID de contenedores ni de GA4 que pueden ser de otro. */
+export const fingerprint = (id: string) => createHash('sha256').update(id).digest('hex').slice(0, 10);
+
+/** El « · » no puede estar en el nombre de una propiedad, así que lo olvidado no lo hereda otra. */
+const forgotten = (alias: string) => `${alias} · olvidada`;
+
+const RETAGGED = ['limitations', 'decisions', 'scripts', 'map'] as const;
+
+/** Lanza si alguna de las notas que se van a reescribir tiene una copia en conflicto. Se llama antes de cambiar nada. */
+export function assertRetaggable(client: string): void {
+  conventionsFile(client);
+  for (const note of RETAGGED) clientNotePath(client, note);
+}
+
+/**
+ * Las notas nombran cada propiedad por su nombre: al renombrarla se actualizan y, al olvidarla (`to`
+ * nulo), lo suyo se conserva marcado para que no lo reciba otra con el mismo nombre.
+ */
+export function retagClientNotes(client: string, from: string, to: string | null): void {
+  const next = to ?? forgotten(from);
+  const headings = new Map([
+    [from, next],
+    [eventsHeading(from), eventsHeading(next)],
+    // La sección de piezas de `map.md`.
+    [`${from} · piezas`, `${next} · piezas`],
+  ]);
+  const retitle = (text: string) => text.replace(/^##[ \t]+(.*?)[ \t]*$/gm, (line, title: string) => (headings.has(title) ? `## ${headings.get(title)!}` : line));
+  for (const file of [conventionsFile(client), ...RETAGGED.map((note) => clientNotePath(client, note))]) {
+    if (readNote(file) === null) continue;
+    updateNote(file, '', (current) => {
+      let text = retitle(current);
+      const sections = new Set(listSections(text));
+      const rewrite = (heading: string, change: (row: string[]) => string[]) => {
+        if (!sections.has(heading)) return;
+        const table = parseTable(readSection(text, heading) ?? '');
+        if (table) text = writeSectionTable(text, heading, { headers: table.headers, rows: table.rows.map(change) });
+      };
+      const column = (index: number) => (row: string[]) => row.map((cell, i) => (i === index && cell.trim() === from ? next : cell));
+      rewrite(CORRECTIONS, column(1));
+      rewrite(OLD_RULES, column(1));
+      rewrite(SCOPE, ([type = '', value = '']) => {
+        if (type.trim() !== SCOPE_LABELS.installed) return [type, value.trim() === from ? next : value];
+        const prefix = installedValue(from, '');
+        return [type, value.startsWith(prefix) ? installedValue(next, value.slice(prefix.length)) : value];
+      });
+      const members = ([key = '', value = '']: string[]) => {
+        if (key.trim() !== 'Propiedades') return [key, value];
+        const separator = value.includes('·') ? ' · ' : ', ';
+        const names = value.split(separator.trim()).map((item) => item.trim()).flatMap((item) => (item === from ? (to ? [to] : []) : item || []));
+        return [key, names.join(separator)];
+      };
+      rewrite(COMMON, members);
+      rewrite(ANALYSIS, members);
+      return text;
+    });
+  }
+}
+
