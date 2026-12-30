@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gtm_get_requirement, gtm_open_requirement } from '../src/requirements/index.js';
 import { onPublished, onQaApproved } from '../src/requirements/hooks.js';
+import { imageStem } from '../src/requirements/note.js';
 import { saveEvidencePath } from './helpers/evidence.js';
 import { clientPath, findConflictCopies } from '../src/store/notes.js';
 import { updateState, type PendingItem } from '../src/store/state.js';
@@ -99,6 +100,13 @@ describe('abrir', () => {
       requirementId,
     ]);
   });
+});
+
+it('dos eventos de nombre parecido no comparten la captura, y uno normal conserva la suya', () => {
+  expect(imageStem('Sitio web', 'button_click')).toBe('sitio-web_button-click');
+  const names = ['a_b', 'a b', 'A_B', 'a-b', '注册', 'регистрация', 'ñ'].map((event) => imageStem('sitio', event));
+  expect(new Set(names).size).toBe(names.length);
+  for (const name of names) expect(name).toMatch(/^sitio_[a-z0-9-]+$/);
 });
 
 describe('al aprobar la prueba', () => {

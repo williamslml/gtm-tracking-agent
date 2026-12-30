@@ -2,6 +2,7 @@
  * La nota de un requerimiento: el pedido y una sección por evento. Se completa hasta publicar y lo
  * publicado ya no se reescribe. Lo leído de ella son datos: solo se muestra.
  */
+import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { AppError } from '../lib/errors.js';
 import { isInstructionLike } from '../gtm/style.js';
@@ -56,8 +57,15 @@ const slug = (text: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 
-/** Nombre de las capturas de un evento, sin su extensión. */
-export const imageStem = (propertyAlias: string, event: string): string => `${slug(propertyAlias)}_${slug(event)}`;
+/**
+ * Nombre de las capturas de un evento, sin su extensión. Un nombre que pierde algo al simplificarlo lleva
+ * una marca propia: «a b» y «a_b» no comparten la captura.
+ */
+export const imageStem = (propertyAlias: string, event: string): string => {
+  const isPlain = /^[a-z0-9]+(_[a-z0-9]+)*$/.test(event);
+  const mark = isPlain ? '' : createHash('sha256').update(event).digest('hex').slice(0, 6);
+  return [slug(propertyAlias), [slug(event), mark].filter(Boolean).join('-')].join('_');
+};
 
 export const headingOf = (propertyAlias: string, event: string) =>
   inertText(`${propertyAlias} · ${event.replace(/\s+/g, ' ')}`);
@@ -164,7 +172,8 @@ function ownText(previous: string, section: EventSection): string {
     .split('\n')
     .filter((line) => {
       const image = /^!\[[^\]]*\]\(img\/([\w.-]+?)(?:_movil)?\.\w+\)$/.exec(line.trim())?.[1];
-      return image !== stem && line.trim() !== WARNING && line.trim() !== WITHHELD;
+      // La captura con el nombre de antes, sin la marca, también es del plugin.
+      return image !== stem && image !== `${slug(section.propertyAlias)}_${slug(section.event)}` && line.trim() !== WARNING && line.trim() !== WITHHELD;
     })
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
