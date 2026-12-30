@@ -29,9 +29,11 @@ const IPV4_BLOCKED_RANGES: Array<[string, number]> = [
   ['100.64.0.0', 10],
   ['127.0.0.0', 8],
   ['169.254.0.0', 16],
+  ['168.63.129.16', 32], // servicio interno de Azure: es una IP pública que responde solo dentro de la nube
   ['172.16.0.0', 12],
   ['192.0.0.0', 24],
   ['192.0.2.0', 24],
+  ['192.88.99.0', 24], // retransmisión 6to4 (obsoleta)
   ['192.168.0.0', 16],
   ['198.18.0.0', 15],
   ['198.51.100.0', 24],
@@ -44,10 +46,15 @@ const IPV4_BLOCKED_RANGES: Array<[string, number]> = [
 const IPV6_BLOCKED_RANGES: Array<[string, number]> = [
   ['::', 96], // unspecified, loopback y las "IPv4-compatible" (`::7f00:1`)
   // Llevan una IPv4 dentro, que podría ser privada.
+  ['::ffff:0:0:0', 96], // IPv4 traducida (SIIT)
   ['64:ff9b::', 96], // NAT64
   ['64:ff9b:1::', 48], // NAT64 de uso local
   ['2002::', 16], // 6to4
-  ['2001::', 32], // Teredo
+  ['100::', 64], // descarte
+  ['2001::', 23], // asignaciones de protocolo del IETF, con Teredo
+  ['2001:db8::', 32], // documentación
+  ['3fff::', 20], // documentación
+  ['5f00::', 16], // identificadores de SRv6
   ['fc00::', 7], // unique local
   ['fe80::', 10], // link-local
   ['fec0::', 10], // site-local (obsoleto)
