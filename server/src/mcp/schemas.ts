@@ -185,7 +185,7 @@ export const tagConfigSchema = z.strictObject({
     .enum(['base', 'event'])
     .optional()
     .describe(
-      "Solo para plataformas de galería que usan plantillas DISTINTAS para la base y para los eventos (hoy TikTok): 'base' si el tag es la base de la plataforma, 'event' si es un evento. En TikTok la base es la plantilla de luratic y los eventos la oficial de tiktok. Si no se manda en ese caso, el servidor no lo crea, en vez de elegir una."
+      "Solo para plataformas de galería que usan plantillas DISTINTAS para la base y para los eventos (hoy TikTok y X): 'base' si el tag es la base de la plataforma, 'event' si es un evento. En TikTok la base es la plantilla de luratic y los eventos la oficial de tiktok; en X las dos son oficiales. Si no se manda en ese caso, el servidor no lo crea, en vez de elegir una."
     ),
   parameter: z.array(gtmParameterSchema).optional(),
   firingTriggerId: z

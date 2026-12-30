@@ -142,7 +142,7 @@ export function registerPlatformTools(tool: Registrar): void {
   tool('gtm_get_platform_status', {
     title: 'Ver plataformas',
     description:
-      'Estado de cada plataforma: no-consent (falta que la persona la acepte), template-missing (falta la plantilla), not-installed (falta la base), paused (la base está en pausa: reactívala, no la dupliques), installed-not-published e installed.',
+      'Estado de cada plataforma: no-consent (falta que la persona la acepte), template-missing (falta la plantilla), not-installed (falta la base), paused (la base está en pausa: reactívala, no la dupliques), publication-unknown (la base está, pero no se pudo leer lo publicado: no afirmes que falta ni que funciona), installed-not-published e installed. base.inLive es null si no se pudo comprobar.',
     input: { propertyAlias: aliasParam, workspaceId: workspaceParam },
     access: 'read',
     run: ({ propertyAlias, workspaceId }) => gtm.gtm_get_platform_status(propertyAlias, workspaceId),
