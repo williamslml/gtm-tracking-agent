@@ -66,13 +66,17 @@ export async function installTrackingSdkWithConsent(
       'No se instaló: el sitio ya usa «window.tracker» para otra herramienta y el SDK chocaría con ella. Mide con los eventos que envía el sitio o con tags nativos.'
     );
   }
+  // Con el SDK publicado no se mira el sitio: no se puede afirmar qué carga.
+  const found = isPublished
+    ? 'La versión publicada ya lo carga; este cambio lo vuelve a agregar en el workspace.'
+    : siteNotChecked
+      ? `No se pudo revisar si el sitio ya tiene uno: ${siteNotChecked}`
+      : 'No se encontró este SDK en la página de inicio del sitio.';
   await ask({
     message: [
       `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})`,
       `Se agregará un tag que carga el SDK del plugin, versión ${sdkRelease().version}, desde jsDelivr.`,
-      siteNotChecked
-        ? `No se pudo revisar si el sitio ya tiene uno: ${siteNotChecked}`
-        : 'No se encontró este SDK en la página de inicio del sitio.',
+      found,
       '',
       'Es opcional: si ya tienes un SDK propio o prefieres tags nativos, no lo confirmes. El sitio no cambia hasta que publiques.',
     ].join('\n'),

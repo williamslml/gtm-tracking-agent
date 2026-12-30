@@ -61,6 +61,18 @@ it('instala solo después de que la persona confirma, y repetirlo no vuelve a pr
   expect(detect).toHaveBeenCalledTimes(1);
 });
 
+it('si lo publicado ya lo carga, lo dice en vez de afirmar que miró el sitio', async () => {
+  await install();
+  container.publishWorkspace();
+  container.workspace().tag.length = 0;
+  ask.mockClear();
+  detect.mockClear();
+  await install();
+  expect(detect).not.toHaveBeenCalled();
+  expect(ask.mock.calls[0]![0].message).toMatch(/La versión publicada ya lo carga/);
+  expect(ask.mock.calls[0]![0].message).not.toMatch(/No se encontró/);
+});
+
 it('si la persona no confirma no escribe nada', async () => {
   ask.mockRejectedValue(new Error('no confirmado'));
   await expect(install()).rejects.toThrow(/no confirmado/);
