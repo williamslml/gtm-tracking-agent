@@ -120,6 +120,13 @@ describe('un cliente con un solo contenedor', () => {
     expect(reports).toEqual(['300000001']);
   });
 
+  it('no dice que no llegó un evento cuyo nombre sale de una variable', async () => {
+    await site('tienda', 'tienda.com', { '{{DataLayer - event_name}}': {} }, { ga4: '300000001' });
+    ga4Rows['300000001'] = [['tienda.com', 'button_click', 6]];
+    const analysis = await analyzeConventions('Cliente');
+    expect(analysis.map.items.map((row) => row.web)).toEqual(['sin dato']);
+  });
+
   it('un cliente sin propiedades se rechaza', async () => {
     await expect(analyzeConventions('Nadie')).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
   });

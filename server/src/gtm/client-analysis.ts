@@ -517,6 +517,8 @@ export function analyze(data: Collected, note: string | null, now = new Date()):
     const style = styles.find((item) => item.propertyAlias === row.propertyAlias)!;
     if (style.ga4Properties.length === 0) return 'sin GA4';
     if (!style.ga4Read) return 'sin leer';
+    // Con el nombre en una variable o sin mostrar, no se puede buscar entre lo que llegó.
+    if (row.event === 'sin dato' || row.event === '(nombre oculto)' || row.event.startsWith('de ')) return 'sin dato';
     const found = webs.filter((item) => style.hosts.includes(item.host) && item.events.some((event) => event.name === row.event)).map((item) => item.host);
     return found.join(', ') || 'sin llegada en 28 días';
   };
