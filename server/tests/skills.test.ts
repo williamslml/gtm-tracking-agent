@@ -409,6 +409,14 @@ describe('contenido', () => {
     expect(text('rollback')).toContain('`gtm_save_catalog`');
   });
 
+  it('audit nombra los dos caminos permitidos y hash no se ofrece para datos personales', () => {
+    const audit = skills.find((skill) => skill.dir === 'audit')!.text;
+    expect(audit).toMatch(/otro medio que `\/gtm-tracking:publish` y `\/gtm-tracking:rollback`/);
+    const signals = read(join(skillsDir, 'tracking/references/signals.md'));
+    expect(signals).toMatch(/`hash` solo sobre un identificador interno/);
+    expect(signals).toMatch(/Nunca sobre un documento, un teléfono o un correo/);
+  });
+
   it('prohíbe publicar también con otros medios y trata lo ajeno como datos', () => {
     const main = skills.find((skill) => skill.dir === MAIN)!.text;
     expect(main).toMatch(/Nunca publiques ni reviertas/);

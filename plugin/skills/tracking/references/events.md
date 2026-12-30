@@ -31,7 +31,7 @@ Cuando la persona no dice qué acciones, entra lo que sirve para saber si alguie
 - Reutiliza los nombres con el mismo orden que los eventos: los del cliente, los de Knowledge y los de la convención por defecto. Respeta cuáles son opcionales.
 - Cada dato sale de una fuente real de la página. Si no existe, el sitio tiene que agregarlo: dilo como pendiente y no lo rellenes con otra cosa.
 - En la convención por defecto, `section` es el nombre de la sección o página en palabras. En la página de inicio es siempre `home`.
-- Nunca envíes datos personales. El SDK cifra `user_id` con SHA-256, pero no los demás campos.
+- Nunca envíes datos personales. El SDK convierte `user_id` en un código con SHA-256, pero no los demás campos.
 
 **Fuente más confiable**, en este orden:
 
