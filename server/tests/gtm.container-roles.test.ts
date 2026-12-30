@@ -32,6 +32,7 @@ import {
   listPlatformConnections,
 } from '../src/gtm/platform-consents.js';
 import { listPropertyNotes, savePropertyNote } from '../src/store/properties.js';
+import { redirectWatch } from './helpers/browser.js';
 
 const CLIENT = 'Cliente';
 const SESSION_EMAIL = 'persona@ejemplo.com';
@@ -224,6 +225,7 @@ describe('detección (solo sugiere)', () => {
     const home = makePage(['https://www.googletagmanager.com/gtm.js?id=GTM-AAA'], ['GTM-AAA', 'GTM-BBB', 'dataLayer']);
     const checkout = makePage(['https://www.googletagmanager.com/gtm.js?id=GTM-AAA'], []);
     const context = {
+      ...redirectWatch(),
       addInitScript: vi.fn(async () => undefined),
       route: vi.fn(async () => undefined),
       newPage: vi.fn().mockResolvedValueOnce(home).mockResolvedValueOnce(checkout),

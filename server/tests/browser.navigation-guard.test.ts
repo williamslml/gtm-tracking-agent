@@ -19,6 +19,7 @@ import {
   runQaSuite,
 } from '../src/browser/runner.js';
 import { assertPublicHttpUrl } from '../src/lib/ssrf-guard.js';
+import { redirectWatch } from './helpers/browser.js';
 
 const PUBLIC_URL = 'http://8.8.8.8/';
 const FORBIDDEN = [
@@ -45,6 +46,7 @@ function fakeBrowser() {
   const context = {
     newPage: vi.fn().mockResolvedValue(page),
     route: vi.fn().mockResolvedValue(undefined),
+    ...redirectWatch(),
     addInitScript: vi.fn().mockResolvedValue(undefined),
     exposeBinding: vi.fn(),
   };

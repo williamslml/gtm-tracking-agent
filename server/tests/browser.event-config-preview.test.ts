@@ -29,6 +29,7 @@ import { waitForDataLayerEvent } from '../src/browser/datalayer.js';
 import { assertPublicHttpUrl } from '../src/lib/ssrf-guard.js';
 import { AppError } from '../src/lib/errors.js';
 import { getSessionDataLayer, resetSessionsForTests, runEventConfigPreview } from '../src/browser/runner.js';
+import { redirectWatch } from './helpers/browser.js';
 
 function fakePage() {
   return {
@@ -45,6 +46,7 @@ function fakeLauncher(page: ReturnType<typeof fakePage>) {
   const context = {
     newPage: vi.fn().mockResolvedValue(page),
     route: vi.fn().mockResolvedValue(undefined),
+    ...redirectWatch(),
     addInitScript: vi.fn().mockResolvedValue(undefined),
     exposeBinding: vi.fn(),
   };

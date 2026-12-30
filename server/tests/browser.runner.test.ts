@@ -5,7 +5,7 @@
  * Chromium real en los tests unitarios: eso lo cubren los archivos `*.chromium.test.ts`.
  */
 import { classifyFailure } from '../src/qa/failure-classifier.js';
-import { routeServing } from './helpers/browser.js';
+import { redirectWatch, routeServing } from './helpers/browser.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/browser/datalayer.js', async (importOriginal) => ({
@@ -100,6 +100,7 @@ function withElements(
 function fakeLauncher(page: ReturnType<typeof fakePage>, containers = ['GTM-EMITTER', 'GTM-RECEIVER']) {
   const context = {
     newPage: vi.fn().mockResolvedValue(page),
+    ...redirectWatch(),
     addInitScript: vi.fn().mockResolvedValue(undefined),
     exposeBinding: vi.fn(),
     route: vi.fn(routeServing(...containers)),
@@ -463,6 +464,7 @@ describe('runQaSuite', () => {
       const page = fakePage();
       const contexto = {
         newPage: vi.fn().mockResolvedValue(page),
+        ...redirectWatch(),
         addInitScript: vi.fn().mockResolvedValue(undefined),
         exposeBinding: vi.fn(),
         route: vi.fn(routeServing('GTM-PRUEBA')),

@@ -15,6 +15,7 @@ import {
   SIDE_EFFECT_BLOCKED_REASON,
 } from '../src/catalog/validation/live-check.js';
 import type { NetworkCall, QASuiteResult } from '../src/browser/types.js';
+import { redirectWatch } from './helpers/browser.js';
 
 describe('isPlatformHitRequest', () => {
   it.each([
@@ -96,6 +97,7 @@ describe('installLiveTrafficGuard', () => {
   it('captura el hit con su cuerpo y lo aborta; aborta los envíos al sitio; deja pasar el resto', async () => {
     let handler!: (route: ReturnType<typeof fakeRoute>) => Promise<void>;
     const context = {
+      ...redirectWatch(),
       addInitScript: vi.fn().mockResolvedValue(undefined),
       exposeBinding: vi.fn(),
       route: vi.fn(async (_pattern: string, cb: typeof handler) => {
@@ -134,6 +136,7 @@ describe('installLiveTrafficGuard', () => {
 it('anota un envío real al sitio solo si salió durante las acciones', async () => {
   let handler!: (route: ReturnType<typeof fakeRoute>) => Promise<void>;
   const context = {
+    ...redirectWatch(),
     addInitScript: vi.fn().mockResolvedValue(undefined),
     route: vi.fn(async (_pattern: string, cb: typeof handler) => {
       handler = cb;

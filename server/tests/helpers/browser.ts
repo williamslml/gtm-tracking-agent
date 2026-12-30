@@ -93,3 +93,15 @@ export const routeServing =
       await handler({ request: () => request, continue: async () => undefined } as unknown as Route);
     }
   };
+
+/** Lo que la guarda pide a un contexto simulado para vigilar las redirecciones. */
+export const redirectWatch = () => ({
+  on: () => undefined,
+  browser: () => ({
+    newBrowserCDPSession: async () => ({
+      on: () => undefined,
+      send: async () => undefined,
+      detach: async () => undefined,
+    }),
+  }),
+});

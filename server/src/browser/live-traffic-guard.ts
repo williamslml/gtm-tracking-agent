@@ -17,14 +17,15 @@
  *    el navegador contesta esos envíos con un éxito inventado, sin que salgan.
  * 3. **`navigator.sendBeacon`**: se reemplaza por un `fetch` con `keepalive`
  *    para que pase por la misma intercepción (Playwright no siempre ve los
- *    beacons). Los service workers se bloquean al crear el contexto: podrían
- *    reenviar requests por fuera de la intercepción.
+ *    beacons). Los service workers se bloquean al crear el contexto y los
+ *    `SharedWorker` se quitan de la página: enviarían por fuera de la intercepción.
+ * 4. **Redirecciones**: la intercepción solo ve el primer salto. Los siguientes se
+ *    miran por CDP; si esa vigilancia no se puede poner, la prueba no empieza.
  *
  * Lo que sigue pudiendo tener efecto en el sitio: requests GET con efectos
  * (por ejemplo, un enlace «agregar al carrito» por GET) y lo que el propio
  * servidor registre al servir la página (visitas en sus logs). Las
- * WebSockets no pasan por esta intercepción, y tampoco el segundo salto de una
- * redirección: un recurso del sitio que redirige a una plataforma sí llega.
+ * WebSockets no pasan por esta intercepción.
  */
 import type { BrowserContext, Request, Route } from 'playwright';
 import { knownThirdPartyVendor } from '../tracking/catalog.js';
@@ -104,10 +105,12 @@ function withoutQuery(url: string): string {
 
 /**
  * Reemplaza `sendBeacon` por un `fetch` con `keepalive` (misma semántica de
- * «enviar aunque la página se descargue»), para que la intercepción lo vea.
+ * «enviar aunque la página se descargue»), para que la intercepción lo vea, y quita
+ * `SharedWorker`, cuyos pedidos no pasan por ella.
  * Autocontenida: Playwright la serializa a la página.
  */
-function routeBeaconsThroughFetch(): void {
+function closeSideChannels(): void {
+  delete (globalThis as { SharedWorker?: unknown }).SharedWorker;
   const nav = navigator as Navigator & { sendBeacon?: (url: string, data?: BodyInit | null) => boolean };
   if (typeof nav.sendBeacon !== 'function') return;
   nav.sendBeacon = (url: string, data?: BodyInit | null) => {
@@ -127,6 +130,29 @@ function routeBeaconsThroughFetch(): void {
 }
 
 /**
+ * Corta los envíos a los que se llega por una redirección. La sesión es la del navegador porque la de una página
+ * no ve el primer pedido de una ventana nueva ni el de un iframe de otro sitio.
+ */
+async function blockRedirectedHits(
+  context: BrowserContext,
+  onHit: (hit: { url: string; method: string; body?: string; resourceType: string }) => void
+): Promise<void> {
+  const session = await context.browser()!.newBrowserCDPSession();
+  session.on('Fetch.requestPaused', ({ requestId, redirectedRequestId, resourceType, request }) => {
+    const type = resourceType.toLowerCase();
+    const isHit = Boolean(redirectedRequestId) && isPlatformHitRequest(request.url, type);
+    if (isHit) onHit({ url: request.url, method: request.method, body: request.postData, resourceType: type });
+    const answer = isHit
+      ? session.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
+      : session.send('Fetch.continueRequest', { requestId });
+    // La página pudo cerrarse antes.
+    void answer.catch(() => {});
+  });
+  await session.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+  context.on('close', () => void session.detach().catch(() => {}));
+}
+
+/**
  * Instala la guarda en el contexto. Registrarla DESPUÉS de las demás rutas
  * (`installNavigationDelay`): en Playwright gana la última registrada, y lo
  * que esta deja pasar sigue hacia las anteriores con `route.fallback()`.
@@ -137,7 +163,20 @@ export async function installLiveTrafficGuard(
   { blockSiteWrites = true, answerSiteWrites = false }: { blockSiteWrites?: boolean; answerSiteWrites?: boolean } = {}
 ): Promise<LiveTrafficLog> {
   const log: LiveTrafficLog = { blockedPlatformHits: [], blockedSiteRequests: [], isActing: false, sentToSite: false };
-  await context.addInitScript(routeBeaconsThroughFetch);
+  await context.addInitScript(closeSideChannels);
+  const recordHit = ({ url, method, body, resourceType }: Omit<NetworkCall, 'timestamp'>): void => {
+    const recent = networkCalls.filter((call) => call.url === url && Date.now() - call.timestamp < 2000);
+    const existing =
+      recent.find((call) => body !== undefined && call.body === body) ?? recent.find((call) => !call.body);
+    if (existing) {
+      existing.body ??= body;
+      existing.resourceType ??= resourceType;
+    } else {
+      networkCalls.push({ url, method, timestamp: Date.now(), body, resourceType });
+    }
+    log.blockedPlatformHits.push({ method, url: withoutQuery(url) });
+  };
+  await blockRedirectedHits(context, recordHit);
 
   await context.route('**/*', async (route: Route) => {
     const request = route.request();
@@ -148,17 +187,7 @@ export async function installLiveTrafficGuard(
     if (isPlatformHitRequest(url, resourceType)) {
       // Se guarda tal cual para el análisis (`tracking/`): el cuerpo es donde
       // viajan el evento y los parámetros de GA4, TikTok, etc.
-      const body = request.postData() ?? undefined;
-      const recent = networkCalls.filter((call) => call.url === url && Date.now() - call.timestamp < 2000);
-      const existing =
-        recent.find((call) => body !== undefined && call.body === body) ?? recent.find((call) => !call.body);
-      if (existing) {
-        existing.body ??= body;
-        existing.resourceType ??= resourceType;
-      } else {
-        networkCalls.push({ url, method, timestamp: Date.now(), body, resourceType });
-      }
-      log.blockedPlatformHits.push({ method, url: withoutQuery(url) });
+      recordHit({ url, method, body: request.postData() ?? undefined, resourceType });
       await route.abort('blockedbyclient');
       return;
     }

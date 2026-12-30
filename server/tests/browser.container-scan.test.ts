@@ -16,6 +16,7 @@ import {
 } from '../src/browser/container-scan.js';
 import { withCancellableBrowser } from '../src/browser/cancellable.js';
 import { closeAllQaSessions, pendingBrowsers } from '../src/browser/sessions.js';
+import { redirectWatch } from './helpers/browser.js';
 
 interface FakeSite {
   requests?: string[];
@@ -28,6 +29,7 @@ interface FakeSite {
 function fakeLauncher(sites: Record<string, FakeSite>) {
   const visited: string[] = [];
   const context = {
+    ...redirectWatch(),
     addInitScript: vi.fn(async () => undefined),
     route: vi.fn(async () => undefined),
     close: vi.fn(async () => undefined),
