@@ -77,4 +77,38 @@ describe('SDK - detección', () => {
     await expect.poll(() => site.events(0)).toEqual([{ name: 'cambio', valor: 'a=2' }]);
     await site.close();
   });
+
+  it('una respuesta vacía o de texto se mide, sin errores en la página, aunque el sitio lea el cuerpo primero', async () => {
+    const request = (path: string) => ({
+      id: path,
+      name: path,
+      eventType: 'custom',
+      trigger: 'http-request',
+      xhrConfig: { endpoint: `/api/${path}`, captureResponse: true },
+      parameters: [param('texto', 'httpResponseData')],
+    });
+    const site = await open({
+      api: { '/api/creado': { status: 201, body: '' }, '/api/texto': { body: 'listo' } },
+      events: ['creado', 'texto', 'sin_cuerpo', 'raro'].map(request),
+    });
+    const errors: string[] = [];
+    site.page.on('pageerror', (error) => errors.push(error.message));
+    await site.page.route(
+      (url) => url.pathname === '/api/sin_cuerpo',
+      (route) => route.fulfill({ status: 204 })
+    );
+    const read = await site.page.evaluate(async () => {
+      const bodies = [];
+      for (const path of ['creado', 'texto', 'sin_cuerpo']) bodies.push(await (await fetch(`/api/${path}`)).text());
+      return bodies;
+    });
+    expect(read).toEqual(['', 'listo', '']);
+    expect(await site.events()).toEqual([
+      { name: 'creado' },
+      { name: 'texto', texto: 'listo' },
+      { name: 'sin_cuerpo' },
+    ]);
+    expect(errors).toEqual([]);
+    await site.close();
+  });
 });

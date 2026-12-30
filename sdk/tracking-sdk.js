@@ -2348,6 +2348,14 @@
           if (self._networkHistory.length > NETWORK_HISTORY_MAX) self._networkHistory.pop();
         };
 
+        var parseBody = function (text) {
+          try {
+            return JSON.parse(text);
+          } catch (e) {
+            return text;
+          }
+        };
+
         var originalFetch = global.fetch;
         // Sin fetch nativo no se define uno propio: el sitio puede estar
         // comprobando su ausencia para cargar un polyfill.
@@ -2378,40 +2386,28 @@
                   });
                 } catch (e) {}
 
-                if (self._needsResponseBody(url, method, res.status)) {
-                  res
-                    .clone()
-                    .json()
-                    .then(function (json) {
-                      var withBody = {};
-                      for (var k in httpData) withBody[k] = httpData[k];
-                      withBody.responseBody = json;
-                      addToHistory(withBody);
-                      self._checkNetworkMatch('fetch', url, httpData);
-                    })
-                    .catch(function () {
-                      res
-                        .clone()
-                        .text()
-                        .then(
-                          function (text) {
-                            var withBody = {};
-                            for (var k in httpData) withBody[k] = httpData[k];
-                            withBody.responseBody = text;
-                            addToHistory(withBody);
-                            self._checkNetworkMatch('fetch', url, httpData);
-                          },
-                          function () {
-                            // Sin cuerpo legible igual se registra la petición.
-                            addToHistory(httpData);
-                            self._checkNetworkMatch('fetch', url, httpData);
-                          }
-                        );
-                    });
-                } else {
-                  addToHistory(httpData);
+                var finish = function (text) {
+                  if (text !== undefined) {
+                    var withBody = {};
+                    for (var k in httpData) withBody[k] = httpData[k];
+                    withBody.responseBody = parseBody(text);
+                    addToHistory(withBody);
+                  } else {
+                    // Sin cuerpo legible igual se registra la petición.
+                    addToHistory(httpData);
+                  }
                   self._checkNetworkMatch('fetch', url, httpData);
-                }
+                };
+                // La copia se hace una sola vez y ahora: cuando el sitio lea el cuerpo ya no se puede.
+                var body = null;
+                try {
+                  if (self._needsResponseBody(url, method, res.status)) body = res.clone().text();
+                } catch (e) {}
+                if (body)
+                  body.then(finish, function () {
+                    finish();
+                  });
+                else finish();
               },
               function () {}
             );
@@ -2464,11 +2460,7 @@
               if (responseType === 'json') {
                 withBody.responseBody = xhr.response;
               } else {
-                try {
-                  withBody.responseBody = JSON.parse(xhr.responseText);
-                } catch (e) {
-                  withBody.responseBody = xhr.responseText;
-                }
+                withBody.responseBody = parseBody(xhr.responseText);
               }
               addToHistory(withBody);
             } else {
