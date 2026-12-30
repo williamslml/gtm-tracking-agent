@@ -399,6 +399,12 @@ describe('contenido', () => {
     expect(main).toMatch(/vuelve a cargar la skill del comando, con el mismo pedido, antes de usar otra herramienta/);
   });
 
+  it('manage dice cómo cambiar una variable, que ninguna herramienta edita', () => {
+    expect([...api.keys()].filter((name) => /update_variable/.test(name))).toEqual([]);
+    const manage = skills.find((skill) => skill.dir === 'manage')!.text;
+    expect(manage).toMatch(/Una variable no se edita: crea otra con `gtm_create_variable`/);
+  });
+
   it('publicar y revertir sin más datos llegan al diálogo sin una pregunta de más', () => {
     const text = (dir: string) => skills.find((skill) => skill.dir === dir)!.text;
     expect(text('publish')).toMatch(/el comando sin texto, pide publicar/);

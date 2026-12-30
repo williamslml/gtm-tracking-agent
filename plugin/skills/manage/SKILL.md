@@ -93,6 +93,8 @@ Lo que creó otra persona no se edita, pausa ni borra directamente. Si pidió ca
 
 Toca solo lo que cambió en el pedido. Comprueba antes qué se afecta con `gtm_check_impact`: el tag, su trigger y sus variables, si los vas a cambiar. Conserva los parámetros, las condiciones y las excepciones que ya estaban. Si el cambio deja sin medir algo que la persona no pidió, pregunta antes; si no, hazlo, actualiza su registro y vuelve a probar. Al final di cómo estaba, cómo quedó y qué más cambió. Un cambio de nombre de un evento o de un parámetro que otros escuchan, o que se vigila, se pregunta antes.
 
+Una variable no se edita: crea otra con `gtm_create_variable` y apunta a ella los tags y triggers del pedido. Conserva la anterior si algo más la usa; si la creó el plugin y ya nadie la usa, dilo y bórrala solo si la persona lo pidió.
+
 ## Pausar, reactivar o borrar
 
 1. Encuentra cada tag con `gtm_find_entity_by_name` o `gtm_list_workspace_elements`. Si hay varios parecidos y no se deduce cuál, pregunta.
