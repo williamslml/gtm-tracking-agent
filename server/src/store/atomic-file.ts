@@ -53,6 +53,30 @@ export function readTextIfExists(file: string): string | null {
   }
 }
 
+/**
+ * Una nota que la persona pudo guardar con otro programa. Si no está en UTF-8 se detiene: leerla igual
+ * cambiaría sus tildes por «�» y la siguiente escritura las perdería.
+ */
+export function readNoteIfExists(file: string): string | null {
+  let bytes: Buffer;
+  try {
+    bytes = readFileSync(file);
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return null;
+    throw error;
+  }
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    if (!text.includes('\0')) return text;
+  } catch {
+    // Se explica abajo.
+  }
+  throw new AppError(
+    'CONFIG_ERROR',
+    `No se puede leer ${file} sin dañar sus tildes: no está guardada en UTF-8. No se cambió nada. Ábrela, elige «Guardar como» con la codificación UTF-8 e inténtalo nuevamente.`
+  );
+}
+
 export function writeTextAtomic(file: string, text: string): void {
   mkdirSync(dirname(file), { recursive: true });
   const temporary = join(dirname(file), `.${randomUUID()}.tmp`);

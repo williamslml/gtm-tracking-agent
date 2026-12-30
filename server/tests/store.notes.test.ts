@@ -106,6 +106,19 @@ describe('notas de contenedores', () => {
     expect(listPropertyNotes()).toEqual([]);
   });
 
+  it.each([
+    ['ANSI', 'latin1'],
+    ['UTF-16', 'utf16le'],
+  ] as const)('una nota guardada en %s no se lee ni se reescribe, y dice cómo arreglarla', async (_name, encoding) => {
+    await register();
+    const file = containersFile();
+    const bytes = Buffer.from(`Señal de peñón\n${readFileSync(file, 'utf8')}`, encoding);
+    writeFileSync(file, bytes);
+    expect(() => findPropertyNote('sitio')).toThrow(/containers\.md.*UTF-8/s);
+    await expect(register()).rejects.toThrow(/UTF-8/);
+    expect(readFileSync(file).equals(bytes)).toBe(true);
+  });
+
   it('lee lo que la persona corrigió a mano y rechaza lo que no entiende', async () => {
     await register();
     const file = containersFile();

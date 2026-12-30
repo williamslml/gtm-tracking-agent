@@ -22,7 +22,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { dataPath } from '../lib/data-dir.js';
 import { AppError } from '../lib/errors.js';
-import { readTextIfExists, withFileTurn, writeTextAtomic } from './atomic-file.js';
+import { readNoteIfExists, withFileTurn, writeTextAtomic } from './atomic-file.js';
 import { readState, updateState } from './state.js';
 
 export const NOTES_FOLDER_NAME = 'workspace-gtm-tracking';
@@ -303,7 +303,7 @@ export function reportsFolder(client: string): string {
   return adopt(clientPath(client, 'reports'), clientPath(client, 'work', 'informes'), { isFolder: true });
 }
 
-export const readNote = (file: string): string | null => readTextIfExists(file);
+export const readNote = (file: string): string | null => readNoteIfExists(file);
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -320,7 +320,7 @@ export function updateNote(
   { isVerified = false } = {}
 ): void {
   withFileTurn('notes', () => {
-    const current = readTextIfExists(file);
+    const current = readNoteIfExists(file);
     const next = change(current ?? template);
     // Revisar sin encontrar cambios también pone al día la fecha.
     if (next !== current || (isVerified && stamp(next) !== current)) writeTextAtomic(file, stamp(next));
