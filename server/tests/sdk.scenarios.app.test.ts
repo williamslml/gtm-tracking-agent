@@ -392,6 +392,7 @@ describe.concurrent('SDK: escenarios de aplicaciones', { timeout: 120_000 }, () 
     await scroll(0.3);
     expect(await s.names()).toEqual(['scroll_25']);
     await scroll(1);
+    expect(await s.names()).toEqual(['scroll_25', 'scroll_90']);
     await scroll(0.5);
     expect(await s.names()).toEqual(['scroll_25', 'scroll_90']);
     await s.close();

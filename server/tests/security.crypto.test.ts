@@ -1,6 +1,6 @@
 /** Cifrado de las credenciales de Stape con una clave propia del equipo. */
 import { readFile, readdir } from 'node:fs/promises';
-import { mkdtempSync, rmdirSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, unlinkSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -105,7 +105,7 @@ describe('clave del equipo', () => {
       expect((await readdir(join(real, 'nueva'))).sort()).toEqual(expect.arrayContaining(['credentials.key']));
     } finally {
       vi.unstubAllEnvs();
-      rmdirSync(link);
+      unlinkSync(link);
       rmSync(real, { recursive: true });
     }
   });
