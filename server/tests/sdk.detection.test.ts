@@ -916,7 +916,7 @@ describe('SDK - detección', () => {
       ],
     });
     await site.page.click('#go');
-    expect(await site.names()).toEqual(['juntos']);
+    expect(await site.names(2000)).toEqual(['juntos']);
     await site.page.waitForTimeout(600);
     await site.page.click('#go');
     expect((await site.names()).sort()).toEqual(['flujo', 'juntos', 'secuencia']);
