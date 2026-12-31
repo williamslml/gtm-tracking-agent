@@ -15,6 +15,8 @@ export function cleanValue(key: string, value: Value): Value {
       .split(/[.[\]]+/)
       .filter(Boolean)
       .at(-1) ?? '';
+  // El usuario y el título de la página que manda GA4 pueden nombrar a una persona.
+  if (value !== '' && (field === 'user_id' || field === 'page_title')) return '[oculto]';
   if (fixedPersonalData({ parameter: [{ key: field, value: String(value) }] }).length > 0) return '[oculto]';
   const clean = redactDeep(value, field) as Value;
   return typeof clean === 'string' ? cleanText(clean) : clean;
