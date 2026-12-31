@@ -24,9 +24,10 @@ beforeAll(async () => {
       window.dataLayer = [];
       const send = (name) => fetch('http://www.google-analytics.com/g/collect?v=2&tid=G-PRUEBA0001&en=' + name, { method: 'POST', mode: 'no-cors' }).catch(() => {});
       send('page_view');
-      if (location.pathname !== '/bien') send('generate_lead');
+      if (location.pathname === '/tarde') setTimeout(send, 150, 'generate_lead');
+      else if (location.pathname !== '/bien') send('generate_lead');
       document.querySelector('button').onclick = () => {
-        if (location.pathname !== '/mal') setTimeout(send, 700, 'generate_lead');
+        if (location.pathname !== '/mal' && location.pathname !== '/tarde') setTimeout(send, 700, 'generate_lead');
       };
     </script>`);
   });
@@ -76,6 +77,11 @@ it.each<[string, Partial<QaSuiteItem>]>([
     outcome: 'failed',
     reason: expect.stringContaining('al cargar la página'),
   });
+});
+
+it('no aprueba un envío de la carga que sale un momento después de cargar', async () => {
+  const result = await check('/tarde', { platformExpectations: [lead] });
+  expect(result).toMatchObject({ passed: false, error: expect.stringContaining(SENT_BEFORE_ACTION) });
 });
 
 it.each<[string, string, Partial<QaSuiteItem>]>([

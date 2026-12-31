@@ -37,6 +37,7 @@ import {
   describePayloadProblem,
   hasNetworkContract,
   isUserAction,
+  waitForPageQuiet,
   NOTHING_TO_VALIDATE,
 } from './qa-checks.js';
 import { runInteractionsWithSdkReady, waitForLateHits } from './qa-interactions.js';
@@ -106,7 +107,10 @@ export async function runQaSuite(
     const beforeInteraction = async (interaction: Interaction, index: number): Promise<void> => {
       if (interaction.type !== 'goto') liveTraffic.isActing = true;
       await evidence.beforeInteraction(interaction, index);
-      if (isUserAction(interaction)) actedAt ??= Date.now();
+      if (isUserAction(interaction) && actedAt === undefined) {
+        await waitForPageQuiet(page);
+        actedAt = Date.now();
+      }
     };
     const finalize = async (result: QASuiteResult): Promise<QASuiteResult> => {
       const finalized = await finalizeQaItem(
