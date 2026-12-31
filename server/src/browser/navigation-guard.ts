@@ -100,6 +100,8 @@ function handleRequest(request: IncomingMessage, response: ServerResponse): void
           raw.push(incoming.rawHeaders[i], incoming.rawHeaders[i + 1]);
         }
       }
+      // La página puede cerrar la conexión antes de que llegue la respuesta del sitio.
+      if (response.destroyed) return void incoming.destroy();
       response.writeHead(incoming.statusCode ?? 502, raw);
       pipeline(incoming, response, () => {});
     });
