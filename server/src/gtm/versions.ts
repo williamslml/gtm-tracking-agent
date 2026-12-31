@@ -18,7 +18,10 @@ const PAUSE_MS = 120;
 export async function pruneQaVersions(propertyAlias: string): Promise<{ deleted: string[] }> {
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
-  const [versions, isProtected] = await Promise.all([client.listVersions(property), protectedVersionIds(propertyAlias)]);
+  const [versions, isProtected] = await Promise.all([
+    client.listVersions(property),
+    protectedVersionIds(propertyAlias),
+  ]);
   const candidates = versions
     .filter((version) => version.containerVersionId && version.name?.startsWith(QA_VERSION_PREFIX))
     .map((version) => version.containerVersionId!)

@@ -7,7 +7,20 @@ export const NOT_EMITTED_BY_CONFIG = 'El evento llegó al dataLayer, pero no lo 
 export const UNATTRIBUTABLE = 'No se puede confirmar quién envió el evento';
 
 /** Lo que decide cuándo y con qué nombre sale un evento. */
-const DECIDING_KEYS = ['name', 'eventType', 'trigger', 'selector', 'selectorText', 'selectorHref', 'filters', 'steps', 'triggers', 'multiTriggerMode', 'when', 'otherwise'];
+const DECIDING_KEYS = [
+  'name',
+  'eventType',
+  'trigger',
+  'selector',
+  'selectorText',
+  'selectorHref',
+  'filters',
+  'steps',
+  'triggers',
+  'multiTriggerMode',
+  'when',
+  'otherwise',
+];
 
 /** Sin lo que no cambia nada: vacíos, filtros apagados y el orden de las claves. */
 function normalize(value: unknown): unknown {
@@ -26,7 +39,8 @@ function normalize(value: unknown): unknown {
 function differences(expected: Record<string, unknown>, registered: Record<string, unknown>): string[] {
   const read = (config: Record<string, unknown>, key: string) => {
     const value = config[key];
-    if ((key === 'eventType' && value === 'track') || (key === 'multiTriggerMode' && value === 'single')) return undefined;
+    if ((key === 'eventType' && value === 'track') || (key === 'multiTriggerMode' && value === 'single'))
+      return undefined;
     return JSON.stringify(normalize(value));
   };
   return DECIDING_KEYS.filter((key) => read(expected, key) !== read(registered, key));
@@ -37,7 +51,9 @@ async function snapshots(page: Page): Promise<SdkSnapshot[]> {
   const current = await page
     .evaluate((name) => (globalThis as unknown as Record<string, (() => unknown) | undefined>)[name]?.(), SDK_SNAPSHOT)
     .catch(() => undefined);
-  return [...(await readPreviousSdk(page)), current as SdkSnapshot | undefined].filter((snapshot): snapshot is SdkSnapshot => Boolean(snapshot));
+  return [...(await readPreviousSdk(page)), current as SdkSnapshot | undefined].filter(
+    (snapshot): snapshot is SdkSnapshot => Boolean(snapshot)
+  );
 }
 
 /**
@@ -72,7 +88,10 @@ export async function attributionProblem(
       if (!seen.some((snapshot) => snapshot.trace)) {
         return `${UNATTRIBUTABLE}: el SDK de la página no informa qué configuración envió cada evento (le falta getTrace, de la versión 2.2.0 en adelante).`;
       }
-      const why = registered.length === 0 ? `la página no registró el id "${id}"` : `"${id}" se registró pero no lo envió${notes.length > 0 ? ` (última decisión del SDK: ${notes.at(-1)!.reason})` : ''}`;
+      const why =
+        registered.length === 0
+          ? `la página no registró el id "${id}"`
+          : `"${id}" se registró pero no lo envió${notes.length > 0 ? ` (última decisión del SDK: ${notes.at(-1)!.reason})` : ''}`;
       return `${NOT_EMITTED_BY_CONFIG}: ${why}. Otro tag o el código del sitio envían el mismo nombre.`;
     }
     await page.waitForTimeout(100);

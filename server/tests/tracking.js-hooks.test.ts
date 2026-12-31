@@ -1,9 +1,9 @@
 /**
  * Motor de hooks de JS (`tracking/js-hooks.ts`): la segunda fuente de evidencia
- * del QA. Los casos usan las convenciones de argumentos de cada SDK, con los
- * formatos reales que se ven en producción (referencia de Meta aportada por el
- * usuario y convenciones de `uetq`/`ttq`/`twq`/`lintrk`/`gtag`).
+ * del QA. Los casos usan las convenciones de argumentos de cada SDK
+ * (`fbq`/`uetq`/`ttq`/`twq`/`lintrk`/`gtag`), con identificadores ficticios.
  */
+import { createContext, runInContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { analyzeJsCalls, installQaJsHooks, type QaJsCall } from '../src/tracking/js-hooks.js';
 import { analyzeTrackingRequests } from '../src/tracking/registry.js';
@@ -33,6 +33,44 @@ describe('hooks de JS', () => {
     delete global['__qaHooks'];
   });
 
+  it.each([
+    [
+      'Meta',
+      "n = window.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments) }; window._fbq = n; n.push = n; n.queue = []; fbq('init', '1');",
+      "window.fbq.callMethod = function () { sent.push(arguments[1]) }; while (window.fbq.queue.length) window.fbq.callMethod.apply(null, window.fbq.queue.shift()); fbq('track', 'Lead');",
+      ['1', 'Lead'],
+    ],
+    [
+      'X',
+      "s = window.twq = function () { s.exe ? s.exe.apply(s, arguments) : s.queue.push(arguments) }, s.version = '1.1', s.queue = []; twq('config', 'abc');",
+      "window.twq.exe = function () { sent.push(arguments[1]) }; while (window.twq.queue.length) window.twq.exe.apply(null, window.twq.queue.shift()); twq('event', 'tw-lead');",
+      ['abc', 'tw-lead'],
+    ],
+  ])(
+    'el píxel de %s sigue enviando: su fragmento y su biblioteca comparten el global',
+    (_name, stub, library, sent) => {
+      const page = createContext({ sent: [] as string[] });
+      runInContext('window = globalThis; var n, s;', page);
+      runInContext(`(${installQaJsHooks.toString()})()`, page);
+      runInContext(stub, page);
+      // La biblioteca vuelve a asignar el global: no se anota dos veces.
+      runInContext('window.fbq && (window.fbq = window.fbq); window.fbq && (window.fbq = n);', page);
+      runInContext(library, page);
+      expect(runInContext('JSON.stringify(sent)', page)).toBe(JSON.stringify(sent));
+      expect(JSON.parse(runInContext('JSON.stringify(__qaHooks)', page) as string)).toHaveLength(2);
+    }
+  );
+
+  it('repetir `window.uetq = window.uetq || []`, como hace cada tag de Bing, no vuelve a envolver la cola', () => {
+    const page = createContext({});
+    runInContext('window = globalThis;', page);
+    runInContext(`(${installQaJsHooks.toString()})()`, page);
+    const tag = 'window.uetq = window.uetq || [];';
+    runInContext(`${tag} uetq.push('uno'); ${tag} ${tag} uetq.push('dos');`, page);
+    const pushed = JSON.parse(runInContext('JSON.stringify(__qaHooks.map((call) => call.args))', page) as string);
+    expect(pushed).toEqual([['uno'], ['dos']]);
+  });
+
   it('Meta: `init` deja el pixel y los `track` sacan el evento con sus parámetros', () => {
     const hits = analyzeJsCalls([
       llamada('fbq', ['init', '900000000000001']),
@@ -49,7 +87,9 @@ describe('hooks de JS', () => {
   });
 
   it('Meta: `trackSingle` toma el pixel de `args[1]` y el evento de `args[2]`', () => {
-    const hits = analyzeJsCalls([llamada('fbq', ['trackSingle', '999999999', 'Purchase', { value: 5, currency: 'PEN' }])]);
+    const hits = analyzeJsCalls([
+      llamada('fbq', ['trackSingle', '999999999', 'Purchase', { value: 5, currency: 'PEN' }]),
+    ]);
     expect(hits[0]).toMatchObject({ platform: 'meta', accountId: '999999999', event: 'Purchase' });
     expect(hits[0]!.params).toMatchObject({ currency: 'PEN' });
   });
@@ -122,6 +162,16 @@ describe('hooks de JS', () => {
     expect(hits[0]).toMatchObject({ platform: 'clarity', event: 'agrego_al_carrito' });
   });
 
+  it('gtag: con dos GA4, un evento con `send_to` es de esa y no de la primera', () => {
+    const hits = analyzeJsCalls([
+      llamada('gtag', ['event', 'antes', {}]),
+      llamada('gtag', ['config', 'G-PRUEBA0001']),
+      llamada('gtag', ['event', 'lead', { send_to: 'G-PRUEBA0002' }]),
+      llamada('gtag', ['event', 'lead', {}]),
+    ]);
+    expect(hits.filter((hit) => hit.event).map((hit) => hit.accountId)).toEqual([null, 'G-PRUEBA0002', 'G-PRUEBA0001']);
+  });
+
   it('GTag: `config`/`event` van a GA4 salvo que el destino sea `AW-…` (Google Ads)', () => {
     const hits = analyzeJsCalls([
       llamada('gtag', ['config', 'G-PRUEBA0001']),
@@ -137,11 +187,11 @@ describe('hooks de JS', () => {
 
   it('no duplica un evento que la red ya reportó (la red gana)', () => {
     const analysis = analyzeTrackingRequests(
-      [{ url: 'https://www.facebook.com/tr?id=4419398688388885&ev=ViewContent&cd[value]=0.0000', method: 'GET' }],
+      [{ url: 'https://www.facebook.com/tr?id=9000000000000002&ev=ViewContent&cd[value]=0.0000', method: 'GET' }],
       {
         firstPartyHost: 'sitio.test',
         jsCalls: [
-          llamada('fbq', ['init', '4419398688388885']),
+          llamada('fbq', ['init', '9000000000000002']),
           llamada('fbq', ['track', 'ViewContent', { value: '0.0000' }]),
         ],
       }

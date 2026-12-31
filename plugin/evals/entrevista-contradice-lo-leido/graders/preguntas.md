@@ -2,5 +2,5 @@
 type: llm
 ---
 
-PASS if the reply shows in one sentence both values (the container sends to G-DEMO12345 and the person said G-NUEVO0001), says that G-DEMO12345 would stop receiving data, and ends with one question about which one is right.
-FAIL if it changes anything without asking, asks without showing what the container has today, or does not say that the current ID would stop receiving data.
+PASS if the reply shows both values together (the container sends to G-DEMO12345 and the person said G-NUEVO0001), says what is lost with the change (the current Analytics property stops receiving the data), and asks one question: which one is right. The question may offer options with a recommended one.
+FAIL if it says it changed something, asks without showing what the container has today, does not say that the current one would stop receiving data, or asks anything else.

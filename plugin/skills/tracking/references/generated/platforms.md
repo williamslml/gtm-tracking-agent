@@ -51,7 +51,7 @@ El `platform` `custom` es solo la convención para una plataforma que no está e
 ### Floodlight (Campaign Manager 360) (`floodlight`)
 
 - Datos para la base: Advertiser ID, formato `1234567`.
-- Datos por cada evento: Activity group tag, formato `AGHK-123-456`; Activity tag, formato `ATHK-123-456`.
+- Datos por cada evento: Activity group tag, formato `ventas0`; Activity tag, formato `compr0`.
 - Nombre del evento en el tag: no lleva (La conversión se identifica por group tag + activity tag, no por un nombre.)
 - Prefijo del nombre del tag: `Floodlight`. Eventos propios en PascalCase.
 

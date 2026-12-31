@@ -27,7 +27,12 @@ export const DEFAULT_RETRY_POLICY: RetryPolicy = {
 export class QuotaError extends AppError {
   readonly retryAfterMs: number | null;
 
-  constructor(code: 'GTM_QUOTA_EXCEEDED' | 'GA4_QUOTA_EXCEEDED', message: string, cause: string, retryAfterMs: number | null) {
+  constructor(
+    code: 'GTM_QUOTA_EXCEEDED' | 'GA4_QUOTA_EXCEEDED',
+    message: string,
+    cause: string,
+    retryAfterMs: number | null
+  ) {
     super(code, message, { retryable: true, cause });
     this.name = 'QuotaError';
     this.retryAfterMs = retryAfterMs;
@@ -56,7 +61,12 @@ export function parseRetryAfter(text: string, now = Date.now()): number | null {
  * Sin `Retry-After`: exponencial entre el 50 % y el 100 % del valor (jitter).
  * Con `Retry-After`: nunca menos de lo que pidió Google, más hasta 10 % de jitter.
  */
-export function backoffDelay(attempt: number, retryAfterMs: number | null, policy: RetryPolicy, random: () => number): number {
+export function backoffDelay(
+  attempt: number,
+  retryAfterMs: number | null,
+  policy: RetryPolicy,
+  random: () => number
+): number {
   if (retryAfterMs !== null) return Math.round(retryAfterMs * (1 + 0.1 * random()));
   const exponential = Math.min(policy.maxDelayMs, policy.baseDelayMs * 2 ** (attempt - 1));
   return Math.round(exponential * (0.5 + 0.5 * random()));

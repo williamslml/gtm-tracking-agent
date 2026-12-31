@@ -55,14 +55,31 @@ const preview = (eventConfig: Record<string, unknown>, extra: Partial<EventConfi
   );
 
 const own = { id: 'evt_cta', name: 'cta_click', trigger: 'click', selector: '#btn' };
-const names = (entries: unknown[]) => entries.map((entry) => (entry as { event_name?: string }).event_name).filter(Boolean);
+const names = (entries: unknown[]) =>
+  entries.map((entry) => (entry as { event_name?: string }).event_name).filter(Boolean);
 
 describe('el sitio ya envía un evento con el mismo nombre', () => {
   it.each<[string, Record<string, unknown>]>([
     ['un selector que no existe', { ...own, selector: '#no-existe' }],
-    ['un pageFilter de otra ruta', { ...own, filters: { pageFilter: { enabled: true, mode: 'include', matchType: 'exact', paths: ['/otra'] } } }],
-    ['un flujo cuyo segundo paso no ocurre', { id: 'evt_cta', name: 'cta_click', steps: [{ trigger: 'click', selector: '#btn' }, { trigger: 'click', selector: '#no-existe' }] }],
-    ['un evento de ecommerce', { id: 'evt_buy', name: 'add_to_cart', trigger: 'click', selector: '#no-existe', eventType: 'ecommerce' }],
+    [
+      'un pageFilter de otra ruta',
+      { ...own, filters: { pageFilter: { enabled: true, mode: 'include', matchType: 'exact', paths: ['/otra'] } } },
+    ],
+    [
+      'un flujo cuyo segundo paso no ocurre',
+      {
+        id: 'evt_cta',
+        name: 'cta_click',
+        steps: [
+          { trigger: 'click', selector: '#btn' },
+          { trigger: 'click', selector: '#no-existe' },
+        ],
+      },
+    ],
+    [
+      'un evento de ecommerce',
+      { id: 'evt_buy', name: 'add_to_cart', trigger: 'click', selector: '#no-existe', eventType: 'ecommerce' },
+    ],
   ])('no aprueba %s', async (_case, eventConfig) => {
     const result = await preview(eventConfig);
 
@@ -83,8 +100,24 @@ describe('el sitio ya envía un evento con el mismo nombre', () => {
 
   it('aprueba el aviso de un flujo vencido (otherwise)', async () => {
     const result = await preview(
-      { id: 'evt_cta', name: 'cta_click', within: 1000, otherwise: { name: 'cta_abandon' }, steps: [{ trigger: 'click', selector: '#btn' }, { trigger: 'click', selector: '#no-existe' }] },
-      { expectedEvent: 'cta_abandon', interactions: [{ type: 'click', selector: '#btn' }, { type: 'advance', ms: 5000 }, { type: 'wait', ms: 1200 }] }
+      {
+        id: 'evt_cta',
+        name: 'cta_click',
+        within: 1000,
+        otherwise: { name: 'cta_abandon' },
+        steps: [
+          { trigger: 'click', selector: '#btn' },
+          { trigger: 'click', selector: '#no-existe' },
+        ],
+      },
+      {
+        expectedEvent: 'cta_abandon',
+        interactions: [
+          { type: 'click', selector: '#btn' },
+          { type: 'advance', ms: 5000 },
+          { type: 'wait', ms: 1200 },
+        ],
+      }
     );
 
     expect(result.passed).toBe(true);
@@ -102,12 +135,17 @@ describe('el sitio ya envía un evento con el mismo nombre', () => {
   it('con una respuesta simulada no llega nada al servidor y dice qué se respondió', async () => {
     served.length = 0;
     const result = await preview(own, {
-      interactions: [{ type: 'click', selector: '#btn' }, { type: 'wait', ms: 300 }],
+      interactions: [
+        { type: 'click', selector: '#btn' },
+        { type: 'wait', ms: 300 },
+      ],
       simulate: [{ path: '/api/compra', outcome: 'rejected' }],
     });
 
     expect(result.passed).toBe(true);
-    expect(result.requests).toContainEqual(expect.objectContaining({ method: 'POST', status: 200, simulated: 'rejected' }));
+    expect(result.requests).toContainEqual(
+      expect.objectContaining({ method: 'POST', status: 200, simulated: 'rejected' })
+    );
     expect(served.filter((line) => line.startsWith('POST'))).toEqual([]);
   });
 });

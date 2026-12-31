@@ -19,10 +19,13 @@ import {
   type PlatformId,
   type PlatformSpec,
 } from './platform-catalog.js';
-import { detectTemplate } from './template-install.js';
+import { childLogger } from '../lib/logger.js';
+import { findInstalledTemplate, toContainerTemplateInfo } from './template-install.js';
 import { getPlatformConsents } from './platform-consents.js';
 import type { ContainerScope } from './container-roles.js';
 import { stripAgentPrefix } from './attribution.js';
+
+const log = childLogger('gtm.platform-status');
 
 export type PlatformState =
   /** Falta el consentimiento humano (solo plataformas de terceros). */
@@ -31,10 +34,12 @@ export type PlatformState =
   | 'template-missing'
   /** No hay base creada. */
   | 'not-installed'
-  /** La base existe en el workspace pero no está publicada. */
   /** La base existe, pero está en pausa: no funciona hasta reactivarla. */
   | 'paused'
+  /** La base existe en el workspace pero no está publicada. */
   | 'installed-not-published'
+  /** La base existe en el workspace, pero no se pudo leer lo publicado: no se sabe si está activa. */
+  | 'publication-unknown'
   /** La base está publicada: la plataforma está activa en el sitio. */
   | 'installed';
 
@@ -52,8 +57,15 @@ export interface PlatformStatus {
    * la misma plataforma, cada uno para una parte del sitio.
    */
   connections: Array<{ id: string; alias: string | null; platformId: string | null; scope: ContainerScope | null }>;
-  template: { needed: boolean; detectable: boolean; installed: boolean; templateId: string | null; gallerySha: string | null };
-  base: { nameHint: string; tagId: string | null; inLive: boolean } | null;
+  template: {
+    needed: boolean;
+    detectable: boolean;
+    installed: boolean;
+    templateId: string | null;
+    gallerySha: string | null;
+  };
+  /** `inLive` es null si no se pudo leer lo publicado. */
+  base: { nameHint: string; tagId: string | null; inLive: boolean | null } | null;
 }
 
 /** Prefijo del ID por tipo (así se reconoce la base aunque la renombren a mano). */
@@ -65,13 +77,18 @@ const ID_PREFIX: Record<string, string> = {
 
 function detectBaseTag(
   spec: PlatformSpec,
-  tags: Array<{ tagId?: string | null; name?: string | null; type?: string | null; parameter?: Array<{ key?: string | null; value?: string | null }> | null }>,
+  tags: Array<{
+    tagId?: string | null;
+    name?: string | null;
+    type?: string | null;
+    parameter?: Array<{ key?: string | null; value?: string | null }> | null;
+  }>,
   /**
    * Type real de la plantilla de la base (solo cuando la base tiene su PROPIA
    * plantilla de galería, ej. TikTok). Permite reconocerla aunque la renombren.
    */
   galleryBaseType?: string | null
-): { tagId: string; } | null {
+): { tagId: string } | null {
   const base = spec.base;
   if (!base) return null;
   const expectedName = base.nameHint;
@@ -95,20 +112,26 @@ function detectBaseTag(
   return null;
 }
 
-export async function getPlatformsStatus(
-  propertyAlias: string,
-  workspaceId: string
-): Promise<PlatformStatus[]> {
+export async function getPlatformsStatus(propertyAlias: string, workspaceId: string): Promise<PlatformStatus[]> {
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
-  const [tags, triggers, templates, liveVersion, consents] = await Promise.all([
+  const [listed, triggers, templates, live, consents] = await Promise.all([
     client.listTags(property, workspaceId),
     client.listTriggers(property, workspaceId),
     client.listTemplates(property, workspaceId),
-    client.getLiveVersion(property).catch(() => null),
+    client.getLiveVersion(property).then(
+      (version) => ({ tags: version?.tag ?? [] }),
+      (error: unknown) => {
+        log.warn({ err: error, propertyAlias }, 'no se pudo leer lo publicado para el estado de las plataformas');
+        return null;
+      }
+    ),
     getPlatformConsents(propertyAlias),
   ]);
-  const liveTagIds = new Set((liveVersion?.tag ?? []).filter((tag) => tag.paused !== true).map((tag) => tag.tagId ?? ''));
+  // Con dos bases, decide la activa: pedir que se reactive la otra duplicaría las vistas.
+  const tags = [...listed].sort((a, b) => Number(a.paused === true) - Number(b.paused === true));
+  const liveTagIds = live && new Set(live.tags.filter((tag) => tag.paused !== true).map((tag) => tag.tagId ?? ''));
+  const installedTemplates = templates.map(toContainerTemplateInfo);
 
   const statuses: PlatformStatus[] = [];
   for (const spec of PLATFORM_CATALOG) {
@@ -122,7 +145,7 @@ export async function getPlatformsStatus(
 
     const templateNeeded = platformNeedsGalleryTemplate(spec);
     // Las coordenadas salen del CATÁLOGO por rol: la base y los eventos pueden
-    // usar plantillas distintas (TikTok: base de luratic, eventos la oficial).
+    // usar plantillas distintas (X y TikTok).
     // El consentimiento es el gate de seguridad, no la fuente de coordenadas.
     const eventRef = galleryRefFor(spec, 'event');
     const baseRef = galleryRefFor(spec, 'base');
@@ -133,24 +156,19 @@ export async function getPlatformsStatus(
     const singleTemplate = !baseOwnTemplate;
     const storedGalleryTemplateId = singleTemplate ? (consent?.galleryTemplateId ?? null) : null;
 
-    // Solo se mira la galería de plataformas que podrían estar instaladas: sin
-    // consentimiento (cuando hace falta) el estado ya es `no-consent` y no tiene
-    // sentido pagar llamadas extra a GTM para reportarlo.
+    // Sin consentimiento (cuando hace falta) el estado ya es `no-consent`: la plantilla no cambia nada.
     const shouldDetectTemplate = templateNeeded && (!needsConsent || granted);
     const eventTemplate =
       shouldDetectTemplate && eventRef
-        ? await detectTemplate(
-            propertyAlias,
-            workspaceId,
-            { ...eventRef, galleryTemplateId: storedGalleryTemplateId }
-          )
+        ? findInstalledTemplate(installedTemplates, { ...eventRef, galleryTemplateId: storedGalleryTemplateId })
         : null;
     const baseTemplate =
       shouldDetectTemplate && baseOwnTemplate && baseRef
-        ? await detectTemplate(propertyAlias, workspaceId, baseRef)
+        ? findInstalledTemplate(installedTemplates, baseRef)
         : eventTemplate;
     // Todas las plantillas que la plataforma necesita tienen que estar.
-    const templatesInstalled = shouldDetectTemplate && eventTemplate !== null && (!baseOwnTemplate || baseTemplate !== null);
+    const templatesInstalled =
+      shouldDetectTemplate && eventTemplate !== null && (!baseOwnTemplate || baseTemplate !== null);
 
     // La base de galería con plantilla propia se reconoce por su type
     // (`cvt_<galleryTemplateId>`), no solo por el nombre.
@@ -162,15 +180,22 @@ export async function getPlatformsStatus(
     const baseTag =
       detectBaseTag(spec, tags, galleryBaseType) ??
       // Con otro nombre sigue siendo la base: sin esto se propondría duplicarla.
-      tags.filter((tag) => isBaseTag(tag, { onPageLoad: firesOnPageLoad(tag, triggers), isKnown: true }) && accountField(tag, templates)?.[0] === spec.id).map((tag) => ({ tagId: tag.tagId ?? '' }))[0] ??
+      tags
+        .filter(
+          (tag) =>
+            isBaseTag(tag, { onPageLoad: firesOnPageLoad(tag, triggers), isKnown: true }) &&
+            accountField(tag, templates)?.[0] === spec.id
+        )
+        .map((tag) => ({ tagId: tag.tagId ?? '' }))[0] ??
       null;
-    const inLive = baseTag ? liveTagIds.has(baseTag.tagId) : false;
+    const inLive = baseTag ? (liveTagIds?.has(baseTag.tagId) ?? null) : false;
 
     let state: PlatformState;
     if (needsConsent && !granted) state = 'no-consent';
     else if (templateNeeded && !templatesInstalled) state = 'template-missing';
     else if (!baseTag) state = 'not-installed';
     else if (tags.find((tag) => tag.tagId === baseTag.tagId)?.paused === true) state = 'paused';
+    else if (inLive === null) state = 'publication-unknown';
     else state = inLive ? 'installed' : 'installed-not-published';
 
     statuses.push({

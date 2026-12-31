@@ -2,16 +2,18 @@
  * Comprobaciones sobre lo observado en una prueba: red, errores de la página y forma del evento.
  */
 import { buildDataLayerMatcher, toSnakeCase } from './datalayer.js';
-import type { DataLayerEvent, NetworkCall, QaSuiteItem } from './types.js';
+import type { DataLayerEvent, Interaction, NetworkCall, QaSuiteItem } from './types.js';
 
 /**
  * Texto de cada envío, tal cual y decodificado (GA4 manda `ep.option=comenzar%20a%20estudiar`). GA4 agrupa
  * varios en un POST, uno por línea; la URL lleva lo común a todos.
  */
-function hitTexts(call: NetworkCall): string[] {
+function hitTexts(call: NetworkCall): string[][] {
   const body = call.body ?? '';
-  const parts = /^\s*[[{]/.test(body) ? [body] : body.split(/\r?\n/).filter((line) => line.trim() !== '');
-  return (parts.length > 0 ? parts : ['']).flatMap((part) => {
+  const lines = body.split(/\r?\n/).filter((line) => line.trim() !== '');
+  // Solo un lote lleva un envío por línea; un JSON o un formulario de varias líneas es uno.
+  const parts = lines.length > 0 && lines.every((line) => /^[^\s=&]+=/.test(line)) ? lines : [body];
+  return parts.map((part) => {
     const raw = `${call.url} ${part}`;
     try {
       return [raw, decodeURIComponent(raw.replace(/\+/g, '%20'))];
@@ -19,6 +21,64 @@ function hitTexts(call: NetworkCall): string[] {
       return [raw];
     }
   });
+}
+
+export const NOTHING_TO_VALIDATE =
+  'La prueba no tiene nada que validar: indica `expectedEvent`, `platformExpectations`, `networkMatch` o `networkMatchAll`.';
+
+/** Si la prueba espera un envío. Sin eso ni un evento, pasaría siempre. */
+export const hasNetworkContract = (item: QaSuiteItem): boolean =>
+  [item.platformExpectations, item.networkMatch, item.networkMatchAll].some((list) => (list?.length ?? 0) > 0);
+
+export const SENT_BEFORE_ACTION = 'El envío salió antes de la acción de la prueba y no después';
+
+/** Una persona hace estas acciones; esperar o abrir otra página no provoca un evento de clic. */
+export const isUserAction = ({ type }: Interaction): boolean => type === 'click' || type === 'fill';
+
+const PAGE_LOAD_EVENT = /^(page_?view|page_?load|session_start|first_visit)$/i;
+const NAMED_EVENT = /(?:^|[?&])(?:en|ev|event|event_name|ea)=([^&]+)/i;
+const ACTION_TRIGGERS = new Set(['click', 'pointerdown', 'submit', 'form-submit', 'change', 'input']);
+
+/** Si el evento del SDK solo puede salir después de que la persona haga algo. */
+function startsWithAction(config: Record<string, unknown> | undefined): boolean {
+  const isAction = (item: unknown) => ACTION_TRIGGERS.has(String((item as { trigger?: unknown } | null)?.trigger));
+  // Un flujo termina después de todos sus pasos: basta con que uno sea una acción.
+  if (Array.isArray(config?.steps)) return config.steps.some(isAction);
+  const mode = config?.multiTriggerMode;
+  if (mode !== undefined && mode !== 'single' && Array.isArray(config?.triggers) && config.triggers.length > 0)
+    return mode === 'or' ? config.triggers.every(isAction) : config.triggers.some(isAction);
+  return isAction(config);
+}
+
+/**
+ * Lo que la prueba espera como efecto de su acción. Un tag que dispara en todas las páginas ya envió al cargar, y
+ * contar ese envío lo aprobaría sin que la acción lo provoque. Queda fuera lo que sí nace al cargar: una base, la
+ * vista de página y un evento del dataLayer que no viene de una acción.
+ */
+export function expectedFromAction(item: QaSuiteItem): {
+  expectations: NonNullable<QaSuiteItem['platformExpectations']>;
+  fragments: string[];
+} {
+  const isFromAction = item.expectedEvent ? startsWithAction(item.eventConfig) : item.interactions.some(isUserAction);
+  if (!isFromAction) return { expectations: [], fragments: [] };
+  const fragments = item.networkMatchAll ?? [];
+  const event = fragments.map((fragment) => NAMED_EVENT.exec(fragment)?.[1]).find(Boolean);
+  return {
+    expectations: (item.platformExpectations ?? []).filter(({ event: name }) => name && !PAGE_LOAD_EVENT.test(name)),
+    fragments: event && !PAGE_LOAD_EVENT.test(event) ? fragments : [],
+  };
+}
+
+/** Cuántos envíos llevan todos los fragmentos, o alguno. Cada uno cuenta una vez, viaje como viaje. */
+export function countHits(
+  networkCalls: readonly NetworkCall[],
+  fragments: readonly string[],
+  mode: 'every' | 'some' = 'every'
+): number {
+  if (fragments.length === 0) return 0;
+  return networkCalls
+    .flatMap(hitTexts)
+    .filter((texts) => fragments[mode]((fragment) => texts.some((text) => text.includes(fragment)))).length;
 }
 
 export async function waitForNetworkMatch(
@@ -29,15 +89,14 @@ export async function waitForNetworkMatch(
 ): Promise<void> {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
-    const hits = networkCalls.flatMap(hitTexts);
-    const someHit = fragments.length === 0 || fragments.some((fragment) => hits.some((text) => text.includes(fragment)));
+    const someHit = fragments.length === 0 || countHits(networkCalls, fragments, 'some') > 0;
     // Tienen que viajar en el mismo envío: el evento en uno y el parámetro en otro no prueba nada.
-    const allHit = required.length === 0 || hits.some((text) => required.every((fragment) => text.includes(fragment)));
+    const allHit = required.length === 0 || countHits(networkCalls, required) > 0;
     if (someHit && allHit) return;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error(
-    `No se vio ningún request a ${[...fragments, ...required].join(' ni a ')} en ${timeoutMs} ms: el tag base no disparó.`
+    `No se vio ningún envío a ${[...fragments, ...required].join(' ni a ')} en ${timeoutMs / 1000} segundos: el tag no disparó.`
   );
 }
 
@@ -58,7 +117,7 @@ export function describePageProblems(pageErrors: string[], failedRequests: strin
   const dominios = redDominios(item);
   const requestClave = failedRequests.find((line) => dominios.some((dominio) => line.includes(dominio)));
   if (requestClave) {
-    partes.push(`un request a la plataforma falló: ${requestClave}`);
+    partes.push(`un envío a la plataforma falló: ${requestClave}`);
   } else if (failedRequests.length > 0) {
     // Sin dominio en la spec (el item se valida por `en=`/`ep.*`, que viajan en
     // el CUERPO del POST): si el hit salió y la request quedó abortada, su
@@ -67,13 +126,11 @@ export function describePageProblems(pageErrors: string[], failedRequests: strin
     // entienda que el hit pudo haber salido.
     const hosts = [
       ...new Set(
-        failedRequests
-          .map((line) => line.split(' ')[1]?.split('?')[0] ?? '')
-          .filter((host) => host.length > 0)
+        failedRequests.map((line) => line.split(' ')[1]?.split('?')[0] ?? '').filter((host) => host.length > 0)
       ),
     ].slice(0, 3);
     partes.push(
-      `${failedRequests.length} solicitud(es) se cortaron antes de terminar${hosts.length > 0 ? ` (${hosts.join(', ')})` : ''}. Si el envío salió por ahí, su contenido no se puede leer y el evento no se ve, pero eso no significa que el tag no se haya disparado`
+      `${failedRequests.length} pedido(s) se cortaron antes de terminar${hosts.length > 0 ? ` (${hosts.join(', ')})` : ''}. Si el envío salió por ahí, su contenido no se puede leer y el evento no se ve, pero eso no significa que el tag no se haya disparado`
     );
   }
   if (pageErrors.length > 0) partes.push(`errores de JS en la página: ${pageErrors.slice(0, 3).join(' | ')}`);
@@ -99,43 +156,43 @@ export function describePayloadProblem(
   item: QaSuiteItem
 ): { problem: string; warnings: string[] } | null {
   const config = item.eventConfig as
-    | { name?: unknown; parameters?: Array<{ key?: unknown; name?: unknown; paramType?: unknown }> }
-    | undefined;
+    { name?: unknown; parameters?: Array<{ key?: unknown; name?: unknown; paramType?: unknown }> } | undefined;
   if (!config || typeof config.name !== 'string') return null;
   const matcher = buildDataLayerMatcher(item.expectedEvent, item.eventConfig);
-  const entry = observed.find((candidate) =>
+  const entries = observed.filter((candidate) =>
     typeof matcher === 'string'
       ? candidate.event === matcher
       : candidate.event === matcher.event && candidate.event_name === matcher.eventName
   );
-  if (!entry) return null;
+  if (entries.length === 0) return null;
 
   const esperado = toSnakeCase(config.name);
-  if (entry.event_name !== esperado) {
+  const otherName = entries.find((entry) => entry.event_name !== esperado);
+  if (otherName) {
     return {
-      problem: `El evento llegó con event_name "${String(entry.event_name)}" y el EventConfig espera "${esperado}" (snake_case del nombre).`,
+      problem: `El evento llegó con el nombre "${String(otherName.event_name)}" y su configuración espera "${esperado}".`,
       warnings: [],
     };
   }
 
   const declarados = (config.parameters ?? [])
     // Igual que el SDK: sin tipo, el parámetro va en event_data.
-    .filter((parametro) => !parametro.paramType || parametro.paramType === 'event_data' || parametro.paramType === 'other')
+    .filter(
+      (parametro) => !parametro.paramType || parametro.paramType === 'event_data' || parametro.paramType === 'other'
+    )
     .map((parametro) => parametro.key ?? parametro.name)
     .map((name) => (typeof name === 'string' ? name : ''))
     .filter((name) => name.length > 0);
-  const data = (entry.event_data ?? {}) as Record<string, unknown>;
-  const vacios = declarados.filter((name) => {
-    const valor = data[name];
-    return valor === undefined || valor === null || valor === '';
-  });
+  // Todos los envíos del evento, no solo el primero: basta uno sin datos para que mida mal.
+  const sent = entries.map((entry) => (entry.event_data ?? {}) as Record<string, unknown>);
+  const vacios = declarados.filter((name) => sent.some((data) => (data[name] ?? '') === ''));
   if (vacios.length > 0) {
     return {
-      problem: `El evento llegó sin valor en estos parámetros declarados en el EventConfig: ${vacios.join(', ')}.`,
+      problem: `El evento llegó sin valor en estos parámetros: ${vacios.join(', ')}.`,
       warnings: [],
     };
   }
 
-  const warnings = Object.keys(data).filter((key) => !declarados.includes(key));
+  const warnings = [...new Set(sent.flatMap((data) => Object.keys(data)))].filter((key) => !declarados.includes(key));
   return warnings.length > 0 ? { problem: '', warnings } : null;
 }

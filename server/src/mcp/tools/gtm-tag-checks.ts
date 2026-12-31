@@ -5,7 +5,12 @@ import type { tagmanager_v2 } from 'googleapis';
 import { type GtmClient, type GtmPropertyRecord } from '../../gtm/client.js';
 import { fixedPersonalData } from '../../gtm/personal-data.js';
 import { plain } from '../../gtm/sdk-action.js';
-import { GALLERY_TAG_TYPE_PREFIX, GALLERY_TAG_TYPE_SENTINEL, assertInstalledGalleryTagType, resolveGalleryTagType } from '../../gtm/gallery-tag-type.js';
+import {
+  GALLERY_TAG_TYPE_PREFIX,
+  GALLERY_TAG_TYPE_SENTINEL,
+  assertInstalledGalleryTagType,
+  resolveGalleryTagType,
+} from '../../gtm/gallery-tag-type.js';
 import { getPlatformSpec, PLATFORM_INPUTS, type PlatformId } from '../../gtm/platform-catalog.js';
 import { validateCustomHTML, validateCustomJavaScript } from '../../security/validator.js';
 import type { TriggerConfig } from '../../gtm/types.js';
@@ -22,14 +27,31 @@ import { toSnakeCase } from '../../browser/datalayer.js';
  */
 const LOADS_SDK = /tracking-sdk[^"'\s]*(\.js|@)|__trackingSdkDispatcher/i;
 
-export function assertCustomHtmlIsSafe(tag: {
-  type?: string | null;
-  parameter?: Array<{ key?: string | null; value?: string | null }> | null;
-}, options: { es5?: boolean } = {}): void {
+/** El código del parámetro. Repetido, se revisaría uno y GTM podría usar el otro. */
+function codeOf(
+  entity: { parameter?: ReadonlyArray<{ key?: string | null; value?: string | null }> | null },
+  key: string
+): string {
+  const found = entity.parameter?.filter((item) => item.key?.trim().toLowerCase() === key) ?? [];
+  if (found.length > 1 || (found[0] && found[0].key !== key))
+    throw new AppError('VALIDATION_ERROR', `El código va una sola vez, en el parámetro «${key}».`);
+  return found[0]?.value ?? '';
+}
+
+export function assertCustomHtmlIsSafe(
+  tag: {
+    type?: string | null;
+    parameter?: Array<{ key?: string | null; value?: string | null }> | null;
+  },
+  options: { es5?: boolean } = {}
+): void {
   if (tag.type !== 'html') return;
-  const html = tag.parameter?.find((p) => p.key === 'html')?.value ?? '';
+  const html = codeOf(tag, 'html');
   if (LOADS_SDK.test(html)) {
-    throw new AppError('VALIDATION_ERROR', 'Este código carga el SDK de tracking. Se instala solo con gtm_ensure_tracking_sdk_installed, que fija su versión y comprueba el archivo.');
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Este código carga el SDK de tracking. Se instala solo con gtm_ensure_tracking_sdk_installed, que fija su versión y comprueba el archivo.'
+    );
   }
   const result = validateCustomHTML(html, options);
   if (!result.valid) {
@@ -44,15 +66,24 @@ export function assertCustomHtmlIsSafe(tag: {
 export function assertNoFixedPersonalData(tag: tagmanager_v2.Schema$Tag): void {
   const fields = fixedPersonalData(tag);
   if (fields.length === 0) return;
-  throw new AppError('VALIDATION_ERROR', `Hay un dato personal escrito como valor fijo en: ${fields.map(plain).join(', ')}. No se guarda en el tag: quítalo o usa un dato que no identifique a nadie.`);
+  throw new AppError(
+    'VALIDATION_ERROR',
+    `Hay un dato personal escrito como valor fijo en: ${fields.map(plain).join(', ')}. No se guarda en el tag: quítalo o usa un dato que no identifique a nadie.`
+  );
 }
 
 /** Una variable de JavaScript personalizado ejecuta código en el sitio, igual que un Custom HTML. */
-export function assertCustomJavaScriptIsSafe(variable: { type?: string | null; parameter?: ReadonlyArray<{ key?: string | null; value?: string | null }> | null }): void {
+export function assertCustomJavaScriptIsSafe(variable: {
+  type?: string | null;
+  parameter?: ReadonlyArray<{ key?: string | null; value?: string | null }> | null;
+}): void {
   if (variable.type !== 'jsm') return;
-  const result = validateCustomJavaScript(variable.parameter?.find((item) => item.key === 'javascript')?.value ?? '');
+  const result = validateCustomJavaScript(codeOf(variable, 'javascript'));
   if (!result.valid) {
-    throw new AppError('VALIDATION_ERROR', `JavaScript personalizado rechazado por el validador: ${[...result.errors, ...result.warnings].join('; ')}`);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `JavaScript personalizado rechazado por el validador: ${[...result.errors, ...result.warnings].join('; ')}`
+    );
   }
 }
 

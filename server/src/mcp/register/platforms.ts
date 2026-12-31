@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { readLiveVersion } from '../../catalog/published.js';
 import { getProperty } from '../../gtm/client.js';
-import { baseHasOwnGalleryTemplate, galleryRefFor, getPlatformSpec, platformNeedsGalleryTemplate, type PlatformId, type PlatformSpec } from '../../gtm/platform-catalog.js';
+import {
+  baseHasOwnGalleryTemplate,
+  galleryRefFor,
+  getPlatformSpec,
+  platformNeedsGalleryTemplate,
+  type PlatformId,
+  type PlatformSpec,
+} from '../../gtm/platform-catalog.js';
 import {
   findDuplicateDestinations,
   getPlatformConsentById,
@@ -14,15 +21,30 @@ import {
 } from '../../gtm/platform-consents.js';
 import { buildScope, describeScopeText } from '../../gtm/container-roles.js';
 import { suggestPlatforms } from '../../gtm/platform-suggestions.js';
-import { dialogText } from '../../lib/dialog.js';
+import { containerLabel, dialogText } from '../../lib/dialog.js';
 import { AppError } from '../../lib/errors.js';
 import { aliasParam, idParam, workspaceParam, type Registrar } from '../tool.js';
 import * as gtm from '../tools/gtm.tools.js';
 import { scopeParam } from './properties.js';
 
-const PLATFORMS = ['ga4', 'google_ads', 'floodlight', 'meta', 'tiktok', 'bing', 'clarity', 'linkedin', 'x_ads'] as const satisfies readonly PlatformId[];
+const PLATFORMS = [
+  'ga4',
+  'google_ads',
+  'floodlight',
+  'meta',
+  'tiktok',
+  'bing',
+  'clarity',
+  'linkedin',
+  'x_ads',
+] as const satisfies readonly PlatformId[];
 const platformParam = z.enum(PLATFORMS);
-const shortName = z.string().trim().max(10).nullable().describe('Nombre corto para distinguir dos cuentas de la misma plataforma.');
+const shortName = z
+  .string()
+  .trim()
+  .max(10)
+  .nullable()
+  .describe('Nombre corto para distinguir dos cuentas de la misma plataforma.');
 
 const ID_FORMAT: Partial<Record<PlatformId, [RegExp, string]>> = {
   ga4: [/^G-[A-Z0-9]{4,15}$/, 'G-XXXXXXXXXX'],
@@ -33,14 +55,23 @@ const ID_FORMAT: Partial<Record<PlatformId, [RegExp, string]>> = {
 
 function assertPlatformId(platform: PlatformId, platformId: string): void {
   const [pattern, example] = ID_FORMAT[platform] ?? [/^[\w-]{3,40}$/, 'letras y números'];
-  if (!pattern.test(platformId)) throw new AppError('VALIDATION_ERROR', `Ese ID no tiene el formato de ${getPlatformSpec(platform)?.label ?? platform} (${example}).`);
+  if (!pattern.test(platformId))
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Ese ID no tiene el formato de ${getPlatformSpec(platform)?.label ?? platform} (${example}).`
+    );
 }
 
 /** Plantillas que instala una plataforma: la de los eventos y, si es otra, la de la base. */
 function templatesOf(spec: PlatformSpec): string[] {
   if (!platformNeedsGalleryTemplate(spec)) return [];
-  const refs = [galleryRefFor(spec, 'event'), ...(baseHasOwnGalleryTemplate(spec) ? [galleryRefFor(spec, 'base')] : [])];
-  return refs.flatMap((ref) => (ref ? [`${ref.owner}/${ref.repository}${ref.sha ? ` (revisión fija ${ref.sha.slice(0, 8)})` : ''}`] : []));
+  const refs = [
+    galleryRefFor(spec, 'event'),
+    ...(baseHasOwnGalleryTemplate(spec) ? [galleryRefFor(spec, 'base')] : []),
+  ];
+  return refs.flatMap((ref) =>
+    ref ? [`${ref.owner}/${ref.repository}${ref.sha ? ` (revisión fija ${ref.sha.slice(0, 8)})` : ''}`] : []
+  );
 }
 
 async function duplicates(client: string, alias: string): Promise<string[]> {
@@ -72,7 +103,8 @@ async function planConnections(propertyAlias: string, requested: readonly Connec
     try {
       const spec = getPlatformSpec(platform)!;
       assertPlatformId(platform, platformId);
-      if (seen.has(`${platform}:${platformId}`)) throw new AppError('VALIDATION_ERROR', 'Ese destino está repetido en la lista.');
+      if (seen.has(`${platform}:${platformId}`))
+        throw new AppError('VALIDATION_ERROR', 'Ese destino está repetido en la lista.');
       seen.add(`${platform}:${platformId}`);
       if (scope) buildScope({ scope }, null);
       const ref = galleryRefFor(spec, 'event');
@@ -97,7 +129,11 @@ function describeConnection({ input, spec, templates }: PlannedConnection): stri
   return [
     `${spec.label}: ${dialogText(input.platformId)}`,
     ...(input.alias ? [`Nombre corto: ${dialogText(input.alias)}`] : []),
-    ...(input.scope === undefined ? [] : [`Alcance: ${input.scope ? dialogText(describeScopeText(buildScope({ scope: input.scope }, null)), 200) : 'el del contenedor'}`]),
+    ...(input.scope === undefined
+      ? []
+      : [
+          `Alcance: ${input.scope ? dialogText(describeScopeText(buildScope({ scope: input.scope }, null)), 200) : 'el del contenedor'}`,
+        ]),
     ...templates.map((name) => `Plantilla de terceros: ${name}`),
   ].join('\n');
 }
@@ -106,7 +142,7 @@ export function registerPlatformTools(tool: Registrar): void {
   tool('gtm_get_platform_status', {
     title: 'Ver plataformas',
     description:
-      'Estado de cada plataforma: no-consent (falta que la persona la acepte), template-missing (falta la plantilla), not-installed (falta la base), paused (la base está en pausa: reactívala, no la dupliques), installed-not-published e installed.',
+      'Estado de cada plataforma: no-consent (falta que la persona la acepte), template-missing (falta la plantilla), not-installed (falta la base), paused (la base está en pausa: reactívala, no la dupliques), publication-unknown (la base está, pero no se pudo leer lo publicado: no afirmes que falta ni que funciona), installed-not-published e installed. base.inLive es null si no se pudo comprobar.',
     input: { propertyAlias: aliasParam, workspaceId: workspaceParam },
     access: 'read',
     run: ({ propertyAlias, workspaceId }) => gtm.gtm_get_platform_status(propertyAlias, workspaceId),
@@ -114,7 +150,8 @@ export function registerPlatformTools(tool: Registrar): void {
 
   tool('gtm_suggest_platforms', {
     title: 'Sugerir plataformas',
-    description: 'Busca en lo publicado los IDs de plataformas que ya se usan, para proponer sus conexiones. No reconoce un ID que sale de una variable.',
+    description:
+      'Busca en lo publicado los IDs de plataformas que ya se usan, para proponer sus conexiones. No reconoce un ID que sale de una variable.',
     input: { propertyAlias: aliasParam },
     access: 'read',
     run: async ({ propertyAlias }) => {
@@ -130,7 +167,10 @@ export function registerPlatformTools(tool: Registrar): void {
     access: 'read',
     run: async ({ client }) => {
       const connections = await listPlatformConnections(client);
-      return { connections: connections.map((item) => ({ ...item, scopeText: describeScopeText(item.scope) })), duplicates: findDuplicateDestinations(connections) };
+      return {
+        connections: connections.map((item) => ({ ...item, scopeText: describeScopeText(item.scope) })),
+        duplicates: findDuplicateDestinations(connections),
+      };
     },
   });
 
@@ -141,7 +181,14 @@ export function registerPlatformTools(tool: Registrar): void {
     input: {
       propertyAlias: aliasParam,
       platforms: z
-        .array(z.object({ platform: platformParam, platformId: idParam, alias: shortName.optional(), scope: scopeParam.nullable().optional() }))
+        .array(
+          z.strictObject({
+            platform: platformParam,
+            platformId: idParam,
+            alias: shortName.optional(),
+            scope: scopeParam.nullable().optional(),
+          })
+        )
         .min(1)
         .max(15),
     },
@@ -151,8 +198,18 @@ export function registerPlatformTools(tool: Registrar): void {
       const property = await getProperty(propertyAlias);
       const { ready, alreadyConnected, excluded } = await planConnections(propertyAlias, platforms);
       if (ready.length === 0) {
-        if (alreadyConnected.length === 0) throw new AppError('VALIDATION_ERROR', `No se conectó nada. ${excluded.map((item) => item.reason).join(' ')}`);
-        return { connected: [], alreadyConnected, excluded, failed: [], warnings: await duplicates(property.client, propertyAlias) };
+        if (alreadyConnected.length === 0)
+          throw new AppError(
+            'VALIDATION_ERROR',
+            `No se conectó nada. ${excluded.map((item) => item.reason).join(' ')}`
+          );
+        return {
+          connected: [],
+          alreadyConnected,
+          excluded,
+          failed: [],
+          warnings: await duplicates(property.client, propertyAlias),
+        };
       }
       const consentedBy = await email();
       const hasTemplates = ready.some((item) => item.templates.length > 0);
@@ -160,12 +217,24 @@ export function registerPlatformTools(tool: Registrar): void {
       await ask({
         message: [
           isOne ? '¿Conectar este destino?' : `¿Conectar ${ready.length} destinos?`,
-          `Propiedad: ${dialogText(propertyAlias, 80)} (${property.containerPublicId ?? property.containerId})`,
+          `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})`,
           ...ready.map(describeConnection),
-          ...(hasTemplates ? ['Las plantillas son código de terceros de la galería de GTM y se instalan en el workspace con los permisos que piden.'] : []),
-          ...(excluded.length > 0 ? [`Quedan fuera:\n${excluded.map((item) => dialogText(`${item.platformId}: ${item.reason}`, 200)).join('\n')}`] : []),
+          ...(hasTemplates
+            ? [
+                'Las plantillas son código de terceros de la galería de GTM y se instalan en el workspace con los permisos que piden.',
+              ]
+            : []),
+          ...(excluded.length > 0
+            ? [
+                `Quedan fuera:\n${excluded.map((item) => dialogText(`${item.platformId}: ${item.reason}`, 200)).join('\n')}`,
+              ]
+            : []),
         ].join('\n\n'),
-        confirm: hasTemplates ? 'Acepto conectar e instalar las plantillas' : isOne ? 'Conectar este destino' : 'Conectar estos destinos',
+        confirm: hasTemplates
+          ? 'Acepto conectar e instalar las plantillas'
+          : isOne
+            ? 'Conectar este destino'
+            : 'Conectar estos destinos',
       });
 
       const connected = [];
@@ -174,41 +243,70 @@ export function registerPlatformTools(tool: Registrar): void {
         const ref = galleryRefFor(spec, 'event');
         try {
           connected.push(
-            await grantPlatformConsent({ propertyAlias, ...input, galleryOwner: ref?.owner, galleryRepository: ref?.repository, consentedBy })
+            await grantPlatformConsent({
+              propertyAlias,
+              ...input,
+              galleryOwner: ref?.owner,
+              galleryRepository: ref?.repository,
+              consentedBy,
+            })
           );
         } catch (error) {
-          failed.push({ platform: input.platform, platformId: input.platformId, reason: error instanceof AppError ? error.message : 'No se pudo guardar.' });
+          failed.push({
+            platform: input.platform,
+            platformId: input.platformId,
+            reason: error instanceof AppError ? error.message : 'No se pudo guardar.',
+          });
         }
       }
-      return { connected, alreadyConnected, excluded, failed, warnings: await duplicates(property.client, propertyAlias) };
+      return {
+        connected,
+        alreadyConnected,
+        excluded,
+        failed,
+        warnings: await duplicates(property.client, propertyAlias),
+      };
     },
   });
 
   tool('gtm_update_platform_connection', {
     title: 'Editar un destino',
-    description: 'Cambia el ID, el nombre corto o el alcance de un destino. Los tags ya creados en GTM no cambian solos.',
-    input: { connectionId: idParam, platformId: idParam.optional(), alias: shortName.optional(), scope: scopeParam.nullable().optional() },
+    description:
+      'Cambia el ID, el nombre corto o el alcance de un destino. Los tags ya creados en GTM no cambian solos.',
+    input: {
+      connectionId: idParam,
+      platformId: idParam.optional(),
+      alias: shortName.optional(),
+      scope: scopeParam.nullable().optional(),
+    },
     access: 'local',
     idempotent: true,
     run: async ({ connectionId, ...patch }, { ask }) => {
       const current = await getPlatformConsentById(connectionId);
-      if (!current || current.revokedAt) throw new AppError('VALIDATION_ERROR', 'Esa conexión no existe. Revisa la lista con gtm_list_platform_connections.');
+      if (!current || current.revokedAt)
+        throw new AppError(
+          'VALIDATION_ERROR',
+          'Esa conexión no existe. Revisa la lista con gtm_list_platform_connections.'
+        );
       if (patch.platformId) assertPlatformId(current.platform as PlatformId, patch.platformId);
       // El ID decide a qué cuenta llegan los datos.
       if (patch.platformId && patch.platformId !== current.platformId) {
         const property = await getProperty(current.propertyAlias);
         await ask({
           message: [
-            `${getPlatformSpec(current.platform as PlatformId)?.label ?? current.platform} en ${current.propertyAlias} (${property.containerPublicId ?? property.containerId})`,
-            `ID de hoy: ${current.platformId}`,
-            `ID nuevo: ${patch.platformId}`,
+            `${getPlatformSpec(current.platform as PlatformId)?.label ?? current.platform} en ${dialogText(current.propertyAlias, 80)} (${containerLabel(property)})`,
+            `ID de hoy: ${dialogText(current.platformId ?? 'ninguno', 200)}`,
+            `ID nuevo: ${dialogText(patch.platformId, 200)}`,
           ].join('\n'),
           confirm: 'Cambiar el ID de este destino',
         });
       }
       await updatePlatformConsent(connectionId, patch);
       const { client } = await getProperty(current.propertyAlias);
-      return { connection: await getPlatformConsentById(connectionId), warnings: await duplicates(client, current.propertyAlias) };
+      return {
+        connection: await getPlatformConsentById(connectionId),
+        warnings: await duplicates(client, current.propertyAlias),
+      };
     },
   });
 
@@ -235,7 +333,8 @@ export function registerPlatformTools(tool: Registrar): void {
 
   tool('gtm_get_template', {
     title: 'Ver una plantilla',
-    description: 'Devuelve los campos que declara una plantilla. Consúltala antes de crear su tag: los campos no se inventan.',
+    description:
+      'Devuelve los campos que declara una plantilla. Consúltala antes de crear su tag: los campos no se inventan.',
     input: { propertyAlias: aliasParam, workspaceId: workspaceParam, templateId: idParam },
     access: 'read',
     run: ({ propertyAlias, workspaceId, templateId }) => gtm.gtm_get_template(propertyAlias, workspaceId, templateId),
@@ -243,7 +342,8 @@ export function registerPlatformTools(tool: Registrar): void {
 
   tool('gtm_ensure_template_installed', {
     title: 'Instalar una plantilla',
-    description: 'Instala la plantilla de una plataforma si falta. Exige que la persona haya aceptado esa plataforma con gtm_connect_platform. Solo instala las plantillas del catálogo del plugin.',
+    description:
+      'Instala la plantilla de una plataforma si falta. Exige que la persona haya aceptado esa plataforma con gtm_connect_platform. Solo instala las plantillas del catálogo del plugin.',
     input: {
       propertyAlias: aliasParam,
       workspaceId: workspaceParam,

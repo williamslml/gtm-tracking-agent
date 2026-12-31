@@ -27,9 +27,7 @@ const DATA_LAYER_VARIABLE = {
 
 function fakeClient(overrides: Record<string, unknown> = {}) {
   return {
-    createVariable: vi
-      .fn()
-      .mockResolvedValue({ variableId: 'var-1', name: 'DataLayer - section', type: 'v' }),
+    createVariable: vi.fn().mockResolvedValue({ variableId: 'var-1', name: 'DataLayer - section', type: 'v' }),
     ...overrides,
   };
 }
@@ -41,8 +39,15 @@ beforeEach(() => {
 
 describe('gtm_create_variable', () => {
   it('revisa el código de una variable de JavaScript personalizado', async () => {
-    const variable = { name: 'JS', type: 'jsm' as const, parameter: [{ type: 'template' as const, key: 'javascript', value: 'function(){ return eval(x); }' }] };
+    const variable = {
+      name: 'JS',
+      type: 'jsm' as const,
+      parameter: [{ type: 'template' as const, key: 'javascript', value: 'function(){ return eval(x); }' }],
+    };
     await expect(gtm_create_variable('demo', 'ws1', variable)).rejects.toThrow(/JavaScript personalizado rechazado/);
+    const [bad] = variable.parameter;
+    const repeated = { ...variable, parameter: [{ ...bad!, value: 'function(){ return 1; }' }, bad!] };
+    await expect(gtm_create_variable('demo', 'ws1', repeated)).rejects.toThrow(/una sola vez/);
   });
 
   it('crea la Data Layer Variable sin prefijo, la mueve a la carpeta del agente y la registra', async () => {
@@ -65,7 +70,7 @@ describe('gtm_create_variable', () => {
     });
   });
 
-  it('no duplica el prefijo si el nombre ya lo trae', async () => {
+  it('respeta un nombre que ya trae el prefijo antiguo', async () => {
     const client = fakeClient({
       createVariable: vi.fn().mockResolvedValue({ variableId: 'var-2', name: '[Agent] DataLayer - option', type: 'v' }),
     });

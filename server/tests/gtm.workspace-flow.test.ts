@@ -9,7 +9,11 @@ import type { QASpec } from '../src/gtm/types.js';
 import { AGENT_FOLDER_NAME, listAgentManagedEntities } from '../src/gtm/attribution.js';
 import { clearActiveWorkspaceIfMatches, getProperty } from '../src/gtm/client.js';
 import { resolveDiscoveryScreenshot } from '../src/gtm/discovery-screenshot.js';
-import { getMostRecentPendingItemForEntity, listPendingItemsForWorkspace } from '../src/gtm/pending-items.js';
+import {
+  getMostRecentPendingItemForEntity,
+  getPendingItem,
+  listPendingItemsForWorkspace,
+} from '../src/gtm/pending-items.js';
 import {
   gtm_adopt_entity,
   gtm_create_isolated_workspace,
@@ -28,6 +32,8 @@ import {
   gtm_update_trigger,
 } from '../src/mcp/tools/gtm.tools.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
+
+import { addEvent } from './helpers/release.js';
 
 const ALIAS = 'sitio';
 let container: FakeContainer;
@@ -70,16 +76,31 @@ describe('contenido que ya existía', () => {
     const created = await gtm_create_tag(ALIAS, ws, { name: 'GA4 - compra', type: 'gaawe' });
 
     const folder = container.workspace().folder.find((item) => item.name === AGENT_FOLDER_NAME)!;
-    expect(container.findTag('GA4 - compra')).toMatchObject({ tagId: created.entityId, parentFolderId: folder.folderId });
+    expect(container.findTag('GA4 - compra')).toMatchObject({
+      tagId: created.entityId,
+      parentFolderId: folder.folderId,
+    });
     expect(container.findTag('De otro equipo')).toEqual(other);
     expect(await listAgentManagedEntities(ALIAS)).toEqual([{ gtmEntityId: created.entityId, entityType: 'tag' }]);
   });
 
   it('adoptar la mueve a la carpeta y la registra sin cambiar su nombre ni su configuración', async () => {
-    const tag = container.addTag({ name: 'Creada a mano', type: 'html', notes: 'nota', firingTriggerId: ['5'], parameter: [{ type: 'template', key: 'html', value: '<b>x</b>' }] });
+    const tag = container.addTag({
+      name: 'Creada a mano',
+      type: 'html',
+      notes: 'nota',
+      firingTriggerId: ['5'],
+      parameter: [{ type: 'template', key: 'html', value: '<b>x</b>' }],
+    });
     await gtm_adopt_entity(ALIAS, ws, 'tag', tag.tagId!);
     const folder = container.workspace().folder.find((item) => item.name === AGENT_FOLDER_NAME)!;
-    expect(container.findTag('Creada a mano')).toMatchObject({ tagId: tag.tagId, notes: 'nota', firingTriggerId: ['5'], parameter: tag.parameter, parentFolderId: folder.folderId });
+    expect(container.findTag('Creada a mano')).toMatchObject({
+      tagId: tag.tagId,
+      notes: 'nota',
+      firingTriggerId: ['5'],
+      parameter: tag.parameter,
+      parentFolderId: folder.folderId,
+    });
     expect(await listAgentManagedEntities(ALIAS)).toEqual([{ gtmEntityId: tag.tagId, entityType: 'tag' }]);
   });
 
@@ -104,7 +125,8 @@ describe('contenido que ya existía', () => {
       () => gtm_delete_tag(ALIAS, ws, tagId),
       () => gtm_delete_trigger(ALIAS, ws, triggerId),
       () => gtm_delete_variable(ALIAS, ws, variableId),
-    ]) await expect(attempt()).rejects.toThrow(/gtm_adopt_entity/);
+    ])
+      await expect(attempt()).rejects.toThrow(/gtm_adopt_entity/);
     expect(container.workspace()).toEqual(before);
     await gtm_adopt_entity(ALIAS, ws, 'tag', tagId);
     await gtm_update_tag(ALIAS, ws, tagId, { name: 'Ya incorporado' });
@@ -121,6 +143,17 @@ describe('workspace acumulado y aislado', () => {
     expect(fakeGtm.writes()).toEqual([]);
   });
 
+  it('si GTM borró el activo, toma el que dejó y le pasa los pendientes', async () => {
+    const { itemId } = await addEvent(container, 'compra');
+    // Una versión creada desde la web de GTM.
+    container.createVersion(ws, 'desde la web');
+    const { workspaceId } = await gtm_get_or_create_active_workspace(ALIAS);
+    expect(workspaceId).toBe(container.workspace().workspaceId);
+    expect(workspaceId).not.toBe(ws);
+    expect((await getProperty(ALIAS)).activeWorkspaceId).toBe(workspaceId);
+    expect((await getPendingItem(itemId)).workspaceId).toBe(workspaceId);
+  });
+
   it('el aislado es nuevo, no cambia el activo y sus cambios no aparecen en el acumulado', async () => {
     const { workspaceId } = await gtm_create_isolated_workspace(ALIAS, 'Cambio urgente', 'pedido de hoy');
     expect(workspaceId).not.toBe(ws);
@@ -132,7 +165,12 @@ describe('workspace acumulado y aislado', () => {
 });
 
 describe('gtm_register_pending_item', () => {
-  const spec = (expectedEvent: string): QASpec => ({ baseUrl: 'https://sitio.test', interactions: [], expectedEvent, platformExpectations: [{ platform: 'ga4', event: expectedEvent }] });
+  const spec = (expectedEvent: string): QASpec => ({
+    baseUrl: 'https://sitio.test',
+    interactions: [],
+    expectedEvent,
+    platformExpectations: [{ platform: 'ga4', event: expectedEvent }],
+  });
   const saved = async (tagId: string) => (await getMostRecentPendingItemForEntity(ALIAS, tagId))?.qaSpec?.expectedEvent;
 
   it('un tag queda con la prueba que llega, también si ya tenía otra', async () => {
@@ -149,7 +187,12 @@ describe('gtm_register_pending_item', () => {
     const [a, b, other] = ['A', 'B', 'Sin relación'].map((name, index) =>
       container.addTag({ name, type: 'gaawe', firingTriggerId: [index < 2 ? trigger.triggerId! : '999'] })
     );
-    await gtm_register_pending_item(ALIAS, ws, { entityType: 'tag', entityId: a!.tagId!, entityName: 'A' }, spec('evento_a'));
+    await gtm_register_pending_item(
+      ALIAS,
+      ws,
+      { entityType: 'tag', entityId: a!.tagId!, entityName: 'A' },
+      spec('evento_a')
+    );
 
     const entity = { entityType: 'trigger' as const, entityId: trigger.triggerId!, entityName: 'Clic' };
     expect(await gtm_register_pending_item(ALIAS, ws, entity, spec('provista'))).toEqual({ registered: 2 });
@@ -160,15 +203,28 @@ describe('gtm_register_pending_item', () => {
 
   it('una variable compartida también conserva la prueba de su tag', async () => {
     const variable = container.addVariable({ name: 'Monto', type: 'v' });
-    const tag = container.addTag({ name: 'Compra', type: 'gaawe', parameter: [{ type: 'template', key: 'value', value: '{{Monto}}' }] });
-    await gtm_register_pending_item(ALIAS, ws, { entityType: 'tag', entityId: tag.tagId!, entityName: 'Compra' }, spec('compra'));
+    const tag = container.addTag({
+      name: 'Compra',
+      type: 'gaawe',
+      parameter: [{ type: 'template', key: 'value', value: '{{Monto}}' }],
+    });
+    await gtm_register_pending_item(
+      ALIAS,
+      ws,
+      { entityType: 'tag', entityId: tag.tagId!, entityName: 'Compra' },
+      spec('compra')
+    );
     const entity = { entityType: 'variable' as const, entityId: variable.variableId!, entityName: 'Monto' };
     expect(await gtm_register_pending_item(ALIAS, ws, entity, spec('otra'))).toEqual({ registered: 1 });
     expect(await saved(tag.tagId!)).toBe('compra');
   });
 
   it('rechaza una prueba que pasaría sin que el tag envíe nada', async () => {
-    const event = { entityType: 'tag' as const, entityId: container.addTag({ name: 'Compra', type: 'gaawe' }).tagId!, entityName: 'Compra' };
+    const event = {
+      entityType: 'tag' as const,
+      entityId: container.addTag({ name: 'Compra', type: 'gaawe' }).tagId!,
+      entityName: 'Compra',
+    };
     const html = { ...event, entityId: container.addTag({ name: 'Código', type: 'html' }).tagId! };
     const base = { baseUrl: 'https://sitio.test', interactions: [] };
     for (const weak of [
@@ -176,8 +232,11 @@ describe('gtm_register_pending_item', () => {
       { ...base, expectedEvent: 'gtm.js', networkMatch: ['google-analytics.com'] },
       { ...base, expectedEvent: 'gtm.js', networkMatchAll: ['http'] },
       { ...base, expectedEvent: '', platformExpectations: [{ platform: 'ga4' as const }] },
-    ]) await expect(gtm_register_pending_item(ALIAS, ws, event, weak)).rejects.toThrow(/no demuestra/);
-    await expect(gtm_register_pending_item(ALIAS, ws, html, { ...base, expectedEvent: 'gtm.js' })).rejects.toThrow(/gtm\.…/);
+    ])
+      await expect(gtm_register_pending_item(ALIAS, ws, event, weak)).rejects.toThrow(/no demuestra/);
+    await expect(gtm_register_pending_item(ALIAS, ws, html, { ...base, expectedEvent: 'gtm.js' })).rejects.toThrow(
+      /gtm\.…/
+    );
     expect(await listPendingItemsForWorkspace(ALIAS, ws)).toEqual([]);
   });
 
@@ -202,7 +261,14 @@ describe('captura del descubrimiento', () => {
     sessions.set('con-foto', { discoveryScreenshot: 'YmFzZTY0' } as never);
     const tag = container.addTag({ name: 'Compra', type: 'gaawe' });
     const entity = { entityType: 'tag' as const, entityId: tag.tagId!, entityName: 'Compra' };
-    await gtm_register_pending_item(ALIAS, ws, entity, { baseUrl: 'https://sitio.test', interactions: [], expectedEvent: 'compra', networkMatchAll: ['en=compra'] }, undefined, 'con-foto');
+    await gtm_register_pending_item(
+      ALIAS,
+      ws,
+      entity,
+      { baseUrl: 'https://sitio.test', interactions: [], expectedEvent: 'compra', networkMatchAll: ['en=compra'] },
+      undefined,
+      'con-foto'
+    );
     sessions.delete('con-foto');
     const shot = (await getMostRecentPendingItemForEntity(ALIAS, tag.tagId!))?.discoveryScreenshot;
     expect(shot && existsSync(shot.file)).toBe(true);

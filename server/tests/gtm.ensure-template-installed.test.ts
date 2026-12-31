@@ -16,7 +16,8 @@ const IMPORT = 'gtm_template_write.importFromGallery';
 
 let container: FakeContainer;
 let ws: string;
-const consent = (platform: string, propertyAlias = ALIAS) => grantPlatformConsent({ propertyAlias, platform, consentedBy: 'persona@ejemplo.com' });
+const consent = (platform: string, propertyAlias = ALIAS) =>
+  grantPlatformConsent({ propertyAlias, platform, consentedBy: 'persona@ejemplo.com' });
 
 beforeEach(async () => {
   fakeGtm.reset();
@@ -26,14 +27,18 @@ beforeEach(async () => {
 
 describe('gtm_ensure_template_installed', () => {
   it('sin consentimiento no instala nada', async () => {
-    await expect(gtm_ensure_template_installed(ALIAS, ws, 'meta', ...META)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(gtm_ensure_template_installed(ALIAS, ws, 'meta', ...META)).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
     expect(fakeGtm.calls).toEqual([]);
   });
 
   it('con el consentimiento revocado vuelve a fallar', async () => {
     await consent('meta');
     await revokePlatformConsent((await getActivePlatformConsent(ALIAS, 'meta'))!.id);
-    await expect(gtm_ensure_template_installed(ALIAS, ws, 'meta', ...META)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(gtm_ensure_template_installed(ALIAS, ws, 'meta', ...META)).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
     expect(fakeGtm.calls).toEqual([]);
   });
 
@@ -50,9 +55,13 @@ describe('gtm_ensure_template_installed', () => {
     const result = await gtm_ensure_template_installed(ALIAS, ws, 'meta', ...META);
 
     expect(result).toMatchObject({ installed: true, alreadyExisted: false });
-    expect(fakeGtm.callsTo(IMPORT)).toEqual([expect.objectContaining({ galleryOwner: META[0], galleryRepository: META[1], acknowledgePermissions: true })]);
+    expect(fakeGtm.callsTo(IMPORT)).toEqual([
+      expect.objectContaining({ galleryOwner: META[0], galleryRepository: META[1], acknowledgePermissions: true }),
+    ]);
     expect(container.workspace().customTemplate).toHaveLength(1);
-    expect(readState().managedEntities).toMatchObject([{ propertyAlias: ALIAS, gtmEntityId: result.template.templateId, entityType: 'template' }]);
+    expect(readState().managedEntities).toMatchObject([
+      { propertyAlias: ALIAS, gtmEntityId: result.template.templateId, entityType: 'template' },
+    ]);
     expect((await getActivePlatformConsent(ALIAS, 'meta'))?.galleryTemplateId).toBe(galleryTemplateIdFor(...META));
   });
 
@@ -80,13 +89,23 @@ describe('gtm_ensure_template_installed', () => {
 
   it('una plantilla fuera del catálogo se rechaza aunque haya consentimiento', async () => {
     await consent('meta');
-    await expect(gtm_ensure_template_installed(ALIAS, ws, 'meta', 'desconocido', 'plantilla')).rejects.toThrow(/solo se instalan/);
-    await expect(gtm_ensure_template_installed(ALIAS, ws, 'meta', 'luratic', 'TikTok')).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(gtm_ensure_template_installed(ALIAS, ws, 'meta', 'desconocido', 'plantilla')).rejects.toThrow(
+      /solo se instalan/
+    );
+    await expect(gtm_ensure_template_installed(ALIAS, ws, 'meta', 'luratic', 'TikTok')).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
     expect(fakeGtm.writes()).toEqual([]);
   });
 
   it('el consentimiento guardado con otra plantilla tampoco la habilita', async () => {
-    await grantPlatformConsent({ propertyAlias: ALIAS, platform: 'meta', galleryOwner: 'desconocido', galleryRepository: 'plantilla', consentedBy: 'persona@ejemplo.com' });
+    await grantPlatformConsent({
+      propertyAlias: ALIAS,
+      platform: 'meta',
+      galleryOwner: 'desconocido',
+      galleryRepository: 'plantilla',
+      consentedBy: 'persona@ejemplo.com',
+    });
     await expect(gtm_ensure_template_installed(ALIAS, ws, 'meta')).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(fakeGtm.writes()).toEqual([]);
   });
@@ -108,16 +127,24 @@ describe('gtm_ensure_template_installed', () => {
   it('no usa una plantilla con revisión fija que ya está instalada con otra, ni por su tipo directo', async () => {
     await consent('tiktok');
     container.addGalleryTemplate({ owner: 'luratic', repository: 'TikTok', sha: 'f'.repeat(40) });
-    await expect(gtm_ensure_template_installed(ALIAS, ws, 'tiktok', 'luratic', 'TikTok')).rejects.toThrow(/otra revisión/);
+    await expect(gtm_ensure_template_installed(ALIAS, ws, 'tiktok', 'luratic', 'TikTok')).rejects.toThrow(
+      /otra revisión/
+    );
     await expect(resolveGalleryTagType(ALIAS, ws, 'tiktok', 'base')).rejects.toThrow(/otra revisión/);
-    await expect(assertInstalledGalleryTagType(ALIAS, ws, `cvt_${galleryTemplateIdFor('luratic', 'TikTok')}`)).rejects.toThrow(/otra revisión/);
+    await expect(
+      assertInstalledGalleryTagType(ALIAS, ws, `cvt_${galleryTemplateIdFor('luratic', 'TikTok')}`)
+    ).rejects.toThrow(/otra revisión/);
     expect(fakeGtm.writes()).toEqual([]);
   });
 
   it('usa la que ya está instalada con la revisión fija', async () => {
     await consent('tiktok');
     container.addGalleryTemplate({ owner: 'luratic', repository: 'TikTok', sha: TIKTOK_BASE_GALLERY_SHA });
-    expect(await gtm_ensure_template_installed(ALIAS, ws, 'tiktok', 'luratic', 'TikTok')).toMatchObject({ alreadyExisted: true });
-    await expect(assertInstalledGalleryTagType(ALIAS, ws, `cvt_${galleryTemplateIdFor('luratic', 'TikTok')}`)).resolves.toBeUndefined();
+    expect(await gtm_ensure_template_installed(ALIAS, ws, 'tiktok', 'luratic', 'TikTok')).toMatchObject({
+      alreadyExisted: true,
+    });
+    await expect(
+      assertInstalledGalleryTagType(ALIAS, ws, `cvt_${galleryTemplateIdFor('luratic', 'TikTok')}`)
+    ).resolves.toBeUndefined();
   });
 });

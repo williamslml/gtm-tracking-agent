@@ -18,6 +18,10 @@ export function hideCode(code: string): string {
 
 export function revealCode(reference: string): string {
   const code = codes.get(reference);
-  if (!code) throw new AppError('VALIDATION_ERROR', 'Esa referencia de vista previa ya no sirve. Pide otra con gtm_bind_qa_environment.');
+  if (!code)
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Esa referencia de vista previa ya no sirve. Pide otra con gtm_bind_qa_environment.'
+    );
   return code;
 }

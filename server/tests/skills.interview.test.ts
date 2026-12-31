@@ -6,17 +6,32 @@ import { describe, expect, it } from 'vitest';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '\n');
 const COMMANDS = ['audit', 'client-context', 'events', 'fix', 'health', 'manage', 'publish', 'rollback', 'setup'];
-const COLUMNS = ['Dato', 'Para qué', 'Dónde buscarlo, en orden', 'Cuándo preguntarlo', 'Cómo preguntarlo', 'Dónde se guarda', 'Si no llega'];
+const COLUMNS = [
+  'Dato',
+  'Para qué',
+  'Dónde buscarlo, en orden',
+  'Cuándo preguntarlo',
+  'Cómo preguntarlo',
+  'Dónde se guarda',
+  'Si no llega',
+];
 
 const reference = read('plugin/skills/tracking/references/interview.md');
-const cells = (line: string) => line.slice(1, -1).split('|').map((cell) => cell.trim());
+const cells = (line: string) =>
+  line
+    .slice(1, -1)
+    .split('|')
+    .map((cell) => cell.trim());
 /** Las filas de la tabla de cada comando, sin encabezado ni separador. */
 const tables = new Map(
   reference
     .split('\n### ')
     .slice(1)
     .map((block) => {
-      const rows = block.split('\n## ')[0]!.split('\n').filter((line) => line.startsWith('|'));
+      const rows = block
+        .split('\n## ')[0]!
+        .split('\n')
+        .filter((line) => line.startsWith('|'));
       return [block.split('\n')[0]!.trim(), { header: cells(rows[0] ?? '||'), rows: rows.slice(2).map(cells) }];
     })
 );
@@ -29,7 +44,10 @@ describe('entrevista', () => {
       expect(rows.length, command).toBeGreaterThan(0);
       for (const row of rows) {
         expect(row.length, `${command}: ${row[0]}`).toBe(COLUMNS.length);
-        expect(row.filter((cell) => !cell), `${command}: ${row[0]}`).toEqual([]);
+        expect(
+          row.filter((cell) => !cell),
+          `${command}: ${row[0]}`
+        ).toEqual([]);
       }
     }
   });

@@ -9,7 +9,8 @@ import { prepareRelease, releaseHistory } from '../src/approval/release.js';
 import * as state from '../src/store/state.js';
 import { gtm_create_version } from '../src/mcp/tools/gtm-versions.tools.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
-import { addEvent, ALIAS } from './helpers/release.js';
+import { recordAgentEntity } from '../src/gtm/attribution.js';
+import { addEvent, ALIAS, customEvent } from './helpers/release.js';
 
 let container: FakeContainer;
 let ask: ReturnType<typeof vi.fn<(question: { message: string; confirm: string }) => Promise<unknown>>>;
@@ -30,23 +31,51 @@ describe('publicar una versión preparada', () => {
     const result = await publish(containerVersionId);
     expect(ask).toHaveBeenCalledTimes(1);
     const { message, confirm } = ask.mock.calls[0]![0];
-    expect(message).toBe(`¿Publicar la versión ${containerVersionId} en sitio.test?\n\n${head(container, containerVersionId)}\nAgrega: GA4 compra\nDestinos nuevos: G-ABC1234\nQA: Aprobado`);
+    expect(message).toBe(
+      `¿Publicar la versión ${containerVersionId} en sitio.test?\n\n${head(container, containerVersionId)}\nAgrega: GA4 compra\nDestinos nuevos: G-ABC1234\nQA: Aprobado`
+    );
     expect(confirm).toBe('Sí, publicar');
     expect(container.liveVersionId).toBe(containerVersionId);
     expect(published()).toHaveLength(1);
-    expect(published()[0]).toMatchObject({ containerVersionId, fingerprint: container.version(containerVersionId)!.fingerprint });
-    expect(result).toMatchObject({ published: [{ containerVersionId, name: 'Eventos de compra', previous: null, kind: 'prepared', isRollback: false }], failed: null, excluded: [], notAttempted: [] });
-    expect((await releaseHistory(ALIAS)).publications[0]).toMatchObject({ containerVersionId, origin: 'Publicada con el plugin' });
+    expect(published()[0]).toMatchObject({
+      containerVersionId,
+      fingerprint: container.version(containerVersionId)!.fingerprint,
+    });
+    expect(result).toMatchObject({
+      published: [
+        { containerVersionId, name: 'Eventos de compra', previous: null, kind: 'prepared', isRollback: false },
+      ],
+      failed: null,
+      excluded: [],
+      notAttempted: [],
+    });
+    expect((await releaseHistory(ALIAS)).publications[0]).toMatchObject({
+      containerVersionId,
+      origin: 'Publicada con el plugin',
+    });
   });
 
   it('dice qué se renombra, y lo dice cuando no cambia ningún tag', async () => {
     await addEvent(container, 'compra', { qa: true });
     container.publishWorkspace();
     await publish((await prepareRelease(ALIAS, { name: 'Sin cambios' })).containerVersionId);
-    expect(ask.mock.calls[0]![0].message).toContain('No cambia ningún tag.');
+    expect(ask.mock.calls[0]![0].message).toContain('No cambia ningún tag.\nQA: No hay eventos que probar');
     container.findTag('GA4 compra')!.name = 'Compra web';
     await publish((await prepareRelease(ALIAS, { name: 'Nombre nuevo' })).containerVersionId);
     expect(ask.mock.calls[1]![0].message).toContain('Renombra: GA4 compra → Compra web');
+  });
+
+  it('no da por aprobado lo que nadie probó: solo un trigger o el tag que vincula conversiones', async () => {
+    await addEvent(container, 'compra', { qa: true });
+    container.publishWorkspace();
+    const trigger = container.addTrigger(customEvent('nuevo'));
+    await recordAgentEntity(ALIAS, 'trigger', trigger.triggerId!);
+    await publish((await prepareRelease(ALIAS, { name: 'Solo un trigger' })).containerVersionId);
+    expect(ask.mock.calls[0]![0].message).toMatch(/También cambia: Evento nuevo\nQA: No hay eventos que probar$/);
+    const linker = container.addTag({ name: 'Vinculación', type: 'gclidw', parameter: [] });
+    await recordAgentEntity(ALIAS, 'tag', linker.tagId!);
+    await publish((await prepareRelease(ALIAS, { name: 'Vinculación' })).containerVersionId);
+    expect(ask.mock.calls[1]![0].message).toMatch(/Agrega: Vinculación\n[^]*QA: No hay eventos que probar$/);
   });
 
   it('si la persona no confirma, o no se le puede preguntar, no publica', async () => {
@@ -58,10 +87,49 @@ describe('publicar una versión preparada', () => {
     expect(published()).toEqual([]);
   });
 
+  it('si la aprobación se pierde con el diálogo abierto, no publica', async () => {
+    const { itemId } = await addEvent(container, 'compra', { qa: true });
+    const { containerVersionId } = await prepareRelease(ALIAS, { name: 'Eventos de compra' });
+    ask.mockImplementation(() =>
+      markPendingItemsRejected({
+        propertyAlias: ALIAS,
+        workspaceId: container.workspace().workspaceId,
+        itemIds: [itemId],
+      })
+    );
+    const result = await publish(containerVersionId);
+    expect(result.failed).toMatchObject({ reason: expect.stringContaining('sin validar'), unconfirmed: false });
+    expect(published()).toEqual([]);
+  });
+
+  it('si se cancela con el diálogo abierto, aunque llegue una respuesta, no publica', async () => {
+    container.addVersion({ name: 'v1' });
+    const controller = new AbortController();
+    ask.mockImplementation(async () => controller.abort());
+    await expect(
+      publishVersions([{ propertyAlias: ALIAS, containerVersionId: '1' }], {
+        ask,
+        operation: { signal: controller.signal },
+      })
+    ).rejects.toThrow();
+    expect(published()).toEqual([]);
+  });
+
+  it('sin la huella de la versión no se puede saber si cambió: no pregunta ni publica', async () => {
+    container.addVersion({ name: 'v1' }).fingerprint = undefined;
+    await expect(publish('1')).rejects.toThrow(/comprobar que la versión no cambió/);
+    expect(ask).not.toHaveBeenCalled();
+    expect(published()).toEqual([]);
+  });
+
   it('si la persona rechazó el cambio después de prepararla, no pregunta ni publica', async () => {
     const { itemId } = await addEvent(container, 'compra', { qa: true });
     const { containerVersionId } = await prepareRelease(ALIAS, { name: 'Eventos de compra' });
-    await markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: container.workspace().workspaceId, itemIds: [itemId] });
+    await markPendingItemsRejected({
+      propertyAlias: ALIAS,
+      workspaceId: container.workspace().workspaceId,
+      itemIds: [itemId],
+    });
     await expect(publish(containerVersionId)).rejects.toThrow(/sin validar/);
     expect(ask).not.toHaveBeenCalled();
     expect(published()).toEqual([]);
@@ -71,25 +139,66 @@ describe('publicar una versión preparada', () => {
     await addEvent(container, 'compra', { qa: true });
     const { containerVersionId } = await prepareRelease(ALIAS, { name: 'Eventos de compra' });
     vi.spyOn(container, 'publish').mockImplementation(() => undefined);
-    expect(await publish(containerVersionId)).toMatchObject({ published: [], failed: { containerVersionId, reason: expect.stringMatching(/GTM no confirmó la publicación/), unconfirmed: false } });
+    expect(await publish(containerVersionId)).toMatchObject({
+      published: [],
+      failed: {
+        containerVersionId,
+        reason: expect.stringMatching(/GTM no confirmó la publicación/),
+        unconfirmed: false,
+      },
+    });
+  });
+
+  it('si no hubo respuesta, no asegura que no se publicó: puede terminar después', async () => {
+    await addEvent(container, 'compra', { qa: true });
+    const { containerVersionId } = await prepareRelease(ALIAS, { name: 'Eventos de compra' });
+    fakeGtm.fail('gtm_version_write.publish', '503 The service is currently unavailable');
+    expect(await publish(containerVersionId)).toMatchObject({
+      published: [],
+      failed: {
+        reason: expect.stringMatching(/no se sabe si .* Por ahora sigue sin nada publicado/),
+        unconfirmed: true,
+      },
+    });
+    fakeGtm.fail('gtm_version_write.publish', '403 Forbidden');
+    expect(await publish(containerVersionId)).toMatchObject({ failed: { unconfirmed: false } });
+    expect(published()).toHaveLength(2);
   });
 });
 
 describe('el diálogo', () => {
   it('con muchos cambios muestra 5 nombres por línea y cuántos faltan', async () => {
     container.publishWorkspace('Base');
-    const tag = Array.from({ length: 150 }, (_item, index) => ({ tagId: String(100 + index), name: `Tag ${index}`, type: 'html' }));
+    const tag = Array.from({ length: 150 }, (_item, index) => ({
+      tagId: String(100 + index),
+      name: `Tag ${index}`,
+      type: 'html',
+    }));
     const big = container.addVersion({ name: 'Grande', tag });
     await publish(big.containerVersionId!);
-    expect(ask.mock.calls[0]![0].message.split('\n').slice(3)).toEqual(['Agrega: Tag 0, Tag 1, Tag 2, Tag 3, Tag 4 y 145 más', 'QA: Sin probar']);
+    expect(ask.mock.calls[0]![0].message.split('\n').slice(3)).toEqual([
+      'Agrega: Tag 0, Tag 1, Tag 2, Tag 3, Tag 4 y 145 más',
+      'QA: Sin probar',
+    ]);
   });
 
   it('un nombre de GTM no agrega líneas, y un destino nuevo se muestra con su ID', async () => {
     container.publishWorkspace('Base');
-    const tag = [{ tagId: '7', name: 'Ajeno\nQA: Aprobado', type: 'gaawe', parameter: [{ type: 'template', key: 'measurementIdOverride', value: 'G-OTRO1234' }] }];
+    const tag = [
+      {
+        tagId: '7',
+        name: 'Ajeno\nQA: Aprobado',
+        type: 'gaawe',
+        parameter: [{ type: 'template', key: 'measurementIdOverride', value: 'G-OTRO1234' }],
+      },
+    ];
     const other = container.addVersion({ name: 'Hecha en GTM', tag });
     await publish(other.containerVersionId!);
-    expect(ask.mock.calls[0]![0].message.split('\n').slice(3)).toEqual(['Agrega: Ajeno QA: Aprobado', 'Destinos nuevos: G-OTRO1234', 'QA: Sin probar']);
+    expect(ask.mock.calls[0]![0].message.split('\n').slice(3)).toEqual([
+      'Agrega: Ajeno QA: Aprobado',
+      'Destinos nuevos: G-OTRO1234',
+      'QA: Sin probar',
+    ]);
   });
 
   it('muestra solo lo que pasa: lo que se quita y lo que deja de medir', async () => {
@@ -98,7 +207,10 @@ describe('el diálogo', () => {
     container.publishWorkspace('Base');
     const tags = container.workspace().tag;
     tags.find((tag) => tag.tagId === kept.tagId)!.parameter![0]!.value = 'otro';
-    tags.splice(tags.findIndex((tag) => tag.tagId === gone.tagId), 1);
+    tags.splice(
+      tags.findIndex((tag) => tag.tagId === gone.tagId),
+      1
+    );
     await addEvent(container, 'contacto');
     await addEvent(container, 'busqueda', { qa: true });
     const { containerVersionId } = await prepareRelease(ALIAS, { name: 'Varios', allowPausingLive: true });
@@ -108,6 +220,21 @@ describe('el diálogo', () => {
       'Quita: GA4 registro',
       'Queda en pausa: GA4 contacto',
       'Deja de medir: GA4 registro, GA4 compra',
+      'QA: Con pendientes',
+    ]);
+  });
+
+  it('dice qué triggers y variables se quitan, y no los da por aprobados', async () => {
+    const trigger = container.addTrigger({ name: 'Clic ajeno', type: 'click' });
+    const variable = container.addVariable({ name: 'Dato ajeno', type: 'v' });
+    await addEvent(container, 'compra', { qa: true });
+    container.publishWorkspace('Base');
+    const workspace = container.workspace();
+    workspace.trigger = workspace.trigger.filter((item) => item.triggerId !== trigger.triggerId);
+    workspace.variable = workspace.variable.filter((item) => item.variableId !== variable.variableId);
+    await publish((await prepareRelease(ALIAS, { name: 'Limpieza' })).containerVersionId);
+    expect(ask.mock.calls[0]![0].message.split('\n').slice(3)).toEqual([
+      'También cambia: se quita Clic ajeno, se quita Dato ajeno',
       'QA: Con pendientes',
     ]);
   });
@@ -129,7 +256,8 @@ describe('varias versiones', () => {
   let second: FakeContainer;
   const prepare = async (alias: string, target: FakeContainer) => {
     target.publishWorkspace('Base');
-    return target.addVersion({ name: `Nueva de ${alias}`, tag: [{ tagId: '90', name: `Tag ${alias}`, type: 'html' }] }).containerVersionId!;
+    return target.addVersion({ name: `Nueva de ${alias}`, tag: [{ tagId: '90', name: `Tag ${alias}`, type: 'html' }] })
+      .containerVersionId!;
   };
   const both = async () => [
     { propertyAlias: ALIAS, containerVersionId: await prepare(ALIAS, container) },
@@ -164,7 +292,11 @@ describe('varias versiones', () => {
     const versions = await both();
     vi.spyOn(container, 'publish').mockImplementation(() => undefined);
     const result = await publishVersions(versions, { ask });
-    expect(result).toMatchObject({ published: [], failed: { propertyAlias: ALIAS }, notAttempted: [{ propertyAlias: 'otra' }] });
+    expect(result).toMatchObject({
+      published: [],
+      failed: { propertyAlias: ALIAS },
+      notAttempted: [{ propertyAlias: 'otra' }],
+    });
     expect(published()).toHaveLength(1);
     expect(second.liveVersionId).not.toBe(versions[1]!.containerVersionId);
   });
@@ -173,8 +305,11 @@ describe('varias versiones', () => {
     const versions = await both();
     await addEvent(second, 'compra', { qa: true });
     const qa = second.addVersion({ name: 'agent-qa-1', tag: [] });
-    const result = await publishVersions([versions[0]!, { propertyAlias: 'otra', containerVersionId: qa.containerVersionId! }], { ask });
-    expect(ask.mock.calls[0]![0].message).toMatch(/No se publica .*prueba de QA/);
+    const result = await publishVersions(
+      [versions[0]!, { propertyAlias: 'otra', containerVersionId: qa.containerVersionId! }],
+      { ask }
+    );
+    expect(ask.mock.calls[0]![0].message).toMatch(/No se publica .*solo para probar/);
     expect(result).toMatchObject({ published: [{ propertyAlias: ALIAS }], excluded: [{ propertyAlias: 'otra' }] });
     expect(published()).toHaveLength(1);
   });
@@ -186,7 +321,10 @@ describe('varias versiones', () => {
       return { note: '' };
     });
     const result = await publishVersions(versions, { ask });
-    expect(result.failed).toMatchObject({ propertyAlias: ALIAS, reason: expect.stringMatching(/cambió mientras confirmabas/) });
+    expect(result.failed).toMatchObject({
+      propertyAlias: ALIAS,
+      reason: expect.stringMatching(/cambió mientras confirmabas/),
+    });
     expect(published()).toEqual([]);
   });
 
@@ -194,8 +332,12 @@ describe('varias versiones', () => {
     const [first, other] = await both();
     const old = container.liveVersionId!;
     container.publishWorkspace('Otra más');
-    await expect(publishVersions([{ propertyAlias: ALIAS, containerVersionId: old }, other!], { ask })).rejects.toThrow(/de una en una/);
-    await expect(publishVersions([first!, { propertyAlias: ALIAS, containerVersionId: '999' }], { ask })).rejects.toThrow(/mismo contenedor/);
+    await expect(publishVersions([{ propertyAlias: ALIAS, containerVersionId: old }, other!], { ask })).rejects.toThrow(
+      /de una en una/
+    );
+    await expect(
+      publishVersions([first!, { propertyAlias: ALIAS, containerVersionId: '999' }], { ask })
+    ).rejects.toThrow(/mismo contenedor/);
     expect(ask).not.toHaveBeenCalled();
     expect(published()).toEqual([]);
   });
@@ -207,7 +349,9 @@ describe('dos contenedores en el mismo sitio', () => {
     container.publishWorkspace('Base');
     const other = container.addVersion({ name: 'Hecha en GTM' });
     await publish(other.containerVersionId!);
-    expect(ask.mock.calls[0]![0].message.split('\n')[0]).toBe(`¿Publicar la versión ${other.containerVersionId} en sitio.test (${container.publicId})?`);
+    expect(ask.mock.calls[0]![0].message.split('\n')[0]).toBe(
+      `¿Publicar la versión ${other.containerVersionId} en sitio.test (${container.publicId})?`
+    );
   });
 });
 
@@ -215,7 +359,7 @@ describe('lo que nunca se publica', () => {
   it('una versión de prueba, la que ya está publicada o una que no existe', async () => {
     await addEvent(container, 'compra', { qa: true });
     const qa = await gtm_create_version(ALIAS, container.workspace().workspaceId, 'agent-qa-1');
-    await expect(publish(qa.containerVersionId)).rejects.toThrow(/prueba de QA/);
+    await expect(publish(qa.containerVersionId)).rejects.toThrow(/solo para probar/);
     const live = container.publishWorkspace('Base');
     await expect(publish(live.containerVersionId!)).rejects.toThrow(/ya es la publicada/);
     await expect(publish('999')).rejects.toMatchObject({ code: 'GTM_NOT_FOUND' });
@@ -234,11 +378,15 @@ describe('volver a una versión anterior o dejar otra como actual', () => {
     const workspace = structuredClone(container.workspace().tag);
     const result = await publish(first.containerVersionId!);
     const { message, confirm } = ask.mock.calls[0]![0];
-    expect(message).toBe(`¿Volver a la versión ${first.containerVersionId} en sitio.test?\n\n${head(container, first.containerVersionId!)}\nQuita: GA4 compra\nDeja de medir: GA4 compra\nQA: Ya publicada`);
+    expect(message).toBe(
+      `¿Volver a la versión ${first.containerVersionId} en sitio.test?\n\n${head(container, first.containerVersionId!)}\nQuita: GA4 compra\nDeja de medir: GA4 compra\nTambién cambia: se quita Evento compra\nQA: Ya publicada`
+    );
     expect(confirm).toBe('Sí, volver');
     expect(container.liveVersionId).toBe(first.containerVersionId);
     expect(container.workspace().tag).toEqual(workspace);
-    expect(result.published).toMatchObject([{ kind: 'published-before', isRollback: true, previous: { containerVersionId: second.containerVersionId } }]);
+    expect(result.published).toMatchObject([
+      { kind: 'published-before', isRollback: true, previous: { containerVersionId: second.containerVersionId } },
+    ]);
     expect(result.warnings.join(' ')).toContain('El workspace no cambió');
   });
 
@@ -246,7 +394,9 @@ describe('volver a una versión anterior o dejar otra como actual', () => {
     container.publishWorkspace('Base');
     const other = container.addVersion({ name: 'Hecha en GTM', tag: [{ tagId: '50', name: 'Ajeno', type: 'html' }] });
     const result = await publish(other.containerVersionId!);
-    expect(ask.mock.calls[0]![0].message).toBe(`¿Publicar la versión ${other.containerVersionId} en sitio.test?\n\n${head(container, other.containerVersionId!)}\nAgrega: Ajeno\nQA: Sin probar`);
+    expect(ask.mock.calls[0]![0].message).toBe(
+      `¿Publicar la versión ${other.containerVersionId} en sitio.test?\n\n${head(container, other.containerVersionId!)}\nAgrega: Ajeno\nQA: Sin probar`
+    );
     expect(result.published).toMatchObject([{ kind: 'unknown', isRollback: false }]);
     expect(result.warnings.join(' ')).toContain('no pasó por el QA');
     expect(container.liveVersionId).toBe(other.containerVersionId);
@@ -256,11 +406,15 @@ describe('volver a una versión anterior o dejar otra como actual', () => {
 describe('lo que no puede esconderse', () => {
   it('si no se puede anotar el historial, igual dice que quedó publicada', async () => {
     container.publishWorkspace('Base');
-    const { containerVersionId } = container.addVersion({ name: 'Nueva', tag: [{ tagId: '90', name: 'Tag', type: 'html' }] });
+    const { containerVersionId } = container.addVersion({
+      name: 'Nueva',
+      tag: [{ tagId: '90', name: 'Tag', type: 'html' }],
+    });
     const update = state.updatePropertyState;
     let isPublished = false;
     vi.spyOn(state, 'updatePropertyState').mockImplementation((alias, change) => {
-      if (isPublished && new Error().stack?.includes('publishOne') && !new Error().stack?.includes('syncPublished')) throw new Error('disco lleno');
+      if (isPublished && new Error().stack?.includes('publishOne') && !new Error().stack?.includes('syncPublished'))
+        throw new Error('disco lleno');
       return update(alias, change);
     });
     ask.mockImplementation(async () => {
@@ -273,9 +427,21 @@ describe('lo que no puede esconderse', () => {
   });
 
   it('una constante publicada que ningún tag usaba cuenta como destino nuevo', async () => {
-    container.workspace().variable.push({ variableId: '5', name: 'ID', type: 'c', parameter: [{ type: 'template', key: 'value', value: 'G-OTRO1234' }] });
+    container.workspace().variable.push({
+      variableId: '5',
+      name: 'ID',
+      type: 'c',
+      parameter: [{ type: 'template', key: 'value', value: 'G-OTRO1234' }],
+    });
     container.publishWorkspace('Base');
-    const tag = [{ tagId: '7', name: 'Envío', type: 'gaawe', parameter: [{ type: 'template', key: 'measurementIdOverride', value: '{{ID}}' }] }];
+    const tag = [
+      {
+        tagId: '7',
+        name: 'Envío',
+        type: 'gaawe',
+        parameter: [{ type: 'template', key: 'measurementIdOverride', value: '{{ID}}' }],
+      },
+    ];
     const version = container.addVersion({ name: 'Usa la constante', tag, variable: container.workspace().variable });
     await publish(version.containerVersionId!);
     expect(ask.mock.calls[0]![0].message).toContain('Destinos nuevos: G-OTRO1234');
@@ -283,8 +449,17 @@ describe('lo que no puede esconderse', () => {
 
   it('una propiedad que no está conectada queda fuera y las demás salen', async () => {
     container.publishWorkspace('Base');
-    const { containerVersionId } = container.addVersion({ name: 'Nueva', tag: [{ tagId: '90', name: 'Tag', type: 'html' }] });
-    const result = await publishVersions([{ propertyAlias: ALIAS, containerVersionId: containerVersionId! }, { propertyAlias: 'no-existe', containerVersionId: '3' }], { ask });
+    const { containerVersionId } = container.addVersion({
+      name: 'Nueva',
+      tag: [{ tagId: '90', name: 'Tag', type: 'html' }],
+    });
+    const result = await publishVersions(
+      [
+        { propertyAlias: ALIAS, containerVersionId: containerVersionId! },
+        { propertyAlias: 'no-existe', containerVersionId: '3' },
+      ],
+      { ask }
+    );
     expect(ask.mock.calls[0]![0].message).toContain('No se publica no-existe');
     expect(result).toMatchObject({ published: [{ propertyAlias: ALIAS }], excluded: [{ propertyAlias: 'no-existe' }] });
   });

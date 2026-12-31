@@ -15,9 +15,7 @@ export interface TaggingStyleDetection extends TaggingStyleAnalysis {
   liveVersionRead: boolean;
 }
 
-export async function detectTaggingStyle(
-  propertyAlias: string
-): Promise<TaggingStyleDetection> {
+export async function detectTaggingStyle(propertyAlias: string): Promise<TaggingStyleDetection> {
   const property = await getProperty(propertyAlias);
   const client = getGtmClient();
   let liveVersionRead = true;

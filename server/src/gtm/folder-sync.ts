@@ -82,10 +82,7 @@ export async function findUnmanagedAgentEntities(
  * olvidarla la dejaría fuera del control de QA al publicar. Los ids se comparan por tipo (GTM los repite
  * entre tipos) y las plantillas instaladas no se tocan: no se listan aquí.
  */
-export async function cleanupDeletedManagedEntities(
-  propertyAlias: string,
-  workspaceId: string
-): Promise<number> {
+export async function cleanupDeletedManagedEntities(propertyAlias: string, workspaceId: string): Promise<number> {
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
 

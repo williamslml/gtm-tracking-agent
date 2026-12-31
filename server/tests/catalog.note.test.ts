@@ -27,7 +27,13 @@ function rows(alias = ALIAS): Array<Record<string, string>> {
 }
 const row = (event: string, alias = ALIAS) => rows(alias).find((item) => item.Evento === event)!;
 const set = (itemId: string, change: Partial<PendingItem>) =>
-  updateState((state) => void Object.assign(state.pendingItems.find((item) => item.id === itemId)!, change));
+  updateState(
+    (state) =>
+      void Object.assign(
+        state.pendingItems.find((item) => item.id === itemId)!,
+        change
+      )
+  );
 /** Otro equipo comparte la carpeta y GTM, pero no los datos locales. */
 const otherComputer = () =>
   updateState((state) => {
@@ -38,7 +44,10 @@ const otherComputer = () =>
 
 describe('columnas', () => {
   it('escribe los valores que se saben, marca los ejemplos y no inventa los demás', async () => {
-    const { itemId } = await addEvent(container, 'contacto', { qa: true, parameters: { canal: '{{Canal}}', zona: '{{Zona}}', moneda: 'PEN', otro: '{{Otro}}', email: '{{Correo}}' } });
+    const { itemId } = await addEvent(container, 'contacto', {
+      qa: true,
+      parameters: { canal: '{{Canal}}', zona: '{{Zona}}', moneda: 'PEN', otro: '{{Otro}}', email: '{{Correo}}' },
+    });
     set(itemId, {
       parameterValues: {
         canal: { values: ['chat', 'llamada'], coverage: 'all' },
@@ -66,15 +75,43 @@ describe('columnas', () => {
     });
     container.publishWorkspace();
     await saveCatalog();
-    expect(row('registro')['Se activa con']).toBe('Cuando el sitio avisa «registro»\nRuta: /alta\nRespuesta: POST /api/alta responde con éxito');
-    expect(row('registro').Requerimiento).toBe('[2026-12-29_medir-registro-web](work/2026-12-29_medir-registro-web/2026-12-29_medir-registro-web.md)');
+    expect(row('registro')['Se activa con']).toBe(
+      'Cuando el sitio avisa «registro»\nRuta: /alta\nRespuesta: POST /api/alta responde con éxito'
+    );
+    expect(row('registro').Requerimiento).toBe(
+      '[2026-12-29_medir-registro-web](work/2026-12-29_medir-registro-web/2026-12-29_medir-registro-web.md)'
+    );
   });
+});
+
+it('una columna que agregó la persona sigue con su evento al regenerar', async () => {
+  container.addTag(ga4Event('compra'));
+  container.addTag(ga4Event('alta'));
+  container.publishWorkspace();
+  await saveCatalog();
+  writeFileSync(
+    file(),
+    text()
+      .replace('| Requerimiento |', '| Requerimiento | Revisado por |')
+      .replace(/^(\| compra \|.*)$/m, '$1 Rosa |')
+  );
+  container.addTag(ga4Event('baja'));
+  container.publishWorkspace();
+  await saveCatalog();
+  expect(rows().map((item) => [item.Evento, item['Revisado por']])).toEqual([
+    ['alta', ''],
+    ['baja', ''],
+    ['compra', 'Rosa'],
+  ]);
 });
 
 describe('constructor y distribuidor', () => {
   it('es una sola fila con todas las plataformas', async () => {
     const other = await registerTestProperty('medicion', { client: 'Cliente' });
-    saveReceivesFrom(listPropertyNotes().find((note) => note.alias === 'medicion')!, [ALIAS]);
+    saveReceivesFrom(
+      listPropertyNotes().find((note) => note.alias === 'medicion')!,
+      [ALIAS]
+    );
     container.addTag(ga4Event('compra'));
     // Una conversión no declara el evento: el plugin la conoce porque la creó, con su nombre.
     await recordAgentEntity('medicion', 'tag', other.addTag({ name: 'compra', type: 'awct' }).tagId!);
@@ -92,10 +129,16 @@ describe('desde otro equipo', () => {
   it('conserva eliminados, pendientes, valores, fechas y enlaces', async () => {
     const gone = await addEvent(container, 'viejo', { qa: true });
     const kept = await addEvent(container, 'compra', { qa: true, parameters: { canal: '{{Canal}}' } });
-    set(kept.itemId, { parameterValues: { canal: { values: ['web'], coverage: 'all' } }, requirementId: '2026-12-29_medir-compra-web' });
+    set(kept.itemId, {
+      parameterValues: { canal: { values: ['web'], coverage: 'all' } },
+      requirementId: '2026-12-29_medir-compra-web',
+    });
     container.publishWorkspace();
     await saveCatalog();
-    container.workspace().tag.splice(container.workspace().tag.findIndex((tag) => tag.tagId === gone.tagId), 1);
+    container.workspace().tag.splice(
+      container.workspace().tag.findIndex((tag) => tag.tagId === gone.tagId),
+      1
+    );
     container.publishWorkspace();
     await saveCatalog();
     await addEvent(container, 'registro', { qa: true });
@@ -112,7 +155,10 @@ describe('desde otro equipo', () => {
     const draft = await addEvent(container, 'registro', { qa: true });
     await saveCatalog();
     otherComputer();
-    container.workspace().tag.splice(container.workspace().tag.findIndex((tag) => tag.tagId === draft.tagId), 1);
+    container.workspace().tag.splice(
+      container.workspace().tag.findIndex((tag) => tag.tagId === draft.tagId),
+      1
+    );
     await saveCatalog();
     expect(rows()).toEqual([]);
   });
@@ -130,7 +176,10 @@ describe('desde otro equipo', () => {
     container.publishWorkspace();
     await saveCatalog();
     otherComputer();
-    container.workspace().tag.splice(container.workspace().tag.findIndex((tag) => tag.tagId === gone.tagId), 1);
+    container.workspace().tag.splice(
+      container.workspace().tag.findIndex((tag) => tag.tagId === gone.tagId),
+      1
+    );
     container.publishWorkspace();
     await saveCatalog();
     expect(row('viejo').Estado).toBe('Eliminado');
@@ -144,7 +193,10 @@ describe('desde otro equipo', () => {
     container.workspace().tag.find((tag) => tag.tagId === tagId)!.parameter![0]!.value = 'purchase';
     container.publishWorkspace();
     await saveCatalog();
-    expect(rows().map((item) => [item.Evento, item.Estado])).toEqual([['purchase', 'Activo'], ['compra', 'Eliminado']]);
+    expect(rows().map((item) => [item.Evento, item.Estado])).toEqual([
+      ['purchase', 'Activo'],
+      ['compra', 'Eliminado'],
+    ]);
   });
 
   it('lo publicado se sigue leyendo de GTM, no de la nota', async () => {

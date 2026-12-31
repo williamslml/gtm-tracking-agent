@@ -21,11 +21,7 @@ No uses contenedores reales, sitios en producción ni cuentas conectadas. No pub
 Cierra con estas órdenes y muestra su resultado real:
 
 ```bash
-npm run typecheck --workspace=server
-npm run lint --workspace=server
-npm run test --workspace=server
-node sdk/build.cjs --check
-node scripts/generate-references.mjs --check
-node scripts/build-plugin.mjs --check
+npm run check
 claude plugin validate ./plugin --strict
+claude plugin validate . --strict
 ```

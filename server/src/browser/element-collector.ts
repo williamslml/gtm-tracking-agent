@@ -32,7 +32,12 @@ interface Root {
   querySelectorAll(selector: string): ArrayLike<El>;
 }
 interface PageScope {
-  document: Root & { title: string; documentElement: { scrollHeight: number }; body: El; getElementById(id: string): El | null };
+  document: Root & {
+    title: string;
+    documentElement: { scrollHeight: number };
+    body: El;
+    getElementById(id: string): El | null;
+  };
   innerWidth: number;
   innerHeight: number;
   getComputedStyle(el: El): { visibility: string };
@@ -41,7 +46,11 @@ interface PageScope {
   __gtmAgentFinder?: (el: El, options: Record<string, unknown>) => string;
 }
 
-function collectElements(): { elements: CollectedElement[]; notice: string; viewport: { width: number; height: number; pageHeight: number } } {
+function collectElements(): {
+  elements: CollectedElement[];
+  notice: string;
+  viewport: { width: number; height: number; pageHeight: number };
+} {
   const scope = globalThis as unknown as PageScope;
   const CANDIDATES =
     'a, button, select, textarea, summary, form, input:not([type="hidden"]), [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="radio"], [role="switch"], [role="combobox"], [onclick]';
@@ -61,13 +70,28 @@ function collectElements(): { elements: CollectedElement[]; notice: string; view
   }
 
   function nameOf(el: El, kind: CollectedElement['kind']): string {
-    const labelledBy = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => (id ? scope.document.getElementById(id)?.textContent : ''));
-    const label = clean(Array.from(el.labels ?? []).map((node) => node.textContent).join(' ')) || clean(labelledBy.join(' ')) || clean(el.getAttribute('aria-label'));
+    const labelledBy = (el.getAttribute('aria-labelledby') ?? '')
+      .split(/\s+/)
+      .map((id) => (id ? scope.document.getElementById(id)?.textContent : ''));
+    const label =
+      clean(
+        Array.from(el.labels ?? [])
+          .map((node) => node.textContent)
+          .join(' ')
+      ) ||
+      clean(labelledBy.join(' ')) ||
+      clean(el.getAttribute('aria-label'));
     if (kind === 'form') return label || clean(el.querySelector('legend, h1, h2, h3, h4')?.textContent);
     if (kind === 'button' || kind === 'link') {
       const own = clean(el.innerText ?? el.textContent);
       const image = el.querySelector('img[alt], svg title');
-      return own || label || (el.tagName === 'INPUT' ? clean(el.value ?? el.getAttribute('alt')) : '') || clean(el.getAttribute('title')) || clean(image?.getAttribute('alt') ?? image?.textContent);
+      return (
+        own ||
+        label ||
+        (el.tagName === 'INPUT' ? clean(el.value ?? el.getAttribute('alt')) : '') ||
+        clean(el.getAttribute('title')) ||
+        clean(image?.getAttribute('alt') ?? image?.textContent)
+      );
     }
     return label || clean(el.getAttribute('placeholder')) || clean(el.getAttribute('title'));
   }
@@ -81,9 +105,20 @@ function collectElements(): { elements: CollectedElement[]; notice: string; view
   const DESIGN =
     /^(flex|grid|block|inline|hidden|relative|absolute|fixed|sticky|container|wrapper|row|cols?|[wh]|[pm][xytblrse]?|text|bg|border|rounded|shadow|font|items|justify|gap|space|min|max|z|top|left|right|bottom|start|end|overflow|opacity|transition|duration|ease|cursor|leading|tracking|divide|ring|size|shrink|grow|group|order|self|content|place|aspect|object|d|align|float|clearfix|active|show|open)(-|$)/;
   // `jCsgpZ` o `x7Hdk`: sin palabras que se puedan leer.
-  const isReadable = (name: string) => name.split(/[-_]|(?=[A-Z])/).filter(Boolean).every((word) => word.length > 1 && (word.length < 4 || /[aeiouy]/i.test(word)));
-  const GENERIC = /^(btn|button|link|icon|image|img|title|label|box|content|section|main|item)$|^(btn|button)-(primary|secondary|default|success|danger|warning|info|light|dark|link|outline.*|lg|sm|xs|large|small|block)$/i;
-  const isNamed = (name: string) => isReadable(name) && !GENERIC.test(name) && /^[a-z][a-z0-9_-]{2,}$/i.test(name) && !DESIGN.test(name) && !/\d{3,}|^(css|sc|jss|svelte|ng|v)-/.test(name) && !/__?[a-z0-9]*\d[a-z0-9]*$/i.test(name);
+  const isReadable = (name: string) =>
+    name
+      .split(/[-_]|(?=[A-Z])/)
+      .filter(Boolean)
+      .every((word) => word.length > 1 && (word.length < 4 || /[aeiouy]/i.test(word)));
+  const GENERIC =
+    /^(btn|button|link|icon|image|img|title|label|box|content|section|main|item)$|^(btn|button)-(primary|secondary|default|success|danger|warning|info|light|dark|link|outline.*|lg|sm|xs|large|small|block)$/i;
+  const isNamed = (name: string) =>
+    isReadable(name) &&
+    !GENERIC.test(name) &&
+    /^[a-z][a-z0-9_-]{2,}$/i.test(name) &&
+    !DESIGN.test(name) &&
+    !/\d{3,}|^(css|sc|jss|svelte|ng|v)-/.test(name) &&
+    !/__?[a-z0-9]*\d[a-z0-9]*$/i.test(name);
   const classCount = new Map<string, number>();
   const countOf = (selector: string) => {
     if (!classCount.has(selector)) classCount.set(selector, scope.document.querySelectorAll(selector).length);
@@ -101,7 +136,9 @@ function collectElements(): { elements: CollectedElement[]; notice: string; view
     for (const attribute of ['data-testid', 'data-test', 'data-action', 'aria-label', 'title', 'name']) {
       const value = el.getAttribute(attribute);
       if (!value || value.length > 60) continue;
-      const selector = `${tag}[${attribute}="${value.replace(/["\\]/g, '\\$&')}"]`;
+      // Un salto de línea dentro de una cadena CSS la invalida.
+      const quoted = value.replace(/["\\]/g, '\\$&').replace(/[\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `);
+      const selector = `${tag}[${attribute}="${quoted}"]`;
       if (countOf(selector) > 1) found.push({ name: value, selector, instances: countOf(selector) });
     }
     let ancestor = el.parentElement;
@@ -118,7 +155,8 @@ function collectElements(): { elements: CollectedElement[]; notice: string; view
       ancestor = ancestor.parentElement;
     }
     for (const landmark of ['nav', 'header', 'footer']) {
-      if (el.closest(landmark)) found.push({ name: landmark, selector: `${landmark} ${tag}`, instances: countOf(`${landmark} ${tag}`) });
+      if (el.closest(landmark))
+        found.push({ name: landmark, selector: `${landmark} ${tag}`, instances: countOf(`${landmark} ${tag}`) });
     }
     return found;
   }
@@ -131,7 +169,8 @@ function collectElements(): { elements: CollectedElement[]; notice: string; view
 
   const nodes: El[] = [];
   const visit = (root: Root) => {
-    for (const el of Array.from(root.querySelectorAll(CANDIDATES))) if (nodes.length < MAX_ELEMENTS && isVisible(el) && !isInsideTwin(el)) nodes.push(el);
+    for (const el of Array.from(root.querySelectorAll(CANDIDATES)))
+      if (nodes.length < MAX_ELEMENTS && isVisible(el) && !isInsideTwin(el)) nodes.push(el);
     for (const el of Array.from(root.querySelectorAll('*'))) if (el.shadowRoot) visit(el.shadowRoot);
   };
   visit(scope.document);
@@ -152,11 +191,25 @@ function collectElements(): { elements: CollectedElement[]; notice: string; view
   return {
     // Con pocos elementos puede ser una página de verificación y no la del sitio.
     notice: nodes.length < 10 ? clean(`${scope.document.title} ${scope.document.body.innerText ?? ''}`) : '',
-    viewport: { width: scope.innerWidth, height: scope.innerHeight, pageHeight: scope.document.documentElement.scrollHeight },
+    viewport: {
+      width: scope.innerWidth,
+      height: scope.innerHeight,
+      pageHeight: scope.document.documentElement.scrollHeight,
+    },
     elements: nodes.map((el, index) => {
       const kind = kindOf(el);
       const { x, y, width, height } = el.getBoundingClientRect();
-      const hints = ['id', 'name', 'placeholder', 'type', 'title', 'aria-label', 'autocomplete', 'data-test', 'data-testid'].map((attr) => el.getAttribute(attr) ?? '');
+      const hints = [
+        'id',
+        'name',
+        'placeholder',
+        'type',
+        'title',
+        'aria-label',
+        'autocomplete',
+        'data-test',
+        'data-testid',
+      ].map((attr) => el.getAttribute(attr) ?? '');
       return {
         index,
         kind,
@@ -164,7 +217,11 @@ function collectElements(): { elements: CollectedElement[]; notice: string; view
         visibleText: nameOf(el, kind),
         hints: clean([...hints, ...Array.from(el.classList).filter(isNamed)].join(' ')),
         boundingBox: { x, y, width, height },
-        landmark: el.closest('footer, [role="contentinfo"]') ? 'footer' : el.closest('header, nav, [role="banner"], [role="navigation"]') ? 'header' : null,
+        landmark: el.closest('footer, [role="contentinfo"]')
+          ? 'footer'
+          : el.closest('header, nav, [role="banner"], [role="navigation"]')
+            ? 'header'
+            : null,
         components: componentsOf(el),
         isInsideSharedHost: isInsideSharedHost(el),
       };
@@ -175,9 +232,12 @@ function collectElements(): { elements: CollectedElement[]; notice: string; view
 function describeElements(indexes: number[]): ElementDescription[] {
   const scope = globalThis as unknown as PageScope;
   const escape = (value: string) => scope.CSS.escape(value);
-  const quote = (value: string) => `"${value.replace(/["\\]/g, '\\$&')}"`;
-  const isGenerated = (value: string) => /\d{4,}|[0-9a-f]{8,}|[:«»]|^(radix|headlessui|ember|mui|react|yui|ext)\b/i.test(value);
-  const FRAMEWORK_DATA = /^data-(v-|react|radix|headlessui|astro|bs-|state|slot|orientation|toggle|target|dismiss|sentry|tsd|tracker|index|gtm-agent|aos|wf|framer|styled)/;
+  const quote = (value: string) =>
+    `"${value.replace(/["\\]/g, '\\$&').replace(/[\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"`;
+  const isGenerated = (value: string) =>
+    /\d{4,}|[0-9a-f]{8,}|[:«»]|^(radix|headlessui|ember|mui|react|yui|ext)\b/i.test(value);
+  const FRAMEWORK_DATA =
+    /^data-(v-|react|radix|headlessui|astro|bs-|state|slot|orientation|toggle|target|dismiss|sentry|tsd|tracker|index|gtm-agent|aos|wf|framer|styled)/;
 
   /** De más a menos estable: ID, atributo propio, atributos con significado y destino del enlace. */
   function stableSteps(node: El): string[] {
@@ -185,11 +245,18 @@ function describeElements(indexes: number[]): ElementDescription[] {
     const steps: string[] = [];
     if (node.id && !isGenerated(node.id)) steps.push(`#${escape(node.id)}`);
     for (const { name, value } of Array.from(node.attributes)) {
-      if (name.startsWith('data-') && value && value.length < 60 && !FRAMEWORK_DATA.test(name) && !/^[[{]/.test(value)) steps.push(`[${name}=${quote(value)}]`);
+      if (name.startsWith('data-') && value && value.length < 60 && !FRAMEWORK_DATA.test(name) && !/^[[{]/.test(value))
+        steps.push(`[${escape(name)}=${quote(value)}]`);
     }
     for (const name of ['name', 'aria-label', 'placeholder', 'title', 'action', 'href', 'alt']) {
       const value = node.getAttribute(name);
-      if (!value || value.length > 150 || /;|[0-9a-f]{16,}/i.test(value) || (name === 'href' && /^(#$|javascript:)/i.test(value))) continue;
+      if (
+        !value ||
+        value.length > 150 ||
+        /;|[0-9a-f]{16,}/i.test(value) ||
+        (name === 'href' && /^(#$|javascript:)/i.test(value))
+      )
+        continue;
       steps.push(`${tag}[${name}=${quote(value)}]`);
     }
     const type = node.getAttribute('type');
@@ -207,12 +274,17 @@ function describeElements(indexes: number[]): ElementDescription[] {
     const steps = stableSteps(node);
     const direct = steps.find((step) => isUnique(step, node));
     if (direct) return direct;
-    for (let ancestor = node.parentElement; ancestor && ancestor !== scope.document.body; ancestor = ancestor.parentElement) {
+    for (
+      let ancestor = node.parentElement;
+      ancestor && ancestor !== scope.document.body;
+      ancestor = ancestor.parentElement
+    ) {
       const tag = ancestor.tagName.toLowerCase();
       const scopes = stableSteps(ancestor).filter((step) => isUnique(step, ancestor!));
       if (['header', 'footer', 'nav', 'main', 'aside'].includes(tag) && isUnique(tag, ancestor)) scopes.push(tag);
       for (const outer of scopes) {
-        for (const step of [...steps, node.tagName.toLowerCase()]) if (isUnique(`${outer} ${step}`, node)) return `${outer} ${step}`;
+        for (const step of [...steps, node.tagName.toLowerCase()])
+          if (isUnique(`${outer} ${step}`, node)) return `${outer} ${step}`;
       }
     }
     if (scope.__gtmAgentFinder) {
@@ -247,10 +319,17 @@ function describeElements(indexes: number[]): ElementDescription[] {
     if (!block || block === scope.document.body) return null;
     const children = Array.from(block.children);
     const rest = children.length > 10 ? `, +${children.length - 10} más` : '';
-    const heading = (block.closest('section, article, header, footer, nav, form, aside, dialog, [role="dialog"]') ?? block).querySelector('h1, h2, h3, h4, legend');
+    const heading = (
+      block.closest('section, article, header, footer, nav, form, aside, dialog, [role="dialog"]') ?? block
+    ).querySelector('h1, h2, h3, h4, legend');
     const title = (heading?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
-    const name = block.tagName.toLowerCase() + (block.id ? `#${block.id}` : block.classList.length > 0 ? `.${block.classList[0]}` : '');
-    return { selector: selectorOf(block), description: `${name}${title ? ` «${title}»` : ''} → [${children.slice(0, 10).map(describeChild).join(', ')}${rest}]` };
+    const name =
+      block.tagName.toLowerCase() +
+      (block.id ? `#${block.id}` : block.classList.length > 0 ? `.${block.classList[0]}` : '');
+    return {
+      selector: selectorOf(block),
+      description: `${name}${title ? ` «${title}»` : ''} → [${children.slice(0, 10).map(describeChild).join(', ')}${rest}]`,
+    };
   }
 
   return indexes.map((index) => {
@@ -260,7 +339,13 @@ function describeElements(indexes: number[]): ElementDescription[] {
     for (let host = node.getRootNode().host; host; host = node.getRootNode().host) node = host;
     const selector = selectorOf(node);
     if (node === element) return { selector, section: sectionOf(node) };
-    return { selector, section: { selector, description: `Está dentro del componente web <${node.tagName.toLowerCase()}>: este selector toma el componente entero, no solo el elemento.` } };
+    return {
+      selector,
+      section: {
+        selector,
+        description: `Está dentro del componente web <${node.tagName.toLowerCase()}>: este selector toma el componente entero, no solo el elemento.`,
+      },
+    };
   });
 }
 
@@ -268,7 +353,8 @@ function describeElements(indexes: number[]): ElementDescription[] {
  * esbuild y `tsx` envuelven las funciones con nombre en `__name(...)`, que en la página no existe: se define
  * una identidad en el mismo texto que se evalúa.
  */
-const inPage = (fn: (...args: never[]) => unknown, argument = '') => `(() => { const __name = (fn) => fn; return (${fn.toString()})(${argument}); })()`;
+const inPage = (fn: (...args: never[]) => unknown, argument = '') =>
+  `(() => { const __name = (fn) => fn; return (${fn.toString()})(${argument}); })()`;
 
 export const COLLECT_ELEMENTS = inPage(collectElements);
 export const describeElementsSource = (indexes: readonly number[]) => inPage(describeElements, JSON.stringify(indexes));

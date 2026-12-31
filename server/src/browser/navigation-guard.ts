@@ -14,6 +14,7 @@ import type { Browser, BrowserContext, BrowserContextOptions, Page, Request } fr
 import { assertPublicHttpUrl, resolvePublicAddresses } from '../lib/ssrf-guard.js';
 import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
+import { watchResponsiveness } from './responsiveness.js';
 
 const log = childLogger('browser.navigation-guard');
 
@@ -99,6 +100,8 @@ function handleRequest(request: IncomingMessage, response: ServerResponse): void
           raw.push(incoming.rawHeaders[i], incoming.rawHeaders[i + 1]);
         }
       }
+      // La página puede cerrar la conexión antes de que llegue la respuesta del sitio.
+      if (response.destroyed) return void incoming.destroy();
       response.writeHead(incoming.statusCode ?? 502, raw);
       pipeline(incoming, response, () => {});
     });
@@ -133,13 +136,33 @@ function getEgressProxyUrl(): Promise<string> {
  * `<-loopback>` quita la excepción de Chromium que manda `localhost`, `127.*` y
  * `169.254.*` directo, sin proxy.
  */
-export async function newGuardedContext(browser: Browser, options: BrowserContextOptions = {}): Promise<BrowserContext> {
-  return browser.newContext({
+export async function newGuardedContext(
+  browser: Browser,
+  options: BrowserContextOptions = {}
+): Promise<BrowserContext> {
+  const context = await browser.newContext({
     ...options,
     proxy: { server: await getEgressProxyUrl(), bypass: '<-loopback>' },
     // Un service worker podría reenviar pedidos por fuera de la guarda de tráfico.
     serviceWorkers: 'block',
   });
+  context.on('page', (page) => void watchResponsiveness(page));
+  return context;
+}
+
+/**
+ * Si el pedido cambia la página: la de `page` o, sin ella, la de cualquier ventana. El de una ventana que se
+ * está abriendo llega antes que su página, y pedirle el marco lanza un error que terminaría el servidor.
+ */
+export function isPageNavigation(request: Request, page?: Page): boolean {
+  if (!request.isNavigationRequest()) return false;
+  let frame;
+  try {
+    frame = request.frame();
+  } catch {
+    return !page;
+  }
+  return page ? frame === page.mainFrame() : frame.parentFrame() === null;
 }
 
 /** Único modo de llamar a `page.goto` con una URL que decide el modelo. */
@@ -148,9 +171,7 @@ export async function gotoPublicUrl(page: Page, url: string): Promise<void> {
 
   const redirects: string[] = [];
   const onRequest = (request: Request) => {
-    if (request.redirectedFrom?.() && request.isNavigationRequest() && request.frame() === page.mainFrame()) {
-      redirects.push(request.url());
-    }
+    if (request.redirectedFrom?.() && isPageNavigation(request, page)) redirects.push(request.url());
   };
   page.on('request', onRequest);
   try {
@@ -159,7 +180,10 @@ export async function gotoPublicUrl(page: Page, url: string): Promise<void> {
   } catch (error) {
     // Redirección a `file://` y similares: la corta el propio Chromium.
     if (error instanceof Error && error.message.includes('ERR_UNSAFE_REDIRECT')) {
-      throw new AppError('VALIDATION_ERROR', `"${url}" redirige a un protocolo no permitido: solo se admite http/https.`);
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `"${url}" redirige a un protocolo no permitido: solo se admite http/https.`
+      );
     }
     throw error;
   } finally {

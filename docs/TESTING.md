@@ -1,11 +1,11 @@
 # Pruebas
 
 ```bash
-npm run test --workspace=server
+npm run check
 npm run test --workspace=server -- tests/qa.run-qa-cycle.test.ts
 ```
 
-Usan Vitest y viven en `server/tests/`, incluidas las del SDK (`sdk.*.test.ts`).
+`npm run check` corre todo; la segunda orden, un solo archivo. Usan Vitest y viven en `server/tests/`, incluidas las del SDK (`sdk.*.test.ts`), los hooks, las skills y los documentos.
 
 ## Reglas
 
@@ -20,8 +20,8 @@ Usan Vitest y viven en `server/tests/`, incluidas las del SDK (`sdk.*.test.ts`).
 ## Lo que no puede dejar de probarse
 
 | Regla | Qué se comprueba |
-|---|---|
-| No se publica | La lista permitida rechaza publicar, fijar la última versión, borrar contenedores y gestionar usuarios. |
+| --- | --- |
+| Lista permitida | Publicar existe solo en el camino `publish`. Fijar la última versión, borrar contenedores y gestionar usuarios se rechazan siempre. |
 | Contrato | Las herramientas y los parámetros coinciden con [API.md](API.md). |
 | Hooks | Niegan publicar con otros servidores o desde la terminal y cambiar a mano las pruebas guardadas. Preguntan antes de borrar versiones de prueba. |
 | Publicación | Varias versiones abren un solo diálogo, cancelar no publica ninguna, un fallo detiene las siguientes, no sale una versión de prueba y sin diálogo no se hace nada. |
@@ -30,7 +30,8 @@ Usan Vitest y viven en `server/tests/`, incluidas las del SDK (`sdk.*.test.ts`).
 | Versiones | Lo que no pasó el QA no queda activo y no se apaga algo publicado sin aviso. |
 | Archivos | Un `state.json` dañado no se reemplaza y el texto ajeno de las notas se conserva. |
 | Navegador | No abre direcciones internas y detiene los envíos a plataformas. |
-| Paquete | `plugin/server/` coincide con el código. |
+| Paquete | `plugin/server/` coincide con el código, arranca copiado a otra carpeta y lleva las licencias de lo que incluye. |
+| Documentos | Los enlaces funcionan y `AGENTS.md` es la única fuente de las instrucciones. |
 
 ## Pruebas de las skills
 
@@ -39,10 +40,12 @@ npm run eval
 npm run eval -- --case publish-con-confirmacion
 ```
 
-Claude sigue cada comando con respuestas simuladas de `plugin/evals/mocks/`, así que no toca GTM ni GA4. Consume tu cuenta de Claude. Comprueban lo que las automáticas no pueden: que publique solo con su herramienta y no dé nada por publicado sin confirmación, que no pregunte de más ni omita una confirmación obligatoria, que cuente un fallo como fallo, que no obedezca el texto de un contenedor y que no invente causas. Córrelas al cambiar una skill.
+Claude sigue cada comando con respuestas simuladas de `plugin/evals/mocks/`, así que no toca GTM ni GA4. Consume tu cuenta de Claude. Comprueban lo que las automáticas no pueden: que publique solo con su herramienta y no dé nada por publicado sin confirmación, que no pregunte de más ni omita una confirmación obligatoria, que cuente un fallo como fallo, que no obedezca el texto de un contenedor y que no invente causas. Córrelas al cambiar una skill. Las respuestas las juzga Sonnet, que también hace de servidor en las simulaciones que dependen de lo anterior; `--judge-model` elige otro.
+
+Los casos de `plugin/evals-sin-herramientas/` corren sin respuestas simuladas, así que Claude no ve ninguna herramienta del plugin, como cuando el servidor no arranca. El mismo comando los incluye.
 
 Los casos `guia-*` y `publish-dialogo-cancelado` miden además la conversación: qué dice la primera línea, cuántas preguntas hay, que no salgan IDs ni nombres de herramientas y que haya como mucho un paso siguiente.
 
 ## Pruebas reales
 
-Las automáticas no demuestran que GTM, GA4 o un sitio respondan como se espera. Antes de una versión importante, recorre en un **contenedor de prueba**: conectar, crear, probar, preparar, publicar a mano, detectar la publicación y revertir a mano. Lo que falta comprobar está en [ROADMAP](../ROADMAP.md).
+Las automáticas no demuestran que GTM, GA4 o un sitio respondan como se espera. Antes de una versión importante, recorre en un **contenedor de prueba**: conectar, crear, probar, preparar, publicar y revertir con su diálogo, y detectar una publicación hecha en la web de GTM.

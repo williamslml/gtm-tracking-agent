@@ -7,7 +7,15 @@
  */
 import { AppError } from '../lib/errors.js';
 import { readState, updateState } from '../store/state.js';
-import { getContainerRole, setContainerRole, type ContainerRole } from './container-roles.js';
+import {
+  findBuilderConflicts,
+  getContainerRole,
+  listContainerRoles,
+  planContainerRoles,
+  type ContainerRole,
+  type ContainerRoleInput,
+} from './container-roles.js';
+import { getProperty } from './client.js';
 import { publishedSdkWarnings } from './tracking-sdk-hub.js';
 
 export type TagPlacementMode = 'independent' | 'split_by_type';
@@ -26,10 +34,8 @@ export async function getTagPlacementPolicy(): Promise<TagPlacementPolicy> {
   return readState().tagPlacement;
 }
 
-export async function setTagPlacementPolicy(
-  input: { mode: TagPlacementMode; pairs?: TagPlacementPair[] },
-  confirmedBy: string
-): Promise<TagPlacementPolicy & { warnings: string[] }> {
+/** Valida el cambio sin guardar nada: si algo no vale, la persona no llega a confirmarlo. */
+export async function planTagPlacement(input: { mode: TagPlacementMode; pairs?: TagPlacementPair[] }) {
   const pairs = input.mode === 'independent' ? [] : (input.pairs ?? []);
 
   if (input.mode === 'split_by_type') {
@@ -39,66 +45,87 @@ export async function setTagPlacementPolicy(
     const seen = new Set<string>();
     for (const [index, pair] of pairs.entries()) {
       if (!pair.customHtmlProperty || !pair.listenerProperty) {
-        throw new AppError(
-          'VALIDATION_ERROR',
-          `Al par ${index + 1} le falta una de sus dos propiedades.`
-        );
+        throw new AppError('VALIDATION_ERROR', `Al par ${index + 1} le falta una de sus dos propiedades.`);
       }
       if (pair.customHtmlProperty === pair.listenerProperty) {
-        throw new AppError(
-          'VALIDATION_ERROR',
-          `En el par ${index + 1}, las dos propiedades tienen que ser distintas.`
-        );
+        throw new AppError('VALIDATION_ERROR', `En el par ${index + 1}, las dos propiedades tienen que ser distintas.`);
       }
       for (const alias of [pair.customHtmlProperty, pair.listenerProperty]) {
         if (seen.has(alias)) {
-          throw new AppError(
-            'VALIDATION_ERROR',
-            'Una propiedad no puede repetirse entre pares.'
-          );
+          throw new AppError('VALIDATION_ERROR', 'Una propiedad no puede repetirse entre pares.');
         }
         seen.add(alias);
       }
     }
   }
 
-  for (const alias of pairs.flatMap((pair) => [pair.customHtmlProperty, pair.listenerProperty])) await getContainerRole(alias);
+  const roles = await planPairRoles(pairs);
+  const known = await assertNoNewConflicts(pairs);
+  return { pairs, roles, known };
+}
+
+export async function setTagPlacementPolicy(
+  input: { mode: TagPlacementMode; pairs?: TagPlacementPair[] },
+  confirmedBy: string
+): Promise<TagPlacementPolicy & { warnings: string[] }> {
+  // Se valida todo antes de guardar: la política no queda activa con los roles a medias.
+  const { pairs, roles, known } = await planTagPlacement(input);
   updateState((state) => {
     state.tagPlacement = { mode: input.mode, pairs };
   });
-  await syncPairsIntoContainerRoles(pairs, confirmedBy);
+  await roles.save(confirmedBy);
   const aliases = pairs.flatMap((pair) => [pair.customHtmlProperty, pair.listenerProperty]);
-  return { ...(await getTagPlacementPolicy()), warnings: await publishedSdkWarnings(aliases) };
+  return { ...(await getTagPlacementPolicy()), warnings: [...known, ...(await publishedSdkWarnings(aliases))] };
 }
+
+/**
+ * En cada ruta puede haber un solo constructor. Si guardar los pares crea un choque, no se guarda nada; uno que
+ * ya estaba confirmado sigue funcionando y se devuelve como aviso.
+ */
+async function assertNoNewConflicts(pairs: TagPlacementPair[]): Promise<string[]> {
+  const builders = pairs.map((pair) => pair.customHtmlProperty);
+  const clients = new Set(await Promise.all(builders.map(async (alias) => (await getProperty(alias)).client)));
+  const known: string[] = [];
+  for (const client of clients) {
+    const records = await listContainerRoles(client);
+    const before = findBuilderConflicts(records);
+    const after = findBuilderConflicts(
+      records.map((record) =>
+        builders.includes(record.propertyAlias)
+          ? { ...record, confirmed: true, roles: withRole(record.roles, 'builder') }
+          : record
+      )
+    );
+    const added = after.filter((conflict) => !before.includes(conflict));
+    if (added.length > 0) throw new AppError('VALIDATION_ERROR', `No se guardó nada. ${added.join(' ')}`);
+    known.push(...before);
+  }
+  return known;
+}
+
+/** Se suma el rol del par a los que ya tuviera (los roles no son exclusivos). */
+const withRole = (roles: ContainerRole[], role: ContainerRole): ContainerRole[] => [...new Set([...roles, role])];
 
 /**
  * La fuente de verdad son los roles (container-roles.ts): guardar un par confirma constructor y
  * tracking y la relación entre ambos, y conserva el alcance de cada uno. Pasar a `independent` no
  * borra roles: se cambian con gtm_confirm_container_roles.
+ *
+ * `scopes` va en el orden constructor, distribuidor de cada par.
  */
-async function syncPairsIntoContainerRoles(pairs: TagPlacementPair[], confirmedBy: string): Promise<void> {
-  // Se suma el rol del par a los que ya tuviera (los roles no son exclusivos).
-  const withRole = (roles: ContainerRole[], role: ContainerRole): ContainerRole[] => [...new Set([...roles, role])];
-  for (const pair of pairs) {
-    const current = await getContainerRole(pair.customHtmlProperty);
-    await setContainerRole(
-      pair.customHtmlProperty,
-      { roles: withRole(current.roles, 'builder'), scope: current.scope, receivesFrom: current.receivesFrom },
-      confirmedBy,
-      { skipConflictCheck: true }
-    );
+export async function planPairRoles(pairs: readonly TagPlacementPair[]) {
+  const items: Array<{ alias: string; input: ContainerRoleInput }> = [];
+  for (const { customHtmlProperty, listenerProperty } of pairs) {
+    for (const [alias, role] of [
+      [customHtmlProperty, 'builder'],
+      [listenerProperty, 'tracking'],
+    ] as const) {
+      const current = await getContainerRole(alias);
+      const receivesFrom =
+        role === 'tracking' ? [...new Set([...current.receivesFrom, customHtmlProperty])] : current.receivesFrom;
+      items.push({ alias, input: { roles: withRole(current.roles, role), scope: current.scope, receivesFrom } });
+    }
   }
-  for (const pair of pairs) {
-    const current = await getContainerRole(pair.listenerProperty);
-    await setContainerRole(
-      pair.listenerProperty,
-      {
-        roles: withRole(current.roles, 'tracking'),
-        scope: current.scope,
-        receivesFrom: [...new Set([...current.receivesFrom, pair.customHtmlProperty])],
-      },
-      confirmedBy,
-      { skipConflictCheck: true }
-    );
-  }
+  // Los choques que ya estaban confirmados no impiden guardar: los nuevos los rechaza assertNoNewConflicts.
+  return planContainerRoles(items, { skipConflictCheck: true });
 }

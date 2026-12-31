@@ -5,17 +5,33 @@ import { buildDataLayerMatcher, readDataLayer, waitForDataLayerEvent } from './d
 import { describeEventConfigProblem } from './event-config.js';
 import { isolatePreview } from './preview-isolation.js';
 import type { EventConfigPreviewConfig, NetworkCall, QASuiteResult } from './types.js';
+import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
 import { bundledSdkSource } from './bundled-sdk.js';
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
+import { pageError } from './external-block.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { captureNetwork } from './network-capture.js';
 import { installNavigationDelay } from './qa-page-setup.js';
 import { recordEndpoints } from './endpoint-shape.js';
 import { applyResponseSimulation, assertSimulationRules } from './response-simulator.js';
-import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStarted, releaseSession, type BrowserLauncher, defaultLauncher } from './sessions.js';
-import { leaveLastField, performInteraction, waitForTrackerRegistration, waitForTrackerEngine } from './qa-interactions.js';
+import {
+  sessions,
+  openBrowser,
+  pendingBrowsers,
+  evictStaleSessions,
+  ensureEvictionTimerStarted,
+  releaseSession,
+  type BrowserLauncher,
+  defaultLauncher,
+} from './sessions.js';
+import {
+  leaveLastField,
+  performInteraction,
+  waitForTrackerRegistration,
+  waitForTrackerEngine,
+} from './qa-interactions.js';
 
 export const log = childLogger('browser.runner');
 
@@ -23,8 +39,16 @@ export const log = childLogger('browser.runner');
 async function readSdkTrace(page: Page): Promise<NonNullable<QASuiteResult['sdkTrace']>> {
   return page
     .evaluate(() => {
-      const tracker = (globalThis as unknown as { tracker?: { getTrace?: () => Array<{ id: string; reason: string; detail: unknown }> } }).tracker;
-      return (tracker?.getTrace?.() ?? []).map(({ id, reason, detail }) => ({ id: String(id).slice(0, 200), reason: String(reason).slice(0, 40), detail: typeof detail === 'number' ? detail : null }));
+      const tracker = (
+        globalThis as unknown as {
+          tracker?: { getTrace?: () => Array<{ id: string; reason: string; detail: unknown }> };
+        }
+      ).tracker;
+      return (tracker?.getTrace?.() ?? []).map(({ id, reason, detail }) => ({
+        id: String(id).slice(0, 200),
+        reason: String(reason).slice(0, 40),
+        detail: typeof detail === 'number' ? detail : null,
+      }));
     })
     .catch(() => []);
 }
@@ -78,8 +102,7 @@ export async function runEventConfigPreview(
   const result = await (async (): Promise<QASuiteResult> => {
     let browser: Browser | undefined;
     try {
-      browser = await launchBrowser();
-      pendingBrowsers.set(browser, Date.now());
+      browser = await openBrowser(launchBrowser);
       const context = await newGuardedContext(browser);
       const page = await context.newPage();
       const networkCalls: NetworkCall[] = [];
@@ -152,7 +175,8 @@ export async function runEventConfigPreview(
       } catch (error) {
         const observed = await readDataLayer(page).catch(() => []);
         const trace = ((await readSdkTrace(page)) ?? []).filter(({ id }) => isolation.owns(id)).slice(-30);
-        const message = error instanceof Error ? error.message : 'error desconocido durante el preview';
+        const cause = pageError(error, page);
+        const message = cause instanceof Error ? cause.message : 'error desconocido durante el preview';
         const siteNote = observed.some(isolation.isFromSite)
           ? ' Ojo: el sitio ya envía un evento con ese nombre por su cuenta; no cuenta para esta prueba.'
           : '';
@@ -168,6 +192,7 @@ export async function runEventConfigPreview(
         };
       }
     } catch (error) {
+      log.error({ err: error, sessionId }, 'no se pudo iniciar el navegador de la prueba');
       // Fallo ANTES de tener una página (ej. Playwright no pudo arrancar el
       // browser): se devuelve como un resultado más, no como excepción.
       return {
@@ -177,9 +202,10 @@ export async function runEventConfigPreview(
         expectedEvent: config.expectedEvent,
         observedDataLayer: [],
         error:
-          error instanceof Error
-            ? `No se pudo iniciar la sesión de navegador: ${error.message}`
-            : 'No se pudo iniciar la sesión de navegador.',
+          // El detalle de Playwright trae rutas del equipo y no ayuda: queda en el registro.
+          error instanceof AppError
+            ? error.message
+            : 'No se pudo iniciar la sesión de navegador. Cierra las ventanas que no uses y vuelve a intentarlo.',
       };
     }
   })();

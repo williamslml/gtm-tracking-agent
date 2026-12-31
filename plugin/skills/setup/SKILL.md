@@ -15,13 +15,22 @@ Aquí solo va lo de esta computadora: las conexiones y la carpeta de notas. Lo d
 
 ## Pasos
 
-1. **Estado.** Llama juntas a `gtm_diagnose`, `gtm_get_connection_status` y `gtm_list_properties`. Resuelve primero lo que impida seguir, con la solución que indique el diagnóstico.
+1. **Estado.** Si las herramientas del plugin no aparecen ni al buscarlas, sigue **Sin herramientas**. Llama juntas a `gtm_diagnose`, `gtm_get_connection_status` y `gtm_list_properties`. Resuelve primero lo que impida seguir, con la solución que indique el diagnóstico.
 2. **Conexión.** Di siempre qué cuenta de Google está conectada, o que no hay ninguna. Hay una sola a la vez y el plugin nunca la cambia solo. Son dos conexiones, y las dos pasan por Stape: Tag Manager y Analytics. Llama a `gtm_connect` con `gtm` y después con `ga4`, en este mismo paso. Cada una abre el navegador y la persona autoriza. Avísale que use la misma cuenta de Google en las dos y que esa cuenta necesita acceso al contenedor y a la propiedad de GA4. Si prefiere dejar GA4 para después, dile qué no va a funcionar hasta conectarlo: `/gtm-tracking:health`, la llegada de eventos en la auditoría y los datos de GA4 al corregir.
 3. **Notas.** La carpeta general se llama `workspace-gtm-tracking` y tiene una carpeta por cliente, con sus propiedades, decisiones e informes en archivos de texto. En Google Drive la comparte todo un equipo. Llama a `gtm_set_notes_folder` sin carpeta y decide con lo que devuelva:
    - Una en `found` y ninguna en `previous`: úsala.
    - Ninguna en `found` ni en `previous`: créala en tu unidad de Drive. Si en `options` hay unidades compartidas, pregunta si la usa un equipo y en cuál. Sin Google Drive, pregunta dónde.
-   - Solo en `previous`: ofrece cambiarle el nombre pasando la misma ubicación terminada en `workspace-gtm-tracking`. La persona lo confirma en un diálogo, y si la comparte, di antes que cambia para todos. Si no quiere, usa la que tiene.
+   - Solo en `previous`: ofrece cambiarle el nombre pasando la misma ubicación terminada en `workspace-gtm-tracking`. La persona lo confirma en un diálogo, y si la comparte, di antes que cambia para todos y, al cerrar, que cambió para todo el equipo. Si no quiere, usa la que tiene.
    - En `found` y en `previous` a la vez, o varias en `found`: no elijas ni crees otra. Di dónde está cada una y pregunta cuál vale; con las dos en el mismo lugar, pide que las junte antes.
+
+## Sin herramientas
+
+El plugin necesita Node.js 22.1 o posterior en esta computadora. Sin él no arranca, y tampoco su diagnóstico. Compruébalo con `node --version` y da un solo paso, el que corresponda:
+
+- **No está, o es anterior:** «Al plugin le falta Node.js, un programa gratuito. Descarga la versión LTS en nodejs.org, instálala con las opciones que trae, cierra Claude Code por completo y ábrelo otra vez. Después escribe `/gtm-tracking:setup`.» No lo instales tú.
+- **Está al día:** «El plugin no arrancó. Escribe `/reload-plugins`.» Si después siguen sin aparecer, pide abrir `/mcp`, elegir `gtm` y contar qué error muestra.
+
+No uses otro servidor MCP de GTM en su lugar.
 
 ## Otros pedidos
 
@@ -33,12 +42,12 @@ Aquí solo va lo de esta computadora: las conexiones y la carpeta de notas. Lo d
 
 El plugin no cambia tus permisos y tú tampoco: no agregues la regla por tu cuenta.
 
-Al terminar una configuración completa, ofrécela **una sola vez**, en una línea antes del paso siguiente y sin preguntar, por ejemplo: «Para que Claude Code no pida permiso en toda la sesión, agrega `mcp__plugin_gtm-tracking_gtm` y `Skill(gtm-tracking:*)` a tus permisos: dejará de preguntar antes de cualquier herramienta del plugin, incluidas las que cambian el workspace, borran notas de Knowledge, desconectan Google, incorporan algo ajeno o cambian la dirección de una propiedad; publicar y borrar tags conservan su diálogo.» No la repitas en la misma conversación ni en un pedido suelto, como conectar una plataforma.
+Al terminar una configuración completa, ofrécela **una sola vez**, en una línea antes del paso siguiente y sin preguntar, por ejemplo: «Para que Claude Code deje de pedir permiso, agrega `mcp__plugin_gtm-tracking_gtm__*` y `Skill(gtm-tracking:*)` a tus permisos. Vale siempre y en todos tus proyectos, hasta que la quites: no preguntará antes de cambiar el workspace, borrar notas de Knowledge, desconectar Google, incorporar algo ajeno ni registrar o cambiar la dirección de una propiedad, que el navegador abrirá sin avisar; publicar y borrar tags conservan su diálogo.» No la repitas en la misma conversación ni en un pedido suelto, como conectar una plataforma.
 
-Si la persona pregunta cómo hacerlo, se agregan con `/permissions` o en `~/.claude/settings.json`:
+Si la persona pregunta cómo hacerlo, se agregan con `/permissions` o en `~/.claude/settings.json`. Para un solo proyecto, en su `.claude/settings.local.json`:
 
 ```json
-{ "permissions": { "allow": ["mcp__plugin_gtm-tracking_gtm", "Skill(gtm-tracking:*)"] } }
+{ "permissions": { "allow": ["mcp__plugin_gtm-tracking_gtm__*", "Skill(gtm-tracking:*)"] } }
 ```
 
 Con la regla siguen igual los diálogos del plugin y sus hooks, como el que pregunta antes de borrar versiones de prueba. Para volver atrás, basta con quitar la regla.

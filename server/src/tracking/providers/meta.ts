@@ -13,7 +13,7 @@
  */
 import { PLATFORM_NATIVE_EVENTS } from '../../gtm/platform-catalog.js';
 import type { TrackingProvider } from '../types.js';
-import { firstParam, matchHost, matchParams, matchPath, pathnameOf, scoreMatch, hostnameOf } from './shared.js';
+import { firstParam, matchHost, matchParams, pathnameOf, scoreMatch, hostnameOf } from './shared.js';
 
 const META_HOSTS = ['facebook.com', 'connect.facebook.net'];
 const META_EVENTS = PLATFORM_NATIVE_EVENTS.meta;
@@ -33,13 +33,13 @@ export const metaPixelProvider: TrackingProvider = {
   match(request, payload) {
     const host = matchHost(META_HOSTS, hostnameOf(request.url));
     if (!host) return null;
-    const path = matchPath(['/tr'], pathnameOf(request.url));
-    if (!path) return null;
+    // Exacta: `/privacy_sandbox/pixel/register/trigger/` lleva los mismos datos y no es otro envío.
+    if (!/^\/tr\/?$/.test(pathnameOf(request.url))) return null;
     // `ev=microdata` es un beacon del navegador, no del tag.
-    if (payload.params.ev === 'microdata') return null;
+    if (payload.params.ev?.toLowerCase() === 'microdata') return null;
     const params = matchParams(payload.params, { id: /^\d{6,}$/ });
     const extras = payload.params.ev ? ['event:' + payload.params.ev] : [];
-    return scoreMatch({ host, path, params, extras });
+    return scoreMatch({ host, path: '/tr', params, extras });
   },
   parse(_request, payload) {
     return {
@@ -54,7 +54,7 @@ export const metaPixelProvider: TrackingProvider = {
   },
   validate(hit) {
     const problems: string[] = [];
-    if (!hit.accountId) problems.push('El hit de Meta no trae `id` (Pixel ID)');
+    if (!hit.accountId) problems.push('El envío de Meta no trae `id` (Pixel ID)');
     else if (!/^\d{6,}$/.test(hit.accountId)) problems.push(`Pixel ID con forma inesperada: ${hit.accountId}`);
     // No es un error: los eventos custom existen y se mandan igual (Meta los
     // recibe con `trackSingleCustom`). Se compara normalizado porque la lista del

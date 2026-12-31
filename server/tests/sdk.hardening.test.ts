@@ -43,7 +43,9 @@ async function servePage(page: Page, body = '<button id="go">Ir</button>') {
 
 const trackedNames = (page: Page) =>
   page.evaluate(() =>
-    (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_name)
+    (window as any).dataLayer
+      .filter((entry: any) => entry.event === 'custom.track')
+      .map((entry: any) => entry.event_name)
   );
 
 describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
@@ -63,11 +65,17 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
 
   it.each([
     ['un trigger', { trigger: 'click', selector: 'a.examen' }],
-    ['varios triggers', { trigger: 'click', triggers: [{ id: 't1', trigger: 'click', selector: 'a.examen' }], multiTriggerMode: 'or' }],
+    [
+      'varios triggers',
+      { trigger: 'click', triggers: [{ id: 't1', trigger: 'click', selector: 'a.examen' }], multiTriggerMode: 'or' },
+    ],
   ])('con %s, un clic que cambia de ruta sin recargar se mide en la página donde ocurrió', async (_name, trigger) => {
     const context = await browser.newContext();
     const page = await context.newPage();
-    await servePage(page, '<div id="app"><section class="portada"><a class="examen" href="/quiz">Tomar el examen</a></section></div>');
+    await servePage(
+      page,
+      '<div id="app"><section class="portada"><a class="examen" href="/quiz">Tomar el examen</a></section></div>'
+    );
     await page.goto(pageUrl());
     await page.addScriptTag({ path: SDK_PATH });
     await page.evaluate(
@@ -86,8 +94,14 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
           name: 'button_click',
           eventType: 'custom',
           ...trigger,
-          filters: { pageFilter: { enabled: true, paths: [path], matchType: 'exact' }, sectionFilter: { enabled: true, selectors: ['.portada'] } },
-          parameters: [{ id: 'p1', key: 'option', source: 'innerText', triggerId: 't1' }, { id: 'p2', key: 'page', source: 'pagePath', triggerId: 't1' }],
+          filters: {
+            pageFilter: { enabled: true, paths: [path], matchType: 'exact' },
+            sectionFilter: { enabled: true, selectors: ['.portada'] },
+          },
+          parameters: [
+            { id: 'p1', key: 'option', source: 'innerText', triggerId: 't1' },
+            { id: 'p2', key: 'page', source: 'pagePath', triggerId: 't1' },
+          ],
         });
       },
       { trigger, path: PAGE_PATH }
@@ -95,9 +109,14 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
     await page.click('a.examen');
     await sleep(300);
     expect(new URL(page.url()).pathname).toBe('/quiz');
-    const sent = await page.evaluate(() => (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track'));
+    const sent = await page.evaluate(() =>
+      (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track')
+    );
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ event_name: 'button_click', event_data: { option: 'tomar el examen', page: PAGE_PATH } });
+    expect(sent[0]).toMatchObject({
+      event_name: 'button_click',
+      event_data: { option: 'tomar el examen', page: PAGE_PATH },
+    });
     await context.close();
   });
 
@@ -111,8 +130,22 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
     await page.evaluate(() => {
       const w = window as any;
       const spaFilter = { pageFilter: { enabled: false, spa: true } };
-      w.tracker.registerEvent({ id: 'pv_a', name: 'Vista A', eventType: 'custom', trigger: 'page-view', filters: spaFilter, parameters: [] });
-      w.tracker.registerEvent({ id: 'pv_b', name: 'Vista B', eventType: 'custom', trigger: 'page-view', filters: spaFilter, parameters: [] });
+      w.tracker.registerEvent({
+        id: 'pv_a',
+        name: 'Vista A',
+        eventType: 'custom',
+        trigger: 'page-view',
+        filters: spaFilter,
+        parameters: [],
+      });
+      w.tracker.registerEvent({
+        id: 'pv_b',
+        name: 'Vista B',
+        eventType: 'custom',
+        trigger: 'page-view',
+        filters: spaFilter,
+        parameters: [],
+      });
     });
 
     // La vista inicial tambien dispara (una vez por evento). Antes un evento
@@ -235,7 +268,10 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
     await page.click('#go');
 
     const eventData = await page.evaluate(
-      () => (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_data)[0]
+      () =>
+        (window as any).dataLayer
+          .filter((entry: any) => entry.event === 'custom.track')
+          .map((entry: any) => entry.event_data)[0]
     );
 
     // El formato europeo deja de romperse en silencio (antes "1.234,56" daba
@@ -286,7 +322,9 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
     // Llegó con el DOM ya parseado pero sin esperar la imagen lenta.
     const estado = await page.evaluate(() => ({
       readyState: document.readyState,
-      names: (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_name),
+      names: (window as any).dataLayer
+        .filter((entry: any) => entry.event === 'custom.track')
+        .map((entry: any) => entry.event_name),
     }));
     expect(estado.readyState).toBe('interactive');
     expect(estado.names).toEqual(['vista_fixed']);
@@ -321,7 +359,9 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
     await sleep(800);
     const antes = await page.evaluate(() => ({
       readyState: document.readyState,
-      names: (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_name),
+      names: (window as any).dataLayer
+        .filter((entry: any) => entry.event === 'custom.track')
+        .map((entry: any) => entry.event_name),
     }));
     // Sigue en DOMContentLoaded (la imagen demora `load`) y todavía NO disparó:
     // el evento lee texto del DOM, así que espera a que la página cargue.
@@ -335,7 +375,10 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
       { timeout: 5_000 }
     );
     const despues = await page.evaluate(
-      () => (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_data)[0]
+      () =>
+        (window as any).dataLayer
+          .filter((entry: any) => entry.event === 'custom.track')
+          .map((entry: any) => entry.event_data)[0]
     );
     // `normalizeVal` baja a minúscula los campos que no son ids (comportamiento
     // existente del despacho, no de este cambio).
@@ -364,11 +407,14 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
         eventType: 'custom',
         trigger: 'page-view',
         filters: { pageFilter: { enabled: false } },
-        parameters: [],
+        // Lee el contenido: por eso espera `load`, y solo el respaldo del rebote puede adelantarlo.
+        parameters: [{ key: 'boton', source: 'innerText', targetSelector: '#go' }],
       });
       // Rebote: la pestana se oculta antes de que `load` llegue.
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
-      document.dispatchEvent(new Event('visibilitychange'));
+      document.addEventListener('DOMContentLoaded', () => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
     });
 
     await page.goto(pageUrl(), { waitUntil: 'commit' });
@@ -376,7 +422,9 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
 
     const duranteCarga = await page.evaluate(() => ({
       readyState: document.readyState,
-      names: (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_name),
+      names: (window as any).dataLayer
+        .filter((entry: any) => entry.event === 'custom.track')
+        .map((entry: any) => entry.event_name),
     }));
 
     // El evento ya esta, y la pagina TODAVIA no termino de cargar: no pudo
@@ -410,7 +458,10 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
     await page.click('#src');
 
     const eventData = await page.evaluate(
-      () => (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_data)[0]
+      () =>
+        (window as any).dataLayer
+          .filter((entry: any) => entry.event === 'custom.track')
+          .map((entry: any) => entry.event_data)[0]
     );
 
     expect(eventData.user_id).toBe(sha256('user@example.com'));
@@ -435,7 +486,10 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
     });
 
     const eventData = await page.evaluate(
-      () => (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_data)[0]
+      () =>
+        (window as any).dataLayer
+          .filter((entry: any) => entry.event === 'custom.track')
+          .map((entry: any) => entry.event_data)[0]
     );
 
     // `toSnakeCase` no separa camelCase: `userId` llega como `userid`.
@@ -458,14 +512,30 @@ describe('SDK - endurecimiento (storage, SPA y visibilidad dinamica)', () => {
     await page.evaluate(() => {
       const w = window as any;
       const storageChangeConfig = { storageType: 'localStorage', key: 'pref' };
-      w.tracker.registerEvent({ id: 's1', name: 'Storage Uno', eventType: 'custom', trigger: 'storage-change', storageChangeConfig, parameters: [] });
-      w.tracker.registerEvent({ id: 's2', name: 'Storage Dos', eventType: 'custom', trigger: 'storage-change', storageChangeConfig, parameters: [] });
+      w.tracker.registerEvent({
+        id: 's1',
+        name: 'Storage Uno',
+        eventType: 'custom',
+        trigger: 'storage-change',
+        storageChangeConfig,
+        parameters: [],
+      });
+      w.tracker.registerEvent({
+        id: 's2',
+        name: 'Storage Dos',
+        eventType: 'custom',
+        trigger: 'storage-change',
+        storageChangeConfig,
+        parameters: [],
+      });
     });
 
     // Una sola escritura del sitio (no dispara 'storage' nativo en la misma pestana).
     await page.evaluate(() => localStorage.setItem('pref', 'oscuro'));
     const names = await page.evaluate(() =>
-      (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_name)
+      (window as any).dataLayer
+        .filter((entry: any) => entry.event === 'custom.track')
+        .map((entry: any) => entry.event_name)
     );
 
     // Con el parche duplicado cada evento salia dos veces.

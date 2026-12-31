@@ -1,5 +1,10 @@
 {
   "guide": "https://github.com/williamslml/gtm-tracking-agent/blob/main/sdk/README.md#actualizar",
+  "pending": {
+    "version": "2.4.1",
+    "level": "recommended",
+    "note": "Protege mejor los datos personales, no pierde clics tempranos ni eventos con respuestas vacías y lee bien precios y fechas."
+  },
   "versions": [
     {
       "version": "2.4.0",

@@ -18,7 +18,7 @@ vi.setConfig({ testTimeout: REAL_BROWSER_TIMEOUT_MS, hookTimeout: REAL_BROWSER_T
 
 const shared = sharedBrowser();
 const sdk = bundledSdkSource();
-const version = /__trackingSdkVersion = '([^']+)'/.exec(sdk)![1]!;
+const version = /__trackingSdkVersion\s*=\s*['"]([^'"]+)['"]/.exec(sdk)![1]!;
 const integrity = `sha384-${createHash('sha384').update(sdk).digest('base64')}`;
 let cdn: LocalServer;
 let site: LocalServer;
@@ -30,7 +30,9 @@ beforeAll(async () => {
     response.writeHead(200, { 'content-type': 'application/javascript', 'access-control-allow-origin': '*' }).end(sdk);
   });
   site = await localServer((_request, response) => {
-    response.writeHead(200, { 'content-type': 'text/html', ...(page.csp ? { 'content-security-policy': page.csp } : {}) }).end(`<!doctype html><head>${page.head}</head><body></body>`);
+    response
+      .writeHead(200, { 'content-type': 'text/html', ...(page.csp ? { 'content-security-policy': page.csp } : {}) })
+      .end(`<!doctype html><head>${page.head}</head><body></body>`);
   });
   url = `http://cdn.test:${cdn.port}/npm/@prueba/sdk@${version}/tracking-sdk.min.js`;
 });
@@ -44,11 +46,19 @@ afterAll(async () => {
 });
 
 const check = (expected: Partial<{ url: string; integrity: string; version: string }> = {}) =>
-  checkSdkInBrowser({ baseUrl: `http://public.test:${site.port}/`, expected: { url, integrity, version, ...expected } }, { launchBrowser: shared.launcher });
+  checkSdkInBrowser(
+    { baseUrl: `http://public.test:${site.port}/`, expected: { url, integrity, version, ...expected } },
+    { launchBrowser: shared.launcher }
+  );
 
 it('pasa con el tag que instala el plugin y cierra el navegador', async () => {
   page.head = buildTrackingSdkTagHtml({ url, integrity });
-  expect(await check()).toEqual({ passed: true, problem: null, loadedVersion: version, detail: `SDK ${version} cargado una sola vez y con integridad.` });
+  expect(await check()).toEqual({
+    passed: true,
+    problem: null,
+    loadedVersion: version,
+    detail: `SDK ${version} cargado una sola vez y con integridad.`,
+  });
   expect(shared.openLaunches()).toBe(0);
   expect(pendingBrowsers.size).toBe(0);
 });
@@ -75,15 +85,30 @@ it('detecta una carga sin integridad, de otro origen o de otra versión', async 
   page.head = `<script src="http://cdn.test:${cdn.port}/otro/tracking-sdk.js"></script>`;
   expect(await check()).toMatchObject({ passed: false, problem: 'source' });
   page.head = `<script src="${url}" integrity="${integrity}" crossorigin></script>`;
-  expect(await check({ version: '99.0.0' })).toMatchObject({ passed: false, problem: 'version', loadedVersion: version });
+  expect(await check({ version: '99.0.0' })).toMatchObject({
+    passed: false,
+    problem: 'version',
+    loadedVersion: version,
+  });
 });
 
 it('informa que el tag no se activó', async () => {
-  expect(await check()).toMatchObject({ passed: false, problem: 'not-loaded', detail: expect.stringMatching(/no se activó/) });
+  expect(await check()).toMatchObject({
+    passed: false,
+    problem: 'not-loaded',
+    detail: expect.stringMatching(/no se activó/),
+  });
 });
 
 it('no da por probada la versión nueva si el sitio carga GTM desde otra dirección', async () => {
   page.head = buildTrackingSdkTagHtml({ url, integrity });
-  const config = { baseUrl: `http://public.test:${site.port}/`, expected: { url, integrity, version }, environment: { authorizationCode: 'a', environmentId: '1', containerPublicId: 'GTM-PRUEBA' } };
-  expect(await checkSdkInBrowser(config, { launchBrowser: shared.launcher })).toMatchObject({ passed: false, detail: expect.stringContaining('no se probó la versión nueva') });
+  const config = {
+    baseUrl: `http://public.test:${site.port}/`,
+    expected: { url, integrity, version },
+    environment: { authorizationCode: 'a', environmentId: '1', containerPublicId: 'GTM-PRUEBA' },
+  };
+  expect(await checkSdkInBrowser(config, { launchBrowser: shared.launcher })).toMatchObject({
+    passed: false,
+    detail: expect.stringContaining('no se probó la versión nueva'),
+  });
 });

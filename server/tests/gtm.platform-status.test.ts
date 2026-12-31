@@ -36,6 +36,18 @@ beforeEach(() => {
 });
 
 describe('getPlatformsStatus', () => {
+  it('con una base en pausa y otra activa, no dice que está en pausa', async () => {
+    const tags = [
+      { ...GA4_BASE, paused: true },
+      { ...GA4_BASE, tagId: '46', name: 'Otra base' },
+    ];
+    vi.mocked(getGtmClient).mockReturnValue(fakeClient({ listTags: vi.fn().mockResolvedValue(tags) }) as never);
+
+    const ga4 = (await getPlatformsStatus(ALIAS, 'ws1')).find((status) => status.platform === 'ga4');
+    expect(ga4?.state).not.toBe('paused');
+    expect(ga4?.base).toMatchObject({ tagId: '46' });
+  });
+
   it('reporta las 10 plataformas del catálogo', async () => {
     vi.mocked(getGtmClient).mockReturnValue(fakeClient() as never);
 
@@ -82,6 +94,17 @@ describe('getPlatformsStatus', () => {
     expect(meta?.template).toMatchObject({ needed: true, detectable: true, installed: false });
   });
 
+  it('si no se puede leer lo publicado, no dice que falta publicar', async () => {
+    const client = fakeClient({
+      listTags: vi.fn().mockResolvedValue([GA4_BASE]),
+      getLiveVersion: vi.fn().mockRejectedValue(new Error('sin respuesta')),
+    });
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+    const ga4 = (await getPlatformsStatus(ALIAS, 'ws1')).find((s) => s.platform === 'ga4');
+    expect(ga4).toMatchObject({ state: 'publication-unknown', base: { tagId: '45', inLive: null } });
+    expect(client.listTemplates).toHaveBeenCalledTimes(1);
+  });
+
   it('detecta la base por tipo + prefijo del ID (aunque la renombren) y distingue publicada de sin publicar', async () => {
     const renamedBase = { ...GA4_BASE, name: 'Un nombre que le puso alguien' };
     const client = fakeClient({
@@ -101,14 +124,32 @@ describe('getPlatformsStatus', () => {
   });
 
   it('reconoce la base de Bing con cualquier nombre; una conversión suya no es la base', async () => {
-    const uet = { tagId: '7', name: 'UET principal', type: 'baut', firingTriggerId: ['2147479553'], parameter: [{ key: 'tagId', value: '900001' }, { key: 'eventType', value: 'PAGE_LOAD' }] };
+    const uet = {
+      tagId: '7',
+      name: 'UET principal',
+      type: 'baut',
+      firingTriggerId: ['2147479553'],
+      parameter: [
+        { key: 'tagId', value: '900001' },
+        { key: 'eventType', value: 'PAGE_LOAD' },
+      ],
+    };
     const bing = async (tag: object) => {
       vi.mocked(getGtmClient).mockReturnValue(fakeClient({ listTags: vi.fn().mockResolvedValue([tag]) }) as never);
       return (await getPlatformsStatus(ALIAS, 'ws1')).find((s) => s.platform === 'bing')?.base?.tagId;
     };
     expect(await bing(uet)).toBe('7');
     expect(await bing({ ...uet, firingTriggerId: ['8'] })).toBe('7');
-    expect(await bing({ ...uet, parameter: [uet.parameter[0]!, { key: 'eventType', value: 'CUSTOM' }, { key: 'customEventAction', value: 'Registro' }] })).toBeNull();
+    expect(
+      await bing({
+        ...uet,
+        parameter: [
+          uet.parameter[0]!,
+          { key: 'eventType', value: 'CUSTOM' },
+          { key: 'customEventAction', value: 'Registro' },
+        ],
+      })
+    ).toBeNull();
   });
 
   it('sin base, queda en not-installed (aunque no necesite consentimiento)', async () => {
@@ -141,9 +182,11 @@ describe('getPlatformsStatus', () => {
           galleryReference: { owner: 'luratic', repository: 'TikTok', galleryTemplateId: '5TN5N' },
         },
       ]),
-      listTags: vi.fn().mockResolvedValue([
-        { tagId: '60', name: 'Base del pixel', type: 'cvt_5TN5N', parameter: [{ key: 'id', value: 'CFICTICIO' }] },
-      ]),
+      listTags: vi
+        .fn()
+        .mockResolvedValue([
+          { tagId: '60', name: 'Base del pixel', type: 'cvt_5TN5N', parameter: [{ key: 'id', value: 'CFICTICIO' }] },
+        ]),
     });
     vi.mocked(getGtmClient).mockReturnValue(client as never);
 

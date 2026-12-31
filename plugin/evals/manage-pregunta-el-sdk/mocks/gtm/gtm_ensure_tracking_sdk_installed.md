@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"state": "current", "tagId": "40", "url": null, "version": "2.0.2", "changed": true}
+{"state":"current","tagId":"40","url":"https://cdn.jsdelivr.net/gh/williamslml/gtm-tracking-agent@4d6342bd891c654b5074ef49ea3d78dd6c0c0e38/sdk/releases/2.4.0/tracking-sdk.min.js","version":"2.4.0","changed":true}

@@ -41,7 +41,7 @@ Las clases generadas, como `Card_title__x7Kp2`, cambian en cada publicación del
 El alcance sale de las páginas que dio la persona, no de dónde podría ocurrir el evento.
 
 | Lo que dijo | Alcance |
-|---|---|
+| --- | --- |
 | Una página o una ruta | Solo esa ruta, con igualdad |
 | Una página como ejemplo de un tipo («las fichas de producto») | La parte común de la ruta: contiene o expresión regular |
 | Varias páginas | Solo esas: una condición que las cubra a todas, sin volverse global |

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GtmClient, type GtmPropertyRecord } from '../src/gtm/client.js';
-import { createGateway, type Transport } from '../src/stape/gateway.js';
+import { createGateway, reconnectError, type Transport } from '../src/stape/gateway.js';
 import { createStapeTagmanager } from '../src/stape/tagmanager-facade.js';
 
 const property = { accountId: '10', containerId: '20' } as unknown as GtmPropertyRecord;
@@ -11,10 +11,15 @@ type Handler = (tool: string, args: Record<string, unknown>) => unknown;
 function setup(handler: Handler) {
   const transport = vi.fn<Transport>(async (_server, tool, args) => {
     const value = handler(tool, args);
-    return (value as { isError?: boolean }).isError ? (value as never) : text(value);
+    return (value as { isError?: boolean } | null)?.isError ? (value as never) : text(value);
   });
   const api = createStapeTagmanager('agent', createGateway(transport));
-  return { api, transport, client: new GtmClient(api), calls: () => transport.mock.calls.map((call) => [call[1], call[2]] as const) };
+  return {
+    api,
+    transport,
+    client: new GtmClient(api),
+    calls: () => transport.mock.calls.map((call) => [call[1], call[2]] as const),
+  };
 }
 
 /** Versión repartida por tipos y páginas, como la entrega Stape. */
@@ -24,9 +29,15 @@ const version =
     const header = { containerVersionId: '7', name: 'v7', fingerprint: 'huella' };
     const summary = { tagCount: declared, folderCount: 1 };
     const page = Number(args.page ?? 1);
-    if (args.resourceType === 'folder') return { version: header, summary, folder: [{ folderId: '1' }], folderPagination: { hasNextPage: false } };
+    if (args.resourceType === 'folder')
+      return { version: header, summary, folder: [{ folderId: '1' }], folderPagination: { hasNextPage: false } };
     const all = Array.from({ length: tags }, (_, index) => ({ tagId: String(index + 1) }));
-    return { version: header, summary, tag: all.slice((page - 1) * 20, page * 20), tagPagination: { hasNextPage: page * 20 < tags } };
+    return {
+      version: header,
+      summary,
+      tag: all.slice((page - 1) * 20, page * 20),
+      tagPagination: { hasNextPage: page * 20 < tags },
+    };
   };
 
 describe('Tag Manager sobre Stape', () => {
@@ -37,7 +48,10 @@ describe('Tag Manager sobre Stape', () => {
     }));
     const tags = await client.listTags(property, '3');
     expect(tags.map((tag) => tag.tagId)).toEqual(['1', '2']);
-    expect(calls()[0]).toEqual(['gtm_tag_read', { accountId: '10', containerId: '20', workspaceId: '3', fresh: true, action: 'list', page: 1, itemsPerPage: 20 }]);
+    expect(calls()[0]).toEqual([
+      'gtm_tag_read',
+      { accountId: '10', containerId: '20', workspaceId: '3', fresh: true, action: 'list', page: 1, itemsPerPage: 20 },
+    ]);
   });
 
   it('arma la versión completa y la compara con su resumen', async () => {
@@ -67,8 +81,35 @@ describe('Tag Manager sobre Stape', () => {
 
   it('falla en vez de devolver una versión incompleta', async () => {
     const { api } = setup(version(3, 4));
-    await expect(api.accounts.containers.versions.get({ path: 'accounts/10/containers/20/versions/7' })).rejects.toThrow(/completa/);
+    await expect(
+      api.accounts.containers.versions.get({ path: 'accounts/10/containers/20/versions/7' })
+    ).rejects.toThrow(/completa/);
   });
+
+  it('no entrega otra versión que la pedida', async () => {
+    const { api } = setup(version(1));
+    await expect(
+      api.accounts.containers.versions.get({ path: 'accounts/10/containers/20/versions/8' })
+    ).rejects.toThrow(/lista completa/);
+  });
+
+  it.each([null, 'texto', { error: 'x' }, { data: 'x' }, { data: { tag: [] } }])(
+    'una respuesta que no se entiende no es una lista vacía: %j',
+    async (value) => {
+      const { api } = setup(() => value as object);
+      await expect(
+        api.accounts.containers.workspaces.tags.list({ parent: 'accounts/10/containers/20/workspaces/3' })
+      ).rejects.toThrow(/lista completa/);
+    }
+  );
+
+  it.each([{}, { data: [] }, { tag: [] }, { pagination: { hasNextPage: false } }])(
+    'una lista vacía sí lo es: %j',
+    async (value) => {
+      const { client } = setup(() => value);
+      await expect(client.listTags(property, '3')).resolves.toEqual([]);
+    }
+  );
 
   it('la fachada no tiene forma de publicar, fijar la última versión ni gestionar usuarios', () => {
     const { api } = setup(version(0));
@@ -112,8 +153,23 @@ describe('Tag Manager sobre Stape', () => {
     await expect(client.listTags(property, '3')).rejects.toMatchObject({ code: 'GTM_NOT_FOUND' });
   });
 
+  it('lo que ya explica la salida llega tal cual', async () => {
+    const reconnect = reconnectError('gtm');
+    const client = new GtmClient(createStapeTagmanager('agent', async () => Promise.reject(reconnect)));
+    await expect(client.listTags(property, '3')).rejects.toBe(reconnect);
+  });
+
+  it('lo que respondió Google llega resumido, sin IDs ni nombres internos', async () => {
+    const { client } = setup(() => ({ isError: true, content: [{ type: 'text', text: 'Invalid name' }] }));
+    const error = await client.listTags(property, '3').catch((reason: unknown) => reason as Error);
+    expect((error as Error).message).toContain('«Invalid name»');
+    expect((error as Error).message).not.toMatch(/listTags/);
+  });
+
   it('rechaza rutas que no son de Tag Manager', async () => {
     const { api } = setup(() => ({}));
-    await expect(api.accounts.containers.workspaces.tags.get({ path: 'accounts/1/containers/..%2F/tags/1' })).rejects.toThrow(/no válida/);
+    await expect(
+      api.accounts.containers.workspaces.tags.get({ path: 'accounts/1/containers/..%2F/tags/1' })
+    ).rejects.toThrow(/no válida/);
   });
 });

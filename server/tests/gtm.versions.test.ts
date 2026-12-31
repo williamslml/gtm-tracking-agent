@@ -7,17 +7,29 @@ vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm
 import { getProperty } from '../src/gtm/client.js';
 import { getPendingItem, registerPendingItem } from '../src/gtm/pending-items.js';
 import { pruneQaVersions } from '../src/gtm/versions.js';
-import { gtm_cleanup_discarded_versions, gtm_list_discarded_versions, gtm_create_version, gtm_delete_version } from '../src/mcp/tools/gtm.tools.js';
+import {
+  gtm_cleanup_discarded_versions,
+  gtm_list_discarded_versions,
+  gtm_create_version,
+  gtm_delete_version,
+} from '../src/mcp/tools/gtm.tools.js';
 import { updatePropertyState } from '../src/store/state.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
 
 const ALIAS = 'sitio';
 let container: FakeContainer;
 const ids = () => container.versions.map((version) => version.containerVersionId);
-const addQa = (...list: string[]) => list.forEach((id) => container.addVersion({ containerVersionId: id, name: `agent-qa-${id}` }));
+const addQa = (...list: string[]) =>
+  list.forEach((id) => container.addVersion({ containerVersionId: id, name: `agent-qa-${id}` }));
 const published = (alias: string, containerVersionId: string) =>
   updatePropertyState(alias, (state) => {
-    state.publications.push({ containerVersionId, versionName: null, detectedAt: '2026-01-01T00:00:00.000Z', source: 'external', isRollback: false });
+    state.publications.push({
+      containerVersionId,
+      versionName: null,
+      detectedAt: '2026-01-01T00:00:00.000Z',
+      source: 'external',
+      isRollback: false,
+    });
   });
 
 beforeEach(async () => {
@@ -64,8 +76,15 @@ describe('pruneQaVersions', () => {
     addQa('7', '8', '9', '10', '11');
     fakeGtm.fail('gtm_version_write.remove', '429 quota exceeded', 10);
     expect((await pruneQaVersions(ALIAS)).deleted).toEqual([]);
-    expect(new Set(fakeGtm.callsTo('gtm_version_write.remove').map((args) => args.containerVersionId))).toEqual(new Set(['9']));
+    expect(new Set(fakeGtm.callsTo('gtm_version_write.remove').map((args) => args.containerVersionId))).toEqual(
+      new Set(['9'])
+    );
     expect(ids()).toHaveLength(5);
+
+    // Con la cuota recuperada.
+    fakeGtm['failures'].length = 0;
+    expect((await pruneQaVersions(ALIAS)).deleted.sort()).toEqual(['7', '8', '9']);
+    expect(ids()).toEqual(['10', '11']);
   });
 
   it('si una falla por otro motivo sigue con las demás; repetirla sin nada que borrar no hace nada', async () => {
@@ -105,11 +124,17 @@ it('no borra una versión creada por una persona aunque nunca se haya publicado'
 it('si GTM no deja borrar una, borra las demás y dice cuál quedó', async () => {
   addQa('41', '42');
   const original = GtmClient.prototype.deleteVersion;
-  const spy = vi.spyOn(GtmClient.prototype, 'deleteVersion').mockImplementation(async function (this: GtmClient, property, id) {
+  const spy = vi.spyOn(GtmClient.prototype, 'deleteVersion').mockImplementation(async function (
+    this: GtmClient,
+    property,
+    id
+  ) {
     if (id === '42') throw new Error('Google API Error 400');
     return original.call(this, property, id);
   });
-  await expect(gtm_cleanup_discarded_versions(ALIAS, ['42', '41'])).rejects.toThrow(/Se borraron: 41.*No se pudieron borrar: 42/s);
+  await expect(gtm_cleanup_discarded_versions(ALIAS, ['42', '41'])).rejects.toThrow(
+    /Se borraron: 41.*No se pudieron borrar: 42/s
+  );
   expect(ids()).toEqual(['42']);
   spy.mockRestore();
 });
@@ -119,7 +144,12 @@ describe('gtm_create_version', () => {
     container.rotatesWorkspace = true;
     const before = container.workspace().workspaceId;
     container.addTag({ name: 'GA4 - compra', type: 'gaawe' });
-    const { id } = await registerPendingItem(ALIAS, before, { entityType: 'tag', entityId: '1', entityName: 'GA4 - compra' }, { baseUrl: 'https://sitio.test', interactions: [], expectedEvent: 'compra' });
+    const { id } = await registerPendingItem(
+      ALIAS,
+      before,
+      { entityType: 'tag', entityId: '1', entityName: 'GA4 - compra' },
+      { baseUrl: 'https://sitio.test', interactions: [], expectedEvent: 'compra' }
+    );
 
     const { containerVersionId } = await gtm_create_version(ALIAS, before, 'agent-qa-1');
 
@@ -134,17 +164,23 @@ describe('gtm_create_version', () => {
   it('con conflictos sin resolver o errores de compilación no crea la versión', async () => {
     const workspace = container.workspace();
     workspace.conflicts = [{ entityInWorkspace: { tag: { tagId: '1', name: 'x' } } }];
-    await expect(gtm_create_version(ALIAS, workspace.workspaceId, 'v')).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(gtm_create_version(ALIAS, workspace.workspaceId, 'v')).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
     workspace.conflicts = [];
     container.compilerError = true;
-    await expect(gtm_create_version(ALIAS, workspace.workspaceId, 'v')).rejects.toMatchObject({ code: 'GTM_API_ERROR' });
+    await expect(gtm_create_version(ALIAS, workspace.workspaceId, 'v')).rejects.toMatchObject({
+      code: 'GTM_API_ERROR',
+    });
     expect(ids()).toEqual([]);
   });
 
   it('un fallo al limpiar versiones viejas no impide crear la nueva', async () => {
     addQa('1', '2', '3');
     fakeGtm.fail('gtm_version_header_read.list', '403 Forbidden', 5);
-    await expect(gtm_create_version(ALIAS, container.workspace().workspaceId, 'agent-qa-4')).resolves.toEqual({ containerVersionId: '4' });
+    await expect(gtm_create_version(ALIAS, container.workspace().workspaceId, 'agent-qa-4')).resolves.toEqual({
+      containerVersionId: '4',
+    });
     expect(ids()).toEqual(['1', '2', '3', '4']);
   });
 });

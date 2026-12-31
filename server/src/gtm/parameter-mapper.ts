@@ -44,7 +44,8 @@ function resolveValueSource(value: string | null | undefined): string {
 }
 
 /** La tabla de ajustes de un evento de GA4 llama a sus columnas `parameter` y `parameterValue`; las demás, `name` y `value`. */
-export const rowName = (row: tagmanager_v2.Schema$Parameter) => row.map?.find((entry) => entry.key === 'name' || entry.key === 'parameter')?.value;
+export const rowName = (row: tagmanager_v2.Schema$Parameter) =>
+  row.map?.find((entry) => entry.key === 'name' || entry.key === 'parameter')?.value;
 
 /**
  * Una fila de tabla nombre/valor tiene la forma `{type: 'map', map: [{key: 'name', value: '...'}, {key: 'value', value: '...'}]}`
@@ -64,7 +65,9 @@ function mapNameValueRow(row: tagmanager_v2.Schema$Parameter): CatalogParameter 
 /** `true` solo si TODAS las filas de la lista respetan la convención nombre/valor — una lista mixta o de otro uso no se fuerza. */
 function isNameValueTable(param: tagmanager_v2.Schema$Parameter): boolean {
   if (param.type !== 'list' || !param.list || param.list.length === 0) return false;
-  return param.list.every((row) => row.type === 'map' && row.map?.some((entry) => entry.key === 'name' || entry.key === 'parameter'));
+  return param.list.every(
+    (row) => row.type === 'map' && row.map?.some((entry) => entry.key === 'name' || entry.key === 'parameter')
+  );
 }
 
 /** `null` para parámetros que no son datos del evento en sí — referencias internas de GTM a otro trigger/tag, o una tabla nombre/valor (se expande aparte, ver `mapGtmParameters`). */

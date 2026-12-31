@@ -6,11 +6,17 @@ vi.mock('../src/gtm/client.js', async () => {
   return { ...actual, getGtmClient: vi.fn(), getProperty: vi.fn() };
 });
 vi.mock('../src/gtm/tag-context.js', () => ({
-  resolveContextHeadIds: vi.fn().mockResolvedValue([{ entityType: 'tag', entityId: 't1', entityName: 'GA4 - cta_click' }]),
+  resolveContextHeadIds: vi
+    .fn()
+    .mockResolvedValue([{ entityType: 'tag', entityId: 't1', entityName: 'GA4 - cta_click' }]),
 }));
 vi.mock('../src/gtm/pending-items.js', async () => {
   const actual = await vi.importActual<typeof import('../src/gtm/pending-items.js')>('../src/gtm/pending-items.js');
-  return { ...actual, registerPendingItem: vi.fn(), getMostRecentPendingItemForEntity: vi.fn().mockResolvedValue(null) };
+  return {
+    ...actual,
+    registerPendingItem: vi.fn(),
+    getMostRecentPendingItemForEntity: vi.fn().mockResolvedValue(null),
+  };
 });
 
 import { getGtmClient, getProperty } from '../src/gtm/client.js';
@@ -101,9 +107,13 @@ describe('gtm_create_trigger con triggers nativos', () => {
   it('no escribe nada en GTM si el selector no es válido', async () => {
     const client = fakeClient();
     vi.mocked(getGtmClient).mockReturnValue(client as never);
-    const badFilter = [{ ...CLICK_FILTER[0], parameter: [CLICK_FILTER[0].parameter[0], { type: 'template', key: 'arg1', value: '' }] }];
+    const badFilter = [
+      { ...CLICK_FILTER[0], parameter: [CLICK_FILTER[0].parameter[0], { type: 'template', key: 'arg1', value: '' }] },
+    ];
 
-    await expect(gtm_create_trigger('demo', 'ws1', { name: 'x', type: 'click', filter: badFilter })).rejects.toMatchObject({
+    await expect(
+      gtm_create_trigger('demo', 'ws1', { name: 'x', type: 'click', filter: badFilter })
+    ).rejects.toMatchObject({
       code: 'VALIDATION_ERROR',
     });
     expect(client.createTrigger).not.toHaveBeenCalled();
@@ -116,7 +126,12 @@ describe('gtm_enable_built_in_variables', () => {
     const client = fakeClient();
     vi.mocked(getGtmClient).mockReturnValue(client as never);
 
-    const result = await gtm_enable_built_in_variables('demo', 'ws1', ['Page URL', 'Click Text', 'clickText', 'Form ID']);
+    const result = await gtm_enable_built_in_variables('demo', 'ws1', [
+      'Page URL',
+      'Click Text',
+      'clickText',
+      'Form ID',
+    ]);
 
     expect(result).toEqual({ enabled: ['clickText', 'formId'], alreadyEnabled: ['pageUrl'] });
     expect(client.createBuiltInVariables).toHaveBeenCalledWith(expect.anything(), 'ws1', ['clickText', 'formId']);
@@ -126,7 +141,9 @@ describe('gtm_enable_built_in_variables', () => {
     const client = fakeClient();
     vi.mocked(getGtmClient).mockReturnValue(client as never);
 
-    await expect(gtm_enable_built_in_variables('demo', 'ws1', ['Debug Mode'])).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(gtm_enable_built_in_variables('demo', 'ws1', ['Debug Mode'])).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
     expect(client.createBuiltInVariables).not.toHaveBeenCalled();
   });
 });
@@ -147,7 +164,13 @@ describe('gtm_update_trigger', () => {
     await gtm_update_trigger('demo', 'ws1', 'trg-1', { type: 'click', filter: CLICK_FILTER });
 
     const body = client.updateTrigger.mock.calls[0][3];
-    expect(body).toMatchObject({ triggerId: 'trg-1', name: '[Agent] Evento', type: 'click', filter: CLICK_FILTER, fingerprint: 'f1' });
+    expect(body).toMatchObject({
+      triggerId: 'trg-1',
+      name: '[Agent] Evento',
+      type: 'click',
+      filter: CLICK_FILTER,
+      fingerprint: 'f1',
+    });
     expect(body.customEventFilter).toBeUndefined();
   });
 
@@ -202,20 +225,34 @@ describe('Custom HTML según los estilos de la propiedad', () => {
     const client = fakeClient();
     vi.mocked(getGtmClient).mockReturnValue(client as never);
     const value = '<script src="https://cdn.jsdelivr.net/npm/tracking-sdk@latest"></script>';
-    await expect(gtm_create_tag('demo', 'ws1', { ...HTML_TAG, parameter: [{ type: 'template', key: 'html', value }] })).rejects.toThrow(/gtm_ensure_tracking_sdk_installed/);
+    await expect(
+      gtm_create_tag('demo', 'ws1', { ...HTML_TAG, parameter: [{ type: 'template', key: 'html', value }] })
+    ).rejects.toThrow(/gtm_ensure_tracking_sdk_installed/);
     expect(client.createTag).not.toHaveBeenCalled();
   });
 });
 
 describe('Vinculación de conversiones', () => {
   it('se agrega con un tag de Ads aunque no llegue platform, y se informa', async () => {
-    const created = await gtm_create_tag('demo', 'ws1', { name: 'Ads - Compra', type: 'awct', parameter: [], firingTriggerId: ['8'] });
+    const created = await gtm_create_tag('demo', 'ws1', {
+      name: 'Ads - Compra',
+      type: 'awct',
+      parameter: [],
+      firingTriggerId: ['8'],
+    });
     expect(created.alsoCreated).toEqual(['Vinculación de conversiones']);
   });
 
   it('si no se pudo comprobar, el tag queda creado y se avisa', async () => {
-    vi.mocked(getGtmClient).mockReturnValue(fakeClient({ listTags: vi.fn().mockRejectedValue(new Error('caído')) }) as never);
-    const created = await gtm_create_tag('demo', 'ws1', { name: 'Ads - Compra', type: 'awct', parameter: [], firingTriggerId: ['8'] });
+    vi.mocked(getGtmClient).mockReturnValue(
+      fakeClient({ listTags: vi.fn().mockRejectedValue(new Error('caído')) }) as never
+    );
+    const created = await gtm_create_tag('demo', 'ws1', {
+      name: 'Ads - Compra',
+      type: 'awct',
+      parameter: [],
+      firingTriggerId: ['8'],
+    });
     expect(created.warnings?.join()).toContain('Vinculación de conversiones');
   });
 });
@@ -247,7 +284,12 @@ describe('gtm_register_pending_item por estilo', () => {
     vi.mocked(getProperty).mockResolvedValue(propertyWith(['sdk', 'native']) as never);
 
     await gtm_register_pending_item('demo', 'ws1', entity, nativeSpec);
-    await gtm_register_pending_item('demo', 'ws1', entity, { baseUrl: 'https://sitio.com', interactions: [], expectedEvent: 'sdk_event', platformExpectations: [{ platform: 'ga4', event: 'sdk_event' }] });
+    await gtm_register_pending_item('demo', 'ws1', entity, {
+      baseUrl: 'https://sitio.com',
+      interactions: [],
+      expectedEvent: 'sdk_event',
+      platformExpectations: [{ platform: 'ga4', event: 'sdk_event' }],
+    });
 
     const styles = vi.mocked(registerPendingItem).mock.calls.map((call) => call[3].taggingStyle);
     expect(styles).toEqual(['native', 'sdk']);

@@ -28,13 +28,15 @@ import type { QaItemSetup } from '../../browser/qa-evidence.js';
 import { runLiveCheck } from '../../browser/runner.js';
 import { NOT_EMITTED_BY_CONFIG, UNATTRIBUTABLE } from '../../browser/attribution.js';
 import { looksLikeExternalBlock } from '../../browser/external-block.js';
-import { PAGE_PROBLEMS_SEPARATOR } from '../../browser/qa-checks.js';
+import { PAGE_STOPPED } from '../../browser/responsiveness.js';
+import { PAGE_PROBLEMS_SEPARATOR, SENT_BEFORE_ACTION } from '../../browser/qa-checks.js';
 import { getContainerRole, isUrlInScope, type ContainerRoleRecord } from '../../gtm/container-roles.js';
 import { findConfirmedContractForItem } from '../../gtm/contracts.js';
 import { getPendingItem, type PendingItemRecord } from '../../gtm/pending-items.js';
 import type { QASpec } from '../../gtm/types.js';
 import type { CatalogValidation } from '../../store/state.js';
 import type { CatalogRow } from '../query.js';
+import { SEND_NOT_SEEN } from '../../tracking/expectations.js';
 
 export type ValidationOutcome = CatalogValidation['outcome'];
 export type CheckedVia = NonNullable<CatalogValidation['checkedVia']>;
@@ -64,7 +66,8 @@ export const SIDE_EFFECT_BLOCKED_REASON =
 export const SIMULATED_SITE_REASON =
   'El evento llegó al repetir la acción en el sitio publicado. La página envía datos al sitio para llegar a él: ese envío no salió y se contestó con un éxito simulado, así que no se comprobó que el sitio lo acepte.';
 
-export const NOTHING_TO_CHECK_REASON = 'La prueba guardada no dice qué debe llegar, así que no demuestra nada. Regístrala otra vez con `manage`.';
+export const NOTHING_TO_CHECK_REASON =
+  'La prueba guardada no dice qué debe llegar, así que no demuestra nada. Regístrala otra vez con `manage`.';
 
 export interface LiveCheckOutcome {
   outcome: ValidationOutcome;
@@ -73,26 +76,37 @@ export interface LiveCheckOutcome {
   evidence: LiveCheckEvidence | null;
 }
 
-export type LiveCheckRunner = (config: { baseUrl: string; item: QaSuiteItem; answerSiteWrites?: boolean }) => Promise<QASuiteResult>;
+export type LiveCheckRunner = (config: {
+  baseUrl: string;
+  item: QaSuiteItem;
+  answerSiteWrites?: boolean;
+}) => Promise<QASuiteResult>;
 
 const MAX_LIST = 10;
 const MAX_TECHNICAL_DETAIL = 600;
 
 export function checkedViaFor(
-  spec: Pick<QASpec, 'eventConfig' | 'expectedEvent' | 'platformExpectations' | 'networkMatch' | 'networkMatchAll' | 'taggingStyle'>
+  spec: Pick<
+    QASpec,
+    'eventConfig' | 'expectedEvent' | 'platformExpectations' | 'networkMatch' | 'networkMatchAll' | 'taggingStyle'
+  >
 ): CheckedVia {
   // Un evento nativo no pasa por el SDK: el runner ignora su eventConfig.
   if (spec.taggingStyle === 'native') return 'network';
   const byDataLayer = Boolean(spec.eventConfig) || Boolean(spec.expectedEvent);
   const byNetwork =
-    (spec.platformExpectations?.length ?? 0) > 0 || (spec.networkMatch?.length ?? 0) > 0 || (spec.networkMatchAll?.length ?? 0) > 0;
+    (spec.platformExpectations?.length ?? 0) > 0 ||
+    (spec.networkMatch?.length ?? 0) > 0 ||
+    (spec.networkMatchAll?.length ?? 0) > 0;
   if (byDataLayer && byNetwork) return 'both';
   return byNetwork ? 'network' : 'datalayer';
 }
 
 /** Una prueba que no espera nada pasaría siempre: no demuestra que el evento llegue. */
 function hasSomethingToCheck(spec: QASpec): boolean {
-  const byNetwork = [spec.platformExpectations, spec.networkMatch, spec.networkMatchAll].some((list) => (list?.length ?? 0) > 0);
+  const byNetwork = [spec.platformExpectations, spec.networkMatch, spec.networkMatchAll].some(
+    (list) => (list?.length ?? 0) > 0
+  );
   return byNetwork || (spec.taggingStyle !== 'native' && Boolean(spec.eventConfig || spec.expectedEvent));
 }
 
@@ -127,6 +141,8 @@ export function toSuiteItem(itemId: string, spec: QASpec): QaSuiteItem & QaItemS
     platformExpectations: spec.platformExpectations,
     taggingStyle: spec.taggingStyle,
     viewport: spec.viewport,
+    // Sin esto se revalida contra la respuesta real y un evento de error o de lista vacía se da por caído.
+    simulate: spec.simulate,
     // Una sola corrida: una validación encadena muchos eventos.
     runs: 1,
   };
@@ -134,14 +150,22 @@ export function toSuiteItem(itemId: string, spec: QASpec): QaSuiteItem & QaItemS
 
 /** Motivo en lenguaje simple a partir del error técnico del navegador. */
 export function explainLiveFailure(result: QASuiteResult): { outcome: ValidationOutcome; reason: string } {
-  if (result.passed) return { outcome: 'passed', reason: 'El evento llegó al repetir la acción en el sitio publicado.' };
+  if (result.passed)
+    return { outcome: 'passed', reason: 'El evento llegó al repetir la acción en el sitio publicado.' };
   const message = result.error ?? '';
   const browserError = message.split(PAGE_PROBLEMS_SEPARATOR)[0] ?? '';
 
   // Sitio fuera de línea: se mira antes que el bloqueo externo, cuya
   // heurística también abarca los `net::ERR_*` en general.
-  if (/no se pudo resolver el dominio|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_(REFUSED|TIMED_OUT|RESET|CLOSED)|ERR_ADDRESS_UNREACHABLE|ERR_INTERNET_DISCONNECTED/i.test(browserError)) {
-    return { outcome: 'unavailable', reason: 'No se pudo abrir la página. Revisa que el sitio esté en línea y vuelve a validar.' };
+  if (
+    /no se pudo resolver el dominio|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_(REFUSED|TIMED_OUT|RESET|CLOSED)|ERR_ADDRESS_UNREACHABLE|ERR_INTERNET_DISCONNECTED/i.test(
+      browserError
+    )
+  ) {
+    return {
+      outcome: 'unavailable',
+      reason: 'No se pudo abrir la página. Revisa que el sitio esté en línea y vuelve a validar.',
+    };
   }
   if (looksLikeExternalBlock(browserError)) {
     return {
@@ -151,16 +175,40 @@ export function explainLiveFailure(result: QASuiteResult): { outcome: Validation
   }
   // Mensajes de las guardas de navegación (`lib/ssrf-guard.ts`).
   if (/no se admite|protocolo no permitido|no es v[aá]lida/i.test(browserError)) {
-    return { outcome: 'unavailable', reason: 'La dirección de la página no se puede abrir desde la revisión automática.' };
+    return {
+      outcome: 'unavailable',
+      reason: 'La dirección de la página no se puede abrir desde la revisión automática.',
+    };
   }
   if (/net::ERR_|page\.goto/i.test(browserError)) {
-    return { outcome: 'unavailable', reason: 'No se pudo abrir la página. Revisa que el sitio esté en línea y vuelve a validar.' };
+    return {
+      outcome: 'unavailable',
+      reason: 'No se pudo abrir la página. Revisa que el sitio esté en línea y vuelve a validar.',
+    };
+  }
+  // Ni la página que se cuelga ni el envío que no se alcanzó a ver dicen que el evento esté mal.
+  if (browserError.includes(PAGE_STOPPED)) return { outcome: 'unavailable', reason: PAGE_STOPPED };
+  if (browserError.includes(SEND_NOT_SEEN)) {
+    return {
+      outcome: 'unavailable',
+      reason:
+        'La página llamó al píxel, pero no se vio salir el envío. Compruébalo con la vista previa de Google Tag Manager.',
+    };
   }
   if (browserError.startsWith(UNATTRIBUTABLE)) {
     return { outcome: 'unavailable', reason: browserError };
   }
   if (browserError.startsWith(NOT_EMITTED_BY_CONFIG)) {
-    return { outcome: 'failed', reason: 'El nombre del evento llegó, pero no lo envió este tag. Puede que ya no cargue o no dispare.' };
+    return {
+      outcome: 'failed',
+      reason: 'El nombre del evento llegó, pero no lo envió este tag. Puede que ya no cargue o no dispare.',
+    };
+  }
+  if (browserError.startsWith(SENT_BEFORE_ACTION)) {
+    return {
+      outcome: 'failed',
+      reason: 'El envío sale al cargar la página y no con la acción del evento. Revisa el trigger del tag.',
+    };
   }
   if (/contrato por plataforma/i.test(message)) {
     return {
@@ -168,7 +216,9 @@ export function explainLiveFailure(result: QASuiteResult): { outcome: Validation
       reason: 'La acción se hizo, pero la plataforma no recibió el evento con sus datos.',
     };
   }
-  if (/selector|locator|element.*not (found|visible)|waiting for (locator|selector)|no node found/i.test(browserError)) {
+  if (
+    /selector|locator|element.*not (found|visible)|waiting for (locator|selector)|no node found/i.test(browserError)
+  ) {
     return { outcome: 'failed', reason: ELEMENT_MISSING_REASON };
   }
   if (/se esperaban \d+ evento/i.test(browserError)) {
@@ -180,7 +230,8 @@ export function explainLiveFailure(result: QASuiteResult): { outcome: Validation
   if (/timeout|waiting for function|dataLayer/i.test(browserError)) {
     return {
       outcome: 'failed',
-      reason: 'El evento no llegó después de repetir la acción en la página. Puede que el tag ya no cargue en el sitio.',
+      reason:
+        'El evento no llegó después de repetir la acción en la página. Puede que el tag ya no cargue en el sitio.',
     };
   }
   return { outcome: 'failed', reason: 'El evento no llegó y no se pudo identificar la causa.' };
@@ -247,7 +298,8 @@ export async function runLiveValidation(
   }
   const { spec, item } = loaded;
   const checkedVia = checkedViaFor(spec);
-  if (!hasSomethingToCheck(spec)) return { outcome: 'unavailable', reason: NOTHING_TO_CHECK_REASON, checkedVia: null, evidence: null };
+  if (!hasSomethingToCheck(spec))
+    return { outcome: 'unavailable', reason: NOTHING_TO_CHECK_REASON, checkedVia: null, evidence: null };
   // Sin roles confirmados no hay alcance declarado: se valida como siempre.
   const role = await loadRole(row.propertyAlias);
   if (role?.confirmed && !isUrlInScope(role.scope, spec.baseUrl)) {
@@ -276,7 +328,11 @@ export async function runLiveValidation(
   let { outcome, reason } = accountForBlockedSideEffects(explainLiveFailure(result), result);
   if (reason === SIDE_EFFECT_BLOCKED_REASON) {
     // Solo sirve para confirmar: una respuesta inventada que no le basta a la página no demuestra un fallo.
-    const answered = await runner({ baseUrl: spec.baseUrl, item: toSuiteItem(item.id, spec), answerSiteWrites: true }).catch(() => null);
+    const answered = await runner({
+      baseUrl: spec.baseUrl,
+      item: toSuiteItem(item.id, spec),
+      answerSiteWrites: true,
+    }).catch(() => null);
     if (answered?.passed) {
       result = answered;
       outcome = 'passed';

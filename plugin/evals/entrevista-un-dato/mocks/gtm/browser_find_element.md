@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"sessionId": "s1", "exactMatch": {"selector": ".hero button.comprar", "visibleText": "Comprar", "tagName": "button", "position": "main", "section": "banner principal"}, "similarMatches": [{"selector": "footer button.comprar", "visibleText": "Comprar", "tagName": "button", "position": "footer", "section": "pie de página"}], "patternMatches": []}
+{"sessionId":"s1","exactMatch":null,"similarMatches":[{"selector":".hero a.comprar","visibleText":"Comprar","tagName":"a","position":"center","section":{"selector":".hero","description":"banner principal"}},{"selector":"footer a.comprar","visibleText":"Comprar","tagName":"a","position":"footer","section":{"selector":"footer","description":"pie de página"}}],"patternMatches":[]}

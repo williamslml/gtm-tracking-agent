@@ -2,8 +2,8 @@
  * Environments para QA.
  *
  * El QA reusa el environment estándar `latest` (solo-lectura): crear o
- * reautorizar un environment exige permiso Publish, que la credencial del
- * agente no tiene (ver SECURITY.md).
+ * reautorizar un environment exige permiso Publish, que el plugin no usa
+ * para environments (ver SECURITY.md).
  *
  * `latest` sirve la última versión CREADA (no la publicada) — verificado contra
  * GTM: sirvió la versión 24 (con el tag bajo prueba) y no la 23,
@@ -95,13 +95,11 @@ describe('bindQaEnvironment (QA)', () => {
 
   it('falla con GTM_API_ERROR si el contenedor no expone un environment `latest` con authorizationCode', async () => {
     const client = fakeClient({
-      listEnvironments: vi.fn().mockResolvedValue([
-        { environmentId: '1', type: 'live', authorizationCode: 'auth-live' },
-      ]),
+      listEnvironments: vi
+        .fn()
+        .mockResolvedValue([{ environmentId: '1', type: 'live', authorizationCode: 'auth-live' }]),
     });
 
-    await expect(bindQaEnvironment(client, property, 'version-1')).rejects.toThrow(
-      /no expone el environment "latest"/
-    );
+    await expect(bindQaEnvironment(client, property, 'version-1')).rejects.toThrow(/no expone el environment "latest"/);
   });
 });

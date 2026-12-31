@@ -5,7 +5,16 @@
  */
 import type { tagmanager_v2 } from 'googleapis';
 import { nativeTriggerFields } from './native-triggers.js';
-import type { ConflictEntity, EntityType, Tag, TagConfig, Trigger, TriggerConfig, Variable, VariableConfig } from './types.js';
+import type {
+  ConflictEntity,
+  EntityType,
+  Tag,
+  TagConfig,
+  Trigger,
+  TriggerConfig,
+  Variable,
+  VariableConfig,
+} from './types.js';
 
 /**
  * GTM inyecta el HTML de un tag `html` como *markup*: solo se ejecutan los elementos `<script>` que
@@ -28,7 +37,7 @@ export function ensureScriptWrappedHtml(html: string): string {
  * Marca del tag de instalación del SDK compartido — va en la primera línea de
  * su html (un comentario HTML generado por `tracking-sdk-install.ts`).
  *
- * Es la ÚNICA forma de distinguirlo de un tag de EVENTO: desde que el tag del
+ * Es la forma de distinguirlo de un tag de EVENTO: desde que el tag del
  * SDK lleva adentro el buzón de arranque (`window.trackerQueue` +
  * `window.tracker`, ver sdk/README.md), su html también contiene
  * `window.tracker` — sin esta marca se lo trataría como tag de evento (se le
@@ -46,18 +55,13 @@ export const TRACKING_SDK_INSTALL_MARKER = 'SDK de Tracking';
  * (ver `TRACKING_SDK_INSTALL_MARKER`).
  */
 export function isEventTagHtml(html: string | null | undefined): boolean {
-  return typeof html === 'string' && /window\.tracker|\bregisterEvent\s*\(/.test(html) && !html.includes(TRACKING_SDK_INSTALL_MARKER);
-}
-
-/**
- * El tag de evento NO necesita guardia de registro diferido: el tag del SDK instala en Init el buzón de
- * arranque (`window.trackerQueue` y los tres métodos que encolan, ver sdk/README.md), e Init siempre
- * dispara antes que Page View. Cuando corre el tag de evento, el buzón ya existe y `registerEvent` encola
- * la llamada. La garantía es el orden de los triggers, no una espera.
- */
-
-function normalizeTagHtmlValue(html: string): string {
-  return ensureScriptWrappedHtml(html);
+  return (
+    typeof html === 'string' &&
+    /window\.tracker|\bregisterEvent\s*\(/.test(html) &&
+    !html.includes(TRACKING_SDK_INSTALL_MARKER) &&
+    // El que se instala siguiendo la guía del SDK no lleva la marca, pero comprueba si ya se cargó.
+    !html.includes('__trackingSdkDispatcher')
+  );
 }
 
 function normalizeTagHtmlParameters(
@@ -68,8 +72,8 @@ function normalizeTagHtmlParameters(
   // markup que GTM inyecta en la página — envolverlos en `<script>` sería un
   // cambio de contenido, no de formato.
   return parameter?.map((item) =>
-    item.key === 'html' && typeof item.value === 'string' && item.value.trim() !== ''
-      ? { ...item, value: normalizeTagHtmlValue(item.value) }
+    item.key === 'html' && typeof item.value === 'string'
+      ? { ...item, value: ensureScriptWrappedHtml(item.value) }
       : item
   );
 }
@@ -108,11 +112,6 @@ export function variableConfigToPayload(config: VariableConfig): tagmanager_v2.S
   };
 }
 
-/**
- * `customEventFilter` simplificado: solo el caso más común (comparar el
- * nombre del evento con `equalsValue`). Filtros más elaborados se agregan
- * cuando un caso de uso real los necesite.
- */
 /**
  * `customEventFilter` llega en la forma simplificada (pares variable/valor) y
  * se traduce a `Condition`; los campos de los triggers nativos (tipo

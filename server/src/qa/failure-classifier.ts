@@ -7,29 +7,44 @@
  * intentos, pasa a 'in_review' en vez de reintentar a ciegas.
  */
 import type { QASuiteResult } from '../browser/types.js';
-import { looksLikeExternalBlock } from '../browser/external-block.js';
+import { describeUnreachable, didNotAnswer, looksLikeExternalBlock } from '../browser/external-block.js';
 import { PREVIEW_NOT_SERVED } from '../browser/route-interceptor.js';
-import { PAGE_PROBLEMS_SEPARATOR } from '../browser/qa-checks.js';
+import { PAGE_PROBLEMS_SEPARATOR, SENT_BEFORE_ACTION } from '../browser/qa-checks.js';
+import { SEND_NOT_SEEN } from '../tracking/expectations.js';
 import { NOT_EMITTED_BY_CONFIG, UNATTRIBUTABLE } from '../browser/attribution.js';
 
 export const MAX_RETRIES_PER_ITEM = 3;
 
 export type FailureCategory =
-  'external_block' | 'preview_not_served' | 'unattributable' | 'selector_not_found' | 'misconfigured_trigger_or_dynamic_render' | 'empty_parameter' | 'unexpected_count' | 'intermittent' | 'wrong_event_name' | 'invalid_test' | 'emitter_failed' | 'unknown';
+  | 'external_block'
+  | 'page_unreachable'
+  | 'preview_not_served'
+  | 'unattributable'
+  | 'send_not_seen'
+  | 'selector_not_found'
+  | 'misconfigured_trigger_or_dynamic_render'
+  | 'empty_parameter'
+  | 'unexpected_count'
+  | 'intermittent'
+  | 'wrong_event_name'
+  | 'invalid_test'
+  | 'emitter_failed'
+  | 'unknown';
 
 export type QaAction = 'approved' | 'retry' | 'in_review';
 
 /** Fallos que redacta el propio plugin: su texto ya es la causa y repetir la prueba no la cambia. */
 const OWN_FAILURES: ReadonlyArray<[RegExp, FailureCategory]> = [
   [/^(Contrato por plataforma: )?se esperaban \d+ /i, 'unexpected_count'],
-  [/^El item es INTERMITENTE/, 'intermittent'],
-  [/^El evento llegó con event_name /, 'wrong_event_name'],
-  [/^El item no tiene nada que validar/, 'invalid_test'],
-  [/^El emisor nunca disparó/, 'emitter_failed'],
+  [/^La prueba no dio siempre lo mismo/, 'intermittent'],
+  [/^El evento llegó con el nombre /, 'wrong_event_name'],
+  [/^La prueba no tiene nada que validar/, 'invalid_test'],
+  [/^El constructor nunca envió/, 'emitter_failed'],
+  [new RegExp(`^${SENT_BEFORE_ACTION}`), 'misconfigured_trigger_or_dynamic_render'],
 ];
 
 /** Igual, pero el tag todavía puede llegar a disparar. */
-const OWN_NOT_FIRED = /^(No se vio ningún request|Timeout: el SDK de la página no registró)/;
+const OWN_NOT_FIRED = /^(No se vio ningún envío a|Timeout: el SDK de la página no registró)/;
 
 export interface FailureClassification {
   action: QaAction;
@@ -57,8 +72,26 @@ function retryOrGiveUp(
  * @param attempt número de intento actual, 1-based (el primero es 1).
  */
 export function classifyFailure(result: QASuiteResult, attempt: number): FailureClassification {
+  const classification = classify(result, result.sentToSite ? MAX_RETRIES_PER_ITEM : attempt);
+  if (result.passed && result.stoppedAfterSending) {
+    return {
+      ...classification,
+      reason: `${classification.reason} No se repitió porque la prueba hizo un envío real al sitio.`,
+    };
+  }
+  if (result.passed || !result.sentToSite) return classification;
+  return {
+    ...classification,
+    reason: `${classification.reason} La prueba hizo un envío real al sitio: volver a probar lo haría otra vez.`,
+  };
+}
+
+function classify(result: QASuiteResult, attempt: number): FailureClassification {
+  const tries = result.sentToSite ? '' : ` después de ${MAX_RETRIES_PER_ITEM} intentos`;
   if (result.passed) {
-    const reason = result.expectedEvent ? 'El evento esperado llegó al dataLayer.' : 'El tag generó el envío esperado a la plataforma.';
+    const reason = result.expectedEvent
+      ? 'El evento esperado llegó al dataLayer.'
+      : 'El tag generó el envío esperado a la plataforma.';
     return { action: 'approved', category: null, reason };
   }
 
@@ -71,24 +104,46 @@ export function classifyFailure(result: QASuiteResult, attempt: number): Failure
   // Solo sobre el error de Playwright: el detalle agregado de la página (requests abortados con
   // `net::ERR_*`, recursos de Cloudflare, consola con "Forbidden") aparece en casi cualquier sitio y no
   // indica un bloqueo.
-  if (looksLikeExternalBlock(message.split(PAGE_PROBLEMS_SEPARATOR)[0]!)) {
+  const pageCause = message.split(PAGE_PROBLEMS_SEPARATOR)[0]!;
+  if (looksLikeExternalBlock(pageCause)) {
     return needsReview(
       'external_block',
-      'La página puede estar bloqueando la automatización, por ejemplo con un CAPTCHA. Compruébalo con la vista previa de GTM y apruébalo a mano.'
+      didNotAnswer(pageCause)
+        ? 'La página no respondió. Ábrela en tu navegador: si no carga, espera a que el sitio vuelva y prueba otra vez; si carga, está rechazando la automatización: compruébalo con la vista previa de GTM y apruébalo a mano.'
+        : 'La página puede estar bloqueando la automatización, por ejemplo con un CAPTCHA. Compruébalo con la vista previa de GTM y apruébalo a mano.'
     );
+  }
+
+  // Sin conexión, dirección equivocada o certificado: no hay nada que aprobar a mano.
+  const unreachable = describeUnreachable(pageCause);
+  if (unreachable) {
+    return unreachable.isTransient
+      ? retryOrGiveUp(attempt, 'page_unreachable', 'La página no abrió. Se vuelve a intentar.', unreachable.reason)
+      : needsReview('page_unreachable', unreachable.reason);
   }
 
   // El sitio carga GTM desde su propio dominio o no lo tiene en esa página: repetir no lo cambia.
   if (message.startsWith(PREVIEW_NOT_SERVED)) {
-    return needsReview('preview_not_served', `${message.split(' | ')[0]!} Comprueba que sea la página correcta. Si el sitio carga GTM desde su propio dominio, pruébalo con la vista previa de GTM y apruébalo a mano.`);
+    return needsReview(
+      'preview_not_served',
+      `${message.split(' | ')[0]!} Comprueba que sea la página correcta. Si el sitio carga GTM desde su propio dominio, pruébalo con la vista previa de GTM y apruébalo a mano.`
+    );
   }
 
   // Antes que las reglas por palabras: el detalle nombra claves como "selector".
   if (message.startsWith(UNATTRIBUTABLE)) {
-    return needsReview('unattributable', `${message.split(PAGE_PROBLEMS_SEPARATOR)[0]!} Corrígelo y vuelve a probar, o compruébalo con la vista previa de GTM y apruébalo a mano.`);
+    return needsReview(
+      'unattributable',
+      `${message.split(PAGE_PROBLEMS_SEPARATOR)[0]!} Corrígelo y vuelve a probar, o compruébalo con la vista previa de GTM y apruébalo a mano.`
+    );
   }
   if (message.startsWith(NOT_EMITTED_BY_CONFIG)) {
-    return retryOrGiveUp(attempt, 'misconfigured_trigger_or_dynamic_render', 'Este tag todavía no envió el evento. Se vuelve a intentar.', message.split(PAGE_PROBLEMS_SEPARATOR)[0]!.slice(0, 400));
+    return retryOrGiveUp(
+      attempt,
+      'misconfigured_trigger_or_dynamic_render',
+      'Este tag todavía no envió el evento. Se vuelve a intentar.',
+      message.split(PAGE_PROBLEMS_SEPARATOR)[0]!.slice(0, 400)
+    );
   }
 
   // También antes que las reglas por palabras: estos textos nombran "selector" o el dataLayer.
@@ -97,6 +152,17 @@ export function classifyFailure(result: QASuiteResult, attempt: number): Failure
   if (own) return needsReview(own[1], cause);
   if (OWN_NOT_FIRED.test(cause)) {
     return retryOrGiveUp(attempt, 'misconfigured_trigger_or_dynamic_render', `${cause} Se vuelve a intentar.`, cause);
+  }
+
+  // El píxel recibió la llamada y su envío no se vio: puede faltar tiempo o que no se deje ver.
+  const contract = /^Contrato por plataforma: (.*)$/s.exec(cause)?.[1];
+  if (contract?.split('; ').every((problem) => problem.startsWith(SEND_NOT_SEEN))) {
+    return retryOrGiveUp(
+      attempt,
+      'send_not_seen',
+      'El envío a la plataforma todavía no se vio salir. Se vuelve a intentar.',
+      'Sin comprobar: la página llamó al píxel con el evento, pero no se vio salir el envío. Compruébalo con la vista previa de GTM: si sale, apruébalo a mano; si no, revisa el tag.'
+    );
   }
 
   // Falla del contrato por plataforma (`tracking/expectations.ts`): el hit no apareció, o apareció sin el
@@ -115,7 +181,7 @@ export function classifyFailure(result: QASuiteResult, attempt: number): Failure
       attempt,
       'selector_not_found',
       'Todavía no se encontró el elemento en la página. Se vuelve a intentar.',
-      'No se encontró el elemento en la página después de 3 intentos. Revisa si cambió, corrige el selector y vuelve a probar.'
+      `No se encontró el elemento en la página${tries}. Revisa si cambió, corrige el selector y vuelve a probar.`
     );
   }
 
@@ -128,7 +194,7 @@ export function classifyFailure(result: QASuiteResult, attempt: number): Failure
       attempt,
       'misconfigured_trigger_or_dynamic_render',
       'El evento esperado todavía no llegó. Se vuelve a intentar.',
-      'El evento esperado no llegó después de 3 intentos. Revisa el trigger, corrígelo y vuelve a probar.'
+      `El evento esperado no llegó${tries}. Revisa el trigger, corrígelo y vuelve a probar.`
     );
   }
 

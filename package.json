@@ -1,11 +1,10 @@
 {
   "name": "gtm-tracking-agent",
-  "version": "1.0.0",
   "private": true,
   "description": "Plugin de Claude Code para crear, probar, auditar y monitorear tracking en Google Tag Manager.",
   "license": "MIT",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.1"
   },
   "workspaces": [
     "server"
@@ -14,17 +13,22 @@
     "build": "npm run references && node scripts/build-plugin.mjs",
     "references": "node scripts/generate-references.mjs",
     "sdk:build": "node sdk/build.cjs",
-    "typecheck": "npm run typecheck --workspace=server",
-    "lint": "npm run lint --workspace=server",
+    "typecheck": "npm run typecheck --workspace=server && tsc -p .",
+    "lint": "eslint .",
     "test": "npm run test --workspace=server",
     "eval": "node scripts/eval-skills.mjs",
-    "check": "node scripts/generate-references.mjs --check && node scripts/build-plugin.mjs --check && node sdk/build.cjs --check && npm run typecheck && npm run lint && npm run test",
-    "format": "prettier --write ."
+    "check": "node scripts/generate-references.mjs --check && node scripts/build-plugin.mjs --check && node sdk/build.cjs --check && npm run check:docs && npm run typecheck && npm run lint && npm run test",
+    "format": "prettier --write .",
+    "check:docs": "node scripts/check-markdown.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^9.13.0",
+    "@types/node": "^22.7.0",
     "esbuild": "^0.25.12",
+    "eslint": "^9.13.0",
     "prettier": "^3.3.0",
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.79.0"
   },
   "overrides": {
     "vite": "^7.3.8"

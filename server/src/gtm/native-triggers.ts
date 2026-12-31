@@ -51,8 +51,7 @@ const AUTO_EVENT_FILTER_TYPES = new Set(['linkClick', 'formSubmission', 'timer']
 // Condiciones
 // ---------------------------------------------------------------------------
 
-/** `Condition.ConditionType` de la API v2. */
-/** También lo usa scripts/generate-references.mjs. */
+/** `Condition.ConditionType` de la API v2. También lo usa scripts/generate-references.mjs. */
 export const CONDITION_TYPES = new Set([
   'equals',
   'contains',
@@ -110,7 +109,8 @@ function assertValidConditions(conditions: TriggerCondition[] | undefined, field
       invalid(`${field}: arg0 tiene que ser una variable entre llaves, por ejemplo {{Click Element}} o {{Page Path}}.`);
     }
     if (arg1 === undefined) invalid(`${field}: falta arg1, el valor con el que se compara ${arg0}.`);
-    if (arg1.length > MAX_CONDITION_VALUE) invalid(`${field}: el valor de la condición supera ${MAX_CONDITION_VALUE} caracteres.`);
+    if (arg1.length > MAX_CONDITION_VALUE)
+      invalid(`${field}: el valor de la condición supera ${MAX_CONDITION_VALUE} caracteres.`);
     if (condition.type === 'cssSelector') assertSafeCssSelector(arg1, 'selector');
     if (condition.type === 'matchRegex') {
       try {
@@ -123,7 +123,9 @@ function assertValidConditions(conditions: TriggerCondition[] | undefined, field
 }
 
 /** Nombres `{{...}}` que usan las condiciones (para habilitar las integradas que falten). */
-export function referencedVariableNames(conditions: Array<TriggerCondition | tagmanager_v2.Schema$Condition> | undefined): string[] {
+export function referencedVariableNames(
+  conditions: Array<TriggerCondition | tagmanager_v2.Schema$Condition> | undefined
+): string[] {
   const names = new Set<string>();
   for (const condition of conditions ?? []) {
     for (const parameter of condition.parameter ?? []) {
@@ -176,18 +178,25 @@ export function assertValidTriggerConfig(config: Partial<TriggerConfig>, mode: '
 
   if (type !== undefined) {
     const usesListenerOptions =
-      config.waitForTags !== undefined || config.checkValidation !== undefined || config.waitForTagsTimeoutMs !== undefined;
+      config.waitForTags !== undefined ||
+      config.checkValidation !== undefined ||
+      config.waitForTagsTimeoutMs !== undefined;
     if (usesListenerOptions && !LISTENER_TYPES.has(type)) {
-      invalid('waitForTags, waitForTagsTimeoutMs y checkValidation solo existen en triggers linkClick y formSubmission.');
+      invalid(
+        'waitForTags, waitForTagsTimeoutMs y checkValidation solo existen en triggers linkClick y formSubmission.'
+      );
     }
     if (config.autoEventFilter && !AUTO_EVENT_FILTER_TYPES.has(type)) {
-      invalid('autoEventFilter solo existe en triggers linkClick, formSubmission y timer. En los demás, las condiciones van en filter.');
+      invalid(
+        'autoEventFilter solo existe en triggers linkClick, formSubmission y timer. En los demás, las condiciones van en filter.'
+      );
     }
     if (config.timer && type !== 'timer') invalid('timer solo aplica a un trigger de tipo timer.');
     if (config.elementVisibility && type !== 'elementVisibility') {
       invalid('elementVisibility solo aplica a un trigger de tipo elementVisibility.');
     }
-    if (config.scrollDepth && type !== 'scrollDepth') invalid('scrollDepth solo aplica a un trigger de tipo scrollDepth.');
+    if (config.scrollDepth && type !== 'scrollDepth')
+      invalid('scrollDepth solo aplica a un trigger de tipo scrollDepth.');
     if (requireTypeFields) {
       if (type === 'timer' && !config.timer) invalid('Un trigger timer necesita timer.intervalMs y timer.limit.');
       if (type === 'elementVisibility' && !config.elementVisibility) {
@@ -201,14 +210,16 @@ export function assertValidTriggerConfig(config: Partial<TriggerConfig>, mode: '
 
   if (config.waitForTagsTimeoutMs !== undefined) {
     const ms = config.waitForTagsTimeoutMs;
-    if (!Number.isInteger(ms) || ms < 100 || ms > 10000) invalid('waitForTagsTimeoutMs tiene que ser un entero entre 100 y 10000.');
+    if (!Number.isInteger(ms) || ms < 100 || ms > 10000)
+      invalid('waitForTagsTimeoutMs tiene que ser un entero entre 100 y 10000.');
   }
   if (config.timer) {
     const { intervalMs, limit, eventName } = config.timer;
     if (!Number.isInteger(intervalMs) || intervalMs < 100 || intervalMs > 86_400_000) {
       invalid('timer.intervalMs tiene que ser un entero entre 100 y 86400000 (un día).');
     }
-    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) invalid('timer.limit tiene que ser un entero entre 1 y 1000.');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000)
+      invalid('timer.limit tiene que ser un entero entre 1 y 1000.');
     if (eventName !== undefined && !/^[\w.-]{1,100}$/.test(eventName)) {
       invalid('timer.eventName solo admite letras, números, punto, guion y guion bajo (hasta 100 caracteres).');
     }
@@ -217,9 +228,14 @@ export function assertValidTriggerConfig(config: Partial<TriggerConfig>, mode: '
     const { selectorType, selector, minPercentVisible } = config.elementVisibility;
     if (selectorType === 'css') assertSafeCssSelector(selector);
     else if (!/^[A-Za-z][\w:.-]{0,199}$/.test(selector.trim())) {
-      invalid('elementVisibility.selector tiene que ser un id de elemento válido (sin "#", letras, números, guion, punto o dos puntos).');
+      invalid(
+        'elementVisibility.selector tiene que ser un id de elemento válido (sin "#", letras, números, guion, punto o dos puntos).'
+      );
     }
-    if (minPercentVisible !== undefined && (!Number.isInteger(minPercentVisible) || minPercentVisible < 1 || minPercentVisible > 100)) {
+    if (
+      minPercentVisible !== undefined &&
+      (!Number.isInteger(minPercentVisible) || minPercentVisible < 1 || minPercentVisible > 100)
+    ) {
       invalid('elementVisibility.minPercentVisible tiene que ser un entero entre 1 y 100.');
     }
   }
@@ -244,12 +260,14 @@ export function nativeTriggerFields(config: Partial<TriggerConfig>): tagmanager_
   if (type !== undefined) fields.type = type;
 
   const needsAutoEventFilter =
-    type === 'timer' || (type !== undefined && LISTENER_TYPES.has(type) && (config.waitForTags || config.checkValidation));
+    type === 'timer' ||
+    (type !== undefined && LISTENER_TYPES.has(type) && (config.waitForTags || config.checkValidation));
   if (config.autoEventFilter) fields.autoEventFilter = config.autoEventFilter;
   else if (needsAutoEventFilter) fields.autoEventFilter = ALL_PAGES_AUTO_EVENT_FILTER;
 
   if (config.waitForTags !== undefined) fields.waitForTags = boolParameter(config.waitForTags);
-  if (config.waitForTagsTimeoutMs !== undefined) fields.waitForTagsTimeout = templateParameter(config.waitForTagsTimeoutMs);
+  if (config.waitForTagsTimeoutMs !== undefined)
+    fields.waitForTagsTimeout = templateParameter(config.waitForTagsTimeoutMs);
   if (config.checkValidation !== undefined) fields.checkValidation = boolParameter(config.checkValidation);
 
   if (config.timer) {
@@ -261,7 +279,10 @@ export function nativeTriggerFields(config: Partial<TriggerConfig>): tagmanager_
     const visibility = config.elementVisibility;
     fields.parameter = [
       templateParameter(visibility.selectorType === 'css' ? 'CSS' : 'ID', 'selectorType'),
-      templateParameter(visibility.selector.trim(), visibility.selectorType === 'css' ? 'elementSelector' : 'elementId'),
+      templateParameter(
+        visibility.selector.trim(),
+        visibility.selectorType === 'css' ? 'elementSelector' : 'elementId'
+      ),
       templateParameter(FIRING_FREQUENCY[visibility.firingFrequency ?? 'once'], 'firingFrequency'),
       templateParameter(visibility.minPercentVisible ?? 50, 'onScreenRatio'),
       { type: 'boolean', key: 'useOnScreenDuration', value: 'false' },
@@ -272,12 +293,28 @@ export function nativeTriggerFields(config: Partial<TriggerConfig>): tagmanager_
     fields.parameter = [
       { type: 'boolean', key: 'verticalThresholdOn', value: 'true' },
       templateParameter('PERCENT', 'verticalThresholdUnits'),
-      templateParameter([...config.scrollDepth.verticalPercentages].sort((a, b) => a - b).join(','), 'verticalThresholdsPercent'),
+      templateParameter(
+        [...config.scrollDepth.verticalPercentages].sort((a, b) => a - b).join(','),
+        'verticalThresholdsPercent'
+      ),
       { type: 'boolean', key: 'horizontalThresholdOn', value: 'false' },
       templateParameter('WINDOW_LOAD', 'triggerStartOption'),
     ];
   }
   return fields;
+}
+
+const isOn = (parameter: tagmanager_v2.Schema$Parameter | undefined) => parameter?.value === 'true';
+
+/**
+ * El trigger entero que se va a guardar al editar. Una edición que no dice el tipo no se puede revisar antes:
+ * la espera y la validación solo existen en enlaces y formularios, y ahí GTM exige «Habilitar cuando».
+ */
+export function completeListenerTrigger(trigger: tagmanager_v2.Schema$Trigger): tagmanager_v2.Schema$Trigger {
+  if (!isOn(trigger.waitForTags) && !isOn(trigger.checkValidation)) return trigger;
+  if (!LISTENER_TYPES.has(normalizeTriggerType(trigger.type ?? '')))
+    invalid('Esperar a los tags o a la validación solo se puede en triggers de clic en enlaces y de formularios.');
+  return trigger.autoEventFilter?.length ? trigger : { ...trigger, autoEventFilter: ALL_PAGES_AUTO_EVENT_FILTER };
 }
 
 /** Campos del recurso que dependen del tipo: se descartan al cambiar el tipo en una edición. */
@@ -340,7 +377,10 @@ const BUILT_IN_BY_NAME = new Map(Object.entries(BUILT_IN_VARIABLES).map(([name, 
 
 /** Tipo de la API para un nombre (`Click Text`) o un tipo (`clickText`); `null` si no es una integrada admitida. */
 export function resolveBuiltInVariableType(input: string): string | null {
-  const key = input.replace(/^\{\{|\}\}$/g, '').trim().toLowerCase();
+  const key = input
+    .replace(/^\{\{|\}\}$/g, '')
+    .trim()
+    .toLowerCase();
   return BUILT_IN_BY_NAME.get(key) ?? BUILT_IN_BY_TYPE.get(key) ?? null;
 }
 

@@ -5,6 +5,8 @@
 import { describe, it, expect } from 'vitest';
 import { classifyFailure, MAX_RETRIES_PER_ITEM } from '../src/qa/failure-classifier.js';
 import type { QASuiteResult } from '../src/browser/types.js';
+import { checkPlatformExpectations } from '../src/tracking/expectations.js';
+import type { TrackingHit } from '../src/tracking/types.js';
 
 function result(overrides: Partial<QASuiteResult>): QASuiteResult {
   return {
@@ -19,14 +21,22 @@ function result(overrides: Partial<QASuiteResult>): QASuiteResult {
 
 describe('classifyFailure', () => {
   it('si no se puede atribuir el evento, queda para que lo revise la persona y no se reintenta', () => {
-    const error = 'No se puede confirmar quién envió el evento: la página registró con el id "x" una configuración que no coincide (selector).';
+    const error =
+      'No se puede confirmar quién envió el evento: la página registró con el id "x" una configuración que no coincide (selector).';
     expect(classifyFailure(result({ error }), 1)).toMatchObject({ action: 'in_review', category: 'unattributable' });
   });
 
   it('si lo envió otro, se reintenta como un trigger que no dispara y después pide revisarlo', () => {
-    const error = 'El evento llegó al dataLayer, pero no lo envió la configuración probada: "x" se registró pero no lo envió.';
-    expect(classifyFailure(result({ error }), 1)).toMatchObject({ action: 'retry', category: 'misconfigured_trigger_or_dynamic_render' });
-    expect(classifyFailure(result({ error }), MAX_RETRIES_PER_ITEM)).toMatchObject({ action: 'in_review', reason: error });
+    const error =
+      'El evento llegó al dataLayer, pero no lo envió la configuración probada: "x" se registró pero no lo envió.';
+    expect(classifyFailure(result({ error }), 1)).toMatchObject({
+      action: 'retry',
+      category: 'misconfigured_trigger_or_dynamic_render',
+    });
+    expect(classifyFailure(result({ error }), MAX_RETRIES_PER_ITEM)).toMatchObject({
+      action: 'in_review',
+      reason: error,
+    });
   });
 
   it('un request abortado o un recurso de Cloudflare en el detalle de la página no es un bloqueo externo', () => {
@@ -54,7 +64,9 @@ describe('classifyFailure', () => {
 
   it('devuelve pass si el item pasó, sin importar el intento', () => {
     expect(classifyFailure(result({ passed: true }), 1)).toMatchObject({ action: 'approved', category: null });
-    expect(classifyFailure(result({ passed: true, expectedEvent: '' }), 1).reason).toBe('El tag generó el envío esperado a la plataforma.');
+    expect(classifyFailure(result({ passed: true, expectedEvent: '' }), 1).reason).toBe(
+      'El tag generó el envío esperado a la plataforma.'
+    );
   });
 
   it('reintenta un selector no encontrado mientras queden intentos', () => {
@@ -86,35 +98,91 @@ describe('classifyFailure', () => {
     });
   });
 
+  it('si la prueba hizo un envío real no la reintenta, y lo dice', () => {
+    const r = result({ error: 'waiting for selector "#btn-demo" failed: timeout', sentToSite: true });
+    const { action, category, reason } = classifyFailure(r, 1);
+    expect([action, category]).toEqual(['in_review', 'selector_not_found']);
+    expect(reason).toMatch(/hizo un envío real al sitio/);
+    expect(reason).not.toMatch(/3 intentos/);
+  });
+
+  it('aprueba con una sola corrida si repetir haría otro envío, y lo dice', () => {
+    const r = result({ passed: true, sentToSite: true, stoppedAfterSending: true });
+    expect(classifyFailure(r, 1)).toMatchObject({
+      action: 'approved',
+      reason: expect.stringMatching(/No se repitió porque la prueba hizo un envío real/),
+    });
+  });
+
+  it('un píxel llamado sin envío visto se reintenta y después queda para comprobar a mano', () => {
+    const unseen = checkPlatformExpectations(
+      [{ platform: 'meta', event: 'Lead', mechanism: 'js', params: {} } as TrackingHit],
+      [{ platform: 'meta', event: 'Lead' }]
+    );
+    const r = result({ error: `Contrato por plataforma: ${unseen.join('; ')}` });
+    expect(classifyFailure(r, 1)).toMatchObject({ action: 'retry', category: 'send_not_seen' });
+    expect(classifyFailure(r, MAX_RETRIES_PER_ITEM)).toMatchObject({
+      action: 'in_review',
+      category: 'send_not_seen',
+      reason: expect.stringMatching(/^Sin comprobar: .*vista previa de GTM/),
+    });
+    // Con otro problema a la vez, el tag está mal: no se aprueba a mano.
+    const mixed = result({ error: `${r.error}; No se vio ningún envío de ga4` });
+    expect(classifyFailure(mixed, MAX_RETRIES_PER_ITEM).category).toBe('misconfigured_trigger_or_dynamic_render');
+  });
+
   it('nunca reintenta un parámetro vacío/undefined — va directo a needs_review', () => {
     const r = result({ error: 'El parámetro "monto" llegó undefined' });
     expect(classifyFailure(r, 1)).toMatchObject({ action: 'in_review', category: 'empty_parameter' });
   });
 
   it.each([
-    ['unexpected_count', 'Se esperaban 1 evento(s) "button_click" en el dataLayer y llegaron 2: revisa si el tag dispara de más (duplicados) o de menos.'],
-    ['unexpected_count', 'Se esperaban 1 hit(s) y llegaron 2: revisa si el tag dispara de más (duplicados) o de menos.'],
-    ['unexpected_count', 'Contrato por plataforma: se esperaban 1 envío(s) y salieron 2: revisa si el tag dispara de más o de menos'],
+    [
+      'unexpected_count',
+      'Se esperaban 1 evento(s) "button_click" en el dataLayer y llegaron 2: revisa si el tag dispara de más (duplicados) o de menos.',
+    ],
+    [
+      'unexpected_count',
+      'Se esperaban 1 envío(s) y salieron 2: revisa si el tag dispara de más (duplicados) o de menos.',
+    ],
+    [
+      'unexpected_count',
+      'Contrato por plataforma: se esperaban 1 envío(s) y salieron 2: revisa si el tag dispara de más o de menos',
+    ],
     ['unexpected_count', 'Contrato por plataforma: se esperaban 1 evento(s) "button_click" y llegaron 2'],
-    ['intermittent', 'El item es INTERMITENTE: 1 de 2 corridas pasaron (ok, falló). Un resultado que no se repite no sirve como QA: revisa los timeouts, el selector o si algo de la página carga a veces.'],
-    ['wrong_event_name', 'El evento llegó con event_name "a" y el EventConfig espera "b" (snake_case del nombre).'],
-    ['invalid_test', 'El item no tiene nada que validar: define `expectedEvent` (dataLayer).'],
-    ['emitter_failed', 'El emisor nunca disparó el evento esperado. Revisa el resultado del tag emisor para ver el detalle.'],
+    [
+      'intermittent',
+      'La prueba no dio siempre lo mismo: pasó 1 de 2 veces. Revisa si algo de la página carga a veces o tarda más, y si el elemento es siempre el mismo.',
+    ],
+    ['wrong_event_name', 'El evento llegó con el nombre "a" y su configuración espera "b".'],
+    ['invalid_test', 'La prueba no tiene nada que validar: indica `expectedEvent`.'],
+    [
+      'emitter_failed',
+      'El constructor nunca envió el evento esperado. Revisa el resultado de su tag para ver el detalle.',
+    ],
   ])('un fallo propio (%s) dice su causa y no se reintenta: %s', (category, error) => {
     expect(classifyFailure(result({ error }), 1)).toEqual({ action: 'in_review', category, reason: error });
   });
 
   it('la causa no arrastra el detalle de la página', () => {
-    const error = 'Se esperaban 1 hit(s) y llegaron 2: revisa si el tag dispara de más (duplicados) o de menos.';
+    const error = 'Se esperaban 1 envío(s) y salieron 2: revisa si el tag dispara de más (duplicados) o de menos.';
     expect(classifyFailure(result({ error: `${error} Además: errores de JS en la página: x.` }), 1).reason).toBe(error);
   });
 
   it.each([
-    'No se vio ningún request a facebook.com/tr en 10000 ms: el tag base no disparó.',
+    'No se vio ningún envío a facebook.com/tr en 10 segundos: el tag no disparó.',
     'Timeout: el SDK de la página no registró el evento "evt-1" en 5 segundos. Revisa que el tag del evento dispare en esa página.',
   ])('si el tag todavía no disparó, se reintenta y después queda la causa: %s', (error) => {
-    expect(classifyFailure(result({ error }), 1)).toEqual({ action: 'retry', category: 'misconfigured_trigger_or_dynamic_render', reason: `${error} Se vuelve a intentar.` });
-    expect(classifyFailure(result({ error }), MAX_RETRIES_PER_ITEM)).toEqual({ action: 'in_review', category: 'misconfigured_trigger_or_dynamic_render', reason: error });
+    expect(classifyFailure(result({ error }), 1)).toEqual({
+      action: 'retry',
+      category: 'misconfigured_trigger_or_dynamic_render',
+      reason: `${error} Se vuelve a intentar.`,
+    });
+    expect(classifyFailure(result({ error }), MAX_RETRIES_PER_ITEM)).toEqual({
+      action: 'in_review',
+      category: 'misconfigured_trigger_or_dynamic_render',
+      reason: error,
+    });
   });
 
   it('clasifica cualquier otro error como unknown -> needs_review', () => {
@@ -122,21 +190,45 @@ describe('classifyFailure', () => {
     expect(classifyFailure(r, 1)).toMatchObject({ action: 'in_review', category: 'unknown' });
   });
 
+  it('una página que no abre por otra causa dice cuál y no se puede aprobar a mano', () => {
+    const offline = result({ error: 'page.goto: net::ERR_INTERNET_DISCONNECTED at https://sitio.com/' });
+    expect(classifyFailure(offline, 1)).toMatchObject({ action: 'retry', category: 'page_unreachable' });
+    expect(classifyFailure(offline, MAX_RETRIES_PER_ITEM)).toMatchObject({
+      action: 'in_review',
+      category: 'page_unreachable',
+      reason: expect.stringMatching(/conexión a internet/),
+    });
+    const expired = result({ error: 'page.goto: net::ERR_CERT_DATE_INVALID at https://sitio.com/' });
+    expect(classifyFailure(expired, 1)).toMatchObject({
+      action: 'in_review',
+      category: 'page_unreachable',
+      reason: expect.stringMatching(/certificado/),
+    });
+  });
+
+  it('un selector con una palabra de bloqueo es un elemento que no se encontró', () => {
+    const error = "locator.click: Timeout 5000ms exceeded.\nCall log:\n  - waiting for locator('#captcha')";
+    expect(classifyFailure(result({ error }), 1)).toMatchObject({ action: 'retry', category: 'selector_not_found' });
+  });
+
   describe('external_block — bloqueo externo (CAPTCHA/bot), nunca se reintenta', () => {
     const blockedMessages = [
       'Please complete the CAPTCHA to continue',
       'Verify you are human before proceeding',
       'Our systems have detected unusual traffic from your computer network',
-      'Access Denied - you don\'t have permission to access this resource',
+      "Access Denied - you don't have permission to access this resource",
       'Checking your browser before accessing the site (Cloudflare)',
       'net::ERR_CONNECTION_REFUSED at https://sitio-cliente.com/',
       'page.goto: Timeout 30000ms exceeded.',
     ];
 
-    it.each(blockedMessages)('detecta "%s" como external_block, va directo a in_review incluso en el primer intento', (message) => {
-      const r = result({ error: message });
-      expect(classifyFailure(r, 1)).toMatchObject({ action: 'in_review', category: 'external_block' });
-    });
+    it.each(blockedMessages)(
+      'detecta "%s" como external_block, va directo a in_review incluso en el primer intento',
+      (message) => {
+        const r = result({ error: message });
+        expect(classifyFailure(r, 1)).toMatchObject({ action: 'in_review', category: 'external_block' });
+      }
+    );
 
     it('nunca reintenta un bloqueo externo, ni siquiera en el primer intento (a diferencia de selector_not_found)', () => {
       const r = result({ error: 'captcha challenge detected' });

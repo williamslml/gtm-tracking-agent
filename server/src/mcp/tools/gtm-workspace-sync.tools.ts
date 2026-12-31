@@ -45,6 +45,8 @@ export async function gtm_sync_workspace(
   const property = await getProperty(propertyAlias);
   const result = await client.syncWorkspace(property, workspaceId);
   const remainingConflicts = toConflictEntities(result.mergeConflict);
+  if (result.syncStatus?.syncError && remainingConflicts.length === 0)
+    throw new AppError('GTM_API_ERROR', 'GTM no pudo sincronizar el workspace. Inténtalo nuevamente en un momento.');
   return { synced: remainingConflicts.length === 0, remainingConflicts };
 }
 

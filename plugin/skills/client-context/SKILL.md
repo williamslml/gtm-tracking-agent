@@ -2,7 +2,7 @@
 name: client-context
 description: Da de alta un cliente nuevo y reúne lo que hay que saber antes de trabajar en su medición. Registra sus contenedores, halla en qué webs están, vincula GA4, confirma roles, anota qué SDK usa y aprende cómo etiqueta, sin cambiar nada en GTM. Úsala para dar de alta o empezar con un cliente, agregarle una propiedad, cambiar o quitar las suyas, ver lo que se sabe de él, volver a aprender cómo etiqueta o anotar lo que su sitio no permite o lo que se decidió.
 argument-hint: "[cliente nuevo o conocido, o lo que quieres anotar]"
-allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_analyze_conventions, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_detect_tagging_style, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_record_client_note, mcp__plugin_gtm-tracking_gtm__gtm_save_conventions, mcp__plugin_gtm-tracking_gtm__gtm_get_connection_status, mcp__plugin_gtm-tracking_gtm__gtm_list_accounts, mcp__plugin_gtm-tracking_gtm__gtm_detect_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_confirm_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_get_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_get_sdk_status, mcp__plugin_gtm-tracking_gtm__gtm_unlink_ga4, mcp__plugin_gtm-tracking_gtm__gtm_rename_property, mcp__plugin_gtm-tracking_gtm__gtm_remove_property
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_analyze_conventions, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_detect_tagging_style, mcp__plugin_gtm-tracking_gtm__gtm_record_client_note, mcp__plugin_gtm-tracking_gtm__gtm_save_conventions, mcp__plugin_gtm-tracking_gtm__gtm_get_connection_status, mcp__plugin_gtm-tracking_gtm__gtm_list_accounts, mcp__plugin_gtm-tracking_gtm__gtm_detect_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_confirm_container_roles, mcp__plugin_gtm-tracking_gtm__gtm_get_sdk_status, mcp__plugin_gtm-tracking_gtm__gtm_unlink_ga4, mcp__plugin_gtm-tracking_gtm__gtm_rename_property
 ---
 
 # Lo que se sabe del cliente
@@ -13,13 +13,13 @@ Pedido de la persona: $ARGUMENTS
 
 De cada cliente se guarda esto, en su carpeta de notas:
 
-| Qué | Archivo |
-|---|---|
-| **Convenciones**: cómo nombra y arma sus eventos | `conventions.md` |
-| **Código propio**: cómo arma sus scripts y variables de JavaScript | `scripts.md` |
-| **Mapa**: qué acción llega a GA4 y a cada plataforma | `map.md` |
-| **Limitaciones**: lo que su sitio o su contenedor impiden | `limitations.md` |
-| **Decisiones**: lo que se acordó y por qué | `decisions.md` |
+| Qué                                                                | Archivo          |
+| ------------------------------------------------------------------ | ---------------- |
+| **Convenciones**: cómo nombra y arma sus eventos                   | `conventions.md` |
+| **Código propio**: cómo arma sus scripts y variables de JavaScript | `scripts.md`     |
+| **Mapa**: qué acción llega a GA4 y a cada plataforma               | `map.md`         |
+| **Limitaciones**: lo que su sitio o su contenedor impiden          | `limitations.md` |
+| **Decisiones**: lo que se acordó y por qué                         | `decisions.md`   |
 
 Todo es por cliente. Elige el cliente con `gtm_list_properties`: con uno solo y sin nombrar otro, usa ese; con varios, el que mencionó o el de la propiedad que nombró, y pregunta solo si no se puede saber.
 
@@ -37,15 +37,15 @@ Es investigar el cliente completo: nada cambia en GTM ni en su sitio. Sin conexi
 
 Si pide registrar un contenedor que nombra, el alcance es ese: no ofrezcas los demás. Si no dio su dirección, búscala como en **Sus webs**. Si falta o no sirve un dato sin el que no se puede registrar, pregunta solo eso, con un ejemplo de cómo escribirlo; el SDK y el resto del alta van después de registrarlo.
 
-1. **Pregunta al inicio,** en un solo mensaje numerado y una cosa por número, solo lo que frena el alta y no se puede averiguar, sin pedir nada más fuera de esa lista: cuáles de los contenedores sin registrar de `gtm_list_accounts` son suyos, su GA4 y qué SDK usa: el suyo, el del plugin o ninguno. Lo que ya tiene una respuesta razonable no se pregunta:
+1. **Pregunta al inicio.** La primera línea dice cómo está todo: la conexión lista y el cliente aún sin registrar. Después, en ese mismo mensaje, numerado y una cosa por número, solo lo que frena el alta y no se puede averiguar, sin pedir nada más fuera de esa lista: cuáles de los contenedores sin registrar de `gtm_list_accounts` son suyos, por su nombre y sin códigos, su GA4 y qué SDK usa: el suyo, el del plugin o ninguno. Lo que ya tiene una respuesta razonable no se pregunta:
    - las direcciones no se piden todavía: se buscan en el paso 2;
    - una sola GA4 posible se usa y se dice como un hecho, sin pedir respuesta;
    - otras webs, o una de pruebas, las busca el análisis.
 2. **Sus webs.** Con los contenedores que dijo que son suyos, llama a `gtm_find_container_sites`, con su GA4 en `ga4`. Manda solo lo que confirmó: nunca elijas un contenedor o una GA4 por el nombre. Propón juntas, para un solo sí, las webs que salgan, cada una con de dónde salió (el contenedor o GA4) y que puede agregar otras. Si ninguno salió con web, pide en ese mismo mensaje la o las direcciones de los que salgan sin ninguna (`missing`), mostrando los hosts de `ga4` si los hay. Si otro contenedor suyo sí tiene web, no las pidas todavía: se buscan en el paso 4. Si ya te dio las direcciones, no llames ni preguntes.
-3. **Registra** con `gtm_register_property`, con las direcciones que confirmó, todos en una sola llamada y con los ID de la herramienta: así Claude Code pide permiso una vez. Vincula su GA4 con `gtm_link_ga4`.
+3. **Registra** con `gtm_register_property`, con las direcciones que confirmó, todos en una sola llamada y con los ID de la herramienta: así Claude Code pide permiso una vez. Vincula su GA4 con `gtm_link_ga4`. Guarda con `gtm_set_client_scope` lo que le ofreciste y dijo que no es suyo, o dejó fuera al elegir, para no volver a preguntarlo.
 4. **Roles.** `gtm_detect_container_roles` con las direcciones confirmadas de este cliente, sin agregar otras. Si quedan contenedores suyos sin web (`missing`), búscalos por su ID público en `pages[].containerIds`: propón para un sí la dirección de la página que lo carga, di que salió de ahí y regístralo como en el paso 3 antes de volver a detectar. Pide la dirección solo del que no aparezca. Los demás ID que salgan no dicen de quién son: no los registres ni los ofrezcas. El mismo resultado sugiere los roles y la persona los confirma en el diálogo de `gtm_confirm_container_roles`, todos en `containers`. Manda en `taggingStyles` el estilo que resulte del SDK (mira `containers.md`).
 5. **SDK.** En las constructoras, `gtm_get_sdk_status` muestra lo que ya carga. Anota con `gtm_record_client_note` cuál usa. No instales, actualices ni migres: eso es de `/gtm-tracking:manage`, cuando una medición lo necesite. Sin respuesta, queda pendiente.
-6. **Aprende su estilo** y resuelve **Lo que solo la persona sabe**.
+6. **Aprende su estilo** y resuelve **Lo que solo la persona sabe**, sin repetir lo que ya respondió en el paso 1.
 
 Cierra con una línea sobre lo opcional, sin preguntar: vigilar eventos (`/gtm-tracking:health`) y las plataformas que ya se ven (`/gtm-tracking:manage`).
 
@@ -53,7 +53,7 @@ Cierra con una línea sobre lo opcional, sin preguntar: vigilar eventos (`/gtm-t
 
 - Otro contenedor del cliente: los pasos del alta, solo para él.
 - Roles y alcance, con su diálogo. Dirección, descripción o estilos, con `gtm_update_property`; el nombre, con `gtm_rename_property`; su GA4, con `gtm_link_ga4` y `gtm_unlink_ga4`.
-- Quitar una propiedad: `gtm_remove_property`. El contenedor no cambia. Usa `forget` solo si pide borrar también su ficha y sus pruebas.
+- Quitar una propiedad: `gtm_remove_property`. El contenedor no cambia y Claude Code pide permiso. Usa `forget` solo si pide borrar también su ficha y sus pruebas.
 
 ## Mostrar
 
@@ -98,7 +98,7 @@ No es una auditoría: no busca problemas ni propone arreglos. Para eso está `/g
    - **Avisos**: lo que no se pudo mirar (`notReviewed`), lo que quedó fuera de la respuesta (`omitted`), los entornos de pruebas y hosts apartados (`otherHosts`), los `conflicts` con sus dos formas y sin juzgarlas, y cada contradicción con una corrección (`contradictions`), que se mantiene;
    - **Pendiente**: un sitio sin contenedor o sin GA4. Lo que no está registrado no se repite aquí si vas a preguntar por ello.
 
-Nombra contenedores y GA4 como los conoce la persona (`containerName` y el `name` de cada GA4), sin ID. No preguntes para confirmar el mapa ni frenes el análisis: ella lo corrige después.
+Nombra contenedores y GA4 como los conoce la persona (`containerName` y el `name` de cada GA4), sin ID. De cada sitio di los dos nombres: su contenedor y su GA4. No preguntes para confirmar el mapa ni frenes el análisis: ella lo corrige después.
 
 Si casi no hay eventos publicados, dilo: no hay convención que aprender, no guardes reglas y los eventos nuevos usarán la convención por defecto del plugin.
 

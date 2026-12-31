@@ -75,16 +75,33 @@ export function guardWithLocalHosts(real: SsrfGuard, hosts: ReadonlySet<string>)
     assertPublicHttpUrl: async (url) => {
       if (!isLocal(url)) await real.assertPublicHttpUrl(url);
     },
-    resolvePublicAddresses: async (hostname) => (hosts.has(hostname) ? [{ address: '127.0.0.1', family: 4 }] : real.resolvePublicAddresses(hostname)),
+    resolvePublicAddresses: async (hostname) =>
+      hosts.has(hostname) ? [{ address: '127.0.0.1', family: 4 }] : real.resolvePublicAddresses(hostname),
   };
 }
 
 /** `context.route` simulado de una página que carga esos contenedores desde Google. */
-export const routeServing = (...ids: string[]) =>
+export const routeServing =
+  (...ids: string[]) =>
   async (matcher: unknown, handler: (route: Route) => Promise<void>): Promise<void> => {
     if (matcher !== isGtmScript) return;
     for (const id of ids) {
-      const request = { url: () => `https://www.googletagmanager.com/gtm.js?id=${id}`, response: async () => ({ ok: () => true }) };
+      const request = {
+        url: () => `https://www.googletagmanager.com/gtm.js?id=${id}`,
+        response: async () => ({ ok: () => true }),
+      };
       await handler({ request: () => request, continue: async () => undefined } as unknown as Route);
     }
   };
+
+/** Lo que la guarda pide a un contexto simulado para vigilar las redirecciones. */
+export const redirectWatch = () => ({
+  on: () => undefined,
+  browser: () => ({
+    newBrowserCDPSession: async () => ({
+      on: () => undefined,
+      send: async () => undefined,
+      detach: async () => undefined,
+    }),
+  }),
+});

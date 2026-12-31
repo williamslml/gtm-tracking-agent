@@ -6,6 +6,8 @@
  * mensaje distinto para cada caso de falla porque cada uno se arregla distinto:
  *
  *  - **No hay hit de esa plataforma** → el tag no disparó (o el host no es el esperado).
+ *  - **Solo se vio la llamada al código del píxel** → no prueba que haya enviado nada:
+ *    queda sin comprobar.
  *  - **Hay hit pero con otra cuenta** → se creó con el ID equivocado (o hay dos conexiones).
  *  - **Hay hit de la cuenta correcta pero el cuerpo quedó abortado** → la
  *    plataforma y el ID están confirmados, pero el evento y los parámetros NO se
@@ -22,15 +24,22 @@ const sameAccount = (a: string | null, b: string | undefined) => bareAccount(a) 
 
 /** El píxel de TikTok puede enviar `Purchase` como `CompletePayment`. */
 export function sameEvent(platform: string, a: string | null | undefined, b: string | null | undefined): boolean {
-  const name = (event: string | null | undefined) => (platform === 'tiktok' && event === 'Purchase' ? 'CompletePayment' : event);
+  const name = (event: string | null | undefined) =>
+    platform === 'tiktok' && event === 'Purchase' ? 'CompletePayment' : event;
   return Boolean(a) && name(a) === name(b);
 }
 
-/** Envíos que cumplen lo esperado. Los que se ven por la red ya incluyen los de las llamadas del código. */
+/** Con esto empieza el problema de un píxel que se llamó y cuyo envío no se vio. */
+export const SEND_NOT_SEEN = 'Sin comprobar: la página llamó al píxel de';
+
+/** Una llamada al código del píxel no es un envío. */
+export const isSent = (hit: TrackingHit): boolean => hit.mechanism !== 'js';
+
+/** Envíos que cumplen lo esperado. */
 export function countMatchingHits(hits: readonly TrackingHit[], expectations: readonly PlatformExpectation[]): number {
-  const matching = hits.filter((hit) => expectations.some((expectation) => checkPlatformExpectations([hit], [expectation]).length === 0));
-  const sent = matching.filter((hit) => hit.mechanism !== 'js');
-  return (sent.length > 0 ? sent : matching).length;
+  return hits.filter((hit) =>
+    expectations.some((expectation) => checkPlatformExpectations([hit], [expectation]).length === 0)
+  ).length;
 }
 
 export function checkPlatformExpectations(
@@ -40,52 +49,58 @@ export function checkPlatformExpectations(
   const problems: string[] = [];
 
   for (const expectation of expectations) {
-    const ofPlatform = hits.filter((hit) => hit.platform === expectation.platform);
-    if (ofPlatform.length === 0) {
-      problems.push(`No se vio ningún hit de ${expectation.platform} en la red`);
-      continue;
-    }
-
-    if (expectation.accountId) {
-      const withAccount = ofPlatform.filter((hit) => sameAccount(hit.accountId, expectation.accountId));
-      if (withAccount.length === 0) {
-        const vistas = [...new Set(ofPlatform.map((hit) => hit.accountId ?? '(sin ID)'))].join(', ');
-        problems.push(
-          `Se vio ${expectation.platform} pero con otro ID: esperaba "${expectation.accountId}" y llegó ${vistas}`
-        );
-        continue;
-      }
-      const details: string[] = [];
-      checkDetails(expectation, withAccount, details);
-      // Si falta algo y hay un envío sin leer, pudo ir ahí: no se afirma que el tag esté mal.
-      const unreadable = withAccount.some((hit) => !hit.bodyReadable && !hit.event);
-      problems.push(
-        ...(details.length > 0 && unreadable
-          ? [
-              `El hit de ${expectation.platform} con el ID "${expectation.accountId}" salió, pero su cuerpo quedó ILEGIBLE (request abortada por la navegación): no se pudo verificar evento ni parámetros`,
-            ]
-          : details)
-      );
-      continue;
-    }
-
-    checkDetails(expectation, ofPlatform, problems);
+    const found = checkExpectation(hits.filter(isSent), expectation);
+    const wasCalled =
+      found.length > 0 &&
+      checkExpectation(
+        hits.filter((hit) => !isSent(hit)),
+        expectation
+      ).length === 0;
+    problems.push(
+      ...(wasCalled
+        ? [`${SEND_NOT_SEEN} ${expectation.platform} con lo esperado, pero no se vio salir el envío`]
+        : found)
+    );
   }
 
   return problems;
 }
 
-function checkDetails(
-  expectation: PlatformExpectation,
-  candidates: readonly TrackingHit[],
-  problems: string[]
-): void {
+function checkExpectation(hits: readonly TrackingHit[], expectation: PlatformExpectation): string[] {
+  const ofPlatform = hits.filter((hit) => hit.platform === expectation.platform);
+  if (ofPlatform.length === 0) {
+    return [`No se vio ningún envío de ${expectation.platform}`];
+  }
+
+  if (expectation.accountId) {
+    const withAccount = ofPlatform.filter((hit) => sameAccount(hit.accountId, expectation.accountId));
+    if (withAccount.length === 0) {
+      const vistas = [...new Set(ofPlatform.map((hit) => hit.accountId ?? '(sin ID)'))].join(', ');
+      return [`Se vio ${expectation.platform} pero con otro ID: esperaba "${expectation.accountId}" y llegó ${vistas}`];
+    }
+    const details: string[] = [];
+    checkDetails(expectation, withAccount, details);
+    // Si falta algo y hay un envío sin leer, pudo ir ahí: no se afirma que el tag esté mal.
+    const unreadable = withAccount.some((hit) => !hit.bodyReadable && !hit.event);
+    return details.length > 0 && unreadable
+      ? [
+          `El envío de ${expectation.platform} con el ID "${expectation.accountId}" salió, pero la página cambió antes de poder leerlo: no se comprobaron el evento ni sus parámetros`,
+        ]
+      : details;
+  }
+
+  const problems: string[] = [];
+  checkDetails(expectation, ofPlatform, problems);
+  return problems;
+}
+
+function checkDetails(expectation: PlatformExpectation, candidates: readonly TrackingHit[], problems: string[]): void {
   if (expectation.event) {
     const conEvento = candidates.filter((hit) => sameEvent(hit.platform, hit.event, expectation.event));
     if (conEvento.length === 0) {
       const vistos = [...new Set(candidates.map((hit) => hit.event ?? '(sin evento)'))].join(', ');
       problems.push(
-        `El hit de ${expectation.platform} llegó con otro evento: esperaba "${expectation.event}" y llegaron ${vistos}`
+        `El envío de ${expectation.platform} llevó otro evento: esperaba "${expectation.event}" y llegaron ${vistos}`
       );
       return;
     }
@@ -100,10 +115,12 @@ function checkDetails(
   );
   if (conParams.length === 0) {
     const detalle = candidates
-      .map((hit) => `{${expectedParams.map(([key]) => `${key}: ${JSON.stringify(hit.params[key] ?? null)}`).join(', ')}}`)
+      .map(
+        (hit) => `{${expectedParams.map(([key]) => `${key}: ${JSON.stringify(hit.params[key] ?? null)}`).join(', ')}}`
+      )
       .join(' | ');
     problems.push(
-      `El hit de ${expectation.platform} no trae los parámetros esperados (${expectedParams
+      `El envío de ${expectation.platform} no trae los parámetros esperados (${expectedParams
         .map(([key, value]) => `${key}=${value}`)
         .join(', ')}). Valores observados: ${detalle}`
     );

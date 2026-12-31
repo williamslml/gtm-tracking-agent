@@ -4,33 +4,31 @@ Instrucciones para el agente de IA que desarrolla este repositorio. Es un plugin
 
 ## Reglas siempre activas
 
-Lee completos estos tres archivos al empezar.
+Lee completos estos tres archivos al empezar:
 
-@.claude/rules/security.md
-
-@.claude/rules/context-economy.md
-
-@.claude/rules/edicion-segura.md
+- [Seguridad](.claude/rules/security.md)
+- [Economía de contexto](.claude/rules/context-economy.md)
+- [Edición segura](.claude/rules/edicion-segura.md)
 
 ## Estructura
 
-| Carpeta | Contenido |
-|---|---|
-| `plugin/` | Lo que se instala: manifiesto, hooks, skills y `plugin/server/` (generado, no se edita). |
-| `server/` | Servidor MCP en TypeScript y sus pruebas. |
-| `sdk/` | SDK de tracking que corre en los sitios. |
-| `scripts/` | Empaquetado y referencias generadas. |
-| `docs/` | Fuente de verdad del diseño. |
+| Carpeta    | Contenido                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------- |
+| `plugin/`  | Lo que se instala: manifiesto, hooks, skills y `plugin/server/` (generado, no se edita). |
+| `server/`  | Servidor MCP en TypeScript y sus pruebas.                                                |
+| `sdk/`     | SDK de tracking que corre en los sitios.                                                 |
+| `scripts/` | Empaquetado, referencias generadas, evals y comprobaciones.                              |
+| `docs/`    | Fuente de verdad del diseño.                                                             |
 
 ## Órdenes
 
 ```bash
-npm run typecheck --workspace=server
-npm run lint --workspace=server
-npm run test --workspace=server
+npm run check
+npm run typecheck
+npm run lint
+npm run test --workspace=server -- tests/<archivo>.test.ts
 npm run sdk:build
-node scripts/generate-references.mjs
-node scripts/build-plugin.mjs
+npm run build
 claude plugin validate ./plugin --strict
 ```
 
@@ -39,7 +37,7 @@ claude plugin validate ./plugin --strict
 1. Una tarea por vez. Lo pendiente está en `ROADMAP.md`.
 2. Lee la sección que corresponda de `docs/ARCHITECTURE.md`, `docs/API.md` y `docs/DATA.md`.
 3. Si cambias una herramienta, primero cambia su firma en `docs/API.md` y usa la skill `add-mcp-tool`. No inventes nombres ni parámetros.
-4. Si cambias `server/` o `sdk/tracking-sdk.js`, empaqueta y prueba.
+4. Si cambias `server/` o `sdk/tracking-sdk.js`, empaqueta (`npm run build`) y prueba (`npm run check`).
 5. Al cerrar, quita la tarea de `ROADMAP.md` y deja lo decidido en `docs/`.
 
 Los textos visibles siguen el glosario de `docs/CONVENTIONS.md`. Los comentarios de código explican solo un porqué que no se ve.
@@ -48,8 +46,9 @@ Los textos visibles siguen el glosario de `docs/CONVENTIONS.md`. Los comentarios
 
 No las reabras sin que se pida. El porqué está en `docs/ARCHITECTURE.md`. Si encuentras una razón técnica para cambiar una, dila; no la cambies en silencio.
 
-- **Publicar y revertir, solo con la confirmación de la persona.** `gtm_publish_version` publica una versión que ya existe, o una anterior para volver atrás, después de un diálogo. No hay otro camino ni un parámetro que lo salte.
-- **Sin base de datos.** Lo publicado se lee de GTM y las métricas de GA4. Propiedades, roles, Knowledge, catálogo, eventos vigilados e informes son notas `.md`: en esa carpeta no va otro formato. Pendientes, QA y consentimientos van en `state.json`, en el equipo.
+- **Publicar y revertir, solo con la confirmación de la persona.** `gtm_publish_version` publica una versión que ya existe, o una anterior para volver atrás, después de un diálogo. Varias versiones pedidas juntas van en un solo diálogo; volver atrás, de una en una. No hay otro camino ni un parámetro que lo salte.
+- **El pedido es el permiso para lo que se puede deshacer.** La skill pregunta solo si cambia el sitio real, no se puede deshacer, algo dejaría de medir, la prueba haría un envío, un registro o una compra, o falta un dato que no se puede deducir. Borrar tiene un solo diálogo por pedido, con la lista completa.
+- **Sin base de datos.** Lo publicado se lee de GTM y las métricas de GA4. Propiedades, roles, Knowledge, catálogo, eventos vigilados e informes son notas `.md`: en esa carpeta no va otro formato, salvo las capturas en `img/` de cada requerimiento. Pendientes, QA y consentimientos van en `state.json`, en el equipo.
 - **GTM y GA4 mediante Stape**, con una sola cuenta de Google. El límite es `server/src/stape/policy.ts`.
 - **QA con el environment `latest`, en solo lectura.** Se crea una versión justo antes y `assertEntityPresentInVersion` comprueba que contenga el tag. `quick_preview` solo revisa que compile.
 - **Workspace acumulado.** El aislado, solo si la persona lo pide.
@@ -70,8 +69,8 @@ No las reabras sin que se pida. El porqué está en `docs/ARCHITECTURE.md`. Si e
 - No escribas en un contenedor real ni uses sitios en producción para probar.
 - No subas una versión nueva del SDK a GitHub sin que se pida, ni cambies un archivo de `sdk/releases/` ya publicado.
 - No muestres ni registres secretos. No pongas datos de clientes en el repositorio.
-- No borres servidores, releases ni archivos desde los que algún sitio cargue el SDK.
-- Commits en `main`, uno por cambio, sin firmas de herramientas ni números de versión.
+- No borres servidores, releases ni archivos desde los que algún sitio cargue el SDK, ni la etiqueta `historial-original`: conserva el commit desde el que lo cargan los sitios.
+- Cada trabajo va en su rama, con un commit por cambio, sin firmas de herramientas ni números de versión. No se integra en `main` sin que la persona lo confirme.
 
 ## Cuándo preguntar
 

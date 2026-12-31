@@ -17,9 +17,20 @@ import { propertyState } from '../src/store/state.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
 
 const content = 'window.tracker={}';
-const release = { repository: 'prueba/sdk', commit: 'a'.repeat(40), version: '9.9.9', file: 'tracking-sdk.min.js', integrity: `sha384-${createHash('sha384').update(content).digest('base64')}` };
+const release = {
+  repository: 'prueba/sdk',
+  commit: 'a'.repeat(40),
+  version: '9.9.9',
+  file: 'tracking-sdk.min.js',
+  integrity: `sha384-${createHash('sha384').update(content).digest('base64')}`,
+};
 const browserCheck = vi.mocked(checkSdkInBrowser);
-const passed = { passed: true, problem: null, loadedVersion: '9.9.9', detail: 'SDK 9.9.9 cargado una sola vez y con integridad.' };
+const passed = {
+  passed: true,
+  problem: null,
+  loadedVersion: '9.9.9',
+  detail: 'SDK 9.9.9 cargado una sola vez y con integridad.',
+};
 
 let container: FakeContainer;
 
@@ -27,7 +38,9 @@ function addSdkTag(url = sdkUrl()!, extra: object = {}): string {
   return container.addTag({
     name: '[Agent] SDK de Tracking',
     type: 'html',
-    parameter: [{ type: 'template', key: 'html', value: buildTrackingSdkTagHtml({ url, integrity: release.integrity }) }],
+    parameter: [
+      { type: 'template', key: 'html', value: buildTrackingSdkTagHtml({ url, integrity: release.integrity }) },
+    ],
     firingTriggerId: ['1'],
     ...extra,
   }).tagId!;
@@ -37,7 +50,10 @@ beforeEach(async () => {
   vi.clearAllMocks();
   fakeGtm.reset();
   setSdkReleaseForTests(release);
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(content)));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(content))
+  );
   browserCheck.mockResolvedValue(passed);
   container = await registerTestProperty('sitio');
 });
@@ -69,7 +85,12 @@ describe('comprobar el SDK de un workspace', () => {
   it('un fallo también se guarda: reemplaza una comprobación anterior que pasó', async () => {
     addSdkTag();
     await checkTrackingSdk('sitio', { workspaceId: container.workspace().workspaceId });
-    browserCheck.mockResolvedValue({ passed: false, problem: 'csp', loadedVersion: null, detail: 'La CSP bloquea jsDelivr.' });
+    browserCheck.mockResolvedValue({
+      passed: false,
+      problem: 'csp',
+      loadedVersion: null,
+      detail: 'La CSP bloquea jsDelivr.',
+    });
     await checkTrackingSdk('sitio', { workspaceId: container.workspace().workspaceId });
     expect(propertyState('sitio').sdkCheck).toMatchObject({ passed: false, detail: 'La CSP bloquea jsDelivr.' });
   });
@@ -78,12 +99,32 @@ describe('comprobar el SDK de un workspace', () => {
     ['falta', () => undefined],
     ['está en pausa', () => addSdkTag(undefined, { paused: true })],
     ['carga desde otro origen', () => addSdkTag('https://sdk.ejemplo.com/tracking-sdk.js')],
-    ['es de otra versión', () => addSdkTag('https://cdn.jsdelivr.net/gh/prueba/sdk@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sdk/releases/1.0.0/tracking-sdk.min.js')],
+    [
+      'es de otra versión',
+      () =>
+        addSdkTag(
+          'https://cdn.jsdelivr.net/gh/prueba/sdk@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sdk/releases/1.0.0/tracking-sdk.min.js'
+        ),
+    ],
     ['está repetido', () => (addSdkTag(), addSdkTag(undefined, { name: 'Copia del SDK' }))],
   ])('no abre el navegador ni guarda nada si el tag %s', async (_name, prepare) => {
     prepare();
-    await expect(checkTrackingSdk('sitio', { workspaceId: container.workspace().workspaceId })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(checkTrackingSdk('sitio', { workspaceId: container.workspace().workspaceId })).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
     expect(browserCheck).not.toHaveBeenCalled();
+    expect(propertyState('sitio').sdkCheck).toBeNull();
+  });
+
+  it('si se crea otra versión durante la prueba no guarda el resultado', async () => {
+    addSdkTag();
+    browserCheck.mockImplementation(async () => {
+      container.publishWorkspace();
+      return passed;
+    });
+    await expect(checkTrackingSdk('sitio', { workspaceId: container.workspace().workspaceId })).rejects.toMatchObject({
+      code: 'GTM_CONFLICT',
+    });
     expect(propertyState('sitio').sdkCheck).toBeNull();
   });
 
@@ -116,25 +157,36 @@ describe('progreso y cancelación', () => {
     addSdkTag();
     const progress = vi.fn();
     await checkTrackingSdk('sitio', target(), { progress });
-    expect(progress.mock.calls).toEqual([[0, 2, 'Creando la versión de prueba'], [1, 2, 'Comprobando el SDK en el sitio']]);
+    expect(progress.mock.calls).toEqual([
+      [0, 2, 'Creando la versión de prueba'],
+      [1, 2, 'Comprobando el SDK en el sitio'],
+    ]);
   });
 
   it.each([
     ['devuelve un resultado', async () => ({ ...passed, passed: false })],
-    ['falla porque se cerró', async () => { throw new Error('Target closed'); }],
-  ])('cancelada a mitad de la prueba cierra el navegador y no guarda nada, aunque el navegador %s', async (_name, finish) => {
-    addSdkTag();
-    const controller = new AbortController();
-    const close = vi.fn(async () => undefined);
-    browserCheck.mockImplementation(async () => {
-      pendingBrowsers.set({ close, contexts: () => [] } as never, Date.now());
-      controller.abort(new Error('cancelado'));
-      return finish();
-    });
-    await expect(checkTrackingSdk('sitio', target(), { signal: controller.signal })).rejects.toThrow('cancelado');
-    expect(close).toHaveBeenCalledTimes(1);
-    expect(propertyState('sitio').sdkCheck).toBeNull();
-  });
+    [
+      'falla porque se cerró',
+      async () => {
+        throw new Error('Target closed');
+      },
+    ],
+  ])(
+    'cancelada a mitad de la prueba cierra el navegador y no guarda nada, aunque el navegador %s',
+    async (_name, finish) => {
+      addSdkTag();
+      const controller = new AbortController();
+      const close = vi.fn(async () => undefined);
+      browserCheck.mockImplementation(async () => {
+        pendingBrowsers.set({ close, contexts: () => [] } as never, Date.now());
+        controller.abort(new Error('cancelado'));
+        return finish();
+      });
+      await expect(checkTrackingSdk('sitio', target(), { signal: controller.signal })).rejects.toThrow('cancelado');
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(propertyState('sitio').sdkCheck).toBeNull();
+    }
+  );
 
   it('cancelada mientras espera el navegador no cierra el de otro trabajo', async () => {
     let release!: () => void;
@@ -143,6 +195,9 @@ describe('progreso y cancelación', () => {
     pendingBrowsers.set({ close, contexts: () => [] } as never, Date.now());
     const controller = new AbortController();
     const check = checkTrackingSdk('sitio', 'published', { signal: controller.signal });
+    // Se cancela con el trabajo ya en la cola del navegador, no antes de llegar a ella.
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 100));
     controller.abort(new Error('cancelado'));
     release();
     await other;

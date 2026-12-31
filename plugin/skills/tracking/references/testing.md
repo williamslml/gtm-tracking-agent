@@ -7,7 +7,7 @@ Registra cada tag que crees o cambies con `gtm_register_pending_item`, también 
 `qaSpec` dice cómo probarlo:
 
 | Campo | Uso |
-|---|---|
+| --- | --- |
 | `baseUrl` | Una página real dentro del alcance |
 | `taggingStyle` | `sdk` o `native` |
 | `interactions` | Lo que hace una persona: `goto`, `click`, `fill`, `wait`. `advance` adelanta el reloj del SDK, para probar un vencimiento sin esperarlo. `fill` también elige en una lista desplegable. Vacío si basta con abrir la página |
@@ -27,7 +27,7 @@ Registra cada tag que crees o cambies con `gtm_register_pending_item`, también 
 - La prueba tiene que buscar lo que envía ese tag, en su plataforma. En `event` va:
 
   | Plataforma | `event` |
-  |---|---|
+  | --- | --- |
   | GA4, Meta, TikTok, Bing | El nombre del evento, igual que en el tag |
   | Google Ads | La etiqueta de conversión, no `conversion`. Remarketing (`sp`) no la lleva: usa `accountId` |
   | Floodlight | La etiqueta de actividad (`cat`) |
@@ -37,20 +37,20 @@ Registra cada tag que crees o cambies con `gtm_register_pending_item`, también 
 - Con el SDK, el tag que registra el evento necesita `eventConfig`.
 - El `eventConfig` de la prueba es el mismo que lleva el tag: la prueba aprueba solo si esa configuración envió el evento. Cada evento usa un `id` propio.
 - Si el alcance tiene excepciones, prueba también una página donde no debe medir, con `browser_preview_event_config`. Lo esperado ahí es que no aparezca.
-- Rellena formularios con datos ficticios. Antes de una prueba con efectos, acuerda la página de pruebas con la persona: lo es la que pueda cambiar datos del sitio o de la cuenta, como un envío, un registro o una compra, salvo que `simulate` cubra todos sus pedidos. Nunca uses una tarjeta real.
+- Rellena formularios con datos ficticios. Una prueba con efectos se acuerda antes, como dice el límite 6 de la skill `tracking`. Nunca uses una tarjeta real.
 
 Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada uno.
 
 ## Correr
 
-`gtm_run_qa` crea una versión de prueba, la abre en un navegador y repite la acción. Reintenta solo. Los envíos a las plataformas se leen y se detienen, así que no ensucian los informes.
+`gtm_run_qa` crea una versión de prueba, la abre en un navegador y repite la acción. Reintenta solo si la prueba no envió nada real al sitio. Los envíos a las plataformas se leen y se detienen, así que no ensucian los informes.
 
-| Resultado | Qué hacer |
-|---|---|
-| `approved` | Está listo para una versión |
-| `in_review` | Falló. Lee el motivo, corrige la causa y vuelve a correr |
-| `manual_required` | El sitio bloqueó la prueba. Sigue abajo |
-| `paused` | No se prueba mientras el tag esté pausado |
+| Resultado         | Qué hacer                                                                   |
+| ----------------- | --------------------------------------------------------------------------- |
+| `approved`        | Está listo para una versión                                                 |
+| `in_review`       | Falló. Lee el motivo, corrige la causa y vuelve a correr                    |
+| `manual_required` | No se pudo comprobar: el sitio la bloqueó o no se vio el envío. Sigue abajo |
+| `paused`          | No se prueba mientras el tag esté pausado                                   |
 
 - Corrige según el motivo. Repetir sin cambiar nada no lo resuelve.
 - Si el selector ya no aparece, búscalo otra vez en el sitio. Si falta un dato, revisa su fuente. Si el evento llega y la plataforma no lo recibe, revisa el trigger, las variables y la base.
@@ -58,9 +58,13 @@ Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada u
 - Cambiar algo aprobado obliga a probarlo de nuevo.
 - Nunca cambies la prueba para que pase. Se cambia solo si estaba mal planteada, y se dice.
 
-## El sitio bloquea la prueba
+## El QA no pudo comprobarlo
+
+Lo más común es que el sitio haya bloqueado la prueba.
 
 También queda en `manual_required` si el sitio carga GTM desde su propio dominio: la vista previa automática no se aplica y se habría probado lo publicado. Comprueba primero que la página tenga ese contenedor.
+
+Si el motivo empieza con «Sin comprobar», la página llamó al píxel, pero no se vio salir el envío. No es un bloqueo ni un fallo confirmado: que la persona lo mire en la vista previa. Si sale, se aprueba a mano; si no sale, revisa el tag y vuelve a probar.
 
 Un error «No se puede confirmar quién envió el evento» también deja `manual_required`, pero no es un bloqueo: revisa el `id` y el `eventConfig` contra el tag, y la versión del SDK del sitio. No lo apruebes a mano sin ver en la vista previa que disparó ese tag.
 
@@ -78,4 +82,4 @@ No insistas, no cambies de navegador ni intentes evitar el bloqueo. Tampoco resu
 
 La vista previa sí envía datos a las plataformas. Avísalo antes si la acción es una compra o un registro.
 
-Cuando la persona diga que lo vio funcionar, llama a `gtm_approve_blocked_qa` con todos los que comprobó de esa propiedad en `itemIds`. Se abre un solo diálogo, con cada prueba, donde ella escribe qué comprobó. No llames a esa herramienta por tu cuenta ni la uses para una prueba que falló: es solo para lo que el sitio no dejó probar.
+Cuando la persona diga que lo vio funcionar, llama a `gtm_approve_blocked_qa` con todos los que comprobó de esa propiedad en `itemIds`. Se abre un solo diálogo, con cada prueba, donde ella escribe qué comprobó. No llames a esa herramienta por tu cuenta ni la uses para una prueba que falló: es solo para lo que no se pudo comprobar.

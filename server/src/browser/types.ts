@@ -22,22 +22,22 @@ export interface DataLayerEvent {
 }
 
 export interface NetworkCall {
-    url: string;
-    method: string;
-    timestamp: number;
-    /**
-     * Cuerpo del request, si existe. Los tags que mandan su hit con `navigator.sendBeacon` (GA4) llevan ahí el
-     * nombre del evento y los parámetros (`ep.*`), así que el `url` solo no alcanza para validar que el tag
-     * disparó.
-     */
-    body?: string;
-    /**
-     * Tipo de recurso de Playwright (`image`, `ping`, `fetch`, `xhr`…). Define el
-     * **mecanismo** del hit en la capa de detección por red (`tracking/types.ts`)
-     * y es lo que permite distinguir un pixel de imagen de un beacon o un fetch.
-     */
-    resourceType?: string;
-  }
+  url: string;
+  method: string;
+  timestamp: number;
+  /**
+   * Cuerpo del request, si existe. Los tags que mandan su hit con `navigator.sendBeacon` (GA4) llevan ahí el
+   * nombre del evento y los parámetros (`ep.*`), así que el `url` solo no alcanza para validar que el tag
+   * disparó.
+   */
+  body?: string;
+  /**
+   * Tipo de recurso de Playwright (`image`, `ping`, `fetch`, `xhr`…). Define el
+   * **mecanismo** del hit en la capa de detección por red (`tracking/types.ts`)
+   * y es lo que permite distinguir un pixel de imagen de un beacon o un fetch.
+   */
+  resourceType?: string;
+}
 
 export interface QASuiteResult {
   itemId: string;
@@ -51,6 +51,10 @@ export interface QASuiteResult {
   requests?: Array<ObservedEndpoint & { simulated?: SimulationRule['outcome'] }>;
   /** Decisiones del SDK cuando la prueba falla: por qué el evento no salió. */
   sdkTrace?: Array<{ id: string; reason: string; detail: unknown }>;
+  /** La prueba dejó salir un envío, registro o compra real: repetirla lo haría otra vez. */
+  sentToSite?: boolean;
+  /** No se hicieron todas las corridas pedidas, para no repetir ese envío. */
+  stoppedAfterSending?: boolean;
   /** Qué fragmentos de red se verificaron (evidencia de lo probado, no solo passed=true). */
   matchedNetworkFragments?: string[];
   /** Cuántos hits/eventos se contaron (con `expectHits` decide el pase). */
@@ -76,8 +80,7 @@ export interface QASuiteResult {
     blockedSiteRequests: Array<{ method: string; url: string }>;
   };
   /** Claves de `event_data` que no están declaradas en el EventConfig (aviso, no falla). */
-  payloadWarnings?
-: string[];
+  payloadWarnings?: string[];
 }
 
 export interface QaSuiteItem {
@@ -136,7 +139,6 @@ export interface QaSuiteItem {
    * incompleto pasa igual.
    */
   validatePayload?: boolean;
-
 }
 
 /** Ubicación aproximada de un elemento en la página, calculada por bounding box vs. viewport — ver element-finder.ts. */

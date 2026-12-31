@@ -7,7 +7,12 @@ vi.mock('../src/gtm/client.js', async () => {
 });
 
 import { getGtmClient, getProperty } from '../src/gtm/client.js';
-import { gtm_create_isolated_workspace, gtm_pause_tag, gtm_quick_preview_check, gtm_unpause_tag } from '../src/mcp/tools/gtm.tools.js';
+import {
+  gtm_create_isolated_workspace,
+  gtm_pause_tag,
+  gtm_quick_preview_check,
+  gtm_unpause_tag,
+} from '../src/mcp/tools/gtm.tools.js';
 import { getPauseReasons, recordAgentEntity } from '../src/gtm/attribution.js';
 
 const property = {
@@ -36,7 +41,12 @@ describe('gtm_create_isolated_workspace', () => {
 });
 
 describe('gtm_quick_preview_check', () => {
-  const html = (name: string, extra: object = {}) => ({ name, type: 'html', parameter: [{ key: 'html', value: '<script>(</script>' }], ...extra });
+  const html = (name: string, extra: object = {}) => ({
+    name,
+    type: 'html',
+    parameter: [{ key: 'html', value: '<script>(</script>' }],
+    ...extra,
+  });
   const js = (name: string) => ({ name, type: 'jsm', parameter: [{ key: 'javascript', value: 'function(){(' }] });
 
   it('avisa de los tags HTML y las variables de JavaScript que GTM no compila', async () => {
@@ -45,7 +55,11 @@ describe('gtm_quick_preview_check', () => {
       listTags: vi.fn().mockResolvedValue([
         html('Suelto', { parameter: [{ key: 'html', value: '{{Solo del suelto}}' }] }),
         html('Antes'),
-        html('Con trigger', { firingTriggerId: ['1'], setupTag: [{ tagName: 'Antes' }], parameter: [{ key: 'html', value: '{{En uso}}' }] }),
+        html('Con trigger', {
+          firingTriggerId: ['1'],
+          setupTag: [{ tagName: 'Antes' }],
+          parameter: [{ key: 'html', value: '{{En uso}}' }],
+        }),
       ]),
       listTriggers: vi.fn().mockResolvedValue([{ triggerId: '1' }]),
       listVariables: vi.fn().mockResolvedValue([js('En uso'), js('Solo del suelto'), js('Sin uso')]),
@@ -58,7 +72,12 @@ describe('gtm_quick_preview_check', () => {
   });
 
   it('si no se pudo leer el workspace, lo dice y conserva el resultado', async () => {
-    const client = { quickPreview: vi.fn().mockResolvedValue({}), listTags: vi.fn().mockRejectedValue(new Error('cuota')), listTriggers: vi.fn().mockResolvedValue([]), listVariables: vi.fn().mockResolvedValue([]) };
+    const client = {
+      quickPreview: vi.fn().mockResolvedValue({}),
+      listTags: vi.fn().mockRejectedValue(new Error('cuota')),
+      listTriggers: vi.fn().mockResolvedValue([]),
+      listVariables: vi.fn().mockResolvedValue([]),
+    };
     vi.mocked(getGtmClient).mockReturnValue(client as never);
 
     expect(await gtm_quick_preview_check('demo', 'ws1')).toMatchObject({ compilerError: false, notChecked: null });

@@ -20,7 +20,9 @@ const skills = readdirSync(skillsDir, { withFileTypes: true })
     const path = join(skillsDir, entry.name, 'SKILL.md');
     const text = read(path);
     const header = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? '';
-    const fields = Object.fromEntries(header.split('\n').map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1).trim()]));
+    const fields = Object.fromEntries(
+      header.split('\n').map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1).trim()])
+    );
     return { dir: entry.name, path, text, fields };
   });
 
@@ -30,7 +32,18 @@ const files = readdirSync(skillsDir, { recursive: true, encoding: 'utf8' })
 const handwritten = files.filter((file) => !file.name.includes('/generated/'));
 
 /** Notas de la persona que las skills nombran: no son referencias del plugin. */
-const NOTES = new Set(['catalog.md', 'monitoring.md', 'conventions.md', 'decisions.md', 'limitations.md', 'glossary.md', 'parameters.md', 'containers.md', 'scripts.md', 'map.md']);
+const NOTES = new Set([
+  'catalog.md',
+  'monitoring.md',
+  'conventions.md',
+  'decisions.md',
+  'limitations.md',
+  'glossary.md',
+  'parameters.md',
+  'containers.md',
+  'scripts.md',
+  'map.md',
+]);
 
 /** Cada herramienta de docs/API.md, con su tipo y los parámetros de su firma. */
 const api = new Map(
@@ -44,7 +57,12 @@ describe('skills del plugin', () => {
   it('expone exactamente los nueve comandos y una skill principal que no es un comando', () => {
     const hidden = skills.filter((skill) => skill.fields['user-invocable'] === 'false').map((skill) => skill.dir);
     expect(hidden).toEqual([MAIN]);
-    expect(skills.filter((skill) => !hidden.includes(skill.dir)).map((skill) => skill.dir).sort()).toEqual(COMMANDS);
+    expect(
+      skills
+        .filter((skill) => !hidden.includes(skill.dir))
+        .map((skill) => skill.dir)
+        .sort()
+    ).toEqual(COMMANDS);
   });
 
   it.each(skills)('$dir tiene un encabezado válido y un tamaño razonable', ({ dir, text, fields }) => {
@@ -64,6 +82,41 @@ describe('skills del plugin', () => {
     }
   });
 
+  it('la skill común cabe entera en lo que Claude Code conserva y ningún archivo crece sin aviso', () => {
+    // Al compactar se conservan los primeros 5.000 tokens de cada skill.
+    const limits: Record<string, number> = {
+      'tracking/SKILL.md': 17_000,
+      'manage/SKILL.md': 18_500,
+      'client-context/SKILL.md': 17_500,
+      'tracking/references/interview.md': 22_000,
+      'tracking/references/event-config.md': 18_000,
+    };
+    const size = (text: string) => Buffer.byteLength(text);
+    expect(
+      handwritten
+        .filter((file) => size(file.text) > (limits[file.name] ?? 13_000))
+        .map((file) => `${file.name}: ${size(file.text)}`)
+    ).toEqual([]);
+  });
+
+  it('ninguna skill repite un título', () => {
+    for (const { dir, text } of skills) {
+      const titles = [...text.matchAll(/^#+ (.+)$/gm)].map((match) => match[1]);
+      expect(new Set(titles).size, dir).toBe(titles.length);
+    }
+  });
+
+  it('las reglas críticas van primero y las que se movieron siguen en su referencia', () => {
+    const main = skills.find((skill) => skill.dir === MAIN)!.text;
+    const titles = [...main.matchAll(/^## (.+)$/gm)].map((match) => match[1]);
+    expect(titles.slice(0, 2)).toEqual(['Límites', 'Cuándo preguntar']);
+    expect(main).toContain('Una **prueba con efectos** es');
+    const standard = read(join(skillsDir, 'tracking/references/standard.md'));
+    expect(standard).toContain('ES5 estricto');
+    expect(standard).toContain('`corrections`');
+    expect(read(join(skillsDir, 'tracking/references/containers.md'))).toContain('`pluginOutdated`');
+  });
+
   it('enlaza solo archivos que existen dentro de la skill y no deja referencias huérfanas', () => {
     const linked = new Set<string>();
     for (const file of files) {
@@ -76,7 +129,9 @@ describe('skills del plugin', () => {
       }
     }
     const main = skills.find((skill) => skill.dir === MAIN)!;
-    const direct = new Set([...main.text.matchAll(/\]\(([^)]+)\)/g)].map((match) => resolve(dirname(main.path), match[1]!)));
+    const direct = new Set(
+      [...main.text.matchAll(/\]\(([^)]+)\)/g)].map((match) => resolve(dirname(main.path), match[1]!))
+    );
     const references = files.filter((file) => file.name.includes('/references/'));
     expect(references.filter((file) => !direct.has(resolve(file.path))).map((file) => file.name)).toEqual([]);
     for (const skill of skills) {
@@ -91,7 +146,9 @@ describe('skills del plugin', () => {
 
 describe('lo aprendido del cliente', () => {
   it('las reglas comunes se aplican aunque la propiedad tenga eventos propios, y las anteriores pesan menos', () => {
-    const line = read(join(skillsDir, 'tracking/references/events.md')).split('\n').find((item) => item.includes('gtm_get_client_context'))!;
+    const line = read(join(skillsDir, 'tracking/references/events.md'))
+      .split('\n')
+      .find((item) => item.includes('gtm_get_client_context'))!;
     expect(line).toContain('`common`');
     expect(line).toContain('aunque tenga eventos propios');
     expect(line).toContain('`previousRules`');
@@ -102,13 +159,22 @@ describe('herramientas nombradas', () => {
   it('existen todas en docs/API.md', () => {
     expect(api.size).toBeGreaterThan(80);
     const unknown = files.flatMap((file) =>
-      [...file.text.replaceAll(TOOL_PREFIX, '').matchAll(/(?<![A-Za-z])(?:gtm|browser)_[a-z0-9_]+/g)].filter((match) => !api.has(match[0])).map((match) => `${file.name}: ${match[0]}`)
+      [...file.text.replaceAll(TOOL_PREFIX, '').matchAll(/(?<![A-Za-z])(?:gtm|browser)_[a-z0-9_]+/g)]
+        .filter((match) => !api.has(match[0]))
+        .map((match) => `${file.name}: ${match[0]}`)
     );
     expect(unknown).toEqual([]);
   });
 
-  const allowedOf = (skill: (typeof skills)[number]) => (skill.fields['allowed-tools'] ?? '').split(/[\s,]+/).filter(Boolean);
-  const namedIn = (text: string) => [...new Set([...text.replaceAll(TOOL_PREFIX, '').matchAll(/(?<![A-Za-z])(?:gtm|browser)_[a-z0-9_]+/g)].map((match) => match[0]))];
+  const allowedOf = (skill: (typeof skills)[number]) =>
+    (skill.fields['allowed-tools'] ?? '').split(/[\s,]+/).filter(Boolean);
+  const namedIn = (text: string) => [
+    ...new Set(
+      [...text.replaceAll(TOOL_PREFIX, '').matchAll(/(?<![A-Za-z])(?:gtm|browser)_[a-z0-9_]+/g)].map(
+        (match) => match[0]
+      )
+    ),
+  ];
 
   const READ_PLUGIN = 'Read(${CLAUDE_PLUGIN_ROOT}/skills/**)';
 
@@ -125,12 +191,16 @@ describe('herramientas nombradas', () => {
     'gtm_resolve_conflict',
     // Deciden qué sitios abre el navegador sin preguntar y dónde se guardan las notas.
     'gtm_register_property',
+    // Solo abre un diálogo con `forget`.
+    'gtm_remove_property',
     'gtm_update_property',
     'gtm_set_notes_folder',
   ];
 
   /** Las nombra y Claude Code sigue preguntando. */
-  const ASKS_IN: Record<string, string[]> = { 'client-context': ['gtm_set_client_scope', 'gtm_link_ga4', 'gtm_find_container_sites'] };
+  const ASKS_IN: Record<string, string[]> = {
+    'client-context': ['gtm_set_client_scope', 'gtm_link_ga4', 'gtm_find_container_sites'],
+  };
 
   it('cada comando preaprueba lo que nombra, salvo lo que la persona quiere revisar', () => {
     for (const skill of skills.filter((item) => item.dir !== MAIN)) {
@@ -142,30 +212,74 @@ describe('herramientas nombradas', () => {
         expect(api.has(tool.slice(TOOL_PREFIX.length)), tool).toBe(true);
         expect(ASKS, `${skill.dir} preaprueba ${tool}`).not.toContain(tool.slice(TOOL_PREFIX.length));
       }
-      const missing = namedIn(skill.text).filter((name) => !ASKS.includes(name) && !ASKS_IN[skill.dir]?.includes(name) && !allowed.includes(TOOL_PREFIX + name));
+      const missing = namedIn(skill.text).filter(
+        (name) => !ASKS.includes(name) && !ASKS_IN[skill.dir]?.includes(name) && !allowed.includes(TOOL_PREFIX + name)
+      );
       expect(missing, skill.dir).toEqual([]);
     }
     // La cargan todos los pedidos: con permisos propios, Claude Code preguntaría antes de abrirla.
     expect(allowedOf(skills.find((item) => item.dir === MAIN)!)).toEqual([]);
   });
 
+  it('manage y fix preaprueban lo que piden las referencias que leen', () => {
+    // Los roles son de client-context y las preguntas de cada comando están en su propia tabla.
+    const elsewhere = ['gtm_confirm_container_roles', 'gtm_detect_container_roles'];
+    const without: Record<string, string[]> = { manage: ['interview.md', 'health.md'], fix: ['interview.md'] };
+    for (const [dir, skipped] of Object.entries(without)) {
+      const allowed = allowedOf(skills.find((skill) => skill.dir === dir)!);
+      const missing = handwritten
+        .filter((file) => file.name.includes('/references/') && !skipped.some((name) => file.name.endsWith(name)))
+        .flatMap((file) => namedIn(file.text).map((name) => ({ file: file.name, name })))
+        .filter(({ name }) => ![...ASKS, ...elsewhere].includes(name) && !allowed.includes(TOOL_PREFIX + name));
+      expect(missing, dir).toEqual([]);
+    }
+  });
+
+  it('ningún comando preaprueba una herramienta que sus instrucciones no nombran', () => {
+    const body = (text: string) => text.replace(/^---\n[\s\S]*?\n---\n/, '');
+    const common = namedIn(skills.find((skill) => skill.dir === MAIN)!.text);
+    // manage y fix cubren pedidos abiertos: también comprueban y leen lo que nadie prevé.
+    for (const skill of skills.filter((item) => ![MAIN, 'manage', 'fix'].includes(item.dir))) {
+      const references = [...body(skill.text).matchAll(/`([\w-]+\.md)`/g)]
+        .map((match) => files.find((file) => file.name === `${MAIN}/references/${match[1]}`)?.text ?? '')
+        .join('\n');
+      const named = [...common, ...namedIn(body(skill.text)), ...namedIn(references)];
+      const extra = allowedOf(skill)
+        .filter((item) => item !== READ_PLUGIN)
+        .map((tool) => tool.slice(TOOL_PREFIX.length))
+        .filter((name) => !named.includes(name));
+      expect(extra, skill.dir).toEqual([]);
+    }
+  });
+
   it('cada comando preaprueba las lecturas para retomar de «Cómo seguir»', () => {
     // client-context no escribe en GTM y queda fuera.
     for (const skill of skills.filter((item) => ![MAIN, 'client-context'].includes(item.dir))) {
-      for (const tool of ['gtm_list_pending_items', 'gtm_review_changes']) expect(allowedOf(skill), skill.dir).toContain(TOOL_PREFIX + tool);
+      for (const tool of ['gtm_list_pending_items', 'gtm_review_changes'])
+        expect(allowedOf(skill), skill.dir).toContain(TOOL_PREFIX + tool);
     }
   });
 
   it('publicar queda preaprobado solo donde se publica, y todo borrado preaprobado abre un diálogo', () => {
-    const having = (name: string) => skills.filter((skill) => allowedOf(skill).includes(TOOL_PREFIX + name)).map((skill) => skill.dir).sort();
+    const having = (name: string) =>
+      skills
+        .filter((skill) => allowedOf(skill).includes(TOOL_PREFIX + name))
+        .map((skill) => skill.dir)
+        .sort();
     expect(having('gtm_publish_version')).toEqual(['publish', 'rollback']);
-    const deletes = skills.flatMap(allowedOf).filter((tool) => api.get(tool.slice(TOOL_PREFIX.length))?.type.startsWith('B'));
+    const deletes = skills
+      .flatMap(allowedOf)
+      .filter((tool) => api.get(tool.slice(TOOL_PREFIX.length))?.type.startsWith('B'));
     expect([...new Set(deletes)]).toEqual([TOOL_PREFIX + 'gtm_delete_elements']);
   });
 
   it('el alta de clientes es de client-context y no escribe en GTM', () => {
-    const of = (dir: string) => allowedOf(skills.find((skill) => skill.dir === dir)!).filter((item) => item !== READ_PLUGIN).map((tool) => tool.slice(TOOL_PREFIX.length));
-    for (const tool of ['gtm_confirm_container_roles', 'gtm_ensure_tracking_sdk_installed', 'gtm_connect_platform']) expect(of('setup')).not.toContain(tool);
+    const of = (dir: string) =>
+      allowedOf(skills.find((skill) => skill.dir === dir)!)
+        .filter((item) => item !== READ_PLUGIN)
+        .map((tool) => tool.slice(TOOL_PREFIX.length));
+    for (const tool of ['gtm_confirm_container_roles', 'gtm_ensure_tracking_sdk_installed', 'gtm_connect_platform'])
+      expect(of('setup')).not.toContain(tool);
     expect(of('client-context')).toContain('gtm_confirm_container_roles');
     expect(of('client-context').filter((tool) => /^[GB]/.test(api.get(tool)!.type))).toEqual([]);
   });
@@ -175,6 +289,17 @@ describe('herramientas nombradas', () => {
     const roles = text.split(/\r?\n/).find((line) => line.startsWith('4. **Roles.**'))!;
     expect(roles).toContain('pages[].containerIds');
     expect(roles).toContain('`missing`');
+  });
+
+  it('el alta guarda lo que la persona descartó antes de aprender su estilo, para no repetir la pregunta', () => {
+    const lines = skills.find((skill) => skill.dir === 'client-context')!.text.split('\n');
+    expect(lines.find((line) => line.startsWith('3. **Registra**'))).toContain('`gtm_set_client_scope`');
+    expect(lines.find((line) => line.startsWith('6. **Aprende su estilo**'))).toContain('sin repetir');
+  });
+
+  it('manage abre el requerimiento antes de construir', () => {
+    const lines = skills.find((skill) => skill.dir === 'manage')!.text.split('\n');
+    expect(lines.find((line) => line.startsWith('6. **Construcción.**'))).toContain('`gtm_open_requirement`');
   });
 
   it('usa parámetros que están en la firma', () => {
@@ -204,7 +329,9 @@ describe('herramientas nombradas', () => {
 
 describe('contenido', () => {
   it.each(handwritten)('$name respeta el tono', ({ name, text }) => {
-    expect(text).not.toMatch(/(?<![\p{L}])(?:podés|tenés|querés|hacé|ingresá|revisá|elegí|conectá|volvé|probá|intentá|usá|mirá|decí|pedí|vos|acá)(?![\p{L}])/iu);
+    expect(text).not.toMatch(
+      /(?<![\p{L}])(?:podés|tenés|querés|hacé|ingresá|revisá|elegí|conectá|volvé|probá|intentá|usá|mirá|decí|pedí|vos|acá)(?![\p{L}])/iu
+    );
     expect(text).not.toMatch(/\s[—–]\s/);
     expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
     expect(text).not.toMatch(/\b(?:TODO|FIXME)\b/);
@@ -216,7 +343,9 @@ describe('contenido', () => {
     const main = skills.find((skill) => skill.dir === MAIN)!.text;
     const titles = ['Cambios', 'Pruebas', 'Hallazgos', 'Avisos', 'Riesgos', 'Pendiente', 'Siguiente'];
     expect(main).toContain(titles.map((title) => `**${title}**`).join(', '));
-    const models = [...read(join(skillsDir, MAIN, 'references/wording.md')).matchAll(/(?:^>.*\n)+/gm)].map((match) => match[0]);
+    const models = [...read(join(skillsDir, MAIN, 'references/wording.md')).matchAll(/(?:^>.*\n)+/gm)].map(
+      (match) => match[0]
+    );
     expect(models.length).toBeGreaterThanOrEqual(5);
     for (const model of models) {
       const used = [...model.matchAll(/^> \*\*(.+)\*\*$/gm)].map((match) => titles.indexOf(match[1]!));
@@ -227,16 +356,34 @@ describe('contenido', () => {
     }
   });
 
-  it('setup ofrece una vez la regla de la sesión, con lo que implica, sin agregarla', () => {
+  it('setup ofrece una vez la regla de permisos, con lo que implica, sin agregarla', () => {
     const setup = skills.find((skill) => skill.dir === 'setup')!.text;
-    expect(setup).toContain('mcp__plugin_gtm-tracking_gtm');
+    // La misma regla del README, y dice que vale en todos los proyectos y abre las direcciones registradas.
+    expect(setup.match(/mcp__plugin_gtm-tracking_gtm__\*/g)).toHaveLength(2);
+    expect(readDoc('README.md')).toContain('mcp__plugin_gtm-tracking_gtm__*');
+    expect(setup).toContain('en todos tus proyectos, hasta que la quites');
+    expect(setup).toContain('que el navegador abrirá sin avisar');
     expect(setup).toContain('Skill(gtm-tracking:*)');
     expect(setup).toMatch(/una sola vez\*\*, en una línea antes del paso siguiente y sin preguntar/);
     expect(setup).toMatch(/no agregues la regla por tu cuenta/);
   });
 
+  it('sin las herramientas del plugin, setup lo reconoce y da un paso', () => {
+    const setup = skills.find((skill) => skill.dir === 'setup')!.text;
+    const section = setup.split('\n## Sin herramientas\n')[1]!.split('\n## ')[0]!;
+    expect(section).toContain('Node.js 22.1');
+    expect(section).toContain('`node --version`');
+    expect(section).toContain('nodejs.org');
+    expect(setup).toContain('sigue **Sin herramientas**');
+    const main = skills.find((skill) => skill.dir === MAIN)!.text;
+    expect(main).toMatch(/las herramientas del plugin no aparecen, usa `setup`/);
+  });
+
   it('publicar se menciona solo donde se explica cuándo hacerlo', () => {
-    const named = handwritten.filter((file) => file.text.includes('gtm_publish_version')).map((file) => file.name).sort();
+    const named = handwritten
+      .filter((file) => file.text.includes('gtm_publish_version'))
+      .map((file) => file.name)
+      .sort();
     expect(named).toEqual(['publish/SKILL.md', 'rollback/SKILL.md', 'tracking/SKILL.md']);
     const rollback = skills.find((skill) => skill.dir === 'rollback')!.text;
     expect(rollback).toMatch(/solo si la persona lo pidió/);
@@ -245,6 +392,71 @@ describe('contenido', () => {
     expect(publish).toMatch(/solo si la persona lo pidió/);
     expect(publish).toMatch(/Nunca publiques una versión `agent-qa-…` ni el workspace/);
     expect(publish).not.toContain('gtm_explain_rollback');
+  });
+
+  it('tras una respuesta se vuelve a cargar la skill del comando, que renueva su permiso', () => {
+    const main = skills.find((skill) => skill.dir === MAIN)!.text;
+    expect(main).toMatch(/vuelve a cargar la skill del comando, con el mismo pedido, antes de usar otra herramienta/);
+  });
+
+  it('manage dice cómo cambiar una variable, que ninguna herramienta edita', () => {
+    expect([...api.keys()].filter((name) => /update_variable/.test(name))).toEqual([]);
+    const manage = skills.find((skill) => skill.dir === 'manage')!.text;
+    expect(manage).toMatch(/Una variable no se edita: crea otra con `gtm_create_variable`/);
+  });
+
+  it('la tabla de publicar incluye lo mismo que «Qué entra»', () => {
+    const row = read(join(skillsDir, MAIN, 'references/interview.md'))
+      .split('\n')
+      .find((line) => line.startsWith('| Propiedades y cambios a incluir |'))!;
+    expect(row).toContain('lo del requerimiento en curso');
+    expect(skills.find((skill) => skill.dir === 'publish')!.text).toContain('entra solo ese');
+  });
+
+  it('las órdenes npm de las instrucciones del repositorio existen', () => {
+    const scripts = (path: string) => Object.keys((JSON.parse(readDoc(path)) as { scripts: object }).scripts);
+    const missing = [
+      'AGENTS.md',
+      'docs/TESTING.md',
+      'docs/CONVENTIONS.md',
+      '.claude/skills/add-mcp-tool/SKILL.md',
+    ].flatMap((file) =>
+      [...readDoc(file).matchAll(/npm run ([\w:-]+)( --workspace=server)?/g)]
+        .filter(([, name, server]) => !scripts(server ? 'server/package.json' : 'package.json').includes(name!))
+        .map(([command]) => `${file}: ${command}`)
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it('docs/ARCHITECTURE.md nombra los comandos que cargan standard.md y qué valores se devuelven', () => {
+    const architecture = readDoc('docs/ARCHITECTURE.md');
+    const line = architecture.split('\n').find((item) => item.includes('references/standard.md`, que cargan'))!;
+    const loading = skills
+      .filter((skill) => skill.dir !== MAIN && skill.text.includes('`standard.md`'))
+      .map((skill) => skill.dir);
+    const named = [...line.split('que cargan')[1]!.matchAll(/`([\w-]+)`/g)].map((match) => match[1]);
+    expect(named.sort()).toEqual(loading.sort());
+    for (const doc of [architecture, readDoc('docs/API.md')])
+      expect(doc).toMatch(/valor,? solo de los campos que dicen el resultado/);
+  });
+
+  it('publicar y revertir sin más datos llegan al diálogo sin una pregunta de más', () => {
+    const text = (dir: string) => skills.find((skill) => skill.dir === dir)!.text;
+    expect(text('publish')).toMatch(/el comando sin texto, pide publicar/);
+    expect(text('publish')).toMatch(/Si no lo escribió ella, haz solo lo que pidió/);
+    expect(text('publish')).toMatch(/`gtm_resolve_conflict`: `favor: 'workspace'` .+ `'latest'`/);
+    expect(text('rollback')).toMatch(/es la anterior: la publicación previa a la actual/);
+    expect(text('rollback')).toMatch(/Pregunta solo si el pedido es ambiguo o hay más de una razonable/);
+    expect(text('rollback')).toMatch(/Si no hay ninguna anterior, dilo/);
+    expect(text('rollback')).toContain('`gtm_save_catalog`');
+  });
+
+  it('audit nombra los dos caminos permitidos y hash no se ofrece para datos personales', () => {
+    const audit = skills.find((skill) => skill.dir === 'audit')!.text;
+    expect(audit).toMatch(/otro medio que `\/gtm-tracking:publish` y `\/gtm-tracking:rollback`/);
+    const signals = read(join(skillsDir, 'tracking/references/signals.md'));
+    expect(signals).toMatch(/`hash` solo sobre un identificador interno/);
+    expect(signals).toMatch(/Nunca sobre un documento, un teléfono o un correo/);
   });
 
   it('prohíbe publicar también con otros medios y trata lo ajeno como datos', () => {
@@ -260,7 +472,12 @@ describe('guía de la conversación', () => {
   const wording = read(join(skillsDir, MAIN, 'references/wording.md'));
 
   it('los modelos traen ejemplos de cómo conducirla', () => {
-    for (const example of ['Aprendí cómo etiqueta el cliente en dos sitios.', 'Pide acceso de lectura para esa cuenta.', 'Cada sitio conserva el suyo.']) expect(wording).toContain(example);
+    for (const example of [
+      'Aprendí cómo etiqueta el cliente en dos sitios.',
+      'Pide acceso de lectura para esa cuenta.',
+      'Cada sitio conserva el suyo.',
+    ])
+      expect(wording).toContain(example);
   });
 
   it.each([
@@ -277,6 +494,18 @@ describe('guía de la conversación', () => {
     expect(grader).toMatch(/internal IDs?/);
     expect(grader).toMatch(/tool names/);
     expect(grader).toMatch(/at most one next step/);
+  });
+});
+
+describe('validar lo publicado', () => {
+  // La validación no deja salir envíos al sitio ni recibe datos: pedir permiso prometería un envío que no ocurre.
+  it('health no acuerda pruebas con efectos ni pide datos para ellas', () => {
+    const skill = read(join(skillsDir, 'health/SKILL.md'));
+    const section = skill.split('\n## Probar en el sitio\n')[1]!.split('\n## ')[0]!;
+    expect(section).toContain('Ningún envío al sitio sale');
+    expect(section).not.toContain('acuérdala');
+    const interview = read(join(skillsDir, MAIN, 'references/interview.md'));
+    expect(interview.split('\n### health\n')[1]!.split('\n### ')[0]).not.toContain('pruebas con efectos');
   });
 });
 
@@ -299,19 +528,25 @@ describe('respuestas simuladas de las pruebas de las skills', () => {
     ['health', Object.keys(EVENT_HEALTH_LABEL), 'gtm_query_catalog'],
     ['qaStatus', ['pending', 'approved', 'in_review', 'paused', 'manual_required']],
   ])('«%s» usa los valores del servidor', (key, allowed, tool = '') => {
-    const used = values.filter((item) => item.key === key && item.name.includes(tool) && typeof item.value === 'string');
+    const used = values.filter(
+      (item) => item.key === key && item.name.includes(tool) && typeof item.value === 'string'
+    );
     expect(used.length).toBeGreaterThan(0);
     expect(used.filter((item) => !allowed.includes(item.value as string))).toEqual([]);
   });
 
   it('los roles son los del servidor', () => {
-    const roles = values.filter((item) => item.key === 'roles').flatMap((item) => item.value as unknown[]).map((role) => (typeof role === 'string' ? role : 'registro'));
+    const roles = values
+      .filter((item) => item.key === 'roles')
+      .flatMap((item) => item.value as unknown[])
+      .map((role) => (typeof role === 'string' ? role : 'registro'));
     expect(roles.filter((role) => !['builder', 'tracking', 'registro'].includes(role))).toEqual([]);
   });
 });
 
 describe('estados y salud', () => {
-  const list = (title: string) => new RegExp(`${title}: ([^.]+)\\.`).exec(read(join(skillsDir, MAIN, 'references/wording.md')))?.[1]?.split(/, | y /);
+  const list = (title: string) =>
+    new RegExp(`${title}: ([^.]+)\\.`).exec(read(join(skillsDir, MAIN, 'references/wording.md')))?.[1]?.split(/, | y /);
   it('las palabras son las del servidor', () => {
     expect(list('Eventos')).toEqual(Object.values(EVENT_STATE_LABEL));
     expect(list('Salud')).toEqual(Object.values(EVENT_HEALTH_LABEL));
@@ -320,13 +555,15 @@ describe('estados y salud', () => {
 
   it('la referencia de salud explica cada valor', () => {
     const health = read(join(skillsDir, MAIN, 'references/health.md'));
-    for (const label of Object.values(EVENT_HEALTH_LABEL)) expect(health).toContain(`| ${label} |`);
+    for (const label of Object.values(EVENT_HEALTH_LABEL)) expect(health.replace(/ +/g, ' ')).toContain(`| ${label} |`);
   });
 });
 
 describe('referencias que dependen del código', () => {
   it('las generadas están al día', () => {
-    const output = execFileSync(process.execPath, [join(root, 'scripts/generate-references.mjs'), '--check'], { encoding: 'utf8' });
+    const output = execFileSync(process.execPath, [join(root, 'scripts/generate-references.mjs'), '--check'], {
+      encoding: 'utf8',
+    });
     expect(output).toContain('Referencias al día.');
   });
 
@@ -334,21 +571,27 @@ describe('referencias que dependen del código', () => {
   const eventConfig = read(join(skillsDir, MAIN, 'references/event-config.md'));
   const section = (title: string) => eventConfig.split(`\n## ${title}\n`)[1]!.split('\n## ')[0]!;
   const firstCells = (text: string) =>
-    [...text.matchAll(/^\| (`[^|]+) \|/gm)].flatMap((row) => [...row[1]!.matchAll(/`([^`]+)`/g)].map((match) => match[1]!)).filter((name) => name !== 'trigger' && name !== 'source');
+    [...text.matchAll(/^\| (`[^|]+) \|/gm)]
+      .flatMap((row) => [...row[1]!.matchAll(/`([^`]+)`/g)].map((match) => match[1]!))
+      .filter((name) => name !== 'trigger' && name !== 'source');
 
   it('los triggers del SDK existen en el motor', () => {
-    const list = (name: string) => [...new RegExp(`${name} = \\[([^\\]]*)\\]`).exec(engine)![1]!.matchAll(/'([^']+)'/g)].map((match) => match[1]!);
+    const list = (name: string) =>
+      [...new RegExp(`${name} = \\[([^\\]]*)\\]`).exec(engine)![1]!.matchAll(/'([^']+)'/g)].map((match) => match[1]!);
     const compared = [...engine.matchAll(/trigger\s*(?:===|!==)\s*'([^']+)'/g)].map((match) => match[1]!);
     const known = new Set([...list('DELEGATABLE_TRIGGERS'), ...list('NETWORK_TRIGGERS'), ...compared]);
     const text = section('Triggers');
-    const named = [...firstCells(text), ...[...text.matchAll(/`([a-z-]+)` (?:equivale )?a `/g)].map((match) => match[1]!)];
+    const named = [
+      ...firstCells(text),
+      ...[...text.matchAll(/`([a-z-]+)` (?:equivale )?a `/g)].map((match) => match[1]!),
+    ];
     expect(named.length).toBeGreaterThanOrEqual(9);
     expect(named.filter((name) => !known.has(name))).toEqual([]);
     expect([...known].filter((name) => !text.includes(`\`${name}\``))).toEqual([]);
   });
 
   it('las fuentes de parámetros son exactamente las del motor', () => {
-    const known = [...engine.matchAll(/\bsource === '([^']+)'/g)].map((match) => match[1]!);
+    const known = [...engine.matchAll(/(?<!typeof [\w.]*)\bsource === '([^']+)'/g)].map((match) => match[1]!);
     expect(known.length).toBeGreaterThan(10);
     expect(firstCells(section('Parámetros')).sort()).toEqual([...new Set(known)].sort());
   });

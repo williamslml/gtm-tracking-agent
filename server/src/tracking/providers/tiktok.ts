@@ -20,7 +20,14 @@ import { firstParam, matchHost, matchParams, matchPath, pathnameOf, scoreMatch, 
 
 const TIKTOK_HOSTS = ['analytics.tiktok.com'];
 // El píxel manda a `/api/v2/pixel`, no a `/track`. Se listan las dos generaciones.
-const TIKTOK_PATHS = ['/api/v1/pixel', '/api/v2/pixel', '/api/v1/track', '/api/v2/track', '/i18n/pixel/events', '/i18n/pixel/track'];
+const TIKTOK_PATHS = [
+  '/api/v1/pixel',
+  '/api/v2/pixel',
+  '/api/v1/track',
+  '/api/v2/track',
+  '/i18n/pixel/events',
+  '/i18n/pixel/track',
+];
 
 export const tiktokProvider: TrackingProvider = {
   platform: 'tiktok',
@@ -31,6 +38,8 @@ export const tiktokProvider: TrackingProvider = {
   match(request, payload) {
     const host = matchHost(TIKTOK_HOSTS, hostnameOf(request.url));
     if (!host) return null;
+    // `events.js` es la librería del píxel: comparte la ruta de los envíos y no manda ningún evento.
+    if (pathnameOf(request.url).endsWith('.js')) return null;
     const path = matchPath(TIKTOK_PATHS, pathnameOf(request.url));
     if (!path) return null;
     const params = matchParams(payload.params, {
@@ -51,10 +60,10 @@ export const tiktokProvider: TrackingProvider = {
   validate(hit) {
     const problems: string[] = [];
     if (!hit.bodyReadable) {
-      problems.push('El cuerpo del POST de TikTok quedó ilegible (request abortada): no se pudieron verificar evento ni parámetros');
+      problems.push('No se pudo leer el envío de TikTok: no se comprobaron el evento ni sus parámetros');
     }
-    if (!hit.accountId) problems.push('El hit de TikTok no trae Pixel ID (`context.pixel.code`/`sdkid`)');
-    if (hit.bodyReadable && !hit.event) problems.push('El hit de TikTok no trae `event`');
+    if (!hit.accountId) problems.push('El envío de TikTok no trae Pixel ID (`context.pixel.code`/`sdkid`)');
+    if (hit.bodyReadable && !hit.event) problems.push('El envío de TikTok no trae `event`');
     return problems;
   },
 };

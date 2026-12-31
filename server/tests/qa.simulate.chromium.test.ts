@@ -51,7 +51,11 @@ it('prueba el éxito y el error simulados, y la evidencia queda marcada como sim
   ] as const;
   const ids: string[] = [];
   for (const [event, outcome] of events) {
-    const tag = container.addTag({ name: event, type: 'html', parameter: [{ type: 'template', key: 'html', value: event }] });
+    const tag = container.addTag({
+      name: event,
+      type: 'html',
+      parameter: [{ type: 'template', key: 'html', value: event }],
+    });
     const { id } = await registerPendingItem(
       'sitio',
       container.workspace().workspaceId,
@@ -69,7 +73,10 @@ it('prueba el éxito y el error simulados, y la evidencia queda marcada como sim
   const { items } = await runQa('sitio');
 
   expect(items.map((item) => item.status)).toEqual(['approved', 'approved']);
-  for (const id of ids) expect((await getPendingItem(id)).evidence).toEqual([expect.objectContaining({ status: 'passed', response: 'simulated' })]);
+  for (const id of ids)
+    expect((await getPendingItem(id)).evidence).toEqual([
+      expect.objectContaining({ status: 'passed', response: 'simulated' }),
+    ]);
   expect(posts).toBe(0);
   expect(fakeGtm.writes().filter((call) => /publish/i.test(call))).toEqual([]);
 });

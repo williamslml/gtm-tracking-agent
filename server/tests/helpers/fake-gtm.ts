@@ -46,7 +46,14 @@ export interface FakeCall {
   args: Args;
 }
 
-const emptyContent = (): Content => ({ tag: [], trigger: [], variable: [], folder: [], builtInVariable: [], customTemplate: [] });
+const emptyContent = (): Content => ({
+  tag: [],
+  trigger: [],
+  variable: [],
+  folder: [],
+  builtInVariable: [],
+  customTemplate: [],
+});
 const contentOf = ({ tag, trigger, variable, folder, builtInVariable, customTemplate }: Content): Content =>
   structuredClone({ tag, trigger, variable, folder, builtInVariable, customTemplate });
 
@@ -124,7 +131,17 @@ export class FakeContainer {
   }
 
   /** Instala una plantilla de la galería como si ya estuviera en el contenedor. */
-  addGalleryTemplate(gallery: { owner: string; repository: string; sha?: string; galleryTemplateId?: string; templateData?: string; name?: string }, workspaceId?: string): Template {
+  addGalleryTemplate(
+    gallery: {
+      owner: string;
+      repository: string;
+      sha?: string;
+      galleryTemplateId?: string;
+      templateData?: string;
+      name?: string;
+    },
+    workspaceId?: string
+  ): Template {
     const templateId = String(this.nextId++);
     const template: Template = {
       ...this.ids(),
@@ -145,21 +162,29 @@ export class FakeContainer {
   }
 
   enableBuiltIns(types: string[], workspaceId?: string): void {
-    this.workspace(workspaceId).builtInVariable.push(...types.map((type) => ({ ...this.ids(), type, name: builtInName(type) })));
+    this.workspace(workspaceId).builtInVariable.push(
+      ...types.map((type) => ({ ...this.ids(), type, name: builtInName(type) }))
+    );
   }
 
   /** Versión con el contenido dado, sin pasar por un workspace. */
   addVersion(version: Partial<Version> = {}): Version {
     const containerVersionId = version.containerVersionId ?? String(this.nextVersion);
     this.nextVersion = Math.max(this.nextVersion, Number(containerVersionId)) + 1;
-    const created: Version = { ...this.ids(), ...structuredClone(version), containerVersionId, fingerprint: newFingerprint() };
+    const created: Version = {
+      ...this.ids(),
+      ...structuredClone(version),
+      containerVersionId,
+      fingerprint: newFingerprint(),
+    };
     this.versions.push(created);
     return created;
   }
 
   /** Lo que hace la persona en la web de GTM. */
   publish(containerVersionId: string): void {
-    if (!this.versions.some((item) => item.containerVersionId === containerVersionId)) throw new Error('404 version not found');
+    if (!this.versions.some((item) => item.containerVersionId === containerVersionId))
+      throw new Error('404 version not found');
     this.liveVersionId = containerVersionId;
   }
 
@@ -200,8 +225,14 @@ export class FakeContainer {
     const workspace = this.workspace(workspaceId);
     const key = ENTITY_ID[kind];
     const rows = workspace[kind] as Row[];
-    const row = { ...this.ids(), workspaceId: workspace.workspaceId, ...structuredClone(entity), fingerprint: newFingerprint() } as unknown as Row;
-    if (rows.some((other) => other.name === row.name)) throw new Error(`400 Found entity with duplicate name "${String(row.name)}"`);
+    const row = {
+      ...this.ids(),
+      workspaceId: workspace.workspaceId,
+      ...structuredClone(entity),
+      fingerprint: newFingerprint(),
+    } as unknown as Row;
+    if (rows.some((other) => other.name === row.name))
+      throw new Error(`400 Found entity with duplicate name "${String(row.name)}"`);
     row[key] ??= String(this.nextId++);
     this.nextId = Math.max(this.nextId, Number(row[key]) + 1 || 0);
     rows.push(row);
@@ -223,7 +254,9 @@ const builtInName = (type: string) =>
   type
     .replace(/([a-z])([A-Z])/g, '$1_$2')
     .split('_')
-    .map((word) => (/^(id|url)$/i.test(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()))
+    .map((word) =>
+      /^(id|url)$/i.test(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+    )
     .join(' ');
 
 const READS = new Set(['get', 'list', 'live', 'latest', 'getStatus', 'quickPreview', 'lookup', 'snippet']);
@@ -243,7 +276,9 @@ class FakeGtm {
     this.failures = [];
   }
 
-  addContainer(options: { accountId?: string; containerId?: string; publicId?: string; name?: string } = {}): FakeContainer {
+  addContainer(
+    options: { accountId?: string; containerId?: string; publicId?: string; name?: string } = {}
+  ): FakeContainer {
     const number = this.containers.length + 1;
     const container = new FakeContainer(
       options.accountId ?? '100',
@@ -255,19 +290,21 @@ class FakeGtm {
     return container;
   }
 
-  /** Hace fallar las próximas `times` llamadas, por ejemplo `fail('gtm_tag.create', '403 Forbidden')`. */
+  /** Hace fallar las próximas `times` llamadas, por ejemplo `fail('gtm_tag_write.create', '403 Forbidden')`. */
   fail(call: string, text: string, times = 1): void {
     this.failures.push({ matches: (item) => `${item.tool}.${item.action}` === call, text, remaining: times });
   }
 
-  /** Argumentos de las llamadas a esa acción, por ejemplo `callsTo('gtm_tag.create')`. */
+  /** Argumentos de las llamadas a esa acción, por ejemplo `callsTo('gtm_tag_write.create')`. */
   callsTo(call: string): Args[] {
     return this.calls.filter((item) => `${item.tool}.${item.action}` === call).map((item) => item.args);
   }
 
   /** Acciones que cambian algo en GTM, en orden. */
   writes(): string[] {
-    return this.calls.filter((item) => !READS.has(item.action) && item.action !== '').map((item) => `${item.tool}.${item.action}`);
+    return this.calls
+      .filter((item) => !READS.has(item.action) && item.action !== '')
+      .map((item) => `${item.tool}.${item.action}`);
   }
 
   readonly transport: Transport = async (server, tool, args) => {
@@ -299,13 +336,21 @@ class FakeGtm {
     if (!tool || (kind === 'write') === READS.has(action)) throw new Error(`Stape no ofrece ${name}.${action}`);
     if (tool === 'gtm_account') {
       const ids = [...new Set(this.containers.map((item) => item.accountId))];
-      return page(ids.map((accountId) => ({ accountId, name: `Cuenta ${accountId}` })), args);
+      return page(
+        ids.map((accountId) => ({ accountId, name: `Cuenta ${accountId}` })),
+        args
+      );
     }
     if (tool === 'gtm_container') {
       const rows = this.containers.filter((item) => item.accountId === args.accountId);
-      return page(rows.map((item) => ({ ...item.ids(), publicId: item.publicId, name: item.name })), args);
+      return page(
+        rows.map((item) => ({ ...item.ids(), publicId: item.publicId, name: item.name })),
+        args
+      );
     }
-    const container = this.containers.find((item) => item.accountId === args.accountId && item.containerId === args.containerId);
+    const container = this.containers.find(
+      (item) => item.accountId === args.accountId && item.containerId === args.containerId
+    );
     if (!container) throw new Error('404 container not found');
     switch (tool) {
       case 'gtm_workspace':
@@ -354,7 +399,9 @@ function workspaceChanges(workspace: FakeWorkspace): tagmanager_v2.Schema$Entity
         if (!old) return [{ changeStatus: 'added', [kind]: row }];
         return withoutFingerprint(old) === withoutFingerprint(row) ? [] : [{ changeStatus: 'updated', [kind]: row }];
       }),
-      ...before.filter((old) => !now.some((row) => row[key] === old[key])).map((old) => ({ changeStatus: 'deleted', [kind]: old })),
+      ...before
+        .filter((old) => !now.some((row) => row[key] === old[key]))
+        .map((old) => ({ changeStatus: 'deleted', [kind]: old })),
     ];
   });
 }
@@ -368,7 +415,11 @@ function entityKey(entity: tagmanager_v2.Schema$Entity | undefined): string | nu
 }
 
 function workspaceAction(container: FakeContainer, action: string, args: Args): unknown {
-  if (action === 'list') return page(container.workspaces.map(({ workspaceId, name }) => ({ ...container.ids(), workspaceId, name })), args);
+  if (action === 'list')
+    return page(
+      container.workspaces.map(({ workspaceId, name }) => ({ ...container.ids(), workspaceId, name })),
+      args
+    );
   if (action === 'create') {
     const { workspaceId, name } = container.addWorkspace(String(configOf(args).name));
     return { ...container.ids(), workspaceId, name };
@@ -380,21 +431,37 @@ function workspaceAction(container: FakeContainer, action: string, args: Args): 
     case 'getStatus':
       return { workspaceChange: workspaceChanges(workspace), mergeConflict: workspace.conflicts };
     case 'sync':
-      return { mergeConflict: workspace.conflicts, syncStatus: { mergeConflict: workspace.conflicts.length > 0, syncError: false } };
+      return {
+        mergeConflict: workspace.conflicts,
+        syncStatus: { mergeConflict: workspace.conflicts.length > 0, syncError: false },
+      };
     case 'quickPreview':
-      return { compilerError: container.compilerError, syncStatus: { mergeConflict: workspace.conflicts.length > 0, syncError: false } };
+      return {
+        compilerError: container.compilerError,
+        syncStatus: { mergeConflict: workspace.conflicts.length > 0, syncError: false },
+      };
     case 'createVersion': {
       if (container.compilerError) return { compilerError: true };
       const config = configOf(args);
-      return { containerVersion: container.createVersion(workspace.workspaceId, config.name as string, config.description as string) };
+      return {
+        containerVersion: container.createVersion(
+          workspace.workspaceId,
+          config.name as string,
+          config.description as string
+        ),
+      };
     }
     case 'resolveConflict': {
       const entity = args.entity as tagmanager_v2.Schema$Entity;
       const key = entityKey(entity);
-      workspace.conflicts = workspace.conflicts.filter((item) => (entityKey(item.entityInWorkspace) ?? entityKey(item.entityInBaseVersion)) !== key);
+      workspace.conflicts = workspace.conflicts.filter(
+        (item) => (entityKey(item.entityInWorkspace) ?? entityKey(item.entityInBaseVersion)) !== key
+      );
       for (const kind of Object.keys(ENTITY_ID) as EntityKind[]) {
         const row = entity[kind] as Row | undefined;
-        const index = row ? (workspace[kind] as Row[]).findIndex((item) => item[ENTITY_ID[kind]] === row[ENTITY_ID[kind]]) : -1;
+        const index = row
+          ? (workspace[kind] as Row[]).findIndex((item) => item[ENTITY_ID[kind]] === row[ENTITY_ID[kind]])
+          : -1;
         if (index >= 0) (workspace[kind] as Row[])[index] = structuredClone(row!);
       }
       return {};
@@ -435,7 +502,9 @@ function builtInAction(container: FakeContainer, action: string, args: Args): un
   const workspace = container.workspace(String(args.workspaceId));
   if (action === 'list') return page(workspace.builtInVariable, args);
   const types = args.types as string[];
-  const repeated = types.find((type) => workspace.builtInVariable.some((item) => item.type?.toLowerCase() === type.toLowerCase()));
+  const repeated = types.find((type) =>
+    workspace.builtInVariable.some((item) => item.type?.toLowerCase() === type.toLowerCase())
+  );
   if (repeated) throw new Error(`400 built-in variable already enabled: ${repeated}`);
   container.enableBuiltIns(types, workspace.workspaceId);
   return { builtInVariable: workspace.builtInVariable.slice(-types.length) };
@@ -448,7 +517,8 @@ function folderAction(container: FakeContainer, action: string, args: Args): unk
   if (!workspace.folder.some((folder) => folder.folderId === args.folderId)) throw new Error('404 folder not found');
   for (const kind of Object.keys(ENTITY_ID) as EntityKind[]) {
     const wanted = (args[ENTITY_ID[kind]] ?? []) as string[];
-    for (const row of workspace[kind] as Row[]) if (wanted.includes(String(row[ENTITY_ID[kind]]))) row.parentFolderId = args.folderId;
+    for (const row of workspace[kind] as Row[])
+      if (wanted.includes(String(row[ENTITY_ID[kind]]))) row.parentFolderId = args.folderId;
   }
   return { ok: true };
 }
@@ -463,12 +533,27 @@ function templateAction(container: FakeContainer, action: string, args: Args): u
   }
   if (args.acknowledgePermissions !== true) throw new Error('400 permissions must be acknowledged');
   return container.addGalleryTemplate(
-    { owner: String(args.galleryOwner), repository: String(args.galleryRepository), sha: args.gallerySha as string | undefined },
+    {
+      owner: String(args.galleryOwner),
+      repository: String(args.galleryRepository),
+      sha: args.gallerySha as string | undefined,
+    },
     workspace.workspaceId
   );
 }
 
-const PARTS = ['tag', 'trigger', 'variable', 'folder', 'builtInVariable', 'zone', 'customTemplate', 'client', 'gtagConfig', 'transformation'] as const;
+const PARTS = [
+  'tag',
+  'trigger',
+  'variable',
+  'folder',
+  'builtInVariable',
+  'zone',
+  'customTemplate',
+  'client',
+  'gtagConfig',
+  'transformation',
+] as const;
 
 function versionHeader(version: Version): Row {
   return Object.fromEntries(Object.entries(version).filter(([key]) => !(PARTS as readonly string[]).includes(key)));
@@ -484,7 +569,8 @@ function versionAction(container: FakeContainer, action: string, args: Args): un
     return { containerVersion: versionHeader(version) };
   }
   if (action === 'remove') {
-    if (version.containerVersionId === container.liveVersionId) throw new Error('400 the published version cannot be deleted');
+    if (version.containerVersionId === container.liveVersionId)
+      throw new Error('400 the published version cannot be deleted');
     container.versions = container.versions.filter((item) => item !== version);
     return { ok: true };
   }

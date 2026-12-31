@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 
 import { runQaSuite } from '../src/browser/runner.js';
-import { routeServing } from './helpers/browser.js';
+import { redirectWatch, routeServing } from './helpers/browser.js';
 
 // Sin DNS real: la guarda SSRF tiene sus propias pruebas.
 vi.mock('../src/lib/ssrf-guard.js', () => ({ assertPublicHttpUrl: vi.fn().mockResolvedValue(undefined) }));
@@ -23,7 +23,8 @@ function fakeLauncher(emitsRequest: boolean) {
     }),
     goto: vi.fn(async () => {
       if (!emitsRequest) return;
-      for (const handler of requestHandlers) handler({ url: () => 'https://www.clarity.ms/collect', method: () => 'POST' });
+      for (const handler of requestHandlers)
+        handler({ url: () => 'https://www.clarity.ms/collect', method: () => 'POST' });
     }),
     // Los hooks de JS no capturan nada en el fake (ver finalize en runner.ts).
     evaluate: vi.fn(async () => []),
@@ -35,6 +36,7 @@ function fakeLauncher(emitsRequest: boolean) {
     newPage: vi.fn(async () => page),
     route: vi.fn(routeServing('GTM-PRUEBA')),
     // Los hooks de JS del QA se instalan siempre (ver runner.ts + tracking/js-hooks.ts).
+    ...redirectWatch(),
     addInitScript: vi.fn(async () => undefined),
     exposeBinding: vi.fn(async () => undefined),
   };

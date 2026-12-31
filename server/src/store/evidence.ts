@@ -32,6 +32,8 @@ export const evidenceFolder = () => {
 export function pruneEvidence(now = Date.now()): void {
   for (const name of readdirSync(evidenceFolder())) {
     const file = join(folder(), name);
-    if (now - (statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? now) > KEEP_MS) rmSync(file, { force: true });
+    const stats = statSync(file, { throwIfNoEntry: false });
+    // Una carpeta no la creó el plugin.
+    if (stats?.isFile() && now - stats.mtimeMs > KEEP_MS) rmSync(file, { force: true });
   }
 }

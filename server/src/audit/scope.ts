@@ -9,7 +9,9 @@ export type AuditScope = 'monitored' | 'all';
 
 /** Los tags de esos eventos, los que los acompañan, sus triggers y sus variables. */
 export function partOf(version: Version, eventNames: ReadonlySet<string>): Version {
-  const tags = new Set((version.tag ?? []).filter((tag) => eventNames.has(eventOf(tag) ?? stripAgentPrefix(tag.name ?? ''))));
+  const tags = new Set(
+    (version.tag ?? []).filter((tag) => eventNames.has(eventOf(tag) ?? stripAgentPrefix(tag.name ?? '')))
+  );
   for (const tag of basesFor(version, [...tags])) tags.add(tag);
   // Los conjuntos crecen mientras se recorren: un tag puede llamar a otro, y un grupo, a otros triggers.
   for (const tag of tags) {
@@ -18,7 +20,9 @@ export function partOf(version: Version, eventNames: ReadonlySet<string>): Versi
       if (other) tags.add(other);
     }
   }
-  const triggerIds = new Set([...tags].flatMap((tag) => [...(tag.firingTriggerId ?? []), ...(tag.blockingTriggerId ?? [])]));
+  const triggerIds = new Set(
+    [...tags].flatMap((tag) => [...(tag.firingTriggerId ?? []), ...(tag.blockingTriggerId ?? [])])
+  );
   const triggers: tagmanager_v2.Schema$Trigger[] = [];
   for (const id of triggerIds) {
     const trigger = version.trigger?.find((item) => item.triggerId === id);
@@ -38,7 +42,10 @@ export function partOf(version: Version, eventNames: ReadonlySet<string>): Versi
 }
 
 /** Dice si un hallazgo toca alguna de esas partes. Lo que afecta a todo el contenedor siempre cuenta. */
-export function findingsWithin(parts: readonly Version[], eventNames: ReadonlySet<string>): (finding: Finding) => boolean {
+export function findingsWithin(
+  parts: readonly Version[],
+  eventNames: ReadonlySet<string>
+): (finding: Finding) => boolean {
   const tagIds = new Set(parts.flatMap((part) => part.tag ?? []).map((tag) => tag.tagId));
   const triggerIds = new Set(parts.flatMap((part) => part.trigger ?? []).map((trigger) => trigger.triggerId));
   const variableIds = new Set(parts.flatMap((part) => part.variable ?? []).map((variable) => variable.variableId));

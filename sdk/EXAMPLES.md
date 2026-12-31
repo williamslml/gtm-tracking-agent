@@ -38,7 +38,7 @@ window.tracker.registerEvent({
 
 ## Compra
 
-Sale una sola vez por pestaña, aunque se recargue la página de gracias.
+Sale una vez por pedido, aunque se recargue la página de gracias: recuerda el último número y no lo repite.
 
 ```js
 window.tracker.registerEvent({
@@ -47,7 +47,8 @@ window.tracker.registerEvent({
   eventType: 'ecommerce',
   trigger: 'element-visible',
   selector: '#order',
-  frequency: { max: 1, per: 'session' },
+  when: [{ value: { source: 'data-attribute', value: 'orderId' }, notEquals: { remembered: 'ultimo_pedido' } }],
+  remember: [{ as: 'ultimo_pedido', source: 'data-attribute', value: 'orderId' }],
   parameters: [
     { key: 'transaction_id', source: 'data-attribute', value: 'orderId', paramType: 'ecommerce' },
     { key: 'value', source: 'innerText', targetSelector: '#order .total', paramType: 'ecommerce' },

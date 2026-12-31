@@ -2,7 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import type { QaEvidenceResult } from '../src/browser/qa-evidence.js';
 import { buildEvidence } from '../src/qa/evidence.js';
-import { currentEvidence, getPendingItem, registerPendingItem, reopenPendingItem, updatePendingItemQaResult } from '../src/gtm/pending-items.js';
+import {
+  currentEvidence,
+  getPendingItem,
+  registerPendingItem,
+  reopenPendingItem,
+  updatePendingItemQaResult,
+} from '../src/gtm/pending-items.js';
 import type { TrackingHit } from '../src/tracking/types.js';
 
 const spec = { baseUrl: 'https://sitio.test/contacto?x=1', interactions: [], expectedEvent: 'generate_lead' };
@@ -36,7 +42,14 @@ const result = (extra: Partial<QaEvidenceResult> = {}): QaEvidenceResult => ({
 describe('buildEvidence', () => {
   it('guarda por plataforma lo que salió, con los datos personales ocultos', () => {
     const [evidence, ...rest] = buildEvidence(
-      result({ tracking: { hits: [hit({ form: 'alta', email: 'ana@ejemplo.com', phone: '987654321', access_token: 'abc' })], unknownRequests: [], knownVendors: [], abortedBodies: 0 } }),
+      result({
+        tracking: {
+          hits: [hit({ form: 'alta', email: 'ana@ejemplo.com', phone: '987654321', access_token: 'abc' })],
+          unknownRequests: [],
+          knownVendors: [],
+          abortedBodies: 0,
+        },
+      }),
       spec,
       'passed',
       'huella'
@@ -58,7 +71,16 @@ describe('buildEvidence', () => {
 
   it('sin envío a una plataforma, toma la entrada de la capa de datos y aplana sus datos', () => {
     const [evidence] = buildEvidence(
-      result({ observedDataLayer: [{ event: 'custom.track', event_name: 'generate_lead', event_data: { plan: 'a', user: { email: 'ana@ejemplo.com' } }, 'gtm.uniqueEventId': 3 }] }),
+      result({
+        observedDataLayer: [
+          {
+            event: 'custom.track',
+            event_name: 'generate_lead',
+            event_data: { plan: 'a', user: { email: 'ana@ejemplo.com' } },
+            'gtm.uniqueEventId': 3,
+          },
+        ],
+      }),
       spec,
       'passed',
       'h'
@@ -68,7 +90,12 @@ describe('buildEvidence', () => {
 
   it('lo que no pasó nunca lleva captura; bloqueado o sin correr no lleva datos', () => {
     for (const status of ['failed', 'blocked', 'not_run'] as const) {
-      const [evidence] = buildEvidence(result({ passed: false, observedDataLayer: [{ event: 'generate_lead', plan: 'a' }] }), spec, status, 'h');
+      const [evidence] = buildEvidence(
+        result({ passed: false, observedDataLayer: [{ event: 'generate_lead', plan: 'a' }] }),
+        spec,
+        status,
+        'h'
+      );
       expect(evidence!.status).toBe(status);
       expect(evidence!.screenshot).toBeUndefined();
       expect(evidence!.parameters).toEqual(status === 'failed' ? { plan: 'a' } : {});

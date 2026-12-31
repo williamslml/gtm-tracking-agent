@@ -5,8 +5,11 @@ import { type Page } from 'playwright';
 import type { Interaction, QaSuiteItem } from './types.js';
 import { gotoPublicUrl } from './navigation-guard.js';
 import { forgetPreviousPages } from './datalayer.js';
+import { throwIfJobCancelled } from './sessions.js';
 
 export async function performInteraction(page: Page, interaction: Interaction): Promise<void> {
+  // El cierre del navegador tarda: sin esto, un clic podría salir después de cancelar.
+  throwIfJobCancelled();
   switch (interaction.type) {
     case 'goto':
       await gotoPublicUrl(page, interaction.url);
@@ -29,7 +32,11 @@ export async function performInteraction(page: Page, interaction: Interaction): 
       return;
     case 'advance':
       // Adelanta el reloj del SDK en esta página, para probar un vencimiento sin esperarlo.
-      await page.evaluate((ms) => (globalThis as unknown as { tracker?: { advanceTime?: (ms: number) => void } }).tracker?.advanceTime?.(ms), interaction.ms);
+      await page.evaluate(
+        (ms) =>
+          (globalThis as unknown as { tracker?: { advanceTime?: (ms: number) => void } }).tracker?.advanceTime?.(ms),
+        interaction.ms
+      );
       return;
   }
 }
@@ -37,7 +44,14 @@ export async function performInteraction(page: Page, interaction: Interaction): 
 /** Una persona sale del campo al terminar de escribir, y ahí ocurre `change`. Solo al final: antes cerraría una lista de sugerencias. */
 export async function leaveLastField(page: Page, interactions: readonly Interaction[]): Promise<void> {
   if (interactions.at(-1)?.type !== 'fill') return;
-  await page.evaluate(() => (globalThis as unknown as { document: { activeElement?: { blur?: () => void } } }).document.activeElement?.blur?.());
+  await page.evaluate(() =>
+    (globalThis as unknown as { document: { activeElement?: { blur?: () => void } } }).document.activeElement?.blur?.()
+  );
+}
+
+/** Un duplicado puede llegar un momento después del primero: contar en cuanto llega ese lo daría por bueno. */
+export async function waitForLateHits(page: Page): Promise<void> {
+  await page.waitForTimeout(Number(process.env.QA_TRACKING_GRACE_MS ?? 1500)).catch(() => {});
 }
 
 /**
@@ -67,10 +81,17 @@ export async function waitForTrackerRegistration(
   const registration = page.waitForFunction(
     (eventId: string) => {
       type Registry = Record<string, unknown>;
-      const tracker = (globalThis as unknown as { tracker?: { registerEvent?: unknown; _events?: Registry; _flows?: Registry; _multiTriggerState?: Registry } })
-        .tracker;
+      const tracker = (
+        globalThis as unknown as {
+          tracker?: { registerEvent?: unknown; _events?: Registry; _flows?: Registry; _multiTriggerState?: Registry };
+        }
+      ).tracker;
       // Un evento con pasos se guarda como flujo, y uno con varios disparadores, con un id por cada uno.
-      return Boolean(tracker?.registerEvent && tracker._events && (tracker._events[eventId] || tracker._flows?.[eventId] || tracker._multiTriggerState?.[eventId]));
+      return Boolean(
+        tracker?.registerEvent &&
+        tracker._events &&
+        (tracker._events[eventId] || tracker._flows?.[eventId] || tracker._multiTriggerState?.[eventId])
+      );
     },
     id,
     { timeout: timeoutMs, polling: 100 }
@@ -79,7 +100,10 @@ export async function waitForTrackerRegistration(
     await registration;
   } catch (error) {
     if (!(error instanceof Error) || error.name !== 'TimeoutError') throw error;
-    throw new Error(`Timeout: el SDK de la página no registró el evento "${id}" en ${timeoutMs / 1000} segundos. Revisa que el tag del evento dispare en esa página.`, { cause: error });
+    throw new Error(
+      `Timeout: el SDK de la página no registró el evento "${id}" en ${timeoutMs / 1000} segundos. Revisa que el tag del evento dispare en esa página.`,
+      { cause: error }
+    );
   }
 }
 

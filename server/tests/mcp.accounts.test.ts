@@ -45,7 +45,11 @@ async function visible(...aliases: string[]) {
   vi.spyOn(googleSync, 'sync').mockResolvedValue({
     snapshot: {
       syncedAt: new Date().toISOString(),
-      gtm: properties.map((property) => ({ accountId: property.accountId, name: 'Cuenta', containers: [{ containerId: property.containerId, publicId: 'GTM-X', name: 'x' }] })),
+      gtm: properties.map((property) => ({
+        accountId: property.accountId,
+        name: 'Cuenta',
+        containers: [{ containerId: property.containerId, publicId: 'GTM-X', name: 'x' }],
+      })),
       ga4: [],
     },
     failed: [],
@@ -67,28 +71,46 @@ describe('cuenta de Google de cada cliente', () => {
       { client: 'Dos', googleAccount: 'beto@empresa.test', isConnected: true },
       { client: 'Uno', googleAccount: 'ana@empresa.test', isConnected: false },
     ]);
-    expect((await call('gtm_list_properties')).map((item: { googleAccount: string }) => item.googleAccount).sort()).toEqual(['ana@empresa.test', 'beto@empresa.test']);
+    expect(
+      (await call('gtm_list_properties')).map((item: { googleAccount: string }) => item.googleAccount).sort()
+    ).toEqual(['ana@empresa.test', 'beto@empresa.test']);
   });
 
   it('no se escribe en las notas compartidas, y un cliente sin dato queda como desconocido', async () => {
     await registerTestProperty('uno', { client: 'Uno' });
     const call = await connect();
-    expect((await call('gtm_get_connection_status')).clients).toEqual([{ client: 'Uno', googleAccount: null, isConnected: false }]);
+    expect((await call('gtm_get_connection_status')).clients).toEqual([
+      { client: 'Uno', googleAccount: null, isConnected: false },
+    ]);
     confirmWrites(await getProperty('uno'), 'ana@empresa.test');
     const root = notesRoot();
     const notes = readdirSync(root, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
-    for (const note of notes) expect(readFileSync(join(note.parentPath, note.name), 'utf8')).not.toContain('ana@empresa.test');
+    for (const note of notes)
+      expect(readFileSync(join(note.parentPath, note.name), 'utf8')).not.toContain('ana@empresa.test');
   });
 
   it('quien ya usaba el plugin lo tiene por lo que confirmó antes', async () => {
     await registerTestProperty('uno', { client: 'Uno' });
-    updatePropertyState('uno', (state) => void (state.writeConfirmed = { accountId: '1', containerId: '1', email: 'ana@empresa.test', at: '2026-01-01T00:00:00Z' }));
+    updatePropertyState(
+      'uno',
+      (state) =>
+        void (state.writeConfirmed = {
+          accountId: '1',
+          containerId: '1',
+          email: 'ana@empresa.test',
+          at: '2026-01-01T00:00:00Z',
+        })
+    );
     updateState((state) => void (state.clientAccounts = {}));
     expect((await (await connect())('gtm_get_connection_status')).clients[0].googleAccount).toBe('ana@empresa.test');
   });
 
   it('al cerrar sesión dice qué cuenta se cerró y qué queda conectado', async () => {
     const call = await connect();
-    expect(await call('gtm_disconnect', { service: 'gtm' })).toMatchObject({ disconnected: 'gtm', account: 'ana@empresa.test', gtm: { state: 'disconnected' } });
+    expect(await call('gtm_disconnect', { service: 'gtm' })).toMatchObject({
+      disconnected: 'gtm',
+      account: 'ana@empresa.test',
+      gtm: { state: 'disconnected' },
+    });
   });
 });

@@ -4,7 +4,7 @@ Un plugin de Claude Code con un servidor MCP local. Claude conversa y decide qu�
 
 ## 1. Piezas
 
-```
+```text
 Claude Code
   ├─ skills y hooks (plugin/)
   └─ servidor MCP «gtm» (stdio, plugin/server/)
@@ -14,25 +14,26 @@ Claude Code
 ```
 
 | Carpeta | Contenido |
-|---|---|
+| --- | --- |
 | `.claude-plugin/` | Marketplace. |
 | `plugin/` | Lo único que se instala: manifiesto, hooks, skills y el servidor empaquetado en `plugin/server/`. |
 | `server/` | Código del servidor en TypeScript y sus pruebas. |
 | `sdk/` | SDK de tracking que corre en los sitios ([README](../sdk/README.md)). |
-| `scripts/` | Empaquetado y referencias generadas. |
+| `scripts/` | Empaquetado, referencias generadas, evals y comprobaciones. |
 
 `plugin/server/` se versiona porque Claude Code instala desde el repositorio, sin compilar.
 
 Dentro de `server/src`:
 
 | Carpeta | Responsabilidad |
-|---|---|
+| --- | --- |
 | `mcp/` | Registro de herramientas (`register/`), funciones (`tools/`), esquemas y diálogos. |
 | `stape/` | Conexión, lista permitida y transporte. |
 | `gtm/` | Cliente de GTM, propiedades, roles, plataformas, SDK y pendientes. |
 | `browser/`, `tracking/`, `qa/` | Navegador, lectura de envíos y ciclo de QA. |
 | `approval/`, `catalog/`, `audit/`, `ga4/` | Versiones, catálogo, auditoría y monitoreo. |
-| `security/`, `lib/`, `store/` | Validador de HTML, utilidades y archivos. |
+| `requirements/`, `diagnosis/` | Carpeta de cada pedido y revisión del equipo. |
+| `security/`, `lib/`, `store/`, `config/` | Validador de HTML, utilidades, archivos y versiones del plugin y del SDK. |
 
 El contrato de las herramientas está en [API.md](API.md) y lo que se guarda, en [DATA.md](DATA.md).
 
@@ -77,7 +78,7 @@ Enviar el mismo evento a destinos distintos no es duplicar. Solo se avisa cuando
 ## 6. Estilos de etiquetado
 
 | Estilo | Cómo funciona |
-|---|---|
+| --- | --- |
 | `sdk` | Un tag HTML registra el evento con `window.tracker.registerEvent`. El SDK lo envía a la capa de datos y otro tag lo manda a la plataforma. |
 | `native` | Un trigger de GTM dispara directamente el tag de la plataforma. |
 
@@ -88,7 +89,7 @@ Los eventos del SDK llegan siempre como `custom.track` o `ecommerce.track`, con 
 **El SDK del plugin es opcional.** La persona elige entre lo que ya tiene, el del plugin o ninguno:
 
 | Lo que tiene | Cómo se mide |
-|---|---|
+| --- | --- |
 | El mismo SDK, en su código o en un tag de GTM, desde cualquier dirección | Estilo `sdk`, sin instalar ni migrar nada |
 | Otro SDK que envía eventos a la capa de datos | Estilo `native`: un trigger `CUSTOM_EVENT` con el nombre que ya envía |
 | Ninguno | El SDK del plugin o tags nativos, según elija |
@@ -120,7 +121,7 @@ Cada tag creado o modificado se registra como pendiente con su prueba. `gtm_run_
 Por qué así:
 
 - **`latest`, en solo lectura.** Crear o reautorizar un environment requiere permiso de publicación, y el plugin no lo usa.
-- **La versión se crea justo antes.** `latest` sirve la última versión *creada*, no la publicada.
+- **La versión se crea justo antes.** `latest` sirve la última versión _creada_, no la publicada.
 - **`assertEntityPresentInVersion`.** Si la versión no contiene el cambio, la capa de datos sale vacía y parece un fallo del tag. Se comprueba por ID antes de abrir el navegador.
 - **Nunca se elige un environment por su nombre.** Es solo un texto y puede no coincidir con el workspace que sirve.
 - **La vista previa va en la petición de `gtm.js`**, no en la dirección de la página, porque una SPA puede perder esos parámetros. Solo la recibe el contenedor que se prueba. Si la página no lo carga desde `www.googletagmanager.com`, corrió lo publicado: la prueba no pasa y queda para revisión manual.
@@ -128,9 +129,9 @@ Por qué así:
 
 Un evento nativo se prueba por el envío a la plataforma, con su nombre y sus parámetros. No basta con ver tráfico de la plataforma, porque la base sola ya lo genera. Con un constructor y un distribuidor, la prueba cruzada comprueba que el evento pase de uno a otro. Sin un acuerdo registrado entre los dos pendientes, un evento nuevo que el constructor no publicó no está en el sitio: la prueba del distribuidor carga también la versión de prueba del constructor si su evento está aprobado, y si no, dice que se pruebe primero.
 
-Hay hasta 3 intentos por tag. Si el sitio bloquea la prueba, no se insiste: queda para que una persona la compruebe y la apruebe con una nota.
+Hay hasta 3 intentos por tag, y uno solo si la prueba hizo un envío real al sitio. Si el sitio bloquea la prueba, no se insiste: queda para que una persona la compruebe y la apruebe con una nota.
 
-**La aprobación vale para una configuración.** Se guarda una huella del tag, sus triggers y sus variables. Si algo cambia, hay que probar de nuevo.
+**La aprobación vale para una configuración.** Se guarda una huella del tag, sus triggers y sus variables. Si algo cambia, hay que probar de nuevo. La huella incluye los tags de la secuencia, también los que esos tags llaman, y la programación de las variables. No incluye el tag base ni el SDK: un cambio en ellos no invalida la prueba de cada evento.
 
 Se conservan las dos últimas versiones de prueba. Las publicadas y las preparadas nunca se borran.
 
@@ -152,25 +153,25 @@ Se arma en el momento con la versión publicada, las validaciones locales y, si 
 
 Cada evento tiene un estado y, si está publicado sin pausar, una salud. Separarlos evita que «Pendiente» signifique a la vez que falta publicar y que falta corregir.
 
-| Estado | Significado |
-|---|---|
+| Estado    | Significado                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------- |
 | Pendiente | Aprobado por QA, en borrador y sin publicar. Si cambia uno publicado, la fila muestra lo publicado. |
-| Activo | Publicado, sin pausar y sin cambios aprobados por publicar. |
-| Pausado | Publicado con el tag en pausa. |
-| Eliminado | Estuvo publicado y ya no está, también tras volver a una versión anterior. |
+| Activo    | Publicado, sin pausar y sin cambios aprobados por publicar.                                         |
+| Pausado   | Publicado con el tag en pausa.                                                                      |
+| Eliminado | Estuvo publicado y ya no está, también tras volver a una versión anterior.                          |
 
 Con varios tags, el evento está activo si alguno lo está. La fecha de cambio es desde cuándo tiene su estado, o vacía si el plugin no lo vio.
 
-| Salud | Significado |
-|---|---|
-| Correcto | La última validación pasó o los datos llegan con normalidad. |
-| Degradado | Llega a GA4 menos de lo habitual. |
-| Fallido | La última validación no pasó o dejó de llegar a GA4. |
-| Sin datos | Sin validación ni datos. |
+| Salud     | Significado                                                  |
+| --------- | ------------------------------------------------------------ |
+| Correcto  | La última validación pasó o los datos llegan con normalidad. |
+| Degradado | Llega a GA4 menos de lo habitual.                            |
+| Fallido   | La última validación no pasó o dejó de llegar a GA4.         |
+| Sin datos | Sin validación ni datos.                                     |
 
-El catálogo usa la última validación en el sitio. Lo que llega a GA4 se suma al monitorear: si la validación pasó después de una baja, el evento queda Correcto y se avisa que puede ser una falsa alarma. Una validación solo cuenta para la configuración que probó.
+El catálogo usa la última validación en el sitio. Lo que llega a GA4 se suma al monitorear: si la validación pasó después de una baja, el evento queda Correcto y se avisa que puede ser una falsa alarma. Los días se comparan en la zona horaria de la propiedad de GA4. Una validación solo cuenta para la configuración que probó.
 
-Una corrección abierta se indica aparte (`correcting`), sin cambiar el estado. Se cierra cuando lo publicado de *ese* evento cambió y volvió a validarse. Vence a los 14 días.
+Una corrección abierta se indica aparte (`correcting`), sin cambiar el estado. Se cierra cuando lo publicado de _ese_ evento cambió y volvió a validarse. Vence a los 14 días.
 
 ## 11. Auditoría
 
@@ -182,7 +183,7 @@ Reglas puras sobre lo publicado (`audit/rules.ts`), más comprobaciones opcional
 
 Revisa solo los eventos que la persona eligió en `monitoring.md`. Un catálogo completo mezcla eventos sin importancia con los que sostienen el negocio, y una caída real se pierde entre avisos. Para un evento suelto está la tendencia.
 
-Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4 terminó de procesar. Usa la mediana y su desviación, que resisten mejor los picos que un promedio. Ayer y hoy no cuentan como caída, porque GA4 puede tardar 48 horas; una baja reciente se muestra como señal temprana. Lo pausado se informa aparte y lo que nunca se publicó no se revisa.
+Compara 7, 14 o 28 días con el período anterior, hasta el último día que GA4 terminó de procesar. Usa la mediana y su desviación, que resisten mejor los picos que un promedio. Una baja que cabe en el azar de los conteos no se avisa: tiene que superar 2 veces la raíz de lo habitual para quedar «Degradado» y 3 para quedar «Fallido». Un solo día flojo no es una caída si llegó algo. Un evento sin ninguna llegada en el período nunca queda «Correcto»: es «Fallido» si llegaba con normalidad, «Degradado» si dejó de llegar hace semanas y «Sin datos» si suele llegar muy poco. Los umbrales salen de una simulación que está en las pruebas. Ayer y hoy no cuentan como caída, porque GA4 puede tardar 48 horas; una baja reciente se muestra como señal temprana. Lo pausado se informa aparte y lo que nunca se publicó no se revisa.
 
 ## 13. Lo que se aprende de cada cliente
 
@@ -210,7 +211,7 @@ Decisiones del análisis por cliente:
 - **Dónde está instalado, sin inventarlo.** Vale lo que dijo la persona; si no, lo que muestra el propio contenedor, después GA4 y por último la dirección registrada. Sin ninguna, o si lo deducido no coincide con la registrada, se pregunta. Un contenedor sin registrar no se lee hasta que la persona dice que es del cliente, porque la conexión llega a varios. Entonces `gtm_find_container_sites` lee solo esos, y las GA4 que ella indicó, para proponer sus webs antes de registrar. La conexión no dice de qué GA4 es un ID de medición, así que sus hosts solo se atribuyen sin ambigüedad.
 - **La conversión de GA4 sale del mismo reporte.** El análisis pide también la métrica `keyEvents`, así que no hace falta otra herramienta de Stape ni abrir la política. Solo se ve en lo que llegó en el período.
 - **Lo común no se promedia.** Con eventos propios gana lo de la propiedad; los conflictos se muestran.
-- **El código se lee como texto.** Se reconoce con criterios (de dónde lee, cómo transforma, cómo envía, cómo se cuida), no con una lista de casos, y sin ejecutarlo. Sale de las mismas versiones ya leídas, así que no cuesta consultas. A las notas van nombres de patrones y, como mucho, una línea de ejemplo por patrón, con sus textos tal como están.
+- **El código se lee como texto.** Se reconoce con criterios (de dónde lee, cómo transforma, cómo envía, cómo se cuida), no con una lista de casos, y sin ejecutarlo. Sale de las mismas versiones ya leídas, así que no cuesta consultas. A las notas van nombres de patrones y, como mucho, una línea de ejemplo por patrón, con los correos, las credenciales y los números largos ocultos.
 - **Aprender no es auditar.** Las malas costumbres se anotan para no copiarlas; proponer correcciones es de `audit`.
 - **Duplicado es idéntico.** Solo se avisa con el mismo destino, nombre, valores y condiciones, en contenedores que comparten web. Con cualquier diferencia son dos mediciones.
 - **Lo de la persona, en su sección.** Así volver a aprender no depende de que el modelo reenvíe sus reglas.
@@ -228,9 +229,9 @@ Decisiones del análisis por cliente:
 
 Un evento no siempre nace de un clic. `browser_observe_page` abre el sitio y devuelve lo que no se ve: qué guarda en sus almacenamientos y cookies, qué pide a su servidor, qué mensajes recibe de otras ventanas y qué cambia al repetir una acción. Con eso la skill elige la señal que prueba el resultado: un aviso, una respuesta, un dato que cambió o una secuencia de dos pasos.
 
-Los criterios para armar un evento, en cualquier web y con cualquier estilo, están en `plugin/skills/tracking/references/standard.md`, que cargan `manage`, `fix` y `audit`.
+Los criterios para armar un evento, en cualquier web y con cualquier estilo, están en `plugin/skills/tracking/references/standard.md`, que cargan `manage`, `fix`, `audit` y `publish`.
 
-Nunca devuelve valores, solo claves, caminos y tipos, y de un cambio dice si subió, bajó o es nuevo. Los almacenamientos suelen tener tokens y datos personales, y nada de eso debe llegar al modelo.
+De lo guardado nunca devuelve valores, solo claves, caminos y tipos, y de un cambio dice si subió, bajó o es nuevo. De un pedido devuelve la forma, y el valor solo de los campos que dicen el resultado. Los almacenamientos suelen tener tokens y datos personales, y nada de eso debe llegar al modelo.
 
 La lógica de un evento se arma con bloques generales del SDK, que se combinan libremente: pasos (`steps`), condiciones (`when`), memoria (`remember`), cuentas (`computed`), esperas (`delayMs`, `waitFor`), plazo y vencimiento (`within`, `otherwise`), frecuencia (`frequency`) y limpieza (`cleanup`). Ninguno está hecho para un caso. Se decidió así, y no con código a mano dentro del tag, por tres razones: una configuración se puede validar y probar, la skill la puede explicar en palabras, y un error no ejecuta nada inesperado en el sitio. Lo que los bloques no expresan se dice, y se pide que el sitio exponga el dato.
 
@@ -238,11 +239,11 @@ El SDK arranca sin costo: interceptar la red, vigilar el DOM, el historial o el 
 
 **Cómo se entera alguien de una versión nueva.** Los sitios no se actualizan solos: cargar siempre la última pondría cualquier error en todos a la vez, quitaría la huella que protege el archivo y `rollback` ya no devolvería el SDK anterior. En su lugar hay tres avisos que salen de una sola lista, `sdk/changelog.json`:
 
-| Aviso | Para quién |
-|---|---|
-| El plugin (`gtm_list_sdk_updates`), en `health`, `manage`, `fix` y `publish` | Quien usa el plugin |
-| El propio SDK, en la consola y solo en la vista previa de GTM | Quien instaló el SDK a mano |
-| Un release de GitHub, que llega por correo a quien sigue el repositorio | Equipos técnicos |
+| Aviso                                                                        | Para quién                  |
+| ---------------------------------------------------------------------------- | --------------------------- |
+| El plugin (`gtm_list_sdk_updates`), en `health`, `manage`, `fix` y `publish` | Quien usa el plugin         |
+| El propio SDK, en la consola y solo en la vista previa de GTM                | Quien instaló el SDK a mano |
+| Un release de GitHub, que llega por correo a quien sigue el repositorio      | Equipos técnicos            |
 
 La vista previa se reconoce con las mismas señales que usa `gtm.js`. Fuera de ella no se hace ningún pedido.
 
@@ -255,7 +256,7 @@ El SDK anota cada decisión (`getTrace`) para explicar por qué un evento no sal
 ### Autonomía y requerimientos: decisiones
 
 | Decisión | Porqué |
-|---|---|
+| --- | --- |
 | Al medir por rutas, la propuesta es la única pregunta y el permiso de las pruebas con efectos es su último punto. | Con un solo «sí» se crea y prueba todo. |
 | Sin permiso, explorar no cambia datos: durante las acciones de `browser_observe_page` las escrituras no llegan al sitio. | Una instrucción sola no evitó que un modelo agregara un producto al carrito. |
 | `gtm_run_qa` se corre con los `itemIds` del pedido. | Sin ellos prueba todo lo pendiente, también lo de otro pedido y sus formularios. |

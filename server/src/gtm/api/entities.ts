@@ -5,6 +5,7 @@
 import type { tagmanager_v2 } from 'googleapis';
 import { wrapGtmError } from '../../lib/errors.js';
 import type { GtmPropertyRecord } from '../gtm-client.js';
+import { completeListenerTrigger } from '../native-triggers.js';
 import { workspacePath, listAllPages } from './paths.js';
 
 type Api = tagmanager_v2.Tagmanager;
@@ -18,7 +19,10 @@ export async function listTags(
 ): Promise<tagmanager_v2.Schema$Tag[]> {
   try {
     return await listAllPages(async (pageToken) => {
-      const { data } = await api.accounts.containers.workspaces.tags.list({ parent: workspacePath(property, workspaceId), pageToken });
+      const { data } = await api.accounts.containers.workspaces.tags.list({
+        parent: workspacePath(property, workspaceId),
+        pageToken,
+      });
       return [data.tag, data.nextPageToken];
     });
   } catch (error) {
@@ -101,7 +105,10 @@ export async function listTriggers(
 ): Promise<tagmanager_v2.Schema$Trigger[]> {
   try {
     return await listAllPages(async (pageToken) => {
-      const { data } = await api.accounts.containers.workspaces.triggers.list({ parent: workspacePath(property, workspaceId), pageToken });
+      const { data } = await api.accounts.containers.workspaces.triggers.list({
+        parent: workspacePath(property, workspaceId),
+        pageToken,
+      });
       return [data.trigger, data.nextPageToken];
     });
   } catch (error) {
@@ -147,8 +154,9 @@ export async function updateTrigger(
   property: GtmPropertyRecord,
   workspaceId: string,
   triggerId: string,
-  requestBody: tagmanager_v2.Schema$Trigger
+  trigger: tagmanager_v2.Schema$Trigger
 ): Promise<tagmanager_v2.Schema$Trigger> {
+  const requestBody = completeListenerTrigger(trigger);
   try {
     const { data } = await api.accounts.containers.workspaces.triggers.update({
       path: `${workspacePath(property, workspaceId)}/triggers/${triggerId}`,
@@ -184,7 +192,10 @@ export async function listVariables(
 ): Promise<tagmanager_v2.Schema$Variable[]> {
   try {
     return await listAllPages(async (pageToken) => {
-      const { data } = await api.accounts.containers.workspaces.variables.list({ parent: workspacePath(property, workspaceId), pageToken });
+      const { data } = await api.accounts.containers.workspaces.variables.list({
+        parent: workspacePath(property, workspaceId),
+        pageToken,
+      });
       return [data.variable, data.nextPageToken];
     });
   } catch (error) {
@@ -199,7 +210,10 @@ export async function listBuiltInVariables(
 ): Promise<tagmanager_v2.Schema$BuiltInVariable[]> {
   try {
     return await listAllPages(async (pageToken) => {
-      const { data } = await api.accounts.containers.workspaces.built_in_variables.list({ parent: workspacePath(property, workspaceId), pageToken });
+      const { data } = await api.accounts.containers.workspaces.built_in_variables.list({
+        parent: workspacePath(property, workspaceId),
+        pageToken,
+      });
       return [data.builtInVariable, data.nextPageToken];
     });
   } catch (error) {
@@ -258,24 +272,6 @@ export async function createVariable(
     return data;
   } catch (error) {
     throw wrapGtmError(error, `createVariable(${property.alias})`);
-  }
-}
-
-export async function updateVariable(
-  api: Api,
-  property: GtmPropertyRecord,
-  workspaceId: string,
-  variableId: string,
-  requestBody: tagmanager_v2.Schema$Variable
-): Promise<tagmanager_v2.Schema$Variable> {
-  try {
-    const { data } = await api.accounts.containers.workspaces.variables.update({
-      path: `${workspacePath(property, workspaceId)}/variables/${variableId}`,
-      requestBody,
-    });
-    return data;
-  } catch (error) {
-    throw wrapGtmError(error, `updateVariable(${property.alias})`);
   }
 }
 

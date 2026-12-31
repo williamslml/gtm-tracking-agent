@@ -1,6 +1,16 @@
 /** Archivos del plugin: escritura atómica, concurrencia, estado dañado y evidencias. */
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -31,6 +41,25 @@ describe('escritura atómica', () => {
     expect(readdirSync(dataDir())).toEqual(['ocupado']);
   });
 
+  // Solo Windows impide reemplazar un archivo de solo lectura o abierto en otro programa.
+  it.runIf(process.platform === 'win32')('un archivo bloqueado se explica y queda como estaba', () => {
+    const file = dataPath('nota.md');
+    writeTextAtomic(file, 'uno');
+    chmodSync(file, 0o444);
+    try {
+      expect(() => writeTextAtomic(file, 'dos')).toThrow(
+        expect.objectContaining({
+          code: 'CONFIG_ERROR',
+          message: expect.stringMatching(/nota\.md.*quedó como estaba.*abierto en otro programa/s),
+        })
+      );
+      expect(readTextIfExists(file)).toBe('uno');
+      expect(readdirSync(dirname(file))).toEqual(['nota.md']);
+    } finally {
+      chmodSync(file, 0o644);
+    }
+  });
+
   it('ignora la marca de orden de bytes que agregan otros editores', () => {
     mkdirSync(dataDir(), { recursive: true });
     writeFileSync(dataPath('nota.md'), '\uFEFF# Título');
@@ -44,14 +73,64 @@ describe('escritura atómica', () => {
     const old = new Date(Date.now() - 60_000);
     utimesSync(lock, old, old);
     expect(withFileTurn('prueba', () => 'listo')).toBe('listo');
-    expect(() => withFileTurn('prueba', () => { throw new Error('falló'); })).toThrow('falló');
+    expect(() =>
+      withFileTurn('prueba', () => {
+        throw new Error('falló');
+      })
+    ).toThrow('falló');
     expect(existsSync(lock)).toBe(false);
+  });
+
+  it('una sesión lenta no suelta el turno que ya tomó otra', () => {
+    const lock = dataPath('locks', 'prueba.turn');
+    withFileTurn('prueba', () => {
+      rmSync(lock, { recursive: true });
+      mkdirSync(lock);
+      writeFileSync(join(lock, 'otra-sesion'), '');
+    });
+    expect(readdirSync(lock)).toEqual(['otra-sesion']);
+  });
+
+  it('varios procesos que encuentran un turno abandonado no entran a la vez', async () => {
+    const script = dataPath('turno.mjs');
+    mkdirSync(dataPath('locks', 'prueba.turn'), { recursive: true });
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(dataPath('locks', 'prueba.turn'), old, old);
+    buildSync({
+      entryPoints: [source('store/atomic-file.ts')],
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      outfile: dataPath('atomic.mjs'),
+    });
+    writeFileSync(dataPath('cuenta'), '0');
+    writeFileSync(
+      script,
+      `import { readFileSync, writeFileSync } from 'node:fs';
+       import { withFileTurn } from ${JSON.stringify(pathToFileURL(dataPath('atomic.mjs')).href)};
+       const file = ${JSON.stringify(dataPath('cuenta'))};
+       for (let i = 0; i < 20; i++)
+         withFileTurn('prueba', () => {
+           const value = Number(readFileSync(file, 'utf8'));
+           Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2);
+           writeFileSync(file, String(value + 1));
+         });`
+    );
+    await Promise.all([1, 2, 3].map(() => run(process.execPath, [script], { env: process.env })));
+    expect(readFileSync(dataPath('cuenta'), 'utf8')).toBe('60');
+    expect(readdirSync(dataPath('locks'))).toEqual([]);
   });
 
   it('dos procesos que cambian el estado a la vez no pierden ningún cambio', async () => {
     const script = dataPath('escritor.mjs');
     mkdirSync(dataDir(), { recursive: true });
-    buildSync({ entryPoints: [source('store/state.ts')], bundle: true, platform: 'node', format: 'esm', outfile: dataPath('state.mjs') });
+    buildSync({
+      entryPoints: [source('store/state.ts')],
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      outfile: dataPath('state.mjs'),
+    });
     writeFileSync(
       script,
       `import { updateState } from ${JSON.stringify(pathToFileURL(dataPath('state.mjs')).href)};
@@ -60,7 +139,10 @@ describe('escritura atómica', () => {
     await Promise.all(['a', 'b', 'c'].map((name) => run(process.execPath, [script, name], { env: process.env })));
     const { rejections } = readState();
     expect(rejections).toHaveLength(75);
-    for (const name of ['a', 'b', 'c']) expect(rejections.filter((item) => item.propertyAlias === name).map((item) => Number(item.workspaceId))).toEqual(Array.from({ length: 25 }, (_, i) => i));
+    for (const name of ['a', 'b', 'c'])
+      expect(rejections.filter((item) => item.propertyAlias === name).map((item) => Number(item.workspaceId))).toEqual(
+        Array.from({ length: 25 }, (_, i) => i)
+      );
   });
 
   it('el cerrojo entre operaciones no deja pasar dos a la vez y avisa si no se libera', async () => {
@@ -77,7 +159,7 @@ describe('escritura atómica', () => {
     await withProcessLock('otro', async () => {
       // Fuera de esta operación, el mismo nombre está ocupado.
       const outside = await new Promise<unknown>((resolve) => {
-        queueOutside(() => withProcessLock('otro', async () => 'entró', { waitMs: 100 }).then(resolve, resolve));
+        queueOutside(() => void withProcessLock('otro', async () => 'entró', { waitMs: 100 }).then(resolve, resolve));
       });
       expect(outside).toMatchObject({ code: 'BUSY' });
     });
@@ -91,17 +173,23 @@ outsideTimer.unref();
 const queueOutside = (job: () => void) => outsideJobs.push(job);
 
 describe('state.json', () => {
-  it.each([['cortado', '{"version":1,"pendingItems":[{"id"'], ['vacío', ''], ['null', 'null'], ['otra cosa', '[]'], ['sin versión', '{}']])(
-    'si está dañado (%s), falla y no lo reemplaza',
-    (_case, text) => {
-      mkdirSync(dataDir(), { recursive: true });
-      writeFileSync(dataPath('state.json'), text);
-      expect(() => readState()).toThrow(/dañado/);
-      expect(() => updateState((state) => void (state.notesFolder = 'x'))).toThrow(/dañado/);
-      expect(() => updatePropertyState('sitio', () => undefined)).toThrow(/dañado/);
-      expect(readFileSync(dataPath('state.json'), 'utf8')).toBe(text);
-    }
-  );
+  it.each([
+    ['cortado', '{"version":1,"pendingItems":[{"id"'],
+    ['vacío', ''],
+    ['null', 'null'],
+    ['otra cosa', '[]'],
+    ['sin versión', '{}'],
+    ['una lista en null', '{"version":1,"pendingItems":null}'],
+    ['una lista que es un objeto', '{"version":1,"consents":{}}'],
+    ['un objeto que es una lista', '{"version":1,"properties":[]}'],
+  ])('si está dañado (%s), falla y no lo reemplaza', (_case, text) => {
+    mkdirSync(dataDir(), { recursive: true });
+    writeFileSync(dataPath('state.json'), text);
+    expect(() => readState()).toThrow(/dañado/);
+    expect(() => updateState((state) => void (state.notesFolder = 'x'))).toThrow(/dañado/);
+    expect(() => updatePropertyState('sitio', () => undefined)).toThrow(/dañado/);
+    expect(readFileSync(dataPath('state.json'), 'utf8')).toBe(text);
+  });
 
   it('no toca el de una versión más nueva del plugin', () => {
     mkdirSync(dataDir(), { recursive: true });
@@ -146,9 +234,14 @@ describe('evidencias', () => {
     const past = (days: number) => new Date(Date.now() - days * day);
     utimesSync(old, past(91), past(91));
     utimesSync(recent, past(89), past(89));
+    // Se lee antes que la vieja y no corta la limpieza.
+    const folder = join(evidenceFolder(), '0-carpeta');
+    mkdirSync(folder);
+    utimesSync(folder, past(91), past(91));
     pruneEvidence();
     expect(existsSync(old)).toBe(false);
     expect(existsSync(recent)).toBe(true);
+    expect(existsSync(folder)).toBe(true);
     expect(statSync(evidenceFolder()).isDirectory()).toBe(true);
   });
 });

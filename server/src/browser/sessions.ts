@@ -1,6 +1,7 @@
 /**
  * Registro de las sesiones de navegador abiertas y su limpieza por tiempo.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import type { NetworkCall } from './types.js';
 import type { PreviewIsolation } from './preview-isolation.js';
@@ -18,7 +19,8 @@ export const CHROME_USER_AGENT =
 
 /** Edge viene con Windows; Chrome y el navegador de Playwright son alternativas. Nunca se descarga ninguno. */
 const CHANNELS = ['msedge', 'chrome', undefined] as const;
-const isMissing = (error: unknown) => /is not found at|Executable doesn't exist|not installed/i.test(String((error as Error)?.message));
+const isMissing = (error: unknown) =>
+  /is not found at|Executable doesn't exist|not installed/i.test(String((error as Error)?.message));
 
 export const defaultLauncher: BrowserLauncher = async () => {
   // Se carga al usarlo: es la mayor parte del paquete y retrasaría el inicio.
@@ -34,7 +36,10 @@ export const defaultLauncher: BrowserLauncher = async () => {
       if (!isMissing(error)) throw error;
     }
   }
-  throw new AppError('CONFIG_ERROR', 'No se encontró Microsoft Edge ni Google Chrome en este equipo. Instala uno de los dos y vuelve a intentarlo.');
+  throw new AppError(
+    'CONFIG_ERROR',
+    'No se encontró Microsoft Edge ni Google Chrome en este equipo. Instala uno de los dos y vuelve a intentarlo.'
+  );
 };
 
 const BROWSER_EXIT_WAIT_MS = 2_000;
@@ -76,6 +81,26 @@ export const sessions = new Map<string, QaSession>();
  * cierra. Se cierran en la evicción, pasado el mismo TTL.
  */
 export const pendingBrowsers = new Map<Browser, number>();
+
+/** La cancelación del trabajo en curso: la ven todos los caminos sin pasarla de función en función. */
+const jobSignal = new AsyncLocalStorage<AbortSignal | undefined>();
+
+export const withJobSignal = <T>(signal: AbortSignal | undefined, job: () => Promise<T>): Promise<T> =>
+  jobSignal.run(signal, job);
+
+export function throwIfJobCancelled(): void {
+  jobSignal.getStore()?.throwIfAborted();
+}
+
+/** Único modo de abrir un navegador: no abre nada tras una cancelación y cierra el que estaba abriendo. */
+export async function openBrowser(launch: BrowserLauncher): Promise<Browser> {
+  throwIfJobCancelled();
+  const browser = await launch();
+  if (jobSignal.getStore()?.aborted) await closeBrowser(browser);
+  throwIfJobCancelled();
+  pendingBrowsers.set(browser, Date.now());
+  return browser;
+}
 
 const SESSION_TTL_MS = 10 * 60 * 1000;
 
@@ -135,18 +160,24 @@ export async function closeQaSession(sessionId: string): Promise<void> {
   await closeBrowser(session.browser);
 }
 
+/** Cada sesión terminada mantiene un navegador abierto para poder consultarla: solo se guardan las últimas. */
+export const MAX_IDLE_SESSIONS = 8;
+
 /** Una sesión terminada puede evictarse por tiempo; mientras está en uso, no. */
 export function releaseSession(sessionId: string): void {
   const session = sessions.get(sessionId);
   if (!session) return;
   session.inUse = false;
   session.lastUsedAt = Date.now();
+  const idle = [...sessions].filter(([, { inUse }]) => !inUse).sort(([, a], [, b]) => a.lastUsedAt - b.lastUsedAt);
+  for (const [id] of idle.slice(0, -MAX_IDLE_SESSIONS)) if (id !== sessionId) void closeQaSession(id);
 }
 
 export function getSession(sessionId: string): QaSession {
   const session = sessions.get(sessionId);
-  if (!session) {
-    throw new AppError('VALIDATION_ERROR', `sessionId de QA desconocida o expirada: "${sessionId}"`);
+  // La página que dejó de responder se cerró, aunque su prueba siga anotada.
+  if (!session || session.page.isClosed?.()) {
+    throw new AppError('VALIDATION_ERROR', 'Esa prueba ya se cerró. Vuelve a correrla para ver su detalle.');
   }
   session.lastUsedAt = Date.now();
   return session;

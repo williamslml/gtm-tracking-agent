@@ -24,7 +24,11 @@ export function ga4LinkOf(property: GtmPropertyRecord): Ga4Link | null {
 
 export async function requireGa4Link(propertyAlias: string): Promise<Ga4Link> {
   const link = ga4LinkOf(await getProperty(propertyAlias));
-  if (!link) throw new AppError('GA4_NOT_FOUND', `"${propertyAlias}" no tiene una propiedad de GA4 vinculada. Vincúlala con gtm_link_ga4.`);
+  if (!link)
+    throw new AppError(
+      'GA4_NOT_FOUND',
+      `"${propertyAlias}" no tiene una propiedad de GA4 vinculada. Vincúlala con gtm_link_ga4.`
+    );
   return link;
 }
 
@@ -33,25 +37,40 @@ const MAX_OTHER_GA4 = 5;
 /** La conexión llega a varios clientes: una GA4 que ya usa otro no se vincula. */
 async function assertSameClient(property: GtmPropertyRecord, ga4PropertyId: string): Promise<void> {
   const taken = (await listProperties({ includeDisconnected: true })).some(
-    (other) => other.client !== property.client && (other.ga4PropertyId === ga4PropertyId || other.otherGa4.some((link) => link.propertyId === ga4PropertyId))
+    (other) =>
+      other.client !== property.client &&
+      (other.ga4PropertyId === ga4PropertyId || other.otherGa4.some((link) => link.propertyId === ga4PropertyId))
   );
   if (taken) throw new AppError('VALIDATION_ERROR', `La propiedad de GA4 "${ga4PropertyId}" ya es de otro cliente.`);
 }
 
-export async function linkGa4(propertyAlias: string, ga4PropertyId: string, measurementId: string | null): Promise<GtmPropertyRecord> {
+export async function linkGa4(
+  propertyAlias: string,
+  ga4PropertyId: string,
+  measurementId: string | null
+): Promise<GtmPropertyRecord> {
   await assertSameClient(await getProperty(propertyAlias), ga4PropertyId);
   const { timeZone } = await api.getProperty(ga4PropertyId);
-  if (!timeZone) throw new AppError('GA4_API_ERROR', `La propiedad de GA4 "${ga4PropertyId}" no informó su zona horaria.`);
+  if (!timeZone)
+    throw new AppError('GA4_API_ERROR', `La propiedad de GA4 "${ga4PropertyId}" no informó su zona horaria.`);
   return setGa4Link(propertyAlias, { ga4PropertyId, measurementId, timezone: timeZone });
 }
 
 /** Otra GA4 a la que también envía esa propiedad. La principal sigue siendo la que se vigila. */
-export async function linkOtherGa4(propertyAlias: string, ga4PropertyId: string, measurementId: string | null): Promise<GtmPropertyRecord> {
+export async function linkOtherGa4(
+  propertyAlias: string,
+  ga4PropertyId: string,
+  measurementId: string | null
+): Promise<GtmPropertyRecord> {
   const property = await getProperty(propertyAlias);
-  if (!property.ga4PropertyId) throw new AppError('VALIDATION_ERROR', `"${propertyAlias}" no tiene una GA4 principal. Vincúlala primero.`);
+  if (!property.ga4PropertyId)
+    throw new AppError('VALIDATION_ERROR', `"${propertyAlias}" no tiene una GA4 principal. Vincúlala primero.`);
   if (property.ga4PropertyId === ga4PropertyId) return property;
   await assertSameClient(property, ga4PropertyId);
-  if (property.otherGa4.length >= MAX_OTHER_GA4 && !property.otherGa4.some((link) => link.propertyId === ga4PropertyId)) {
+  if (
+    property.otherGa4.length >= MAX_OTHER_GA4 &&
+    !property.otherGa4.some((link) => link.propertyId === ga4PropertyId)
+  ) {
     throw new AppError('VALIDATION_ERROR', `Una propiedad admite hasta ${MAX_OTHER_GA4} GA4 además de la principal.`);
   }
   await api.getProperty(ga4PropertyId);
@@ -64,12 +83,16 @@ export async function linkOtherGa4(propertyAlias: string, ga4PropertyId: string,
 export async function unlinkGa4(propertyAlias: string, ga4PropertyId?: string): Promise<GtmPropertyRecord> {
   const property = await getProperty(propertyAlias);
   if (!ga4PropertyId || ga4PropertyId === property.ga4PropertyId) return setGa4Link(propertyAlias, null);
-  return setOtherGa4(propertyAlias, property.otherGa4.filter((link) => link.propertyId !== ga4PropertyId));
+  return setOtherGa4(
+    propertyAlias,
+    property.otherGa4.filter((link) => link.propertyId !== ga4PropertyId)
+  );
 }
 
 /** Parámetros que el cliente registró en GA4 como dimensiones personalizadas. */
 export async function readCustomDefinitions(link: Ga4Link): Promise<Ga4CustomDimension[]> {
-  if (!api.listCustomDimensions) throw new AppError('GA4_API_ERROR', 'No se pueden leer las dimensiones personalizadas.');
+  if (!api.listCustomDimensions)
+    throw new AppError('GA4_API_ERROR', 'No se pueden leer las dimensiones personalizadas.');
   return api.listCustomDimensions(link.ga4PropertyId);
 }
 
@@ -79,13 +102,18 @@ export interface Ga4Rows {
   sampled: boolean;
   /** Google agrupó valores en «(other)»: puede faltar algún evento. */
   grouped: boolean;
+  /** Google ocultó filas con pocos usuarios: lo que falta no es un cero comprobado. */
+  thresholded: boolean;
   /** Se llegó al tope de filas pedido y quedaron otras. */
   truncated?: boolean;
 }
 
 /** Todas las páginas. Si falta una parte, falla: un reporte incompleto parecería una caída. */
-export async function runFullReport(request: Omit<Ga4ReportRequest, 'limit' | 'offset'>, maxRows = Infinity): Promise<Ga4Rows> {
-  const result: Ga4Rows = { rows: [], sampled: false, grouped: false };
+export async function runFullReport(
+  request: Omit<Ga4ReportRequest, 'limit' | 'offset'>,
+  maxRows = Infinity
+): Promise<Ga4Rows> {
+  const result: Ga4Rows = { rows: [], sampled: false, grouped: false, thresholded: false };
   for (;;) {
     const report = await api.runReport({ ...request, limit: PAGE_SIZE, offset: result.rows.length });
     const page = report.rows ?? [];
@@ -97,10 +125,12 @@ export async function runFullReport(request: Omit<Ga4ReportRequest, 'limit' | 'o
     }
     result.sampled ||= (report.metadata?.samplingMetadatas?.length ?? 0) > 0;
     result.grouped ||= report.metadata?.dataLossFromOtherRow === true;
+    result.thresholded ||= report.metadata?.subjectToThresholding === true;
     // Sin `rowCount`, una página llena puede no ser la última.
     if (report.rowCount == null ? page.length < PAGE_SIZE : result.rows.length >= report.rowCount) return result;
     if (result.rows.length >= maxRows) return { ...result, truncated: true };
-    if (page.length === 0) throw new AppError('GA4_API_ERROR', 'GA4 devolvió un reporte incompleto. Inténtalo nuevamente.');
+    if (page.length === 0)
+      throw new AppError('GA4_API_ERROR', 'GA4 devolvió un reporte incompleto. Inténtalo nuevamente.');
   }
 }
 
@@ -110,8 +140,8 @@ export async function readDailyEventCounts(
   link: Ga4Link,
   startDate: string,
   endDate: string
-): Promise<{ counts: Map<string, Map<string, number>>; sampled: boolean; grouped: boolean }> {
-  const { rows, sampled, grouped } = await runFullReport({
+): Promise<{ counts: Map<string, Map<string, number>> } & Pick<Ga4Rows, 'sampled' | 'grouped' | 'thresholded'>> {
+  const { rows, sampled, grouped, thresholded } = await runFullReport({
     propertyId: link.ga4PropertyId,
     dateRanges: [{ startDate, endDate }],
     dimensions: ['date', 'eventName'],
@@ -124,7 +154,7 @@ export async function readDailyEventCounts(
     byDay.set(isoDay(date), (byDay.get(isoDay(date)) ?? 0) + (metrics[0] ?? 0));
     counts.set(eventName, byDay);
   }
-  return { counts, sampled, grouped };
+  return { counts, sampled, grouped, thresholded };
 }
 
 export interface PropertyMetrics {

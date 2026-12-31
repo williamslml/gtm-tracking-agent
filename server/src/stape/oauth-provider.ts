@@ -1,6 +1,10 @@
 /** Autorización OAuth de GTM Tracking Agent como cliente MCP: registro dinámico y PKCE. */
 import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
-import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
+import type {
+  OAuthClientInformationMixed,
+  OAuthClientMetadata,
+  OAuthTokens,
+} from '@modelcontextprotocol/sdk/shared/auth.js';
 import { APP_NAME } from '../config/app.js';
 import type { StapeServer } from './servers.js';
 import { readRecord, updateRecord, type ServerCredentials } from './store.js';
@@ -92,7 +96,10 @@ export class StoredOAuthProvider implements OAuthClientProvider {
       if (scope === 'all' || scope === 'client') delete credentials.clientInformation;
       // Si otro ya renovó, la llave rechazada es la vieja: no se borra el acceso nuevo.
       const renewedElsewhere =
-        scope === 'tokens' && !!this.usedRefreshToken && !!credentials.tokens?.refresh_token && credentials.tokens.refresh_token !== this.usedRefreshToken;
+        scope === 'tokens' &&
+        !!this.usedRefreshToken &&
+        !!credentials.tokens?.refresh_token &&
+        credentials.tokens.refresh_token !== this.usedRefreshToken;
       if ((scope === 'all' || scope === 'tokens') && !renewedElsewhere) {
         // Solo quien ya tenía acceso necesita «reconectar»; el resto aún no conectó.
         if (credentials.tokens) credentials.needsReconnect = true;

@@ -5,7 +5,7 @@ Este proyecto tiene varios archivos `.md` largos (`docs/ARCHITECTURE.md`, `docs/
 ## Leer con precisión, no por completo
 
 - Antes de `Read` de un archivo grande, preferir `Grep` para ubicar la sección exacta (número de línea, encabezado) y después `Read` solo esa porción con `offset`/`limit`.
-- Para los `.md` de diseño en `docs/`: releer solo la sección relevante a la tarea o herramienta en curso (esto ya lo pide `CLAUDE.md`), no el archivo entero cada vez.
+- Para los `.md` de diseño en `docs/`: releer solo la sección relevante a la tarea o herramienta en curso (esto ya lo pide `AGENTS.md`), no el archivo entero cada vez.
 - No releer un archivo que se acaba de escribir o editar en este mismo turno. El resultado de `Write`/`Edit` ya confirma el contenido; si hace falta el contenido exacto más adelante, viene de la conversación, no de un `Read` repetido.
 
 ## No dupliques contenido grande en la respuesta
@@ -25,4 +25,4 @@ Este proyecto tiene varios archivos `.md` largos (`docs/ARCHITECTURE.md`, `docs/
 
 ## Cuándo NO aplica
 
-Estas reglas nunca justifican saltarse una lectura que `CLAUDE.md` pide explícitamente antes de codear (releer `docs/ARCHITECTURE.md`, `docs/API.md` y `docs/DATA.md` al empezar una tarea). Ahí la precisión de la firma importa más que el ahorro de tokens; la regla es leer la sección exacta, no evitar leerla.
+Estas reglas nunca justifican saltarse una lectura que `AGENTS.md` pide explícitamente antes de codear (releer `docs/ARCHITECTURE.md`, `docs/API.md` y `docs/DATA.md` al empezar una tarea). Ahí la precisión de la firma importa más que el ahorro de tokens; la regla es leer la sección exacta, no evitar leerla.

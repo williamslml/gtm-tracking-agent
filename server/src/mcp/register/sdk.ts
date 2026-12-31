@@ -6,6 +6,7 @@ import { getSdkRoleBlockReason, TRACKING_SDK_ROLE_MESSAGES } from '../../gtm/tra
 import { readSdkInstallation, replaceTrackingSdk } from '../../gtm/tracking-sdk-install.js';
 import { checkTrackingSdk } from '../../qa/sdk-check.js';
 import { installTrackingSdkWithConsent, lookForSiteSdk } from '../../qa/site-sdk.js';
+import { containerLabel, dialogText } from '../../lib/dialog.js';
 import { propertyState } from '../../store/state.js';
 import { aliasParam, workspaceParam, type Registrar } from '../tool.js';
 
@@ -33,7 +34,9 @@ export function registerSdkTools(tool: Registrar): void {
       return {
         published,
         workspace: current && { workspaceId: workspace, ...current },
-        ...(isMissing && blocked === null ? await lookForSiteSdk(propertyAlias, operation) : { site: null, siteNotChecked: null }),
+        ...(isMissing && blocked === null
+          ? await lookForSiteSdk(propertyAlias, operation)
+          : { site: null, siteNotChecked: null }),
         applies: blocked === null,
         reason: blocked && TRACKING_SDK_ROLE_MESSAGES[blocked],
         pluginVersion: version,
@@ -60,12 +63,14 @@ export function registerSdkTools(tool: Registrar): void {
     input: inWorkspace,
     access: 'write',
     idempotent: true,
-    run: ({ propertyAlias, workspaceId }, { ask, operation }) => installTrackingSdkWithConsent(propertyAlias, workspaceId, { ask: (question) => ask(question), operation }),
+    run: ({ propertyAlias, workspaceId }, { ask, operation }) =>
+      installTrackingSdkWithConsent(propertyAlias, workspaceId, { ask: (question) => ask(question), operation }),
   });
 
   tool('gtm_update_tracking_sdk', {
     title: 'Actualizar el SDK',
-    description: 'Cambia el tag del SDK a la versión que trae el plugin. Solo si ya carga desde jsDelivr. Afecta a todos los eventos que lo usan: compruébalo antes de publicar.',
+    description:
+      'Cambia el tag del SDK a la versión que trae el plugin. Solo si ya carga desde jsDelivr. Afecta a todos los eventos que lo usan: compruébalo antes de publicar.',
     input: inWorkspace,
     access: 'write',
     destructive: true,
@@ -75,7 +80,8 @@ export function registerSdkTools(tool: Registrar): void {
 
   tool('gtm_migrate_tracking_sdk', {
     title: 'Migrar el SDK',
-    description: 'Cambia por jsDelivr la dirección desde la que carga el SDK en el workspace. La persona lo confirma. El sitio sigue igual hasta que se publique la versión.',
+    description:
+      'Cambia por jsDelivr la dirección desde la que carga el SDK en el workspace. La persona lo confirma. El sitio sigue igual hasta que se publique la versión.',
     input: inWorkspace,
     access: 'write',
     destructive: true,
@@ -85,7 +91,7 @@ export function registerSdkTools(tool: Registrar): void {
       const current = readSdkInstallation(await getGtmClient().listTags(property, workspaceId));
       if (current.state === 'other-origin') {
         await ask({
-          message: `Propiedad: ${propertyAlias} (${property.containerPublicId ?? property.containerId})\nHoy carga el SDK desde: ${current.url ?? 'una dirección desconocida'}\nDespués lo cargará desde jsDelivr, versión ${sdkRelease().version}.\n\nNo apagues ese servidor hasta migrar y revisar todos los sitios que lo usan.`,
+          message: `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})\nHoy carga el SDK desde: ${dialogText(current.url ?? 'una dirección desconocida', 300)}\nDespués lo cargará desde jsDelivr, versión ${sdkRelease().version}.\n\nNo apagues ese servidor hasta migrar y revisar todos los sitios que lo usan.`,
           confirm: 'Migrar el SDK de esta propiedad',
         });
       }

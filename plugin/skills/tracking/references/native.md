@@ -13,14 +13,14 @@ El tag de la plataforma se activa directo con un trigger de GTM. Aquí no aplica
 ## Qué trigger usar
 
 | Acción | `type` | Detalle |
-|---|---|---|
+| --- | --- | --- |
 | Clic en un botón u otro elemento | `click` | Condición `cssSelector` sobre `{{Click Element}}` |
 | Clic en un enlace que navega | `linkClick` | Agrega `waitForTags` y `checkValidation` |
 | Envío de un formulario | `formSubmission` | Condición sobre `{{Form ID}}`, `{{Form Classes}}` o `{{Form Element}}`. Con `checkValidation` no cuenta los envíos inválidos |
 | Algo aparece en pantalla | `elementVisibility` | Sirve para mensajes de éxito, con `observeDomChanges` |
 | Desplazamiento | `scrollDepth` | Porcentajes de la página |
-| Cambio de página sin recarga | `historyChange` | |
-| Tiempo en la página | `timer` | |
+| Cambio de página sin recarga | `historyChange` |  |
+| Tiempo en la página | `timer` |  |
 | Vista de una página | `PAGEVIEW`, `DOMREADY` o `WINDOWLOADED` | Condición sobre `{{Page Path}}` o `{{Page URL}}` |
 | Un evento que el sitio ya envía | `CUSTOM_EVENT` | El nombre exacto, comprobado antes con `browser_get_datalayer` |
 

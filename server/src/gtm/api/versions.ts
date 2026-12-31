@@ -101,7 +101,10 @@ export async function listVersions(
 ): Promise<tagmanager_v2.Schema$ContainerVersionHeader[]> {
   try {
     return await listAllPages(async (pageToken) => {
-      const { data } = await api.accounts.containers.version_headers.list({ parent: containerPath(property), pageToken });
+      const { data } = await api.accounts.containers.version_headers.list({
+        parent: containerPath(property),
+        pageToken,
+      });
       return [data.containerVersionHeader, data.nextPageToken];
     });
   } catch (error) {

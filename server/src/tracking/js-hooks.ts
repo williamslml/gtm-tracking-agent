@@ -85,9 +85,8 @@ export function installQaJsHooks(): void {
 
   const limpiar = (valor: unknown, profundidad = 0): unknown => {
     if (valor === null || valor === undefined) return valor;
-    const tipo = typeof valor;
-    if (tipo === 'function' || tipo === 'symbol' || tipo === 'bigint') return String(valor);
-    if (tipo !== 'object') return valor;
+    if (typeof valor === 'function' || typeof valor === 'symbol' || typeof valor === 'bigint') return String(valor);
+    if (typeof valor !== 'object') return valor;
     if (valor instanceof Date) return valor.toISOString();
     if (valor instanceof RegExp) return String(valor);
     if (profundidad >= MAX_PROFUNDIDAD) return '(profundo)';
@@ -124,28 +123,31 @@ export function installQaJsHooks(): void {
 
   const MARCAS = '__qaHooksWired';
 
+  const envueltas = new WeakMap<object, unknown>();
+
+  /**
+   * El fragmento de Meta y el de X siguen usando su propia función después de asignarla al global: ahí ponen la
+   * cola, y su biblioteca pone después el despachador en el global. Con una copia serían dos objetos distintos y
+   * el píxel no enviaría nada, así que lo que se lee y se escribe en el global va a la función original.
+   */
   const engancharFuncion = (nombre: string, original: (...args: unknown[]) => unknown): unknown => {
-    if ((original as unknown as Record<string, unknown>)[MARCAS]) return original;
-    const envuelto = function (this: unknown, ...args: unknown[]) {
-      registrar(nombre, 'call', args);
-      return original.apply(this, args);
-    } as unknown as Record<string, unknown>;
-    // El SDK lee/escribe propiedades de su propio global (`callMethod`, `queue`,
-    // `loaded`): se copian para no romperlo.
-    for (const clave of Object.keys(original)) {
-      try {
-        envuelto[clave] = (original as unknown as Record<string, unknown>)[clave];
-      } catch {
-        // Propiedad no copiable: se ignora.
-      }
-    }
-    envuelto[MARCAS] = nombre;
-    return envuelto;
+    const conocida = envueltas.get(original);
+    if (conocida) return conocida;
+    const envuelta = new Proxy(original, {
+      apply(funcion, propio, args: unknown[]) {
+        registrar(nombre, 'call', args);
+        return Reflect.apply(funcion, propio, args) as unknown;
+      },
+    });
+    envueltas.set(original, envuelta);
+    envueltas.set(envuelta, envuelta);
+    return envuelta;
   };
 
   const engancharCola = (nombre: string, cola: unknown[], sufijo: string): void => {
+    // La marca se mira antes del `bind`, que no la conserva.
+    if ((cola.push as unknown as Record<string, unknown>)[MARCAS]) return;
     const originalPush = cola.push.bind(cola);
-    if ((originalPush as unknown as Record<string, unknown>)[MARCAS]) return;
     (cola as unknown as Record<string, unknown>).push = Object.assign(
       function (this: unknown, ...items: unknown[]) {
         registrar(nombre, 'push' + sufijo, items);
@@ -270,7 +272,12 @@ function params(valor: unknown): Record<string, string> {
   return salida;
 }
 
-function hit(platform: TrackingPlatform, accountId: string | null, event: string | null, parametros: Record<string, string>): TrackingHit {
+function hit(
+  platform: TrackingPlatform,
+  accountId: string | null,
+  event: string | null,
+  parametros: Record<string, string>
+): TrackingHit {
   return {
     platform,
     label: ETIQUETAS[platform] ?? platform,
@@ -344,7 +351,9 @@ export function analyzeJsCalls(calls: readonly QaJsCall[]): TrackingHit[] {
         if (!nombre) break;
         // El pixel renombra `Purchase` a `CompletePayment` (mismo criterio que
         // `tracking/providers/tiktok.ts`).
-        hits.push(hit('tiktok', pixelTikTok, nombre === 'Purchase' ? 'CompletePayment' : nombre, params(args[base + 1])));
+        hits.push(
+          hit('tiktok', pixelTikTok, nombre === 'Purchase' ? 'CompletePayment' : nombre, params(args[base + 1]))
+        );
         break;
       }
       case 'uetq': {
@@ -371,7 +380,8 @@ export function analyzeJsCalls(calls: readonly QaJsCall[]): TrackingHit[] {
           }
           if (primero === 'set') {
             const objeto = (item as unknown[])[1];
-            tagBing = texto(objeto && typeof objeto === 'object' ? (objeto as Record<string, unknown>).ti : null) ?? tagBing;
+            tagBing =
+              texto(objeto && typeof objeto === 'object' ? (objeto as Record<string, unknown>).ti : null) ?? tagBing;
             continue;
           }
           if (primero === 'event') {
@@ -423,9 +433,9 @@ export function analyzeJsCalls(calls: readonly QaJsCall[]): TrackingHit[] {
         }
         if (comando === 'event') {
           const parametros = params(args[2]);
-          const destino = parametros.send_to ?? id ?? '';
-          if (/^AW-\d+/.test(destino)) hits.push(hit('google_ads', destino, texto(args[1]), parametros));
-          else hits.push(hit('ga4', idGa4 ?? destino, texto(args[1]), parametros));
+          const destino = parametros.send_to ?? '';
+          if (/^AW-\d+/.test(destino)) hits.push(hit('google_ads', destino, id, parametros));
+          else hits.push(hit('ga4', /^G-/i.test(destino) ? destino : idGa4, id, parametros));
         }
         break;
       }

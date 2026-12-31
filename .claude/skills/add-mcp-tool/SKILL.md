@@ -30,6 +30,7 @@ description: Se activa al agregar o modificar una herramienta gtm_* o browser_* 
    - `ask` (en el contexto) para lo que debe confirmar la persona. Nunca un parámetro como `confirmed`.
    - Usa `operation` para el progreso y la cancelación en lo que tarda, y `paginate` en las listas largas.
    - Los esquemas compartidos van en `server/src/mcp/schemas.ts`, con límites de tamaño.
+
 5. **Datos.** Si guarda algo nuevo, va en `server/src/store/` y en `docs/DATA.md`.
 6. **Pruebas.** En `server/tests/`, un archivo por módulo, sin red: el caso normal, el error y el límite que justifica la herramienta.
 7. **Skills.** Si cambia cómo se usa, actualiza `plugin/skills/`.
@@ -37,7 +38,7 @@ description: Se activa al agregar o modificar una herramienta gtm_* o browser_* 
 
    ```bash
    npm run typecheck --workspace=server
-   npm run lint --workspace=server
+   npm run lint
    npm run test --workspace=server
    node scripts/build-plugin.mjs
    ```

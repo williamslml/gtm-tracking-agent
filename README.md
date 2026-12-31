@@ -8,7 +8,7 @@ Plugin de Claude Code para trabajar con Google Tag Manager y GA4. Audita contene
 
 - Windows.
 - Claude Code 2.1.323 o posterior.
-- Node 22 o posterior.
+- [Node](https://nodejs.org) 22.1 o posterior. Para saber si lo tienes, ejecuta `node --version` en una terminal. Sin Node, el plugin se instala pero no aparece ninguna de sus herramientas: instálalo y vuelve a abrir Claude Code.
 - Microsoft Edge o Google Chrome. El plugin no descarga navegadores.
 - Una cuenta de Google con permiso **Aprobar** en el contenedor: crear versiones, que el QA necesita, no alcanza con **Editar**. Para usar GA4, también acceso de lectura a su propiedad.
 - Opcional: Google Drive para computadoras, para tener las notas en Drive.
@@ -19,7 +19,7 @@ La conexión con Google pasa por los servidores MCP de [Stape](https://stape.io)
 
 En Claude Code:
 
-```
+```text
 /plugin marketplace add williamslml/gtm-tracking-agent
 /plugin install gtm-tracking@gtm-tracking-agent
 /reload-plugins
@@ -27,7 +27,7 @@ En Claude Code:
 
 ## Primer uso
 
-1. Ejecuta `/gtm-tracking:setup`. Revisa el equipo, abre tu navegador para autorizar Tag Manager y Analytics (GA4), los dos mediante Stape y con la misma cuenta de Google, propone una carpeta para las notas. Se hace una vez por computadora.
+1. Ejecuta `/gtm-tracking:setup`. Revisa el equipo, abre tu navegador para autorizar Tag Manager y Analytics (GA4), los dos mediante Stape y con la misma cuenta de Google, y propone una carpeta para las notas. Se hace una vez por computadora.
 2. Ejecuta `/gtm-tracking:client-context` con el nombre de un cliente. Lo da de alta: registra sus contenedores, halla sus webs, vincula GA4, confirma roles y aprende cómo etiqueta, sin cambiar nada en GTM.
 3. Ejecuta `/gtm-tracking:audit` para saber cómo está el contenedor.
 4. Pide un cambio con tus palabras o usa `/gtm-tracking:manage`.
@@ -40,7 +40,7 @@ El SDK de tracking del plugin es opcional: puedes usar el tuyo, instalado en GTM
 
 ## Permitir las herramientas
 
-Los comandos ya traen permiso para sus herramientas hasta tu siguiente mensaje. Después, Claude Code puede pedirte permiso cada vez que el plugin usa una herramienta. Es de Claude Code, no del plugin: el plugin no cambia tus permisos. Si quieres dejar de confirmar cada paso, agrega esta regla en `%USERPROFILE%\.claude\settings.json` (todos tus proyectos) o en `.claude/settings.local.json` (solo uno):
+Los comandos ya traen permiso para casi todas sus herramientas, y Claude lo renueva cuando respondes. Claude Code puede pedirte permiso para las demás. Es de Claude Code, no del plugin: el plugin no cambia tus permisos. Si quieres dejar de confirmar cada paso, agrega esta regla en `%USERPROFILE%\.claude\settings.json` (todos tus proyectos) o en `.claude/settings.local.json` (solo uno):
 
 ```json
 {
@@ -54,6 +54,7 @@ Qué implica:
 
 - Claude lee, crea, edita y pausa en el workspace, prueba en tu sitio y prepara versiones sin que Claude Code te pregunte. Las pruebas visitan el sitio de verdad.
 - Los diálogos del plugin siguen apareciendo: publicar, borrar tags, triggers y variables, el primer cambio en un contenedor y los demás. Borrar versiones de prueba también se sigue preguntando.
+- Registrar una propiedad o cambiar su dirección tampoco pregunta, y el navegador abre esa dirección sin avisar.
 - Publicar y borrar quedan con una sola confirmación, la del diálogo. Si prefieres dos, agrega en `permissions` la regla `"ask": ["mcp__plugin_gtm-tracking_gtm__gtm_publish_version", "mcp__plugin_gtm-tracking_gtm__gtm_delete_elements"]`.
 - Si tienes un hook que contesta diálogos, podría confirmarlos sin que los veas. Lee [Seguridad](docs/SECURITY.md#riesgo-aceptado-publicar-tiene-una-sola-confirmación).
 
@@ -64,14 +65,14 @@ Un equipo técnico puede usar el SDK sin el plugin: se instala copiando un códi
 ## Comandos
 
 | Comando | Para qué sirve |
-|---|---|
+| --- | --- |
 | `/gtm-tracking:setup` | Conectar tu cuenta de Google, cambiarla o cerrarla, y preparar la carpeta de notas. |
 | `/gtm-tracking:client-context` | Dar de alta un cliente y guardar lo que hay que saber de él: sus propiedades, cómo etiqueta, qué limita su sitio y qué se decidió. |
 | `/gtm-tracking:audit` | Auditar un contenedor sin modificarlo. |
 | `/gtm-tracking:manage` | Crear, cambiar, pausar o borrar la medición de un evento, también a partir de un archivo de implementación. |
 | `/gtm-tracking:fix` | Encontrar por qué falla un evento y corregirlo. |
-| `/gtm-tracking:publish` | Probar los cambios, preparar la versión y publicarla con tu confirmación. |
-| `/gtm-tracking:rollback` | Volver a una versión anterior, con tu confirmación. |
+| `/gtm-tracking:publish` | Probar los cambios, preparar la versión y publicarla con tu confirmación. Sin texto, hace los tres pasos con lo pendiente. |
+| `/gtm-tracking:rollback` | Volver a una versión anterior, con tu confirmación. Sin texto, propone la publicación anterior. |
 | `/gtm-tracking:events` | Consultar, documentar y exportar los eventos publicados. |
 | `/gtm-tracking:health` | Ver si los eventos que vigilas llegan a GA4, probarlos en el sitio y saber si el SDK tiene una versión nueva. |
 
@@ -79,15 +80,15 @@ También puedes pedir lo mismo sin comandos.
 
 ## Dónde quedan los datos
 
-- **Notas** (propiedades, roles, Knowledge, catálogo de eventos, eventos que vigilas e informes): solo archivos `.md`, en la carpeta que elijas, normalmente en Google Drive.
-- **Datos locales** (acceso cifrado, pendientes, resultados de QA, consentimientos y evidencias): `%USERPROFILE%\.claude\plugins\data\gtm-tracking-gtm-tracking-agent`.
-- **Lo publicado y las métricas** no se guardan: se leen de GTM y de GA4 cada vez.
+- **Notas** (propiedades, roles, Knowledge, catálogo de eventos, eventos que vigilas e informes): archivos `.md`, y las capturas de cada pedido, en la carpeta que elijas, normalmente en Google Drive.
+- **Datos locales** (acceso cifrado, pendientes, resultados de QA, consentimientos, evidencias y una copia cifrada de las versiones ya leídas): `%USERPROFILE%\.claude\plugins\data\gtm-tracking-gtm-tracking-agent`.
+- **Las métricas** no se guardan: se leen de GA4 cada vez. Lo publicado se lee de GTM; las versiones ya leídas quedan cifradas en los datos locales para no pedirlas otra vez.
 
 Mientras no elijas una carpeta, las notas están en los datos locales y se borran con ellos. Detalle en [docs/DATA.md](docs/DATA.md).
 
 ## Actualizar
 
-```
+```bash
 claude plugin update gtm-tracking@gtm-tracking-agent
 ```
 
@@ -107,7 +108,7 @@ Solo corre con la app abierta y el equipo encendido; si está suspendido a esa h
 ## Desinstalar
 
 | Orden | Qué pasa |
-|---|---|
+| --- | --- |
 | `claude plugin uninstall gtm-tracking@gtm-tracking-agent` | Quita el plugin y **borra los datos locales**: acceso, pendientes, resultados de QA, consentimientos, evidencias y las notas que no estén en otra carpeta. |
 | `claude plugin uninstall gtm-tracking@gtm-tracking-agent --keep-data` | Quita el plugin y conserva los datos locales. |
 

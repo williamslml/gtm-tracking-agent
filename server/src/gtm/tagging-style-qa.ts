@@ -11,7 +11,13 @@
  */
 import type { tagmanager_v2 } from 'googleapis';
 import { AppError } from '../lib/errors.js';
-import { allowsTaggingStyle, EVENT_NAME_KEYS, extractTagEventName, implicitTaggingStyle, type TaggingStyle } from './tagging-style.js';
+import {
+  allowsTaggingStyle,
+  EVENT_NAME_KEYS,
+  extractTagEventName,
+  implicitTaggingStyle,
+  type TaggingStyle,
+} from './tagging-style.js';
 import { sameEvent } from '../tracking/expectations.js';
 import { TRACKING_PROVIDERS } from '../tracking/providers/index.js';
 import type { QASpec } from './types.js';
@@ -22,21 +28,30 @@ const LOOKS_LIKE_DOMAIN = /[a-z0-9-]+\.[a-z]{2,}/i;
 /** Un tag de estos tipos siempre es una conversión, aunque se active en todas las páginas. */
 const CONVERSION_TYPES = new Set(['gaawe', 'awct', 'sp', 'flc', 'fls']);
 
-const declaresHitFragments = (qaSpec: QASpec) => (qaSpec.networkMatchAll ?? []).some((fragment) => IDENTIFIES_HIT.test(fragment));
-const declaresDomain = (qaSpec: QASpec) => (qaSpec.networkMatch ?? []).some((fragment) => LOOKS_LIKE_DOMAIN.test(fragment));
+const declaresHitFragments = (qaSpec: QASpec) =>
+  (qaSpec.networkMatchAll ?? []).some((fragment) => IDENTIFIES_HIT.test(fragment));
+const declaresDomain = (qaSpec: QASpec) =>
+  (qaSpec.networkMatch ?? []).some((fragment) => LOOKS_LIKE_DOMAIN.test(fragment));
+
+/** ¿Es ese dominio o uno de sus subdominios? `mitienda.com` no es `tienda.com`. */
+const isUnder = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 
 /** GTM y el propio sitio cargan siempre: no demuestran nada de la plataforma. */
 function declaresPlatformDomain(qaSpec: QASpec, platforms: readonly string[] | null): boolean {
   const site = new URL(qaSpec.baseUrl).hostname.replace(/^www\./, '');
-  const hosts = TRACKING_PROVIDERS.filter((provider) => platforms?.includes(provider.platform)).flatMap((provider) => provider.hosts);
+  const hosts = TRACKING_PROVIDERS.filter((provider) => platforms?.includes(provider.platform)).flatMap(
+    (provider) => provider.hosts
+  );
   return (qaSpec.networkMatch ?? []).some((fragment) => {
     const domain = /[a-z0-9-]+(\.[a-z0-9-]+)+/i.exec(fragment)?.[0].toLowerCase();
-    if (!domain || /(^|\.)googletagmanager\.com$/.test(domain) || domain.endsWith(site)) return false;
-    return hosts.length === 0 || hosts.some((host) => host.endsWith(domain) || domain.endsWith(host));
+    if (!domain || /(^|\.)googletagmanager\.com$/.test(domain) || isUnder(domain, site)) return false;
+    return hosts.length === 0 || hosts.some((host) => isUnder(host, domain) || isUnder(domain, host));
   });
 }
 const declaresEvent = (qaSpec: QASpec) =>
-  (qaSpec.platformExpectations ?? []).some((item) => Boolean(item.event?.trim()) || Object.keys(item.params ?? {}).length > 0);
+  (qaSpec.platformExpectations ?? []).some(
+    (item) => Boolean(item.event?.trim()) || Object.keys(item.params ?? {}).length > 0
+  );
 
 /** Valores con los que las plataformas marcan la visita en su propio tag base. */
 const PAGE_EVENT = /^(standard|page_?(view|load)|session_start|first_visit|user_engagement|library load)$/i;
@@ -45,13 +60,19 @@ const PAGE_TRIGGERS = new Set(['pageview', 'init', 'consentinit', 'domready', 'w
 const BUILT_IN_TRIGGER_FROM = 2_147_479_000;
 
 /** Si todos los triggers del tag se activan al cargar cualquier página. */
-export function firesOnPageLoad(tag: tagmanager_v2.Schema$Tag, triggers: readonly tagmanager_v2.Schema$Trigger[]): boolean {
+export function firesOnPageLoad(
+  tag: tagmanager_v2.Schema$Tag,
+  triggers: readonly tagmanager_v2.Schema$Trigger[]
+): boolean {
   const ids = tag.firingTriggerId ?? [];
-  return ids.length > 0 && ids.every((id) => {
-    if (Number(id) >= BUILT_IN_TRIGGER_FROM) return true;
-    const trigger = triggers.find((item) => item.triggerId === id);
-    return trigger !== undefined && PAGE_TRIGGERS.has((trigger.type ?? '').toLowerCase());
-  });
+  return (
+    ids.length > 0 &&
+    ids.every((id) => {
+      if (Number(id) >= BUILT_IN_TRIGGER_FROM) return true;
+      const trigger = triggers.find((item) => item.triggerId === id);
+      return trigger !== undefined && PAGE_TRIGGERS.has((trigger.type ?? '').toLowerCase());
+    })
+  );
 }
 
 /** LinkedIn y X distinguen cada conversión por su ID, no por un nombre. */
@@ -64,15 +85,27 @@ const filled = (tag: tagmanager_v2.Schema$Tag, isKey: (key: string) => boolean) 
  * también puede activarse con un evento del consentimiento. De una plantilla desconocida solo se sabe si carga en
  * todas las páginas.
  */
-export function isBaseTag(tag: tagmanager_v2.Schema$Tag, { onPageLoad = false, isKnown = false }: { onPageLoad?: boolean; isKnown?: boolean } = {}): boolean {
+export function isBaseTag(
+  tag: tagmanager_v2.Schema$Tag,
+  { onPageLoad = false, isKnown = false }: { onPageLoad?: boolean; isKnown?: boolean } = {}
+): boolean {
   if (tag.type === 'googtag') return true;
   if (CONVERSION_TYPES.has(tag.type ?? '')) return false;
   if (tag.type === 'html') {
     const html = htmlOf(tag);
-    return onPageLoad && !HTML_DYNAMIC_EVENT.test(html) && !/dataLayer\s*\.push\s*\(\s*\{/.test(html) && sentBy(tag).every((name) => PAGE_EVENT.test(name));
+    return (
+      onPageLoad &&
+      !HTML_DYNAMIC_EVENT.test(html) &&
+      !/dataLayer\s*\.push\s*\(\s*\{/.test(html) &&
+      sentBy(tag).every((name) => PAGE_EVENT.test(name))
+    );
   }
   const isPage = filled(tag, (key) => EVENT_NAME_KEYS.includes(key)).every((name) => PAGE_EVENT.test(name));
-  return (onPageLoad || isKnown || tag.type === 'baut') && isPage && filled(tag, (key) => CONVERSION_ID.test(key)).length === 0;
+  return (
+    (onPageLoad || isKnown || tag.type === 'baut') &&
+    isPage &&
+    filled(tag, (key) => CONVERSION_ID.test(key)).length === 0
+  );
 }
 
 const PLATFORMS_OF_TYPE: Partial<Record<string, readonly string[]>> = {
@@ -87,10 +120,13 @@ const PLATFORMS_OF_TYPE: Partial<Record<string, readonly string[]>> = {
 /** Código que envía a una plataforma, con el nombre del evento cuando está escrito. */
 const HTML_SENDS = /\b(?:fbq|gtag|twq|lintrk|pintrk|rdt|snaptr|qp)\s*\(|\bttq\s*\.|\buetq\b/;
 /** El evento existe, pero su nombre o su ID sale de una variable o de un objeto. */
-const HTML_DYNAMIC_EVENT = /\b(?:fbq|gtag|twq|lintrk|pintrk|rdt|snaptr|qp)\s*\(\s*['"](?:track\w*|event)['"]\s*,\s*(?!\s*['"])|\bttq\.track\s*\(\s*(?!\s*['"])/;
-const HTML_EVENT = /\b(?:fbq\s*\(\s*['"]track(?:Custom)?['"]|gtag\s*\(\s*['"]event['"]|(?:twq|pintrk|rdt|snaptr|qp)\s*\(\s*['"](?:event|track)['"]|uetq\.push\s*\(\s*['"]event['"])\s*,\s*['"]([^'"]+)['"]|\bttq\.track\s*\(\s*['"]([^'"]+)['"]/g;
+const HTML_DYNAMIC_EVENT =
+  /\b(?:fbq|gtag|twq|lintrk|pintrk|rdt|snaptr|qp)\s*\(\s*['"](?:track\w*|event)['"]\s*,\s*(?!\s*['"])|\bttq\.track\s*\(\s*(?!\s*['"])/;
+const HTML_EVENT =
+  /\b(?:fbq\s*\(\s*['"]track(?:Custom)?['"]|gtag\s*\(\s*['"]event['"]|(?:twq|pintrk|rdt|snaptr|qp)\s*\(\s*['"](?:event|track)['"]|uetq\.push\s*\(\s*['"]event['"])\s*,\s*['"]([^'"]+)['"]|\bttq\.track\s*\(\s*['"]([^'"]+)['"]/g;
 
-const htmlOf = (tag: tagmanager_v2.Schema$Tag) => (tag.type === 'html' ? (tag.parameter?.find((item) => item.key === 'html')?.value ?? '') : '');
+const htmlOf = (tag: tagmanager_v2.Schema$Tag) =>
+  tag.type === 'html' ? (tag.parameter?.find((item) => item.key === 'html')?.value ?? '') : '';
 
 /** Lo que distingue el envío de este tag de los demás. Vacío si sale de una variable. */
 function sentBy(tag: tagmanager_v2.Schema$Tag): string[] {
@@ -101,7 +137,9 @@ function sentBy(tag: tagmanager_v2.Schema$Tag): string[] {
   }
   const field = { awct: 'conversionLabel', flc: 'activityTag', fls: 'activityTag' }[tag.type ?? ''];
   const [conversionId] = tag.type?.startsWith('cvt_') ? filled(tag, (key) => CONVERSION_ID.test(key)) : [];
-  const value = field ? tag.parameter?.find((item) => item.key === field)?.value?.trim() : (extractTagEventName(tag) ?? conversionId);
+  const value = field
+    ? tag.parameter?.find((item) => item.key === field)?.value?.trim()
+    : (extractTagEventName(tag) ?? conversionId);
   return value && !value.includes('{{') ? [value] : [];
 }
 
@@ -117,19 +155,32 @@ const decode = (text: string) => {
 
 /** Los fragmentos, o lo que se espera de la plataforma del tag, tienen que nombrar lo que él envía. */
 function looksForOwnHit(qaSpec: QASpec, platforms: readonly string[] | null, sent: readonly string[]): boolean {
-  const relevant = (qaSpec.platformExpectations ?? []).filter((item) => !platforms || platforms.includes(item.platform));
+  const relevant = (qaSpec.platformExpectations ?? []).filter(
+    (item) => !platforms || platforms.includes(item.platform)
+  );
   const fragments = (qaSpec.networkMatchAll ?? []).map(decode);
   if (sent.length > 0) {
     return sent.some(
       (name) =>
-        relevant.some((item) => sameEvent(item.platform, item.event?.trim(), name) || Object.values(item.params ?? {}).includes(name)) ||
-        fragments.some((fragment) => fragment.endsWith(`=${name}`) || new RegExp(`["'=]${escapeRegExp(name)}["'&]`).test(fragment))
+        relevant.some(
+          (item) =>
+            sameEvent(item.platform, item.event?.trim(), name) || Object.values(item.params ?? {}).includes(name)
+        ) ||
+        fragments.some(
+          (fragment) => fragment.endsWith(`=${name}`) || new RegExp(`["'=]${escapeRegExp(name)}["'&]`).test(fragment)
+        )
     );
   }
   // Sin nombre escrito, por lo menos no puede ser la visita, que la base envía siempre.
   return (
-    relevant.some((item) => (item.event?.trim() ? !PAGE_EVENT.test(item.event.trim()) : Object.keys(item.params ?? {}).length > 0)) ||
-    fragments.some((fragment) => /(^|[?&])(en|ev|ea|event|label|type|conversionId)=[^&\s]+|"event"\s*:/i.test(fragment) && !PAGE_EVENT.test(fragment.split('=').pop()!))
+    relevant.some((item) =>
+      item.event?.trim() ? !PAGE_EVENT.test(item.event.trim()) : Object.keys(item.params ?? {}).length > 0
+    ) ||
+    fragments.some(
+      (fragment) =>
+        /(^|[?&])(en|ev|ea|event|label|type|conversionId)=[^&\s]+|"event"\s*:/i.test(fragment) &&
+        !PAGE_EVENT.test(fragment.split('=').pop()!)
+    )
   );
 }
 
@@ -151,16 +202,25 @@ export function assertSpecProvesTag(
   const provesEvent = declaresHitFragments(qaSpec) || declaresEvent(qaSpec);
   const html = htmlOf(tag);
   if (html.includes('registerEvent')) {
-    if (!qaSpec.eventConfig) fail('Esta prueba no distingue este evento de los demás del SDK: agrega eventConfig, con la misma configuración que registra el tag.');
+    if (!qaSpec.eventConfig)
+      fail(
+        'Esta prueba no distingue este evento de los demás del SDK: agrega eventConfig, con la misma configuración que registra el tag.'
+      );
     return;
   }
   const isBase = isBaseTag(tag, { onPageLoad, isKnown: templatePlatform !== null });
   if (tag.type === 'html' && !isBase && !HTML_SENDS.test(html) && !provesEvent) {
     // El evento solo demuestra algo si lo crea este mismo código: el sitio también puede enviarlo.
     const event = qaSpec.expectedEvent.trim();
-    const pushesIt = /dataLayer/.test(html) && event !== '' && !event.startsWith('gtm.') && (html.includes(event) || html.includes('{{'));
+    const pushesIt =
+      /dataLayer/.test(html) &&
+      event !== '' &&
+      !event.startsWith('gtm.') &&
+      (html.includes(event) || html.includes('{{'));
     if (!pushesIt) {
-      fail('Esta prueba pasaría aunque el tag no dispare. Si el código envía datos a una plataforma, indica ese envío en platformExpectations o networkMatchAll. Si crea un evento en el dataLayer, indica su nombre en expectedEvent. Los eventos «gtm.…» no sirven: los crea GTM en cualquier página.');
+      fail(
+        'Esta prueba pasaría aunque el tag no dispare. Si el código envía datos a una plataforma, indica ese envío en platformExpectations o networkMatchAll. Si crea un evento en el dataLayer, indica su nombre en expectedEvent. Los eventos «gtm.…» no sirven: los crea GTM en cualquier página.'
+      );
     }
     return;
   }
@@ -171,17 +231,28 @@ export function assertSpecProvesTag(
   }
   if (isBase) {
     if (!provesEvent && !declaresPlatformDomain(qaSpec, platforms) && expectations.length === 0) {
-      fail('Esta prueba no demuestra que el tag base cargue: agrega platformExpectations con la plataforma y su ID, o networkMatch con el dominio al que envía. El de Google Tag Manager no sirve, porque carga siempre.');
+      fail(
+        'Esta prueba no demuestra que el tag base cargue: agrega platformExpectations con la plataforma y su ID, o networkMatch con el dominio al que envía. El de Google Tag Manager no sirve, porque carga siempre.'
+      );
     }
     return;
   }
   // El remarketing de Ads no lleva etiqueta: se reconoce por la cuenta.
   if (tag.type === 'sp' && sentBy(tag).length === 0) {
-    const isSeen = expectations.some((item) => item.platform === 'google_ads' && (item.accountId || Object.keys(item.params ?? {}).length > 0)) || (qaSpec.networkMatchAll ?? []).some((fragment) => fragment.includes('viewthroughconversion'));
-    if (!isSeen) fail('Esta prueba no demuestra que el remarketing envíe datos: agrega platformExpectations con google_ads y su accountId.');
+    const isSeen =
+      expectations.some(
+        (item) => item.platform === 'google_ads' && (item.accountId || Object.keys(item.params ?? {}).length > 0)
+      ) || (qaSpec.networkMatchAll ?? []).some((fragment) => fragment.includes('viewthroughconversion'));
+    if (!isSeen)
+      fail(
+        'Esta prueba no demuestra que el remarketing envíe datos: agrega platformExpectations con google_ads y su accountId.'
+      );
     return;
   }
-  if (!provesEvent) fail('Esta prueba no demuestra que el tag envíe datos: agrega platformExpectations con la plataforma, el evento y sus parámetros clave.');
+  if (!provesEvent)
+    fail(
+      'Esta prueba no demuestra que el tag envíe datos: agrega platformExpectations con la plataforma, el evento y sus parámetros clave.'
+    );
   const sent = sentBy(tag);
   if (!looksForOwnHit(qaSpec, platforms, sent)) {
     fail(
@@ -207,7 +278,10 @@ export function resolveQaSpecTaggingStyle(
   }
   if (style === 'native') {
     if (qaSpec.eventConfig) {
-      throw new AppError('VALIDATION_ERROR', 'Un evento nativo no usa el SDK: quita eventConfig de la especificación de QA.');
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Un evento nativo no usa el SDK: quita eventConfig de la especificación de QA.'
+      );
     }
     // Si además es un tag de evento, `assertSpecProvesTag` exige el evento y no solo la plataforma.
     if ((qaSpec.platformExpectations ?? []).length === 0 && !declaresHitFragments(qaSpec) && !declaresDomain(qaSpec)) {

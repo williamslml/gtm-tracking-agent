@@ -5,19 +5,28 @@
 import { AppError } from '../lib/errors.js';
 import { assertRetaggable, retagClientNotes } from './client-notes.js';
 import { rememberAccount } from '../store/client-accounts.js';
-import { propertyState, readState, updateState, updatePropertyState, type SdkCheck } from '../store/state.js';
+import {
+  propertyState,
+  readState,
+  updateState,
+  updatePropertyState,
+  type LocalState,
+  type SdkCheck,
+} from '../store/state.js';
 import {
   assertAlias,
+  copyPropertyNote,
   deletePropertyNote,
   findPropertyNote,
   listPropertyNotes,
   savePropertyNote,
   type PropertyNote,
 } from '../store/properties.js';
+import { inertText } from '../store/markdown.js';
 import { assertClientName } from '../store/notes.js';
 import { saveReceivesFrom } from './container-roles.js';
 import type { GtmPropertyRecord } from './gtm-client.js';
-import { normalizeTaggingStyles, type TaggingStyle } from './tagging-style.js';
+import { normalizeTaggingStyles } from './tagging-style.js';
 
 function toRecord(note: PropertyNote, state = readState()): GtmPropertyRecord {
   const local = propertyState(note.alias, state);
@@ -46,7 +55,11 @@ function toRecord(note: PropertyNote, state = readState()): GtmPropertyRecord {
 
 function noteOrThrow(alias: string): PropertyNote {
   const note = findPropertyNote(alias);
-  if (!note) throw new AppError('CONFIG_ERROR', `La propiedad "${alias}" no está registrada. Regístrala con /gtm-tracking:client-context.`);
+  if (!note)
+    throw new AppError(
+      'CONFIG_ERROR',
+      `La propiedad "${alias}" no está registrada. Regístrala con /gtm-tracking:client-context.`
+    );
   return note;
 }
 
@@ -65,13 +78,21 @@ export async function getProperty(alias: string): Promise<GtmPropertyRecord> {
   return toRecord(noteOrThrow(alias));
 }
 
-export async function findPropertyByGtmLocation(accountId: string, containerId: string): Promise<GtmPropertyRecord | null> {
+export async function findPropertyByGtmLocation(
+  accountId: string,
+  containerId: string
+): Promise<GtmPropertyRecord | null> {
   const note = listPropertyNotes().find((item) => item.accountId === accountId && item.containerId === containerId);
   return note ? toRecord(note) : null;
 }
 
 /** Lanza si ese registro chocaría con lo que ya hay. No guarda nada. */
-export async function assertCanRegister(input: { alias: string; client: string; accountId: string; containerId: string }) {
+export async function assertCanRegister(input: {
+  alias: string;
+  client: string;
+  accountId: string;
+  containerId: string;
+}) {
   const alias = assertAlias(input.alias);
   const client = assertClientName(input.client);
   const sameName = findPropertyNote(alias);
@@ -119,12 +140,8 @@ export async function registerProperty(input: {
     description: input.description ?? sameName?.description ?? null,
     disconnected: false,
   });
-  const kept = containerKey(input.containerId);
-  if (readState().managedEntities.some((entity) => entity.propertyAlias === kept)) {
-    updateState((state) => {
-      for (const entity of state.managedEntities) if (entity.propertyAlias === kept) entity.propertyAlias = alias;
-    });
-  }
+  if (readState().managedEntities.some((entity) => entity.propertyAlias === containerKey(input.containerId)))
+    updateState((state) => restoreManaged(state, alias, input.containerId));
   return getProperty(alias);
 }
 
@@ -132,14 +149,7 @@ export async function updateProperty(
   alias: string,
   patch: { baseUrl?: string; description?: string; taggingStyles?: readonly string[] }
 ): Promise<GtmPropertyRecord> {
-  let taggingStyles: TaggingStyle[] | undefined;
-  if (patch.taggingStyles) {
-    try {
-      taggingStyles = normalizeTaggingStyles(patch.taggingStyles);
-    } catch (error) {
-      throw new AppError('VALIDATION_ERROR', error instanceof Error ? error.message : 'Los estilos de etiquetado no son válidos.');
-    }
-  }
+  const taggingStyles = patch.taggingStyles && normalizeTaggingStyles(patch.taggingStyles);
   patchNote(alias, {
     ...(patch.baseUrl !== undefined ? { baseUrl: patch.baseUrl } : {}),
     ...(patch.description !== undefined ? { description: patch.description } : {}),
@@ -158,13 +168,14 @@ export async function renameProperty(oldAlias: string, requested: string): Promi
   const newAlias = assertAlias(requested);
   const note = noteOrThrow(oldAlias);
   if (newAlias === oldAlias) return getProperty(oldAlias);
-  if (findPropertyNote(newAlias)) throw new AppError('VALIDATION_ERROR', `Ya existe una propiedad llamada "${newAlias}". Elige otro nombre.`);
+  if (findPropertyNote(newAlias))
+    throw new AppError('VALIDATION_ERROR', `Ya existe una propiedad llamada "${newAlias}". Elige otro nombre.`);
   // Con la propiedad ya copiada, una nota que no se puede reescribir dejaría dos.
   assertRetaggable(note.client);
 
   const renamed = (alias: string) => (alias === oldAlias ? newAlias : alias);
   // Primero la copia nueva: si algo se corta, quedan las dos y no se pierde ninguna.
-  savePropertyNote({ ...note, alias: newAlias });
+  copyPropertyNote(note, newAlias);
   updateState((state) => {
     if (Object.hasOwn(state.properties, oldAlias)) {
       state.properties[newAlias] = state.properties[oldAlias]!;
@@ -181,6 +192,15 @@ export async function renameProperty(oldAlias: string, requested: string): Promi
       pair.customHtmlProperty = renamed(pair.customHtmlProperty);
       pair.listenerProperty = renamed(pair.listenerProperty);
     }
+    // La clave termina en `/<propiedad> · <evento>`.
+    state.notedParameters = Object.fromEntries(
+      Object.entries(state.notedParameters).map(([key, names]) => [
+        key.startsWith(`${note.client}/`)
+          ? key.replace(`/${inertText(oldAlias)} · `, () => `/${inertText(newAlias)} · `)
+          : key,
+        names,
+      ])
+    );
   });
   for (const other of listPropertyNotes()) {
     if (other.receivesFrom.includes(oldAlias) && other.alias !== oldAlias) {
@@ -195,6 +215,21 @@ export async function renameProperty(oldAlias: string, requested: string): Promi
 /** Dueño provisional de lo que creó el plugin en un contenedor que se olvidó. */
 const containerKey = (containerId: string) => `container:${containerId}`;
 
+function restoreManaged(state: LocalState, alias: string, containerId: string): void {
+  for (const entity of state.managedEntities)
+    if (entity.propertyAlias === containerKey(containerId)) entity.propertyAlias = alias;
+}
+
+/** Quita lo que solo vale en ese contenedor. */
+function forgetContainer(state: LocalState, alias: string, containerId: string): void {
+  delete state.properties[alias];
+  state.pendingItems = state.pendingItems.filter((item) => item.propertyAlias !== alias);
+  for (const entity of state.managedEntities)
+    if (entity.propertyAlias === alias) entity.propertyAlias = containerKey(containerId);
+  state.consents = state.consents.filter((item) => item.propertyAlias !== alias);
+  state.rejections = state.rejections.filter((item) => item.propertyAlias !== alias);
+}
+
 /**
  * Olvida la propiedad: quita sus notas y su estado local. El contenedor de GTM queda igual. Lo que creó
  * el plugin se sigue recordando por contenedor: si no, al registrarlo otra vez un tag sin QA pasaría
@@ -205,19 +240,21 @@ export async function forgetProperty(alias: string): Promise<void> {
   // Con una nota que no se puede reescribir, se olvidaría a medias.
   assertRetaggable(note.client);
   updateState((state) => {
-    delete state.properties[alias];
-    const others = <T extends { propertyAlias: string }>(rows: T[]) => rows.filter((row) => row.propertyAlias !== alias);
-    state.pendingItems = others(state.pendingItems);
-    for (const entity of state.managedEntities) if (entity.propertyAlias === alias) entity.propertyAlias = containerKey(note.containerId);
-    state.consents = others(state.consents);
-    state.rejections = others(state.rejections);
-    state.contracts = state.contracts.filter((item) => item.emitterProperty !== alias && item.receiverProperty !== alias);
-    state.tagPlacement.pairs = state.tagPlacement.pairs.filter((pair) => pair.customHtmlProperty !== alias && pair.listenerProperty !== alias);
+    forgetContainer(state, alias, note.containerId);
+    state.contracts = state.contracts.filter(
+      (item) => item.emitterProperty !== alias && item.receiverProperty !== alias
+    );
+    state.tagPlacement.pairs = state.tagPlacement.pairs.filter(
+      (pair) => pair.customHtmlProperty !== alias && pair.listenerProperty !== alias
+    );
     if (state.tagPlacement.pairs.length === 0) state.tagPlacement.mode = 'independent';
   });
   for (const other of listPropertyNotes()) {
     if (other.alias !== alias && other.receivesFrom.includes(alias)) {
-      saveReceivesFrom(other, other.receivesFrom.filter((item) => item !== alias));
+      saveReceivesFrom(
+        other,
+        other.receivesFrom.filter((item) => item !== alias)
+      );
     }
   }
   retagClientNotes(note.client, alias, null);
@@ -232,7 +269,10 @@ export async function setGa4Link(
   return getProperty(alias);
 }
 
-export async function setOtherGa4(alias: string, links: ReadonlyArray<{ propertyId: string; measurementId: string | null }>): Promise<GtmPropertyRecord> {
+export async function setOtherGa4(
+  alias: string,
+  links: ReadonlyArray<{ propertyId: string; measurementId: string | null }>
+): Promise<GtmPropertyRecord> {
   patchNote(alias, { otherGa4: links.map((link) => [link.propertyId, link.measurementId].filter(Boolean).join(' ')) });
   return getProperty(alias);
 }
@@ -270,17 +310,34 @@ export function setSdkCheck(alias: string, check: SdkCheck): void {
 /** La confirmación vale para esa cuenta de Google, esa cuenta de GTM y ese contenedor. */
 export function isWriteConfirmed(property: GtmPropertyRecord, email: string): boolean {
   const confirmed = propertyState(property.alias).writeConfirmed;
+  const noted = property.containerPublicId?.trim().toUpperCase();
   return (
     confirmed !== null &&
     confirmed.accountId === property.accountId &&
     confirmed.containerId === property.containerId &&
+    (!confirmed.publicId || !noted || confirmed.publicId.toUpperCase() === noted) &&
     confirmed.email.toLowerCase() === email.toLowerCase()
   );
 }
 
 export function confirmWrites(property: GtmPropertyRecord, email: string): void {
   rememberAccount(property.client, email);
+  const { rolesConfirmed, writeConfirmed: previous } = propertyState(property.alias);
+  if (previous && previous.containerId !== property.containerId) {
+    // La nota pasó a otro contenedor: los IDs de tags y del workspace anterior aquí serían de otra persona.
+    updateState((state) => {
+      forgetContainer(state, property.alias, previous.containerId);
+      restoreManaged(state, property.alias, property.containerId);
+    });
+  }
   updatePropertyState(property.alias, (state) => {
-    state.writeConfirmed = { accountId: property.accountId, containerId: property.containerId, email, at: new Date().toISOString() };
+    state.rolesConfirmed = rolesConfirmed;
+    state.writeConfirmed = {
+      accountId: property.accountId,
+      containerId: property.containerId,
+      publicId: property.containerPublicId?.trim() || null,
+      email,
+      at: new Date().toISOString(),
+    };
   });
 }

@@ -78,6 +78,15 @@ describe('gtm_sync_workspace', () => {
   });
 });
 
+describe('gtm_sync_workspace con error', () => {
+  it('si GTM informa que la sincronización falló, no la da por hecha', async () => {
+    const client = fakeClient({ syncWorkspace: vi.fn().mockResolvedValue({ syncStatus: { syncError: true } }) });
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+
+    await expect(gtm_sync_workspace('demo', 'ws1')).rejects.toMatchObject({ code: 'GTM_API_ERROR' });
+  });
+});
+
 describe('gtm_resolve_conflict', () => {
   const conflict = {
     entityInWorkspace: { tag: { tagId: 't1', name: 'versión del agente' } },
@@ -103,7 +112,10 @@ describe('gtm_resolve_conflict', () => {
   });
 
   it('un trigger con el mismo número no se confunde con el tag', async () => {
-    const other = { entityInWorkspace: { trigger: { triggerId: 't1', name: 'Clic' } }, entityInBaseVersion: { trigger: { triggerId: 't1' } } };
+    const other = {
+      entityInWorkspace: { trigger: { triggerId: 't1', name: 'Clic' } },
+      entityInBaseVersion: { trigger: { triggerId: 't1' } },
+    };
     const client = fakeClient({ getWorkspaceStatus: vi.fn().mockResolvedValue({ mergeConflict: [other, conflict] }) });
     vi.mocked(getGtmClient).mockReturnValue(client as never);
     await gtm_resolve_conflict('demo', 'ws1', 'tag', 't1', 'workspace');
@@ -128,7 +140,9 @@ describe('gtm_resolve_conflict', () => {
     const client = fakeClient({ getWorkspaceStatus: vi.fn().mockResolvedValue({ mergeConflict: [deletedUpstream] }) });
     vi.mocked(getGtmClient).mockReturnValue(client as never);
 
-    await expect(gtm_resolve_conflict('demo', 'ws1', 'tag', 't1', 'latest')).rejects.toMatchObject({ code: 'GTM_CONFLICT' });
+    await expect(gtm_resolve_conflict('demo', 'ws1', 'tag', 't1', 'latest')).rejects.toMatchObject({
+      code: 'GTM_CONFLICT',
+    });
     expect(client.resolveConflict).not.toHaveBeenCalled();
   });
 });

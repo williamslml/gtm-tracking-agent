@@ -22,8 +22,9 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { dataPath } from '../lib/data-dir.js';
 import { AppError } from '../lib/errors.js';
-import { readTextIfExists, withFileTurn, writeTextAtomic } from './atomic-file.js';
+import { readNoteIfExists, withFileTurn, writeTextAtomic } from './atomic-file.js';
 import { readState, updateState } from './state.js';
+import { localDay } from './today.js';
 
 export const NOTES_FOLDER_NAME = 'workspace-gtm-tracking';
 export const PREVIOUS_NOTES_FOLDER_NAME = 'GTM Tracking Agent';
@@ -34,7 +35,10 @@ const isNamed = (path: string, name: string) => basename(path).toLowerCase() ===
 /** Las dos ubicaciones que puede tener la carpeta general junto a `folder`, o null si no es ninguna de las dos. */
 export function notesFolderPair(folder: string): { current: string; previous: string } | null {
   if (!isNamed(folder, NOTES_FOLDER_NAME) && !isNamed(folder, PREVIOUS_NOTES_FOLDER_NAME)) return null;
-  return { current: join(dirname(folder), NOTES_FOLDER_NAME), previous: join(dirname(folder), PREVIOUS_NOTES_FOLDER_NAME) };
+  return {
+    current: join(dirname(folder), NOTES_FOLDER_NAME),
+    previous: join(dirname(folder), PREVIOUS_NOTES_FOLDER_NAME),
+  };
 }
 
 export function assertOneNotesFolder(folder: string): void {
@@ -56,7 +60,10 @@ export function notesRoot(): string {
   const renamed = notesFolderPair(configured)?.current;
   if (renamed && isDirectory(renamed)) return setNotesFolder(renamed);
   // Si Drive está cerrado no se empieza de cero en otro lugar.
-  throw new AppError('CONFIG_ERROR', `No se encuentra la carpeta de notas: ${configured}. Abre Google Drive para computadoras o elige otra carpeta.`);
+  throw new AppError(
+    'CONFIG_ERROR',
+    `No se encuentra la carpeta de notas: ${configured}. Abre Google Drive para computadoras o elige otra carpeta.`
+  );
 }
 
 /** Dónde puede haber una unidad de Google Drive para computadoras. */
@@ -90,7 +97,9 @@ export interface NotesFolderSearch {
 /** Busca la carpeta general en la unidad propia y en las compartidas. Solo mira, no crea nada. */
 export function findNotesFolders(bases = driveBases()): NotesFolderSearch {
   const own = bases.flatMap((base) => ['Mi unidad', 'My Drive'].map((name) => join(base, name))).filter(isDirectory);
-  const shared = bases.flatMap((base) => ['Unidades compartidas', 'Shared drives'].flatMap((name) => subfolders(join(base, name))));
+  const shared = bases.flatMap((base) =>
+    ['Unidades compartidas', 'Shared drives'].flatMap((name) => subfolders(join(base, name)))
+  );
   const units = [...own, ...shared];
   const candidates = units.flatMap((unit) => [unit, ...subfolders(unit)]);
   return {
@@ -107,7 +116,11 @@ export function renamePreviousNotesFolder(previous: string, current: string): vo
   } catch (error) {
     // Otro equipo pudo renombrarla a la vez.
     if (!isDirectory(current)) {
-      throw new AppError('CONFIG_ERROR', `No se pudo renombrar ${previous}. Cierra los archivos que tengas abiertos ahí o sigue usándola con ese nombre.`, { cause: error });
+      throw new AppError(
+        'CONFIG_ERROR',
+        `No se pudo renombrar ${previous}. Cierra los archivos que tengas abiertos ahí o sigue usándola con ese nombre.`,
+        { cause: error }
+      );
     }
   }
 }
@@ -126,26 +139,69 @@ export function setNotesFolder(folder: string): string {
 
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 
-/** Un nombre de cliente es una sola carpeta: nunca una ruta. */
-export function assertClientName(name: string): string {
+function validClientName(name: string): string {
   const clean = name.trim();
   const hasControl = [...clean].some((char) => char.charCodeAt(0) < 32);
-  if (!clean || clean.length > 80 || /[<>:"/\\|?*]/.test(clean) || hasControl || /^[._]/.test(clean) || clean.endsWith('.') || RESERVED.test(clean)) {
-    throw new AppError('VALIDATION_ERROR', `"${name}" no sirve como nombre de cliente. Usa letras, números y espacios.`);
+  if (
+    !clean ||
+    clean.length > 80 ||
+    /[<>:"/\\|?*]/.test(clean) ||
+    hasControl ||
+    /^[._]/.test(clean) ||
+    clean.endsWith('.') ||
+    RESERVED.test(clean)
+  ) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `"${name}" no sirve como nombre de cliente. Usa letras, números y espacios.`
+    );
   }
   return clean;
+}
+
+/** Una carpeta que la persona puso junto a las de los clientes, con un nombre que no puede ser uno. */
+function isClientName(name: string): boolean {
+  try {
+    return validClientName(name) === name;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Un nombre de cliente es una sola carpeta: nunca una ruta. Si ya hay una que se lee igual, con otras mayúsculas o
+ * con la tilde guardada aparte como hace macOS, es esa: si no, un cliente quedaría repartido en dos.
+ */
+export function assertClientName(name: string, root = notesRoot()): string {
+  const clean = validClientName(name);
+  let names: string[];
+  try {
+    names = readdirSync(root);
+  } catch {
+    return clean;
+  }
+  if (names.includes(clean)) return clean;
+  const key = (text: string) => text.normalize('NFC').toLowerCase();
+  return names.find((other) => key(other) === key(clean) && isDirectory(join(root, other))) ?? clean;
 }
 
 export function listClients(): string[] {
   const root = notesRoot();
   if (!existsSync(root)) return [];
-  return readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !/^[._]/.test(entry.name))
-    .map((entry) => entry.name)
+  return subfolders(root)
+    .map((path) => basename(path))
+    .filter((name) => !/^[._]/.test(name) && isClientName(name))
     .sort((a, b) => a.localeCompare(b, 'es'));
 }
 
-export const clientPath = (client: string, ...parts: string[]) => join(notesRoot(), assertClientName(client), ...parts);
+/** Carpetas que no se leen porque su nombre no puede ser el de un cliente, para avisarlas. */
+export const ignoredClientFolders = (): string[] =>
+  subfolders(notesRoot()).filter((path) => !/^[._]/.test(basename(path)) && !isClientName(basename(path)));
+
+export function clientPath(client: string, ...parts: string[]): string {
+  const root = notesRoot();
+  return join(root, assertClientName(client, root), ...parts);
+}
 
 /** Nombre de cada nota y, a la derecha, dónde estaba antes: una carpeta con los nombres anteriores se renombra sola al usarla. */
 const CLIENT_NOTES = {
@@ -179,14 +235,22 @@ function adopt(current: string, previous: string, { isFolder = false } = {}): st
   if (!existsSync(previous)) return current;
   if (existsSync(current)) {
     if (isFolder) return current;
-    throw new AppError('CONFIG_ERROR', `Hay dos notas para lo mismo: ${current} y ${previous}. Deja en la primera lo que vale y borra la segunda.`);
+    throw new AppError(
+      'CONFIG_ERROR',
+      `Hay dos notas para lo mismo: ${current} y ${previous}. Deja en la primera lo que vale y borra la segunda.`
+    );
   }
   mkdirSync(dirname(current), { recursive: true });
   try {
     renameSync(previous, current);
   } catch (error) {
     // Otra sesión pudo renombrarla a la vez.
-    if (!existsSync(current)) throw new AppError('CONFIG_ERROR', `No se pudo renombrar ${previous} a ${current}. Cierra el archivo si está abierto e inténtalo nuevamente.`, { cause: error });
+    if (!existsSync(current))
+      throw new AppError(
+        'CONFIG_ERROR',
+        `No se pudo renombrar ${previous} a ${current}. Cierra el archivo si está abierto e inténtalo nuevamente.`,
+        { cause: error }
+      );
   }
   removeIfEmpty(dirname(previous));
   return current;
@@ -228,22 +292,28 @@ export function clientNotePath(client: string, note: ClientNote): string {
   return assertNoCopies(previous ? adopt(current, clientPath(client, ...previous.split('/'))) : current);
 }
 
-export const glossaryPath = (): string => assertNoCopies(adopt(join(notesRoot(), GLOSSARY_NOTE), join(notesRoot(), 'knowledge.md')));
+export const glossaryPath = (): string =>
+  assertNoCopies(adopt(join(notesRoot(), GLOSSARY_NOTE), join(notesRoot(), 'knowledge.md')));
 
 /** Fecha, ticket si lo hay y descripción. Es el nombre de la carpeta y de su nota, y no cambia. */
 export const REQUIREMENT_ID = /^\d{4}-\d{2}-\d{2}_(?:[A-Za-z0-9-]+_)?[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function requirementNotePath(client: string, id: string): string {
-  if (!REQUIREMENT_ID.test(id)) throw new AppError('VALIDATION_ERROR', `"${id}" no es un requerimiento. Búscalo con gtm_get_requirement.`);
+  if (!REQUIREMENT_ID.test(id))
+    throw new AppError('VALIDATION_ERROR', `"${id}" no es un requerimiento. Búscalo con gtm_get_requirement.`);
   return assertNoCopies(clientPath(client, 'work', id, `${id}.md`));
 }
 
 /** Lo que hay en `work/`: los requerimientos y, si Drive las dejó, copias de sus carpetas. Lo demás que haya ahí se ignora. */
 function workEntries(client: string): { ids: string[]; copies: string[] } {
   const folder = clientPath(client, 'work');
-  const names = subfolders(folder).map((path) => basename(path)).sort();
+  const names = subfolders(folder)
+    .map((path) => basename(path))
+    .sort();
   const ids = names.filter((name) => REQUIREMENT_ID.test(name));
-  const copies = names.filter((name) => ids.some((id) => name.startsWith(id) && COPY_SUFFIX.test(name.slice(id.length)))).map((name) => join(folder, name));
+  const copies = names
+    .filter((name) => ids.some((id) => name.startsWith(id) && COPY_SUFFIX.test(name.slice(id.length))))
+    .map((name) => join(folder, name));
   return { ids, copies };
 }
 
@@ -251,7 +321,10 @@ export const listRequirementIds = (client: string): string[] => workEntries(clie
 
 /** Todas las copias en conflicto de la carpeta, para avisarlas sin esperar a que se use cada nota. */
 export function findConflictCopies(): string[] {
-  const notes = [join(notesRoot(), GLOSSARY_NOTE), ...listClients().flatMap((client) => Object.values(CLIENT_NOTES).map(([name]) => clientPath(client, name)))];
+  const notes = [
+    join(notesRoot(), GLOSSARY_NOTE),
+    ...listClients().flatMap((client) => Object.values(CLIENT_NOTES).map(([name]) => clientPath(client, name))),
+  ];
   const requirements = listClients().flatMap((client) => {
     const { ids, copies } = workEntries(client);
     return [...copies, ...ids.flatMap((id) => copiesOf(clientPath(client, 'work', id, `${id}.md`)))];
@@ -263,19 +336,25 @@ export function reportsFolder(client: string): string {
   return adopt(clientPath(client, 'reports'), clientPath(client, 'work', 'informes'), { isFolder: true });
 }
 
-export const readNote = (file: string): string | null => readTextIfExists(file);
-
-const today = () => new Date().toISOString().slice(0, 10);
+export const readNote = (file: string): string | null => readNoteIfExists(file);
 
 /** Deja al día la fecha de «Última verificación» si la nota la tiene. */
 function stamp(text: string): string {
-  return text.replace(/(\| Última verificación \|\r?\n\|-+\|\r?\n\| )[^|\n]*( \|)/, `$1${today()}$2`);
+  return text.replace(
+    /(\|[ \t]*Última verificación[ \t]*\|[ \t]*\r?\n[ \t]*\|[ \t]*:?-+:?[ \t]*\|[ \t]*\r?\n[ \t]*\|[ \t]*)[^|\n]*?([ \t]*\|)/,
+    `$1${localDay()}$2`
+  );
 }
 
 /** Relee la nota dentro del turno, aplica el cambio y la guarda solo si cambió. */
-export function updateNote(file: string, template: string, change: (text: string) => string, { isVerified = false } = {}): void {
+export function updateNote(
+  file: string,
+  template: string,
+  change: (text: string) => string,
+  { isVerified = false } = {}
+): void {
   withFileTurn('notes', () => {
-    const current = readTextIfExists(file);
+    const current = readNoteIfExists(file);
     const next = change(current ?? template);
     // Revisar sin encontrar cambios también pone al día la fecha.
     if (next !== current || (isVerified && stamp(next) !== current)) writeTextAtomic(file, stamp(next));
@@ -283,4 +362,4 @@ export function updateNote(file: string, template: string, change: (text: string
 }
 
 export const noteHeader = (title: string, intro: string) =>
-  `# ${title}\n\n| Última verificación |\n|---|\n| ${today()} |\n\n${intro}\n`;
+  `# ${title}\n\n| Última verificación |\n|---|\n| ${localDay()} |\n\n${intro}\n`;

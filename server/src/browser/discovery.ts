@@ -11,8 +11,17 @@ import { childLogger } from '../lib/logger.js';
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
-import { looksLikeBlockPage, looksLikeExternalBlock } from './external-block.js';
-import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStarted, type BrowserLauncher, defaultLauncher } from './sessions.js';
+import { looksLikeBlockPage, pageError, looksLikeExternalBlock } from './external-block.js';
+import {
+  releaseSession,
+  sessions,
+  pendingBrowsers,
+  evictStaleSessions,
+  ensureEvictionTimerStarted,
+  openBrowser,
+  type BrowserLauncher,
+  defaultLauncher,
+} from './sessions.js';
 
 const log = childLogger('browser.runner');
 
@@ -50,7 +59,8 @@ async function collectWhenSettled(page: Page): Promise<CollectedPage> {
       stable = last && current.elements.length > 0 && current.elements.length === last.elements.length ? stable + 1 : 0;
       last = current;
     } catch (error) {
-      if (!(error instanceof Error) || !/context was destroyed|navigation|Cannot find context/i.test(error.message)) throw error;
+      if (!(error instanceof Error) || !/context was destroyed|navigation|Cannot find context/i.test(error.message))
+        throw error;
       failure = error;
       stable = 0;
     }
@@ -120,8 +130,7 @@ export async function findElement(
   await assertPublicHttpUrl(baseUrl);
 
   const sessionId = randomUUID();
-  const browser = await launchBrowser();
-  pendingBrowsers.set(browser, Date.now());
+  const browser = await openBrowser(launchBrowser);
   const context = await newGuardedContext(browser);
   const page = await context.newPage();
   const networkCalls: NetworkCall[] = [];
@@ -130,7 +139,7 @@ export async function findElement(
   });
   await installLiveTrafficGuard(context, networkCalls);
   sessions.set(sessionId, { browser, context, page, networkCalls, lastUsedAt: Date.now(), inUse: true });
-    pendingBrowsers.delete(browser);
+  pendingBrowsers.delete(browser);
 
   // Un bloqueo externo (CAPTCHA, detección de bot) puede lanzar una excepción o resolver `page.goto`
   // contra la página de bloqueo. En los dos casos se informa como bloqueo, para no devolver candidatos de
@@ -141,29 +150,50 @@ export async function findElement(
     const { elements, viewport, notice } = await collectWhenSettled(page);
     if (looksLikeBlockPage(notice)) {
       log.warn({ event: 'find_element.blocked', sessionId }, 'browser_find_element llegó a una página de verificación');
-      return { sessionId, exactMatch: null, similarMatches: [], patternMatches: [], blocked: { reason: BLOCKED_REASON } };
+      return {
+        sessionId,
+        exactMatch: null,
+        similarMatches: [],
+        patternMatches: [],
+        blocked: { reason: BLOCKED_REASON },
+      };
     }
 
     if (mode === 'pattern') {
       const patternMatches = findPatternMatches(elements, viewport, description);
       log.info(
-        { event: 'find_element.result', sessionId, mode, candidateCount: elements.length, patternMatchCount: patternMatches.length },
+        {
+          event: 'find_element.result',
+          sessionId,
+          mode,
+          candidateCount: elements.length,
+          patternMatchCount: patternMatches.length,
+        },
         'browser_find_element (modo pattern) completado'
       );
       return { sessionId, exactMatch: null, similarMatches: [], patternMatches };
     }
 
-    const found = matchElementsByDescription(elements.map((element) => ({ ...element, position: positionOf(element, viewport) })), description);
+    const found = matchElementsByDescription(
+      elements.map((element) => ({ ...element, position: positionOf(element, viewport) })),
+      description
+    );
     const chosen = [...(found.exactMatch ? [found.exactMatch] : []), ...found.similarMatches];
     let described: ElementDescription[] = [];
     if (chosen.length > 0) {
       // Con `evaluate` y no con una etiqueta: la política de contenido del sitio puede bloquear la etiqueta.
       await page.evaluate(getFinderInjectionSource());
-      described = (await page.evaluate(describeElementsSource(chosen.map((element) => element.index)))) as ElementDescription[];
+      described = (await page.evaluate(
+        describeElementsSource(chosen.map((element) => element.index))
+      )) as ElementDescription[];
     }
-    const candidates = chosen.map(
-      ({ visibleText, tagName, position }, index): ElementCandidate => ({ selector: described[index]!.selector, visibleText, tagName, position, section: described[index]!.section })
-    );
+    const candidates = chosen.map(({ visibleText, tagName, position }, index): ElementCandidate => ({
+      selector: described[index]!.selector,
+      visibleText,
+      tagName,
+      position,
+      section: described[index]!.section,
+    }));
     const exactMatch = found.exactMatch ? candidates[0]! : null;
     const similarMatches = found.exactMatch ? candidates.slice(1) : candidates;
     if (exactMatch) {
@@ -189,7 +219,10 @@ export async function findElement(
   } catch (error) {
     const message = error instanceof Error ? error.message : 'error desconocido buscando el elemento';
     if (looksLikeExternalBlock(message)) {
-      log.warn({ event: 'find_element.blocked', sessionId, reason: message }, 'browser_find_element detectó un bloqueo externo real');
+      log.warn(
+        { event: 'find_element.blocked', sessionId, reason: message },
+        'browser_find_element detectó un bloqueo externo real'
+      );
       return {
         sessionId,
         exactMatch: null,
@@ -198,6 +231,8 @@ export async function findElement(
         blocked: { reason: BLOCKED_REASON },
       };
     }
-    throw error;
+    throw pageError(error, page);
+  } finally {
+    releaseSession(sessionId);
   }
 }

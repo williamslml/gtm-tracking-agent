@@ -29,6 +29,7 @@ import { waitForDataLayerEvent } from '../src/browser/datalayer.js';
 import { assertPublicHttpUrl } from '../src/lib/ssrf-guard.js';
 import { AppError } from '../src/lib/errors.js';
 import { getSessionDataLayer, resetSessionsForTests, runEventConfigPreview } from '../src/browser/runner.js';
+import { redirectWatch } from './helpers/browser.js';
 
 function fakePage() {
   return {
@@ -42,7 +43,13 @@ function fakePage() {
 }
 
 function fakeLauncher(page: ReturnType<typeof fakePage>) {
-  const context = { newPage: vi.fn().mockResolvedValue(page), route: vi.fn().mockResolvedValue(undefined), addInitScript: vi.fn().mockResolvedValue(undefined), exposeBinding: vi.fn() };
+  const context = {
+    newPage: vi.fn().mockResolvedValue(page),
+    route: vi.fn().mockResolvedValue(undefined),
+    ...redirectWatch(),
+    addInitScript: vi.fn().mockResolvedValue(undefined),
+    exposeBinding: vi.fn(),
+  };
   const browser = { newContext: vi.fn().mockResolvedValue(context), close: vi.fn().mockResolvedValue(undefined) };
   return { launcher: vi.fn().mockResolvedValue(browser), context, browser };
 }
@@ -91,7 +98,11 @@ describe('runEventConfigPreview', () => {
     );
     // La única ruta es la guarda de tráfico real: nunca liga un entorno de GTM
     // con el patrón de gtm.js, a diferencia de runQaSuite.
-    expect(context.route.mock.calls).toEqual([['**/*', expect.any(Function)], ['**/*', expect.any(Function)], [expect.any(RegExp), expect.any(Function)]]);
+    expect(context.route.mock.calls).toEqual([
+      ['**/*', expect.any(Function)],
+      ['**/*', expect.any(Function)],
+      [expect.any(RegExp), expect.any(Function)],
+    ]);
   });
 
   it('no arranca el browser si el EventConfig está incompleto: devuelve el motivo real, no un timeout', async () => {
@@ -115,7 +126,9 @@ describe('runEventConfigPreview', () => {
   });
 
   it('falla con passed:false cuando el evento nunca llega, sin lanzar', async () => {
-    vi.mocked(waitForDataLayerEvent).mockRejectedValueOnce(new Error('Timeout 5000ms exceeded while waiting for function to return true (dataLayer)'));
+    vi.mocked(waitForDataLayerEvent).mockRejectedValueOnce(
+      new Error('Timeout 5000ms exceeded while waiting for function to return true (dataLayer)')
+    );
     const page = fakePage();
     const { launcher } = fakeLauncher(page);
 
@@ -180,7 +193,7 @@ describe('runEventConfigPreview', () => {
   });
 
   it('si Playwright no puede arrancar el browser, devuelve passed:false en vez de lanzar', async () => {
-    const launcher = vi.fn().mockRejectedValue(new Error('Executable doesn\'t exist at /path/chromium'));
+    const launcher = vi.fn().mockRejectedValue(new Error("Executable doesn't exist at /path/chromium"));
 
     const result = await runEventConfigPreview(
       { baseUrl: 'https://ejemplo.com', eventConfig, interactions: [], expectedEvent: 'generate_lead' },
@@ -188,6 +201,7 @@ describe('runEventConfigPreview', () => {
     );
 
     expect(result.passed).toBe(false);
-    expect(result.error).toContain('No se pudo iniciar la sesión de navegador');
+    expect(result.error).toMatch(/^No se pudo iniciar la sesión de navegador\. .*vuelve a intentarlo/);
+    expect(result.error).not.toContain('chromium');
   });
 });

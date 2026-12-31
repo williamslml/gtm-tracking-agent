@@ -146,7 +146,10 @@ describe('SDK - smartParse: conversión numérica sin asumir locale', () => {
     await page.click('#go');
 
     const eventData = await page.evaluate(
-      () => (window as any).dataLayer.filter((entry: any) => entry.event === 'custom.track').map((entry: any) => entry.event_data)[0]
+      () =>
+        (window as any).dataLayer
+          .filter((entry: any) => entry.event === 'custom.track')
+          .map((entry: any) => entry.event_data)[0]
     );
     await context.close();
     return eventData ?? {};
@@ -230,7 +233,7 @@ describe('SDK - smartParse: conversión numérica sin asumir locale', () => {
       ['punto_4', '1.2345'],
     ]);
 
-    // Documentado en `sdk/README.md` → "Límites conocidos": con exactamente 3
+    // Regla de `smartParse` en `sdk/tracking-sdk.js`: con exactamente 3
     // dígitos se asume agrupador de miles (lo más común en e-commerce). Con 2 o
     // 4+ dígitos se asume decimal.
     expect(eventData).toEqual({ punto_3: 1234, coma_3: 1234, punto_2: 1.23, punto_4: 1.23 });

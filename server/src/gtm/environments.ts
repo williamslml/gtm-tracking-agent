@@ -2,7 +2,7 @@
  * Environments de la API de GTM, el mecanismo del QA de navegador. `gtm_bind_qa_environment` usa el
  * environment estándar `latest` en solo lectura.
  *
- * No se crea uno propio porque crearlo o reautorizarlo exige permiso Publish, que el plugin no usa (ver
+ * No se crea uno propio porque crearlo o reautorizarlo exige permiso Publish, que el plugin no usa para environments (ver
  * SECURITY.md). `latest` ya existe en todo contenedor, trae su `authorizationCode` y **sirve la última
  * versión CREADA**, no la publicada: justo la que el ciclo de QA acaba de crear.
  *
@@ -30,7 +30,7 @@ export async function bindQaEnvironment(
   if (!latest?.environmentId || !latest.authorizationCode) {
     throw new AppError(
       'GTM_API_ERROR',
-      `"${property.alias}" no expone el environment "latest" con authorizationCode para el QA de la versión ${containerVersionId}: crear uno propio requeriría permiso Publish en GTM, que el plugin no usa a propósito`
+      `"${property.alias}" no expone el environment "latest", así que no se pudo probar la versión ${containerVersionId}. Comprueba los permisos de la cuenta conectada en ese contenedor y repite la prueba.`
     );
   }
 

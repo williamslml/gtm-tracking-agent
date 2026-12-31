@@ -91,7 +91,15 @@ describe('mapGtmParameters', () => {
       {
         type: 'list',
         key: 'eventSettingsTable',
-        list: [{ type: 'map', map: [{ type: 'template', key: 'parameter', value: 'currency' }, { type: 'template', key: 'parameterValue', value: '{{DLV - currency}}' }] }],
+        list: [
+          {
+            type: 'map',
+            map: [
+              { type: 'template', key: 'parameter', value: 'currency' },
+              { type: 'template', key: 'parameterValue', value: '{{DLV - currency}}' },
+            ],
+          },
+        ],
       },
     ]);
     expect(result).toEqual([{ name: 'currency', source: 'DLV - currency', type: 'string' }]);

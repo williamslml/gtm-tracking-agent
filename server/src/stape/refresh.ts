@@ -32,10 +32,14 @@ export function createRefresher(renew: Renew = renewWithStape) {
     if (!current) {
       current = (async () => {
         if (!needsRefresh((await readRecord())[server])) return;
-        await withProcessLock(`renovar-${server}`, async () => {
-          // Otro proceso pudo renovar mientras se esperaba el candado.
-          if (needsRefresh((await readRecord())[server])) await renew(server);
-        }, { waitMs: LOCK_WAIT_MS });
+        await withProcessLock(
+          `renovar-${server}`,
+          async () => {
+            // Otro proceso pudo renovar mientras se esperaba el candado.
+            if (needsRefresh((await readRecord())[server])) await renew(server);
+          },
+          { waitMs: LOCK_WAIT_MS }
+        );
       })().finally(() => running.delete(server));
       running.set(server, current);
     }

@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"eventName": "{{input.eventName}}", "dataUntil": "2026-12-22", "days": [{"date": "2026-12-16", "count": 31}, {"date": "2026-12-17", "count": 30}, {"date": "2026-12-18", "count": 0}, {"date": "2026-12-19", "count": 0}, {"date": "2026-12-20", "count": 0}, {"date": "2026-12-21", "count": 0}, {"date": "2026-12-22", "count": 0}], "note": "Los datos por dispositivo no están disponibles."}
+{"eventName":"{{input.eventName}}","health":"failed","note":null,"count":61,"previousCount":214,"variationPct":-71.5,"since":"2026-12-18","lastSeen":"2026-12-17","anomalousRise":false,"dataUntil":"2026-12-22","daily":[{"day":"2026-12-09","count":31},{"day":"2026-12-10","count":31},{"day":"2026-12-11","count":31},{"day":"2026-12-12","count":31},{"day":"2026-12-13","count":30},{"day":"2026-12-14","count":30},{"day":"2026-12-15","count":30},{"day":"2026-12-16","count":31},{"day":"2026-12-17","count":30},{"day":"2026-12-18","count":0},{"day":"2026-12-19","count":0},{"day":"2026-12-20","count":0},{"day":"2026-12-21","count":0},{"day":"2026-12-22","count":0}],"byDevice":[],"byPlatform":[],"sampled":false,"grouped":false,"thresholded":false}

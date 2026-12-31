@@ -1,7 +1,13 @@
 /** Se espera el evento, no un tiempo fijo: así funciona también en una SPA. */
 import { describe, it, expect, vi } from 'vitest';
 import type { Page } from 'playwright';
-import { buildDataLayerMatcher, matchesDataLayerEntry, readDataLayer, toSnakeCase, waitForDataLayerEvent } from '../src/browser/datalayer.js';
+import {
+  buildDataLayerMatcher,
+  matchesDataLayerEntry,
+  readDataLayer,
+  toSnakeCase,
+  waitForDataLayerEvent,
+} from '../src/browser/datalayer.js';
 
 describe('readDataLayer', () => {
   it('evalúa window.dataLayer en la página', async () => {
@@ -67,7 +73,10 @@ describe('waitForDataLayerEvent', () => {
     await waitForDataLayerEvent(page, 'generate_lead');
 
     const predicate = waitForFunction.mock.calls[0][0] as (m: unknown) => boolean;
-    (globalThis as unknown as { dataLayer?: unknown[] }).dataLayer = [{ event: 'page_view' }, { event: 'generate_lead' }];
+    (globalThis as unknown as { dataLayer?: unknown[] }).dataLayer = [
+      { event: 'page_view' },
+      { event: 'generate_lead' },
+    ];
     expect(predicate('generate_lead')).toBe(true);
 
     for (const event of ['custom.track', 'ecommerce.track']) {
@@ -77,7 +86,10 @@ describe('waitForDataLayerEvent', () => {
     }
 
     // Ni otro nombre ni otro tipo de evento.
-    for (const entry of [{ event: 'custom.track', event_name: 'otro' }, { event: 'otro.track', event_name: 'generate_lead' }]) {
+    for (const entry of [
+      { event: 'custom.track', event_name: 'otro' },
+      { event: 'otro.track', event_name: 'generate_lead' },
+    ]) {
       (globalThis as unknown as { dataLayer?: unknown[] }).dataLayer = [entry];
       expect(predicate('generate_lead')).toBe(false);
       expect(matchesDataLayerEntry(entry, 'generate_lead')).toBe(false);
@@ -86,7 +98,9 @@ describe('waitForDataLayerEvent', () => {
     // Con eventConfig sigue exigiendo su tipo y su nombre.
     const config = { id: 'x', name: 'generate_lead' };
     expect(matchesDataLayerEntry({ event: 'generate_lead' }, 'generate_lead', config)).toBe(false);
-    expect(matchesDataLayerEntry({ event: 'ecommerce.track', event_name: 'generate_lead' }, 'generate_lead', config)).toBe(false);
+    expect(
+      matchesDataLayerEntry({ event: 'ecommerce.track', event_name: 'generate_lead' }, 'generate_lead', config)
+    ).toBe(false);
 
     delete (globalThis as unknown as { dataLayer?: unknown[] }).dataLayer;
   });

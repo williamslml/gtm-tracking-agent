@@ -9,7 +9,8 @@ const MAX_PAGES = 100;
 
 type Row = Record<string, unknown>;
 
-const rows = (value: unknown): Row[] => (Array.isArray(value) ? (value.filter((item) => item && typeof item === 'object') as Row[]) : []);
+const rows = (value: unknown): Row[] =>
+  Array.isArray(value) ? (value.filter((item) => item && typeof item === 'object') as Row[]) : [];
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 const lastSegment = (value: unknown): string => text(value).split('/').pop() ?? '';
 
@@ -22,16 +23,26 @@ async function readGtm(call: StapeCall): Promise<GoogleSnapshot['gtm']> {
     if (!accountId) continue;
     const containers: GoogleSnapshot['gtm'][number]['containers'] = [];
     for (let page = 1; page <= MAX_PAGES; page++) {
-      const result = (await call('sync', 'gtm', 'gtm_container_read', { action: 'list', accountId, page, itemsPerPage: 50 })) as Row;
+      const result = (await call('sync', 'gtm', 'gtm_container_read', {
+        action: 'list',
+        accountId,
+        page,
+        itemsPerPage: 50,
+      })) as Row;
       for (const container of rows(result.data ?? result.container)) {
         const usage = Array.isArray(container.usageContext) ? container.usageContext : [];
         // Los contenedores de servidor quedan fuera del producto.
         if (usage.includes('server')) continue;
-        containers.push({ containerId: text(container.containerId), publicId: text(container.publicId), name: text(container.name) });
+        containers.push({
+          containerId: text(container.containerId),
+          publicId: text(container.publicId),
+          name: text(container.name),
+        });
       }
       const pagination = result.pagination as { hasNextPage?: unknown } | undefined;
       if (pagination?.hasNextPage !== true) break;
-      if (page === MAX_PAGES) throw new AppError('GTM_API_ERROR', 'Hay demasiados contenedores para sincronizar de una vez.');
+      if (page === MAX_PAGES)
+        throw new AppError('GTM_API_ERROR', 'Hay demasiados contenedores para sincronizar de una vez.');
     }
     accounts.push({ accountId, name: text(account.name), containers });
   }
@@ -41,9 +52,12 @@ async function readGtm(call: StapeCall): Promise<GoogleSnapshot['gtm']> {
 async function readGa4(call: StapeCall): Promise<GoogleSnapshot['ga4']> {
   const result = await call('sync', 'ga4', 'get_account_summaries');
   // El servidor responde con la lista directa; se admite también envuelta.
-  const summaries = Array.isArray(result) ? result : ((result as Row | null)?.result ?? (result as Row | null)?.account_summaries);
+  const summaries = Array.isArray(result)
+    ? result
+    : ((result as Row | null)?.result ?? (result as Row | null)?.account_summaries);
   // Una forma desconocida es un error: mostrarla vacía parecería que no hay propiedades.
-  if (!Array.isArray(summaries)) throw new AppError('GA4_API_ERROR', 'Stape devolvió una lista de GA4 que no se pudo leer. Inténtalo nuevamente.');
+  if (!Array.isArray(summaries))
+    throw new AppError('GA4_API_ERROR', 'Stape devolvió una lista de GA4 que no se pudo leer. Inténtalo nuevamente.');
   return rows(summaries).map((summary) => ({
     accountId: lastSegment(summary.account),
     name: text(summary.display_name ?? summary.displayName),

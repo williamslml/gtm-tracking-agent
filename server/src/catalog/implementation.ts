@@ -2,8 +2,9 @@
 import { getProperty } from '../gtm/client.js';
 import { redactSecrets } from '../lib/redact.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
-import { renderTable } from '../store/markdown.js';
+import { inertLine, inertText, renderTable } from '../store/markdown.js';
 import { reportPath } from '../store/reports.js';
+import { localDay } from '../store/today.js';
 
 export const IMPLEMENTATION_STATUSES = {
   created: 'creada',
@@ -22,9 +23,15 @@ export interface ImplementationRow {
   note?: string;
 }
 
-const oneLine = (text: string) => redactSecrets(text).replace(/\s+/g, ' ').trim();
+const oneLine = (text: string) => inertLine(redactSecrets(text));
+const cell = (text = '') => inertText(redactSecrets(text));
 
-export function renderImplementation(propertyAlias: string, source: string, rows: ImplementationRow[], date: string): string {
+export function renderImplementation(
+  propertyAlias: string,
+  source: string,
+  rows: ImplementationRow[],
+  date: string
+): string {
   const totals = Object.entries(IMPLEMENTATION_STATUSES).flatMap(([status, label]) => {
     const total = rows.filter((item) => item.status === status).length;
     return total > 0 ? [`- ${label}: ${total}`] : [];
@@ -32,12 +39,12 @@ export function renderImplementation(propertyAlias: string, source: string, rows
   const table = renderTable({
     headers: ['Fila', 'Evento', 'Resultado', 'Detalle', 'Probado', 'Nota'],
     rows: rows.map((item) => [
-      redactSecrets(item.row),
-      redactSecrets(item.event),
+      cell(item.row),
+      cell(item.event),
       IMPLEMENTATION_STATUSES[item.status],
-      redactSecrets(item.detail ?? ''),
+      cell(item.detail),
       item.tested === undefined ? '' : item.tested ? 'sí' : 'no',
-      redactSecrets(item.note ?? ''),
+      cell(item.note),
     ]),
   });
   return [
@@ -52,6 +59,6 @@ export function renderImplementation(propertyAlias: string, source: string, rows
 export async function saveImplementationReport(propertyAlias: string, source: string, rows: ImplementationRow[]) {
   const { alias, client } = await getProperty(propertyAlias);
   const file = reportPath('implementation', client, alias);
-  writeTextAtomic(file, renderImplementation(alias, source, rows, new Date().toISOString().slice(0, 10)));
+  writeTextAtomic(file, renderImplementation(alias, source, rows, localDay()));
   return { file, rows: rows.length };
 }

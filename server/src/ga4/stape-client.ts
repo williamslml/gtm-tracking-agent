@@ -58,22 +58,32 @@ export function createStapeGa4Client(call: StapeCall = callStape): Ga4Api {
       const result = await read('get_account_summaries');
       const summaries = Array.isArray(result) ? result : (result as Row | null)?.accountSummaries;
       if (!Array.isArray(summaries)) {
-        throw new AppError('GA4_API_ERROR', 'Stape devolvió una lista de GA4 que no se pudo leer. Inténtalo nuevamente.');
+        throw new AppError(
+          'GA4_API_ERROR',
+          'Stape devolvió una lista de GA4 que no se pudo leer. Inténtalo nuevamente.'
+        );
       }
       return summaries as analyticsadmin_v1beta.Schema$GoogleAnalyticsAdminV1betaAccountSummary[];
     },
 
     async getProperty(propertyId) {
-      return (await read('get_property_details', { property_id: propertyId })) as
-        analyticsadmin_v1beta.Schema$GoogleAnalyticsAdminV1betaProperty;
+      return (await read('get_property_details', {
+        property_id: propertyId,
+      })) as analyticsadmin_v1beta.Schema$GoogleAnalyticsAdminV1betaProperty;
     },
 
     async listCustomDimensions(propertyId) {
       const result = (await read('get_custom_dimensions_and_metrics', { property_id: propertyId })) as Row | null;
       const dimensions = result?.customDimensions;
-      if (!Array.isArray(dimensions)) throw new AppError('GA4_API_ERROR', 'Stape devolvió las dimensiones de GA4 en un formato que no se pudo leer.');
-      const text = (value: unknown) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 100) : '');
-      return (dimensions as Row[]).flatMap((item) => (text(item.parameterName) ? [{ parameterName: text(item.parameterName), displayName: text(item.displayName), scope: text(item.scope) }] : []));
+      if (!Array.isArray(dimensions))
+        throw new AppError('GA4_API_ERROR', 'Stape devolvió las dimensiones de GA4 en un formato que no se pudo leer.');
+      const text = (value: unknown) =>
+        typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+      return (dimensions as Row[]).flatMap((item) =>
+        text(item.parameterName)
+          ? [{ parameterName: text(item.parameterName), displayName: text(item.displayName), scope: text(item.scope) }]
+          : []
+      );
     },
 
     async runReport(request) {
@@ -88,7 +98,10 @@ export function createStapeGa4Client(call: StapeCall = callStape): Ga4Api {
       })) as analyticsdata_v1beta.Schema$RunReportResponse;
       // Sin ninguna señal de reporte, tratarlo como vacío inventaría una caída.
       if (!report || (!report.metricHeaders && !report.dimensionHeaders && !report.rows)) {
-        throw new AppError('GA4_API_ERROR', 'Stape devolvió un reporte de GA4 que no se pudo leer. Inténtalo nuevamente.');
+        throw new AppError(
+          'GA4_API_ERROR',
+          'Stape devolvió un reporte de GA4 que no se pudo leer. Inténtalo nuevamente.'
+        );
       }
       return report;
     },

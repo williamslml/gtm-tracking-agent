@@ -90,30 +90,30 @@ describe('providers (match + parse)', () => {
   });
 
   it('Meta: el hit `POST /tr/` en multipart/form-data también se detecta (real)', () => {
-    // Forma REAL capturada en producción: Meta ya no manda solo el
+    // Forma con la que Meta lo envía: ya no manda solo el
     // `GET /tr?id=…&ev=…`, también hace POST del mismo contenido como multipart.
     const body =
       '------WebKitFormBoundaryAbc123\r\n' +
       'Content-Disposition: form-data; name="id"\r\n\r\n' +
-      '891441843569202\r\n' +
+      '900000000000001\r\n' +
       '------WebKitFormBoundaryAbc123\r\n' +
       'Content-Disposition: form-data; name="ev"\r\n\r\n' +
       'PageView\r\n' +
       '------WebKitFormBoundaryAbc123\r\n' +
       'Content-Disposition: form-data; name="dl"\r\n\r\n' +
-      'https://www.sitio-de-referencia.com/apuestas-deportivas/\r\n' +
+      'https://www.sitio.test/seccion/\r\n' +
       '------WebKitFormBoundaryAbc123--\r\n';
     const request = req({ url: 'https://www.facebook.com/tr/', method: 'POST', resourceType: 'fetch', body });
     const payload = parsePayload(request);
     const parsed = metaPixelProvider.parse(request, payload);
     expect(metaPixelProvider.match(request, payload)?.confidence).toBeGreaterThanOrEqual(0.8);
-    expect(parsed.accountId).toBe('891441843569202');
+    expect(parsed.accountId).toBe('900000000000001');
     expect(parsed.event).toBe('PageView');
-    expect(parsed.params.dl).toBe('https://www.sitio-de-referencia.com/apuestas-deportivas/');
+    expect(parsed.params.dl).toBe('https://www.sitio.test/seccion/');
   });
 
   it('Meta: sin `ev` el hit se asume PageView (la base de Meta es un PageView)', () => {
-    const request = req({ url: 'https://www.facebook.com/tr?id=4419398688388885' });
+    const request = req({ url: 'https://www.facebook.com/tr?id=9000000000000002' });
     const parsed = metaPixelProvider.parse(request, parsePayload(request));
     expect(parsed.event).toBe('PageView');
   });
@@ -122,7 +122,7 @@ describe('providers (match + parse)', () => {
     // La lista del catálogo viene en snake_case (`page_view`) y el hit manda
     // `PageView`: sin normalizar, el PageView de la base se avisaba como "evento
     // no nativo" en TODAS las corridas.
-    const request = req({ url: 'https://www.facebook.com/tr?id=891441843569202&ev=PageView' });
+    const request = req({ url: 'https://www.facebook.com/tr?id=900000000000001&ev=PageView' });
     const payload = parsePayload(request);
     const parsed = metaPixelProvider.parse(request, payload);
     const hit = {
@@ -144,7 +144,9 @@ describe('providers (match + parse)', () => {
   });
 
   it('Meta: exige Pixel ID numérico y saca los parámetros custom (`cd[...]`)', () => {
-    const request = req({ url: 'https://www.facebook.com/tr?id=111222333444555&ev=Purchase&cd[value]=10&cd[currency]=USD' });
+    const request = req({
+      url: 'https://www.facebook.com/tr?id=111222333444555&ev=Purchase&cd[value]=10&cd[currency]=USD',
+    });
     const payload = parsePayload(request);
     const parsed = metaPixelProvider.parse(request, payload);
 
@@ -180,16 +182,54 @@ describe('providers (match + parse)', () => {
     } as TrackingHit;
 
     expect(parsed).toMatchObject({ accountId: 'CFICTICIO000000000000', event: 'CompletePayment' });
-    expect(tiktokProvider.validate(hit).join(' ')).toMatch(/cuerpo del POST de TikTok quedó ilegible/);
+    expect(tiktokProvider.validate(hit).join(' ')).toMatch(/No se pudo leer el envío de TikTok/);
+  });
+
+  it('TikTok: cargar la librería del píxel no es un envío', () => {
+    const { hits } = analyzeTrackingRequests([
+      req({ url: 'https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=CFICTICIO000000000000&lib=ttq' }),
+    ]);
+    expect(hits).toEqual([]);
+  });
+
+  it('Meta: el registro de atribución que acompaña al envío no cuenta como otro evento', () => {
+    const query = 'id=111222333444555&ev=Purchase&cd[value]=10';
+    const { hits } = analyzeTrackingRequests([
+      req({ url: `https://www.facebook.com/tr/?${query}` }),
+      req({ url: `https://www.facebook.com/privacy_sandbox/pixel/register/trigger/?${query}` }),
+      req({ url: 'https://www.facebook.com/tr/?id=111222333444555&ev=Microdata' }),
+    ]);
+    expect(hits.map((hit) => hit.event)).toEqual(['Purchase']);
+  });
+
+  it('Floodlight: lee todas las variables propias, con su valor decodificado', () => {
+    const { hits } = analyzeTrackingRequests([
+      req({
+        url: 'https://1234567.fls.doubleclick.net/activityi;src=1234567;type=conv;cat=lead;ord=9;u1=Plan%20Oro;u7=https%3A%2F%2Fa.com%2F%3Fx%3D1;u8=a=b',
+      }),
+    ]);
+    expect(hits[0]).toMatchObject({
+      accountId: '1234567',
+      event: 'lead',
+      params: { u1: 'Plan Oro', u7: 'https://a.com/?x=1', u8: 'a=b' },
+    });
   });
 
   it('reconoce el resto de las plataformas por su hit real', () => {
     const casos: Array<[string, string, string]> = [
       ['https://px.ads.linkedin.com/collect?pid=1234567&conversionId=9876543', 'linkedin', '9876543'],
       ['https://bat.bing.com/action/0?ti=123456789&ea=RegistroExitoso&ec=lead', 'bing_uet', 'RegistroExitoso'],
-      ['https://www.googleadservices.com/pagead/conversion/123456789/?label=AbCdEfGhIj&value=10&currency_code=USD', 'google_ads', 'AbCdEfGhIj'],
+      [
+        'https://www.googleadservices.com/pagead/conversion/123456789/?label=AbCdEfGhIj&value=10&currency_code=USD',
+        'google_ads',
+        'AbCdEfGhIj',
+      ],
       ['https://fls.doubleclick.net/activityi;src=1234567;type=conv;cat=lead;ord=9', 'floodlight', 'lead'],
-      ['https://analytics.twitter.com/i/adsct?txn_id=o1234&p_id=TwitterPurchase&tw_sale_amount=25', 'x_ads', 'TwitterPurchase'],
+      [
+        'https://analytics.twitter.com/i/adsct?txn_id=o1234&p_id=TwitterPurchase&tw_sale_amount=25',
+        'x_ads',
+        'TwitterPurchase',
+      ],
       ['https://www.clarity.ms/tag/abcdef1234', 'clarity', 'Library Load'],
     ];
 
@@ -274,32 +314,70 @@ describe('checkPlatformExpectations', () => {
     }) as TrackingHit;
 
   it('pasa cuando el hit coincide en plataforma, cuenta, evento y parámetros', () => {
-    const problems = checkPlatformExpectations([hit({})], [
-      { platform: 'ga4', accountId: 'G-PRUEBA0001', event: 'button_click', params: { section: 'home' } },
-    ]);
+    const problems = checkPlatformExpectations(
+      [hit({})],
+      [{ platform: 'ga4', accountId: 'G-PRUEBA0001', event: 'button_click', params: { section: 'home' } }]
+    );
 
     expect(problems).toEqual([]);
   });
 
   it('avisa claro cuando no hay hit de esa plataforma', () => {
-    expect(checkPlatformExpectations([], [{ platform: 'meta' }])[0]).toMatch(/No se vio ningún hit de meta/);
+    expect(checkPlatformExpectations([], [{ platform: 'meta' }])[0]).toMatch(/No se vio ningún envío de meta/);
   });
 
   it('avisa cuando el ID no coincide', () => {
-    const problems = checkPlatformExpectations([hit({ accountId: 'G-OTRO123456' })], [
-      { platform: 'ga4', accountId: 'G-PRUEBA0001' },
-    ]);
+    const problems = checkPlatformExpectations(
+      [hit({ accountId: 'G-OTRO123456' })],
+      [{ platform: 'ga4', accountId: 'G-PRUEBA0001' }]
+    );
 
     expect(problems[0]).toMatch(/con otro ID/);
   });
 
   it('distingue "el cuerpo quedó abortado" de "el evento no coincide"', () => {
-    const abortado = checkPlatformExpectations([hit({ bodyReadable: false, event: null, params: {} })], [
-      { platform: 'ga4', accountId: 'G-PRUEBA0001', event: 'button_click' },
-    ]);
-    expect(abortado[0]).toMatch(/cuerpo quedó ILEGIBLE/);
+    const abortado = checkPlatformExpectations(
+      [hit({ bodyReadable: false, event: null, params: {} })],
+      [{ platform: 'ga4', accountId: 'G-PRUEBA0001', event: 'button_click' }]
+    );
+    expect(abortado[0]).toMatch(/cambió antes de poder leerlo/);
 
-    const otroEvento = checkPlatformExpectations([hit({ event: 'otro_evento' })], [{ platform: 'ga4', event: 'button_click' }]);
-    expect(otroEvento[0]).toMatch(/llegó con otro evento/);
+    const otroEvento = checkPlatformExpectations(
+      [hit({ event: 'otro_evento' })],
+      [{ platform: 'ga4', event: 'button_click' }]
+    );
+    expect(otroEvento[0]).toMatch(/llevó otro evento/);
+  });
+});
+
+describe('X Ads', () => {
+  const tco = 'https://t.co/i/adsct?txn_id=o1234&p_id=Twitter&events=%5B%22lead%22%5D';
+  const twitter = 'https://analytics.twitter.com/1/i/adsct?txn_id=o1234&p_id=Twitter&events=%5B%22lead%22%5D';
+  const hitsOf = (...urls: string[]) =>
+    analyzeTrackingRequests(urls.map((url) => req({ url, resourceType: 'image' }))).hits;
+
+  it('la carga de la librería no es un envío', () => {
+    expect(hitsOf('https://static.ads-twitter.com/uwt.js')).toEqual([]);
+  });
+
+  it('el mismo evento hacia t.co y analytics.twitter.com es un solo envío, y dos eventos son dos', () => {
+    expect(hitsOf(tco, twitter)).toHaveLength(1);
+    expect(hitsOf(tco, twitter, twitter, tco)).toHaveLength(2);
+    expect(hitsOf(twitter, twitter)).toHaveLength(2);
+  });
+});
+
+describe('GA4 sin prefijo', () => {
+  it('la página, su título, el referrer, el idioma y el usuario se leen con su nombre', () => {
+    const url =
+      'https://www.google-analytics.com/g/collect?tid=G-PRUEBA0001&en=page_view&dl=https%3A%2F%2Fsitio.test%2Fa&dt=Inicio&dr=https%3A%2F%2Fotro.test%2F&ul=es-pe&uid=u-1';
+    const [hit] = analyzeTrackingRequests([req({ url })]).hits;
+    expect(hit!.params).toEqual({
+      page_location: 'https://sitio.test/a',
+      page_title: 'Inicio',
+      page_referrer: 'https://otro.test/',
+      language: 'es-pe',
+      user_id: 'u-1',
+    });
   });
 });

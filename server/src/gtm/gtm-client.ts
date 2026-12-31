@@ -28,7 +28,6 @@ import {
   listVariables,
   updateTag,
   updateTrigger,
-  updateVariable,
 } from './api/entities.js';
 import {
   createFolder,
@@ -225,15 +224,6 @@ export class GtmClient {
     gallery: { owner: string; repository: string; sha?: string }
   ): Promise<tagmanager_v2.Schema$CustomTemplate> {
     return importTemplateFromGallery(this.api, property, workspaceId, gallery);
-  }
-
-  async updateVariable(
-    property: GtmPropertyRecord,
-    workspaceId: string,
-    variableId: string,
-    requestBody: tagmanager_v2.Schema$Variable
-  ): Promise<tagmanager_v2.Schema$Variable> {
-    return updateVariable(this.api, property, workspaceId, variableId, requestBody);
   }
 
   async listFolders(property: GtmPropertyRecord, workspaceId: string): Promise<tagmanager_v2.Schema$Folder[]> {

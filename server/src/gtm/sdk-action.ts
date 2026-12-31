@@ -16,12 +16,19 @@ export const plain = (value: string) => (isInstructionLike(value) ? '(oculto)' :
  */
 export function exact(value: string): string {
   if (isInstructionLike(value)) return '(oculto)';
-  const clean = scrub(value).replace(/[\p{Cc}\p{Cf}\u2028\u2029<`]+/gu, ' ').trim();
+  const clean = scrub(value)
+    .replace(/[\p{Cc}\p{Cf}\u2028\u2029<`]+/gu, ' ')
+    .trim();
   return clean.length > 200 ? `${clean.slice(0, 200)}…` : clean;
 }
 
 const NO_DATA = 'sin dato';
-const ALIASES: Record<string, string> = { submit: 'form-submit', 'history-change': 'page-view', xhr: 'http-request', fetch: 'http-request' };
+const ALIASES: Record<string, string> = {
+  submit: 'form-submit',
+  'history-change': 'page-view',
+  xhr: 'http-request',
+  fetch: 'http-request',
+};
 
 /** Cómo se llama cada trigger del SDK, y cómo se dice su acción sobre `lo que mira`. */
 const SIGNALS: Record<string, { label: string; action: string; target?: (config: SdkConfig) => unknown }> = {
@@ -42,26 +49,61 @@ const SIGNALS: Record<string, { label: string; action: string; target?: (config:
   'text-change': { label: 'cambio de texto', action: 'cambia el texto de' },
   'visible-time': { label: 'tiempo a la vista', action: 'tiempo a la vista de' },
   'page-view': { label: 'vista de página', action: 'vista de página', target: () => null },
-  'http-request': { label: 'pedido de red', action: 'pedido de red a', target: (config) => fieldOf(config.xhrConfig, 'endpoint', 'cualquier dirección') },
-  postmessage: { label: 'mensaje de ventana', action: 'mensaje', target: (config) => fieldOf(config.postMessageConfig, 'messageType') },
-  'storage-change': { label: 'cambio de dato guardado', action: 'cambio del dato guardado', target: (config) => fieldOf(config.storageChangeConfig, 'key') },
-  'scroll-depth': { label: 'desplazamiento', action: 'desplazamiento hasta el', target: (config) => numberOf(fieldOf(config.scrollConfig, 'percent'), (value) => `${value} %`) },
+  'http-request': {
+    label: 'pedido de red',
+    action: 'pedido de red a',
+    target: (config) => fieldOf(config.xhrConfig, 'endpoint', 'cualquier dirección'),
+  },
+  postmessage: {
+    label: 'mensaje de ventana',
+    action: 'mensaje',
+    target: (config) => fieldOf(config.postMessageConfig, 'messageType'),
+  },
+  'storage-change': {
+    label: 'cambio de dato guardado',
+    action: 'cambio del dato guardado',
+    target: (config) => fieldOf(config.storageChangeConfig, 'key'),
+  },
+  'scroll-depth': {
+    label: 'desplazamiento',
+    action: 'desplazamiento hasta el',
+    target: (config) => numberOf(fieldOf(config.scrollConfig, 'percent'), (value) => `${value} %`),
+  },
   'page-leave': { label: 'salida de la página', action: 'salida de la página', target: () => null },
-  timer: { label: 'temporizador', action: 'tiempo en la página:', target: (config) => numberOf(fieldOf(config.timerConfig, 'ms'), duration) },
+  timer: {
+    label: 'temporizador',
+    action: 'tiempo en la página:',
+    target: (config) => numberOf(fieldOf(config.timerConfig, 'ms'), duration),
+  },
 };
 
-const isObject = (value: unknown): value is SdkConfig => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value: unknown): value is SdkConfig =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 const textOf = (value: unknown) => (typeof value === 'string' && value ? exact(value) || NO_DATA : NO_DATA);
 /** Un nombre de evento se sanea como en el resto del mapa. */
 const nameOf = (value: unknown) => (typeof value === 'string' && value ? plain(value) || NO_DATA : NO_DATA);
-const fieldOf = (value: unknown, key: string, absent?: string): unknown => (value === undefined ? (absent ?? UNREADABLE) : isObject(value) ? (value[key] ?? absent ?? UNREADABLE) : UNREADABLE);
-const numberOf = (value: unknown, format: (value: number) => string) => (typeof value === 'number' ? format(value) : NO_DATA);
+const fieldOf = (value: unknown, key: string, absent?: string): unknown =>
+  value === undefined ? (absent ?? UNREADABLE) : isObject(value) ? (value[key] ?? absent ?? UNREADABLE) : UNREADABLE;
+const numberOf = (value: unknown, format: (value: number) => string) =>
+  typeof value === 'number' ? format(value) : NO_DATA;
 function duration(ms: number): string {
-  const [size, unit] = ([[86_400_000, 'días'], [3_600_000, 'h'], [60_000, 'min'], [1000, 's']] as const).find(([size]) => ms >= size && ms % size === 0) ?? [1, 'ms'];
+  const [size, unit] = (
+    [
+      [86_400_000, 'días'],
+      [3_600_000, 'h'],
+      [60_000, 'min'],
+      [1000, 's'],
+    ] as const
+  ).find(([size]) => ms >= size && ms % size === 0) ?? [1, 'ms'];
   return `${ms / size} ${unit}`;
 }
-const listOf = (value: unknown) => (Array.isArray(value) && value.length > 0 ? value.slice(0, 5).map(textOf).join(' o ') : NO_DATA);
-const PATHS: Record<string, string> = { exact: 'en la ruta', contains: 'en rutas que contienen', regex: 'en rutas que coinciden con' };
+const listOf = (value: unknown) =>
+  Array.isArray(value) && value.length > 0 ? value.slice(0, 5).map(textOf).join(' o ') : NO_DATA;
+const PATHS: Record<string, string> = {
+  exact: 'en la ruta',
+  contains: 'en rutas que contienen',
+  regex: 'en rutas que coinciden con',
+};
 
 /** Dónde vale: la sección y las rutas. Sin `matchType`, el SDK acepta cualquier página. */
 function placeOf(filters: unknown): { place: string; unreadable: boolean } {
@@ -69,10 +111,16 @@ function placeOf(filters: unknown): { place: string; unreadable: boolean } {
   if (!isObject(filters)) return { place: '', unreadable: true };
   const parts: string[] = [];
   const { sectionFilter: section, pageFilter: page } = filters;
-  if (section !== undefined && !(isObject(section) && !section.enabled)) parts.push(`dentro de ${isObject(section) ? listOf(section.selectors) : NO_DATA}`);
+  if (section !== undefined && !(isObject(section) && !section.enabled))
+    parts.push(`dentro de ${isObject(section) ? listOf(section.selectors) : NO_DATA}`);
   if (page !== undefined && !(isObject(page) && !page.enabled)) {
     if (!isObject(page)) parts.push(`en una ruta ${NO_DATA}`);
-    else if (page.matchType !== undefined) parts.push(typeof page.matchType === 'string' && PATHS[page.matchType] ? `${PATHS[page.matchType]} ${listOf(page.paths)}` : `en una ruta ${NO_DATA}`);
+    else if (page.matchType !== undefined)
+      parts.push(
+        typeof page.matchType === 'string' && PATHS[page.matchType]
+          ? `${PATHS[page.matchType]} ${listOf(page.paths)}`
+          : `en una ruta ${NO_DATA}`
+      );
   }
   return { place: parts.join(' '), unreadable: false };
 }
@@ -90,7 +138,12 @@ function signalOf(own: unknown, event: SdkConfig): Signal {
   if (!signal) return { action: NO_DATA, label: NO_DATA };
   const config = { ...event, ...Object.fromEntries(Object.entries(own).filter(([, value]) => value !== undefined)) };
   const target = signal.target ? signal.target(config) : (config.selector ?? UNREADABLE);
-  const extra = [own.selectorText === undefined ? '' : `con el texto «${textOf(own.selectorText)}»`, own.selectorHref === undefined ? '' : `con el enlace ${textOf(own.selectorHref)}`].filter(Boolean).join(' o ');
+  const extra = [
+    own.selectorText === undefined ? '' : `con el texto «${textOf(own.selectorText)}»`,
+    own.selectorHref === undefined ? '' : `con el enlace ${textOf(own.selectorHref)}`,
+  ]
+    .filter(Boolean)
+    .join(' o ');
   const { place, unreadable } = placeOf(config.filters);
   const conditions = config.when === undefined ? '' : ', con condiciones';
   const action = [signal.action, target === null ? '' : textOf(target), extra, place].filter(Boolean).join(' ');
@@ -104,7 +157,8 @@ export function describeSdkAction(config: SdkConfig | null): { action: string; d
   if (!config) return unknown;
   const mode = config.multiTriggerMode;
   if (mode === UNREADABLE || config.triggers === UNREADABLE || config.steps === UNREADABLE) return unknown;
-  const several = mode !== undefined && mode !== 'single' && Array.isArray(config.triggers) && config.triggers.length > 0;
+  const several =
+    mode !== undefined && mode !== 'single' && Array.isArray(config.triggers) && config.triggers.length > 0;
   const flow = !several && Array.isArray(config.steps) && config.steps.length > 0;
   const items = several ? (config.triggers as unknown[]) : flow ? (config.steps as unknown[]) : [config];
   const signals = items.slice(0, MAX_SIGNALS).map((item) => signalOf(item, config));
@@ -112,15 +166,40 @@ export function describeSdkAction(config: SdkConfig | null): { action: string; d
 
   const ordered = flow || mode === 'sequence';
   const joiner = ordered ? ' → ' : mode === 'and' ? ' + ' : ' o ';
-  const prefix = !several && !flow ? '' : ordered ? 'pasos en orden: ' : mode === 'and' ? 'todos, en cualquier orden: ' : mode === 'or' ? '' : `combinación ${NO_DATA}: `;
+  const prefix =
+    !several && !flow
+      ? ''
+      : ordered
+        ? 'pasos en orden: '
+        : mode === 'and'
+          ? 'todos, en cualquier orden: '
+          : mode === 'or'
+            ? ''
+            : `combinación ${NO_DATA}: `;
   let action = `${prefix}${signals.map((signal) => signal.action).join(joiner)}${items.length > MAX_SIGNALS ? ` y ${items.length - MAX_SIGNALS} más` : ''}`;
   if (flow && config.within !== undefined) action += `; en un plazo de ${numberOf(config.within, duration)}`;
-  if (flow && config.otherwise !== undefined) action += `; si no termina, envía «${nameOf(isObject(config.otherwise) ? config.otherwise.name : UNREADABLE)}»`;
+  if (flow && config.otherwise !== undefined)
+    action += `; si no termina, envía «${nameOf(isObject(config.otherwise) ? config.otherwise.name : UNREADABLE)}»`;
   return { action, detection: signals.map((signal) => signal.label).join(joiner) };
 }
 
 /** Lo que distingue a un evento de otro: cómo se llama, qué mira, dónde y sus valores fijos. El `id` no. */
-const IDENTITY = ['name', 'selector', 'selectorText', 'selectorHref', 'filters', 'when', 'steps', 'triggers', 'multiTriggerMode', 'xhrConfig', 'postMessageConfig', 'storageChangeConfig', 'scrollConfig', 'timerConfig'];
+const IDENTITY = [
+  'name',
+  'selector',
+  'selectorText',
+  'selectorHref',
+  'filters',
+  'when',
+  'steps',
+  'triggers',
+  'multiTriggerMode',
+  'xhrConfig',
+  'postMessageConfig',
+  'storageChangeConfig',
+  'scrollConfig',
+  'timerConfig',
+];
 
 /** El mismo objeto escrito en otro orden es el mismo. */
 const sorted = (_key: string, value: unknown) => {
@@ -143,4 +222,5 @@ function identityOf(config: SdkConfig): string | null {
 }
 
 /** Una clave por cada evento del SDK que registra el tag: dos tags con la misma lo miden dos veces. */
-export const sdkEventKeys = (tag: tagmanager_v2.Schema$Tag): string[] => readSdkEvents(tag).flatMap((event) => (event.config && identityOf(event.config)) || []);
+export const sdkEventKeys = (tag: tagmanager_v2.Schema$Tag): string[] =>
+  readSdkEvents(tag).flatMap((event) => (event.config && identityOf(event.config)) || []);

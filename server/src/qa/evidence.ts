@@ -3,7 +3,7 @@ import type { QaEvidenceResult } from '../browser/qa-evidence.js';
 import { matchesDataLayerEntry } from '../browser/datalayer.js';
 import type { QASpec } from '../gtm/types.js';
 import { cleanForReport } from '../lib/redact.js';
-import { checkPlatformExpectations, sameEvent } from '../tracking/expectations.js';
+import { checkPlatformExpectations, isSent, sameEvent } from '../tracking/expectations.js';
 import type { TrackingHit } from '../tracking/types.js';
 import { cleanValue } from './clean-value.js';
 import type { TestEvidence } from './evidence-types.js';
@@ -35,16 +35,22 @@ const clean = (values: Record<string, unknown>): TestEvidence['parameters'] =>
 /** La entrada de la capa de datos del evento, sin lo que agrega GTM ni su nombre. */
 function dataLayerValues(result: QaEvidenceResult, spec: QASpec): Record<string, unknown> | null {
   if (!result.expectedEvent) return null;
-  const entry = [...result.observedDataLayer].reverse().find((item) => matchesDataLayerEntry(item, result.expectedEvent, spec.eventConfig));
+  const entry = [...result.observedDataLayer]
+    .reverse()
+    .find((item) => matchesDataLayerEntry(item, result.expectedEvent, spec.eventConfig));
   if (!entry) return null;
-  const values = Object.fromEntries(Object.entries(entry).filter(([key]) => !['event', 'event_name', 'event_data'].includes(key) && !key.startsWith('gtm.')));
+  const values = Object.fromEntries(
+    Object.entries(entry).filter(
+      ([key]) => !['event', 'event_name', 'event_data'].includes(key) && !key.startsWith('gtm.')
+    )
+  );
   const data = entry.event_data;
   return typeof data === 'object' && data !== null ? { ...data, ...values } : values;
 }
 
 /** Un envío por plataforma: el que cumple lo esperado y, si ninguno cumple, lo que sí salió. */
 function sentHits(result: QaEvidenceResult, spec: QASpec): TrackingHit[] {
-  const hits = result.tracking?.hits ?? [];
+  const hits = (result.tracking?.hits ?? []).filter(isSent);
   const expected = (spec.platformExpectations ?? []).map((expectation) => {
     const own = hits.filter((hit) => hit.platform === expectation.platform);
     return own.find((hit) => checkPlatformExpectations([hit], [expectation]).length === 0) ?? own[0];
@@ -52,13 +58,22 @@ function sentHits(result: QaEvidenceResult, spec: QASpec): TrackingHit[] {
   const fragments = [...(spec.networkMatch ?? []), ...(spec.networkMatchAll ?? [])];
   const found = spec.platformExpectations?.length
     ? expected
-    : hits.filter((hit) => sameEvent(hit.platform, hit.event, result.expectedEvent) || fragments.some((fragment) => hit.request.url.includes(fragment)));
+    : hits.filter(
+        (hit) =>
+          sameEvent(hit.platform, hit.event, result.expectedEvent) ||
+          fragments.some((fragment) => hit.request.url.includes(fragment))
+      );
   const byPlatform = new Map<string, TrackingHit>();
   for (const hit of found) if (hit && !byPlatform.has(hit.platform)) byPlatform.set(hit.platform, hit);
   return [...byPlatform.values()];
 }
 
-export function buildEvidence(result: QaEvidenceResult, spec: QASpec, status: TestEvidence['status'], fingerprint: string): TestEvidence[] {
+export function buildEvidence(
+  result: QaEvidenceResult,
+  spec: QASpec,
+  status: TestEvidence['status'],
+  fingerprint: string
+): TestEvidence[] {
   const context = result.context ?? {
     route: URL.canParse(spec.baseUrl) ? new URL(spec.baseUrl).pathname : '/',
     viewport: spec.viewport ?? 'desktop',
@@ -79,9 +94,21 @@ export function buildEvidence(result: QaEvidenceResult, spec: QASpec, status: Te
   const ran = passed || status === 'failed';
   const hits = ran ? sentHits(result, spec) : [];
   if (hits.length > 0) {
-    return hits.map((hit) => ({ ...base, event: event || hit.event || '', platform: hit.platform, parameters: clean(hit.params) }));
+    return hits.map((hit) => ({
+      ...base,
+      event: event || hit.event || '',
+      platform: hit.platform,
+      parameters: clean(hit.params),
+    }));
   }
   const values = ran ? dataLayerValues(result, spec) : null;
-  const platforms = values ? ['dataLayer'] : [...new Set((spec.platformExpectations ?? []).map((item) => item.platform))];
-  return (platforms.length > 0 ? platforms : ['dataLayer']).map((platform) => ({ ...base, event, platform, parameters: clean(values ?? {}) }));
+  const platforms = values
+    ? ['dataLayer']
+    : [...new Set((spec.platformExpectations ?? []).map((item) => item.platform))];
+  return (platforms.length > 0 ? platforms : ['dataLayer']).map((platform) => ({
+    ...base,
+    event,
+    platform,
+    parameters: clean(values ?? {}),
+  }));
 }

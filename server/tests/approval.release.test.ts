@@ -19,7 +19,8 @@ beforeEach(async () => {
   fakeGtm.reset();
   container = await registerTestProperty(ALIAS);
 });
-const prepare = (options: Partial<Parameters<typeof prepareRelease>[1]> = {}) => prepareRelease(ALIAS, { name: 'Eventos de compra', ...options });
+const prepare = (options: Partial<Parameters<typeof prepareRelease>[1]> = {}) =>
+  prepareRelease(ALIAS, { name: 'Eventos de compra', ...options });
 const tag = (tagId: string) => container.workspace().tag.find((item) => item.tagId === tagId)!;
 const activeIn = (version: Version) => (version.tag ?? []).filter((item) => !item.paused).map((item) => item.tagId);
 
@@ -40,16 +41,32 @@ describe('preparar una versión', () => {
     expect(release.link).toContain(`/versions/${release.containerVersionId}`);
     expect(release.warnings[0]).toMatch(/agent-qa-/);
     expect(container.liveVersionId).toBeNull();
-    expect(fakeGtm.calls.some((call) => /publish|latest/i.test(call.action) && call.tool === 'gtm_version_write')).toBe(false);
+    expect(fakeGtm.calls.some((call) => /publish|latest/i.test(call.action) && call.tool === 'gtm_version_write')).toBe(
+      false
+    );
     // GTM cambió el workspace: se sigue en el nuevo, con sus pendientes.
     expect((await getProperty(ALIAS)).activeWorkspaceId).toBe(container.workspace().workspaceId);
     expect((await getPendingItem(pending.itemId)).workspaceId).toBe(container.workspace().workspaceId);
   });
 
+  it('lo que se borró con el plugin sale como quitado, no como un cambio ajeno', async () => {
+    const { tagId } = await addEvent(container, 'compra', { qa: true });
+    container.publishWorkspace();
+    await gtm_delete_tag(ALIAS, container.workspace().workspaceId, tagId);
+    const warnings = (await prepare({ allowPausingLive: true })).warnings.join(' ');
+    expect(warnings).toContain('quita «GA4 compra»');
+    expect(warnings).not.toContain('fuera del plugin');
+  });
+
   it('con conflictos no toca nada', async () => {
     const { tagId } = await addEvent(container, 'compra', { qa: true });
-    container.workspace().conflicts = [{ entityInWorkspace: { tag: tag(tagId) }, entityInBaseVersion: { tag: { ...tag(tagId), name: 'Otro' } } }];
-    await expect(prepare()).rejects.toMatchObject({ code: 'GTM_CONFLICT', message: expect.stringContaining('gtm_resolve_conflict') });
+    container.workspace().conflicts = [
+      { entityInWorkspace: { tag: tag(tagId) }, entityInBaseVersion: { tag: { ...tag(tagId), name: 'Otro' } } },
+    ];
+    await expect(prepare()).rejects.toMatchObject({
+      code: 'GTM_CONFLICT',
+      message: expect.stringContaining('gtm_resolve_conflict'),
+    });
     expect(container.versions).toEqual([]);
     expect(fakeGtm.writes()).toEqual(['gtm_workspace_write.sync']);
   });
@@ -86,6 +103,18 @@ describe('preparar una versión', () => {
       return create(...args);
     });
     await expect(prepare()).rejects.toThrow(/Todavía no pasó el QA/);
+    expect(container.versions).toEqual([]);
+  });
+
+  it('un tag de la secuencia que alguien pausó mientras se creaba también la descarta', async () => {
+    const setupTag = container.addTag({ name: 'Previo', type: 'html' });
+    await addEvent(container, 'compra', { tag: { setupTag: [{ tagName: 'Previo' }] }, qa: true });
+    const create = container.createVersion.bind(container);
+    vi.spyOn(container, 'createVersion').mockImplementation((...args) => {
+      tag(setupTag.tagId!).paused = true;
+      return create(...args);
+    });
+    await expect(prepare()).rejects.toThrow(/en secuencia con otro tag que queda en pausa/);
     expect(container.versions).toEqual([]);
   });
 
@@ -156,7 +185,9 @@ describe('preparar una versión', () => {
     await addEvent(container, 'compra', { qa: true });
     const controller = new AbortController();
     const progress = (done: number) => void (done === 1 && controller.abort(new Error('cancelada')));
-    await expect(prepareRelease(ALIAS, { name: 'x' }, { signal: controller.signal, progress })).rejects.toThrow('cancelada');
+    await expect(prepareRelease(ALIAS, { name: 'x' }, { signal: controller.signal, progress })).rejects.toThrow(
+      'cancelada'
+    );
     expect(container.versions).toEqual([]);
   });
 
@@ -190,13 +221,25 @@ describe('revisar cambios', () => {
   it('un trigger que cambió solo se avisa aunque su número coincida con el de un tag cambiado', () => {
     const before = { tag: [{ tagId: '5', name: 'a' }], trigger: [{ triggerId: '5', name: 't', type: 'click' }] };
     const after = { tag: [{ tagId: '5', name: 'b' }], trigger: [{ triggerId: '5', name: 't', type: 'timer' }] };
-    expect(listChanges(before, after).find((item) => item.type === 'trigger')).toMatchObject({ change: 'changed', travelsAlone: true });
+    expect(listChanges(before, after).find((item) => item.type === 'trigger')).toMatchObject({
+      change: 'changed',
+      travelsAlone: true,
+    });
   });
 
   it('un trigger que acompaña a su tag no viaja solo; las rutas y huellas no son cambios', () => {
     const trigger = { triggerId: '7', ...customEvent('compra') };
-    expect(listChanges(null, { tag: [{ tagId: '5', name: 'a', firingTriggerId: ['7'] }], trigger: [trigger] }).some((item) => item.travelsAlone)).toBe(false);
-    expect(listChanges({ trigger: [{ ...trigger, path: 'a', fingerprint: '1' }] }, { trigger: [{ ...trigger, path: 'b', fingerprint: '2', workspaceId: '3' }] })).toEqual([]);
+    expect(
+      listChanges(null, { tag: [{ tagId: '5', name: 'a', firingTriggerId: ['7'] }], trigger: [trigger] }).some(
+        (item) => item.travelsAlone
+      )
+    ).toBe(false);
+    expect(
+      listChanges(
+        { trigger: [{ ...trigger, path: 'a', fingerprint: '1' }] },
+        { trigger: [{ ...trigger, path: 'b', fingerprint: '2', workspaceId: '3' }] }
+      )
+    ).toEqual([]);
   });
 });
 
@@ -211,13 +254,20 @@ describe('comparación con lo publicado', () => {
     expect(changes).toHaveLength(1);
     expect(changes[0]).toMatchObject({ name: 'HTML', change: 'changed' });
     const details = Object.fromEntries(changes[0]!.details.map((item) => [item.field, item]));
-    expect(details['parameter.html']).toMatchObject({ before: 'uno\ndos\n', after: 'uno\ntres\n', lines: '- dos\n+ tres' });
+    expect(details['parameter.html']).toMatchObject({
+      before: 'uno\ndos\n',
+      after: 'uno\ntres\n',
+      lines: '- dos\n+ tres',
+    });
     expect(details.firingTriggerId).toMatchObject({ after: '["7"]' });
   });
 
   it('una versión completa también muestra plantillas y zonas', () => {
     const before = { customTemplate: [{ templateId: '3', name: 'Píxel', templateData: 'uno\ndos' }] };
-    const after = { customTemplate: [{ templateId: '3', name: 'Píxel', templateData: 'uno\ntres' }], zone: [{ zoneId: '1', name: 'Socio' }] };
+    const after = {
+      customTemplate: [{ templateId: '3', name: 'Píxel', templateData: 'uno\ntres' }],
+      zone: [{ zoneId: '1', name: 'Socio' }],
+    };
     expect(listChanges(before, after)).toEqual([]);
     expect(listChanges(before, after, new Set(), ALL_KINDS)).toMatchObject([
       { type: 'customTemplate', change: 'changed', details: [{ field: 'templateData', lines: '- dos\n+ tres' }] },
@@ -260,7 +310,11 @@ describe('comparación con lo publicado', () => {
   });
 
   it('un tag ajeno publicado que cambia o se apaga por fuera necesita allowPausingLive', async () => {
-    const outside = container.addTag({ name: 'Ajeno', type: 'gaawe', parameter: [{ type: 'template', key: 'eventName', value: 'uno' }] });
+    const outside = container.addTag({
+      name: 'Ajeno',
+      type: 'gaawe',
+      parameter: [{ type: 'template', key: 'eventName', value: 'uno' }],
+    });
     container.publishWorkspace();
     tag(outside.tagId!).parameter = [{ type: 'template', key: 'eventName', value: 'dos' }];
     const release = await prepare();
@@ -272,7 +326,12 @@ describe('comparación con lo publicado', () => {
   });
 
   it('«Vinculación de conversiones» sale sin prueba propia, con su aviso', async () => {
-    const linker = await gtm_create_tag(ALIAS, container.workspace().workspaceId, { name: 'Vinculación de conversiones', type: 'gclidw', firingTriggerId: ['2147479573'], parameter: [] });
+    const linker = await gtm_create_tag(ALIAS, container.workspace().workspaceId, {
+      name: 'Vinculación de conversiones',
+      type: 'gclidw',
+      firingTriggerId: ['2147479573'],
+      parameter: [],
+    });
     const release = await prepare();
     expect(release.onHold).toEqual([]);
     expect(release.readyToPublish.map((item) => item.tagId)).toEqual([linker.entityId]);
@@ -284,6 +343,7 @@ describe('comparación con lo publicado', () => {
     await gtm_pause_tag(ALIAS, container.workspace().workspaceId, tagId, 'Esperamos el aviso legal');
     const { onHold } = await reviewRelease(ALIAS);
     expect(onHold[0]!.reason).toContain('Esperamos el aviso legal');
+    expect(onHold[0]!.reason).toMatch(/^Se pausó con el plugin/);
   });
 });
 
@@ -295,7 +355,27 @@ describe('rechazos', () => {
     const workspaceId = container.workspace().workspaceId;
     await markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId, note: 'Falta el precio' });
     expect((await getPendingItem(live.itemId)).rejectedAt).toBeNull();
-    expect(await getPendingItem(fresh.itemId)).toMatchObject({ rejectedAt: expect.any(String), rejectedNote: 'Falta el precio' });
+    expect(await getPendingItem(fresh.itemId)).toMatchObject({
+      rejectedAt: expect.any(String),
+      rejectedNote: 'Falta el precio',
+    });
+  });
+
+  it('rechazar todo alcanza un tag aprobado que solo cambió en su trigger o en una variable', async () => {
+    const limit = container.addVariable(constant('Límite', '1'));
+    const byTrigger = await addEvent(container, 'compra', { qa: true });
+    const byVariable = await addEvent(container, 'registro', { qa: true, parameters: { limite: '{{Límite}}' } });
+    const untouched = await addEvent(container, 'contacto', { qa: true });
+    container.publishWorkspace();
+    const workspace = container.workspace();
+    workspace.trigger.find(
+      (item) => item.triggerId === byTrigger.triggerId
+    )!.customEventFilter![0]!.parameter![1]!.value = 'otro';
+    workspace.variable.find((item) => item.variableId === limit.variableId)!.parameter![0]!.value = '2';
+    await markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: workspace.workspaceId });
+    expect((await getPendingItem(byTrigger.itemId)).rejectedAt).toEqual(expect.any(String));
+    expect((await getPendingItem(byVariable.itemId)).rejectedAt).toEqual(expect.any(String));
+    expect((await getPendingItem(untouched.itemId)).rejectedAt).toBeNull();
   });
 
   it('no alcanza pendientes de otra propiedad ni de otro workspace', async () => {
@@ -309,12 +389,15 @@ describe('rechazos', () => {
   it('si no se puede leer lo publicado, no marca nada', async () => {
     const { itemId } = await addEvent(container, 'compra', { qa: true });
     fakeGtm.fail('gtm_version_read.live', '500', 5);
-    await expect(markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: container.workspace().workspaceId })).rejects.toThrow(/no se marcó ningún rechazo/);
+    await expect(
+      markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: container.workspace().workspaceId })
+    ).rejects.toThrow(/no se marcó ningún rechazo/);
     expect((await getPendingItem(itemId)).rejectedAt).toBeNull();
   });
 
   it('guarda la bitácora', async () => {
-    for (const note of ['uno', 'dos']) await recordRejection({ propertyAlias: ALIAS, workspaceId: '1', rejectedBy: 'Ana', note });
+    for (const note of ['uno', 'dos'])
+      await recordRejection({ propertyAlias: ALIAS, workspaceId: '1', rejectedBy: 'Ana', note });
     expect(readState().rejections.map((item) => item.note)).toEqual(['uno', 'dos']);
   });
 });
@@ -323,17 +406,27 @@ describe('historial', () => {
   it('distingue lo preparado de lo publicado por fuera, sin inventar quién fue', async () => {
     await addEvent(container, 'compra', { qa: true });
     const { containerVersionId } = await prepare();
-    expect(await releaseHistory(ALIAS)).toMatchObject({ current: null, publications: [], waiting: { containerVersionId } });
+    expect(await releaseHistory(ALIAS)).toMatchObject({
+      current: null,
+      publications: [],
+      waiting: { containerVersionId },
+    });
 
     container.publish(containerVersionId);
     let history = await releaseHistory(ALIAS);
     expect(history.waiting).toBeNull();
-    expect(history.publications).toMatchObject([{ containerVersionId, origin: 'Preparada con el plugin', publishedBy: 'desconocido', isRollback: false }]);
+    expect(history.publications).toMatchObject([
+      { containerVersionId, origin: 'Preparada con el plugin', publishedBy: 'desconocido', isRollback: false },
+    ]);
 
     const outside = container.addVersion({ name: 'A mano' }).containerVersionId!;
     container.publish(outside);
     history = await releaseHistory(ALIAS);
-    expect(history.publications[0]).toMatchObject({ containerVersionId: outside, origin: 'Publicada por fuera del plugin', isRollback: false });
+    expect(history.publications[0]).toMatchObject({
+      containerVersionId: outside,
+      origin: 'Publicada por fuera del plugin',
+      isRollback: false,
+    });
 
     container.publish(containerVersionId);
     history = await releaseHistory(ALIAS);
@@ -352,7 +445,12 @@ describe('volver atrás', () => {
     tag(tagId).parameter![0]!.value = 'roto';
     container.publishWorkspace('Segunda');
     const rollback = await explainRollback(ALIAS);
-    expect(rollback).toMatchObject({ from: { containerVersionId: '2', name: 'Segunda' }, to: { containerVersionId: '1', name: 'Primera' }, changes: [{ id: tagId, change: 'changed' }] });
+    expect(rollback).toMatchObject({
+      from: { containerVersionId: '2', name: 'Segunda' },
+      to: { containerVersionId: '1', name: 'Primera' },
+      changes: [{ id: tagId, change: 'changed' }],
+    });
+    expect(rollback.steps[0]).toMatch(/^Pídeme volver a la versión/);
     expect(rollback.steps.join(' ')).toMatch(/Publicar/);
     expect(rollback.warnings).toHaveLength(1);
     expect(fakeGtm.writes()).toEqual([]);
@@ -379,7 +477,7 @@ describe('volver atrás', () => {
     container.addVersion({ name: 'agent-qa-1' });
     container.publishWorkspace();
     await expect(explainRollback(ALIAS)).rejects.toThrow(/No conozco/);
-    await expect(explainRollback(ALIAS, '1')).rejects.toThrow(/prueba de QA/);
+    await expect(explainRollback(ALIAS, '1')).rejects.toThrow(/solo para probar/);
     await expect(explainRollback(ALIAS, '2')).rejects.toThrow(/ya es la publicada/);
     await expect(explainRollback(ALIAS, '99')).rejects.toMatchObject({ code: 'GTM_NOT_FOUND' });
   });

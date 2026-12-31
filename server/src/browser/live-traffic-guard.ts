@@ -17,16 +17,18 @@
  *    el navegador contesta esos envíos con un éxito inventado, sin que salgan.
  * 3. **`navigator.sendBeacon`**: se reemplaza por un `fetch` con `keepalive`
  *    para que pase por la misma intercepción (Playwright no siempre ve los
- *    beacons). Los service workers se bloquean al crear el contexto: podrían
- *    reenviar requests por fuera de la intercepción.
+ *    beacons). Los service workers se bloquean al crear el contexto y los
+ *    `SharedWorker` se quitan de la página: enviarían por fuera de la intercepción.
+ * 4. **Redirecciones y envíos al salir de la página**: la intercepción no los ve. Se
+ *    miran por CDP; si esa vigilancia no se puede poner, la prueba no empieza.
  *
  * Lo que sigue pudiendo tener efecto en el sitio: requests GET con efectos
  * (por ejemplo, un enlace «agregar al carrito» por GET) y lo que el propio
  * servidor registre al servir la página (visitas en sus logs). Las
- * WebSockets no pasan por esta intercepción, y tampoco el segundo salto de una
- * redirección: un recurso del sitio que redirige a una plataforma sí llega.
+ * WebSockets no pasan por esta intercepción.
  */
-import type { BrowserContext, Request, Route } from 'playwright';
+import type { Browser, BrowserContext, Request, Route } from 'playwright';
+import { knownThirdPartyVendor } from '../tracking/catalog.js';
 import { TRACKING_PROVIDERS } from '../tracking/providers/index.js';
 import { hostnameOf, pathnameOf } from '../tracking/providers/shared.js';
 import type { NetworkCall } from './types.js';
@@ -50,7 +52,8 @@ const GOOGLE_HIT_PATHS = ['/ccm/', '/pagead/', '/measurement/', '/rmkt/', '/ads/
 const LIBRARY_RESOURCE_TYPES = new Set(['script', 'stylesheet', 'font']);
 
 /** Envíos que algunas plataformas hacen con una etiqueta `<script>` (por ejemplo, Google Ads con `fmt=4`). */
-const SCRIPT_HIT_PATH = /\/pagead\/(1p-|viewthrough)?conversion\/|\/i\/adsct|\/collect$|^\/tr\/?$|^\/action\/|^\/activityi?;|^\/api\/v\d+\//;
+const SCRIPT_HIT_PATH =
+  /\/pagead\/(1p-|viewthrough)?conversion\/|\/i\/adsct|\/collect$|^\/tr\/?$|^\/action\/|^\/activityi?;|^\/api\/v\d+\//;
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -66,7 +69,8 @@ export function isPlatformHitRequest(url: string, resourceType: string): boolean
   const hostname = hostnameOf(url);
   if (!hostname) return false;
   const path = pathnameOf(url);
-  if (LIBRARY_RESOURCE_TYPES.has(resourceType) && !(resourceType === 'script' && SCRIPT_HIT_PATH.test(path))) return false;
+  if (LIBRARY_RESOURCE_TYPES.has(resourceType) && !(resourceType === 'script' && SCRIPT_HIT_PATH.test(path)))
+    return false;
   if (/\/(g|j|mp)\/collect$/.test(path)) return true;
   if (hostMatches(hostname, 'google.com') || /^(www\.)?google\.[a-z.]+$/.test(hostname)) {
     return GOOGLE_HIT_PATHS.some((prefix) => path.startsWith(prefix));
@@ -84,6 +88,10 @@ export interface LiveTrafficLog {
   blockedPlatformHits: Array<{ method: string; url: string }>;
   /** Requests con posibles efectos en el sitio, abortados. Solo origen y ruta: sin query ni cuerpo. */
   blockedSiteRequests: Array<{ method: string; url: string }>;
+  /** Lo pone quien prueba al empezar las acciones: lo que el sitio envía al cargar lo envía con cualquier visita. */
+  isActing: boolean;
+  /** Desde entonces salió un envío que no se cortó ni se simuló. Las herramientas de análisis no cuentan. */
+  sentToSite: boolean;
 }
 
 function withoutQuery(url: string): string {
@@ -97,20 +105,72 @@ function withoutQuery(url: string): string {
 
 /**
  * Reemplaza `sendBeacon` por un `fetch` con `keepalive` (misma semántica de
- * «enviar aunque la página se descargue»), para que la intercepción lo vea.
+ * «enviar aunque la página se descargue»), para que la intercepción lo vea, y quita
+ * `SharedWorker`, cuyos pedidos no pasan por ella.
  * Autocontenida: Playwright la serializa a la página.
  */
-function routeBeaconsThroughFetch(): void {
+function closeSideChannels(): void {
+  delete (globalThis as { SharedWorker?: unknown }).SharedWorker;
   const nav = navigator as Navigator & { sendBeacon?: (url: string, data?: BodyInit | null) => boolean };
   if (typeof nav.sendBeacon !== 'function') return;
   nav.sendBeacon = (url: string, data?: BodyInit | null) => {
     try {
-      void fetch(url, { method: 'POST', body: data ?? null, keepalive: true, mode: 'no-cors', credentials: 'include' }).catch(() => {});
+      void fetch(url, {
+        method: 'POST',
+        body: data ?? null,
+        keepalive: true,
+        mode: 'no-cors',
+        credentials: 'include',
+      }).catch(() => {});
     } catch {
       // Igual se informa como enviado: la página no debe cambiar de comportamiento.
     }
     return true;
   };
+}
+
+/** Una escritura que la intercepción de su contexto dejó salir. */
+interface PassedWrite {
+  key: string;
+  at: number;
+}
+
+const PASSED_WRITE_MS = 2_000;
+const writeKey = (method: string, url: string, body?: string | null) => `${method} ${url} ${body ?? ''}`;
+/** Las escrituras que cada guarda del navegador debe dejar pasar, porque otro contexto ya las dejó salir. */
+const guardsOf = new WeakMap<Browser, Set<PassedWrite[]>>();
+
+/**
+ * Última revisión antes de salir. La intercepción de Playwright no ve los saltos de una redirección ni lo que una
+ * página envía al irse (`pagehide`, `visibilitychange`), que es cuando varias plataformas mandan lo pendiente. La
+ * sesión es la del navegador porque la de una página no ve el primer pedido de una ventana nueva, el de un iframe
+ * de otro sitio ni lo que sale con la página ya cerrada. Lo que la intercepción corta o contesta no llega aquí.
+ *
+ * Por eso ve también los pedidos de los demás contextos: el inventario mira varios a la vez, y el que frena sus
+ * escrituras no puede frenar las que necesita otro para cargar. `passedElsewhere` trae las que ese otro ya aprobó.
+ */
+async function guardLastExit(
+  context: BrowserContext,
+  passedElsewhere: PassedWrite[],
+  mustStop: (request: { url: string; method: string; body?: string; resourceType: string }) => boolean
+): Promise<void> {
+  const browser = context.browser()!;
+  const session = await browser.newBrowserCDPSession();
+  const guards = guardsOf.get(browser) ?? new Set();
+  guardsOf.set(browser, guards.add(passedElsewhere));
+  session.on('Fetch.requestPaused', ({ requestId, resourceType, request }) => {
+    const { url, method, postData: body } = request;
+    const answer = mustStop({ url, method, body, resourceType: resourceType.toLowerCase() })
+      ? session.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
+      : session.send('Fetch.continueRequest', { requestId });
+    // La página pudo cerrarse antes.
+    void answer.catch(() => {});
+  });
+  await session.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+  context.on('close', () => {
+    guards.delete(passedElsewhere);
+    void session.detach().catch(() => {});
+  });
 }
 
 /**
@@ -121,10 +181,59 @@ function routeBeaconsThroughFetch(): void {
 export async function installLiveTrafficGuard(
   context: BrowserContext,
   networkCalls: NetworkCall[],
-  { blockSiteWrites = true, answerSiteWrites = false }: { blockSiteWrites?: boolean; answerSiteWrites?: boolean } = {}
+  {
+    blockSiteWrites = true,
+    answerSiteWrites = false,
+    isHoldingWrites = () => false,
+  }: {
+    blockSiteWrites?: boolean;
+    answerSiteWrites?: boolean;
+    /** Quien frena las escrituras solo por momentos, con su propia intercepción, lo dice aquí para lo que esa no ve. */
+    isHoldingWrites?: () => boolean;
+  } = {}
 ): Promise<LiveTrafficLog> {
-  const log: LiveTrafficLog = { blockedPlatformHits: [], blockedSiteRequests: [] };
-  await context.addInitScript(routeBeaconsThroughFetch);
+  const log: LiveTrafficLog = { blockedPlatformHits: [], blockedSiteRequests: [], isActing: false, sentToSite: false };
+  await context.addInitScript(closeSideChannels);
+  const recordHit = ({ url, method, body, resourceType }: Omit<NetworkCall, 'timestamp'>): void => {
+    const recent = networkCalls.filter((call) => call.url === url && Date.now() - call.timestamp < 2000);
+    const existing =
+      recent.find((call) => body !== undefined && call.body === body) ?? recent.find((call) => !call.body);
+    if (existing) {
+      existing.body ??= body;
+      existing.resourceType ??= resourceType;
+    } else {
+      networkCalls.push({ url, method, timestamp: Date.now(), body, resourceType });
+    }
+    log.blockedPlatformHits.push({ method, url: withoutQuery(url) });
+  };
+  const noteSiteWrite = (url: string): void => {
+    if (log.isActing && !knownThirdPartyVendor(hostnameOf(url) ?? '')) log.sentToSite = true;
+  };
+  const passedElsewhere: PassedWrite[] = [];
+  const wasPassedElsewhere = (key: string): boolean => {
+    const index = passedElsewhere.findIndex((write) => write.key === key && Date.now() - write.at < PASSED_WRITE_MS);
+    return index >= 0 && passedElsewhere.splice(index, 1).length > 0;
+  };
+  /** Avisa a las guardas de los demás contextos, que verán este pedido sin saber de quién es. */
+  const announce = (key: string): void => {
+    const at = Date.now();
+    for (const passed of guardsOf.get(context.browser()!) ?? []) {
+      if (passed === passedElsewhere) continue;
+      while (passed[0] && at - passed[0].at >= PASSED_WRITE_MS) passed.shift();
+      passed.push({ key, at });
+    }
+  };
+  await guardLastExit(context, passedElsewhere, (request) => {
+    if (isPlatformHitRequest(request.url, request.resourceType)) {
+      recordHit(request);
+      return true;
+    }
+    if (!isSideEffectRequest(request.method)) return false;
+    if (wasPassedElsewhere(writeKey(request.method, request.url, request.body))) return false;
+    if (blockSiteWrites) log.blockedSiteRequests.push({ method: request.method, url: withoutQuery(request.url) });
+    else if (!isHoldingWrites()) noteSiteWrite(request.url);
+    return blockSiteWrites || isHoldingWrites();
+  });
 
   await context.route('**/*', async (route: Route) => {
     const request = route.request();
@@ -135,16 +244,7 @@ export async function installLiveTrafficGuard(
     if (isPlatformHitRequest(url, resourceType)) {
       // Se guarda tal cual para el análisis (`tracking/`): el cuerpo es donde
       // viajan el evento y los parámetros de GA4, TikTok, etc.
-      const body = request.postData() ?? undefined;
-      const recent = networkCalls.filter((call) => call.url === url && Date.now() - call.timestamp < 2000);
-      const existing = recent.find((call) => body !== undefined && call.body === body) ?? recent.find((call) => !call.body);
-      if (existing) {
-        existing.body ??= body;
-        existing.resourceType ??= resourceType;
-      } else {
-        networkCalls.push({ url, method, timestamp: Date.now(), body, resourceType });
-      }
-      log.blockedPlatformHits.push({ method, url: withoutQuery(url) });
+      recordHit({ url, method, body: request.postData() ?? undefined, resourceType });
       await route.abort('blockedbyclient');
       return;
     }
@@ -166,6 +266,10 @@ export async function installLiveTrafficGuard(
       return;
     }
 
+    if (isSideEffectRequest(method)) {
+      noteSiteWrite(url);
+      announce(writeKey(method, url, request.postData()));
+    }
     await route.fallback();
   });
 
@@ -181,7 +285,12 @@ export async function installWriteHold(context: BrowserContext) {
   const hold = { isHolding: false, held: new WeakSet<Request>(), heldMessages: 0 };
   await context.route('**/*', async (route: Route) => {
     const request = route.request();
-    if (!hold.isHolding || !isSideEffectRequest(request.method()) || isPlatformHitRequest(request.url(), request.resourceType())) return route.fallback();
+    if (
+      !hold.isHolding ||
+      !isSideEffectRequest(request.method()) ||
+      isPlatformHitRequest(request.url(), request.resourceType())
+    )
+      return route.fallback();
     hold.held.add(request);
     // Abortar así una navegación deja la página como estaba.
     await route.abort(request.isNavigationRequest() ? 'aborted' : 'blockedbyclient');

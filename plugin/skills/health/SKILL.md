@@ -11,7 +11,7 @@ Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`
 
 Pedido de la persona: $ARGUMENTS
 
-El monitoreo revisa solo los eventos de `monitoring.md`, no todo el catálogo. Si no hay ninguno, no preguntes antes de revisar: mira los publicados con `gtm_query_catalog`, pruébalos en el sitio como se indica abajo y di que la llegada a GA4 no se revisó porque no hay eventos elegidos. Solo si algo falla, propón en una línea vigilar los pocos que sostienen el negocio. Agrégalos con `gtm_set_monitored_events` solo si la persona lo pide: con todo el catálogo, una caída importante se perdería entre avisos.
+El monitoreo revisa solo los eventos de `monitoring.md`, no todo el catálogo. Si no hay ninguno, no preguntes antes de revisar: mira los publicados con `gtm_query_catalog`, pruébalos en el sitio como se indica abajo, sin consultar la tendencia uno por uno, y di que la llegada a GA4 no se revisó porque no hay eventos elegidos. Solo si algo falla, propón en una línea vigilar los pocos que sostienen el negocio. Agrégalos con `gtm_set_monitored_events` solo si la persona lo pide: con todo el catálogo, una caída importante se perdería entre avisos.
 
 1. Llama a `gtm_monitor_events`. Sin propiedad, resume todas. El período es de 7 días; admite también 14 y 28. Si piden otro, usa el más cercano y dilo.
 2. Si preguntó por un evento, usa `gtm_get_event_trend`, esté o no en la lista. Si no está y algo va mal, menciona en una línea que puede agregarlo.
@@ -32,7 +32,7 @@ Si hay eventos caídos y también versiones nuevas, primero va la caída.
 Sirve para confirmar que un evento publicado funciona hoy, lo vigiles o no.
 
 1. Usa `gtm_validate_catalog_events`, con `tagIds` si pidió solo algunos. Prueba lo que está publicado, sin cambiar nada.
-2. Si alguna prueba envía un formulario, registra una cuenta o compra, acuérdalo antes con la persona. Las demás córrelas sin preguntar.
+2. Córrelas sin preguntar y sin pedir datos. Ningún envío al sitio sale: un evento que dependa de un envío real queda para revisar a mano.
 3. Lo que viene en `withoutTest` no se comprobó: dilo y menciona que se le puede crear una prueba con `/gtm-tracking:manage`.
 4. Un resultado bloqueado o sin correr no es un aprobado.
 5. Si `reason` dice que el envío al sitio se contestó con un éxito simulado, dilo: no comprueba que el sitio lo acepte.

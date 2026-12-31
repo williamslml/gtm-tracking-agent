@@ -49,6 +49,15 @@ describe('assertPublicHttpUrl', () => {
     ['http://[64:ff9b:1::1]/', 'NAT64 de uso local'],
     ['http://[2002:7f00:1::1]/', '6to4 hacia loopback'],
     ['http://[2001:0:4136:e378::1]/', 'Teredo'],
+    ['http://[::ffff:0:127.0.0.1]/', 'IPv4 traducida hacia loopback'],
+    ['http://[::ffff:0:a00:5]/', 'IPv4 traducida hacia RFC1918'],
+    ['http://[100::1]/', 'descarte'],
+    ['http://[2001:db8::1]/', 'documentación IPv6'],
+    ['http://[3fff::1]/', 'documentación IPv6 nueva'],
+    ['http://[5f00::1]/', 'SRv6'],
+    ['http://[2001:20::1]/', 'ORCHIDv2'],
+    ['http://192.88.99.1/', 'retransmisión 6to4'],
+    ['http://168.63.129.16/', 'servicio interno de Azure'],
   ])('rechaza una IP literal privada/reservada: %s (%s)', async (url) => {
     await expect(assertPublicHttpUrl(url)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(dns.lookup).not.toHaveBeenCalled();

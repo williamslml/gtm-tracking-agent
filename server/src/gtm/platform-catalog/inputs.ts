@@ -60,8 +60,8 @@ export const PLATFORM_INPUTS: Record<PlatformId, PlatformInput[]> = {
   ],
   floodlight: [
     { key: 'advertiserId', label: 'Advertiser ID', hint: '1234567', required: true },
-    { key: 'activityGroupTag', label: 'Activity group tag', hint: 'Ej: AGHK-123-456', required: true, forEvents: true },
-    { key: 'activityTag', label: 'Activity tag', hint: 'Ej: ATHK-123-456', required: true, forEvents: true },
+    { key: 'activityGroupTag', label: 'Activity group tag', hint: 'ventas0', required: true, forEvents: true },
+    { key: 'activityTag', label: 'Activity tag', hint: 'compr0', required: true, forEvents: true },
   ],
   meta: [{ key: 'pixelId', label: 'Pixel ID', hint: '123456789012345', required: true }],
   tiktok: [{ key: 'pixelId', label: 'Pixel ID', hint: 'CXXXXXXXXXXXXXXXXXXX', required: true }],
@@ -72,7 +72,13 @@ export const PLATFORM_INPUTS: Record<PlatformId, PlatformInput[]> = {
     // `uetqName` es un campo del tag nativo `baut`, pero NO un dato de la cuenta: casi siempre es `uetq`, así
     // que no se exige y el servidor lo completa. `customEventAction` sí es obligatorio para un evento `CUSTOM`.
     { key: 'uetqName', label: 'Nombre de la cola de UET', hint: 'uetq (el estándar)', required: false },
-    { key: 'customEventAction', label: 'Event action (eventos custom)', hint: 'Ej: RegistroExitoso', required: true, forEvents: true },
+    {
+      key: 'customEventAction',
+      label: 'Event action (eventos custom)',
+      hint: 'Ej: RegistroExitoso',
+      required: true,
+      forEvents: true,
+    },
   ],
   // Clarity es solo la base: un único ID y ningún evento.
   clarity: [{ key: 'projectId', label: 'Project ID', hint: 'abcdefghij', required: true }],

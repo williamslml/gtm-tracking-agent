@@ -2,7 +2,6 @@
  * Especificación de cada plataforma de destino: base, eventos, plantillas de galería y su detección.
  */
 
-
 export type PlatformId =
   | 'ga4'
   | 'google_ads'
@@ -46,7 +45,7 @@ export interface PlatformBaseSpec {
   kind: 'native' | 'gallery' | 'custom-html';
   /**
    * Plantilla de galería PROPIA de la base, cuando no es la misma que la de
-   * los eventos (hoy solo TikTok: la base es la plantilla de `luratic` y los
+   * los eventos (hoy X y TikTok; en este, la base es la plantilla de `luratic` y los
    * eventos la oficial de `tiktok`). Si falta, la base usa `PlatformSpec.gallery`.
    */
   gallery?: GalleryRef;
@@ -225,7 +224,8 @@ export const PLATFORM_CATALOG: PlatformSpec[] = [
     },
     events: [{ nameHint: 'TikTok - Evento', tagType: 'gallery', trigger: 'CUSTOM_EVENT_PER_EVENT' }],
     usesDataLayerVariables: true,
-    sourceUrl: 'github.com/tiktok/gtm-template-pixel (exige el Base Code primero) + tagmanager.google.com/gallery/#/owners/luratic/templates/TikTok',
+    sourceUrl:
+      'github.com/tiktok/gtm-template-pixel (exige el Base Code primero) + tagmanager.google.com/gallery/#/owners/luratic/templates/TikTok',
   },
   {
     id: 'bing',
@@ -302,7 +302,8 @@ export const PLATFORM_CATALOG: PlatformSpec[] = [
     },
     events: [{ nameHint: 'X - Evento', tagType: 'gallery', trigger: 'CUSTOM_EVENT_PER_EVENT' }],
     usesDataLayerVariables: true,
-    sourceUrl: 'tagmanager.google.com/gallery/#/owners/twitter/templates/google-tag-manager-base-tag y .../google-tag-manager-event-tag',
+    sourceUrl:
+      'tagmanager.google.com/gallery/#/owners/twitter/templates/google-tag-manager-base-tag y .../google-tag-manager-event-tag',
   },
   {
     id: 'custom',
@@ -352,7 +353,7 @@ export function galleryRefFor(spec: PlatformSpec, role: 'base' | 'event'): Galle
   return role === 'base' ? (spec.base?.gallery ?? spec.gallery) : spec.gallery;
 }
 
-/** ¿La base usa una plantilla DISTINTA a la de los eventos? (hoy solo TikTok) */
+/** ¿La base usa una plantilla DISTINTA a la de los eventos? (hoy TikTok y X) */
 export function baseHasOwnGalleryTemplate(spec: PlatformSpec): boolean {
   const base = spec.base?.gallery;
   if (!base || !spec.gallery) return false;

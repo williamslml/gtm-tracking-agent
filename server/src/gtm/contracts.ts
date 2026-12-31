@@ -9,27 +9,48 @@ export type EventContractInput = Omit<EventContract, 'id' | 'emitterItemId' | 'r
   receiverItemId?: string;
 };
 
+/** El mismo evento entre las mismas propiedades es un solo contrato: repetirlo lo actualiza. */
 export async function recordEventContract(input: EventContractInput): Promise<{ id: string }> {
-  const id = randomUUID();
-  updateState((state) => {
-    for (const [itemId, alias] of [[input.emitterItemId, input.emitterProperty], [input.receiverItemId, input.receiverProperty]] as const) {
+  return updateState((state) => {
+    for (const [itemId, alias] of [
+      [input.emitterItemId, input.emitterProperty],
+      [input.receiverItemId, input.receiverProperty],
+    ] as const) {
       if (itemId && !state.pendingItems.some((item) => item.id === itemId && item.propertyAlias === alias)) {
         throw new AppError('VALIDATION_ERROR', `El pendiente "${itemId}" no pertenece a "${alias}".`);
       }
     }
-    state.contracts.push({ ...input, id, emitterItemId: input.emitterItemId ?? null, receiverItemId: input.receiverItemId ?? null });
+    const isSame = (item: EventContract) =>
+      item.eventName === input.eventName &&
+      item.emitterProperty === input.emitterProperty &&
+      item.receiverProperty === input.receiverProperty;
+    const existing = state.contracts.find(isSame);
+    const saved: EventContract = {
+      ...input,
+      id: existing?.id ?? randomUUID(),
+      emitterItemId: input.emitterItemId ?? existing?.emitterItemId ?? null,
+      receiverItemId: input.receiverItemId ?? existing?.receiverItemId ?? null,
+    };
+    state.contracts = existing
+      ? state.contracts.flatMap((item) => (item === existing ? [saved] : isSame(item) ? [] : [item]))
+      : [...state.contracts, saved];
+    return { id: saved.id };
   });
-  return { id };
 }
 
 export async function listEventContracts(propertyAlias: string): Promise<EventContractRow[]> {
-  return readState().contracts.filter((item) => item.emitterProperty === propertyAlias || item.receiverProperty === propertyAlias);
+  return readState().contracts.filter(
+    (item) => item.emitterProperty === propertyAlias || item.receiverProperty === propertyAlias
+  );
 }
 
 export async function findConfirmedContractForItem(pendingItemId: string): Promise<EventContractRow | null> {
   return (
     readState().contracts.find(
-      (item) => item.emitterItemId && item.receiverItemId && (item.emitterItemId === pendingItemId || item.receiverItemId === pendingItemId)
+      (item) =>
+        item.emitterItemId &&
+        item.receiverItemId &&
+        (item.emitterItemId === pendingItemId || item.receiverItemId === pendingItemId)
     ) ?? null
   );
 }

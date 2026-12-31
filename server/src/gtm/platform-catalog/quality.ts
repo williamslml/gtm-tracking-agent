@@ -34,9 +34,17 @@ export interface PlatformQualitySpec {
 export const PLATFORM_QUALITY_PARAMS: Record<PlatformId, PlatformQualitySpec> = {
   ga4: {
     params: [
-      { field: 'currency', what: 'ISO 4217; obligatorio en `purchase`/`refund` cuando hay `value`.', dataLayerHint: 'currency' },
+      {
+        field: 'currency',
+        what: 'ISO 4217; obligatorio en `purchase`/`refund` cuando hay `value`.',
+        dataLayerHint: 'currency',
+      },
       { field: 'value', what: 'Monto del evento (`price * quantity`).', dataLayerHint: 'value' },
-      { field: 'transaction_id', what: 'ID único de la transacción; evita duplicados.', dataLayerHint: 'transaction_id' },
+      {
+        field: 'transaction_id',
+        what: 'ID único de la transacción; evita duplicados.',
+        dataLayerHint: 'transaction_id',
+      },
       { field: 'items', what: 'Items del evento (obligatorio en `purchase`).', dataLayerHint: 'items' },
       { field: 'coupon', what: 'Cupón aplicado.', dataLayerHint: 'coupon' },
     ],
@@ -59,7 +67,11 @@ export const PLATFORM_QUALITY_PARAMS: Record<PlatformId, PlatformQualitySpec> = 
     params: [
       { field: 'objectPropertyList: value', what: 'Valor de la conversión.', dataLayerHint: 'value' },
       { field: 'objectPropertyList: currency', what: 'Moneda del valor.', dataLayerHint: 'currency' },
-      { field: 'objectPropertyList: contents / content_ids', what: 'Productos del evento (catálogos Advantage+).', dataLayerHint: 'items' },
+      {
+        field: 'objectPropertyList: contents / content_ids',
+        what: 'Productos del evento (catálogos Advantage+).',
+        dataLayerHint: 'items',
+      },
       { field: 'objectPropertyList: num_items', what: 'Cantidad de items.', dataLayerHint: 'quantity' },
       { field: 'objectPropertyList: search_string', what: 'Término buscado.', dataLayerHint: 'search_term' },
     ],
@@ -88,7 +100,11 @@ export const PLATFORM_QUALITY_PARAMS: Record<PlatformId, PlatformQualitySpec> = 
     params: [
       { field: 'value', what: 'Valor de la conversión.', dataLayerHint: 'value' },
       { field: 'currency', what: 'Moneda ISO-4217 del valor.', dataLayerHint: 'currency' },
-      { field: 'contents', what: 'Lista de productos para ecommerce (`content_id`, `num_items`, `content_price`).', dataLayerHint: 'contents' },
+      {
+        field: 'contents',
+        what: 'Lista de productos para ecommerce (`content_id`, `num_items`, `content_price`).',
+        dataLayerHint: 'contents',
+      },
       { field: 'description', what: 'Descripción libre del evento.', dataLayerHint: 'description' },
       { field: 'search_string', what: 'Término buscado, para eventos de búsqueda.', dataLayerHint: 'search_string' },
     ],
@@ -112,7 +128,7 @@ export function buildPlatformQuestionGuide(): string {
     const quality = PLATFORM_QUALITY_PARAMS[spec.id];
     const parts: string[] = [
       `${spec.label} (${spec.id})`,
-      `base: ${spec.base?.requirement === 'none' ? 'no requiere' : spec.base?.nameHint ?? 'sin base'}`,
+      `base: ${spec.base?.requirement === 'none' ? 'no requiere' : (spec.base?.nameHint ?? 'sin base')}`,
       `preguntar siempre: ${inputs.map((input) => input.label).join(', ') || 'nada'}`,
     ];
     if (eventInputs.length > 0) {

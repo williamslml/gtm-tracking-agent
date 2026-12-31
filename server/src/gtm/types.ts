@@ -60,7 +60,7 @@ export interface TagConfig {
   /**
    * Si el tag que se está creando es la **base** de la plataforma o un
    * **evento** (`'base'` | `'event'`). Solo hace falta cuando la plataforma usa
-   * plantillas de galería distintas para cada uno (hoy TikTok: la base es la
+   * plantillas de galería distintas para cada uno (hoy X y TikTok; en este, la base es la
    * plantilla de `luratic`, los eventos la oficial de `tiktok`) — en ese caso,
    * sin esto el servidor no resuelve el type y falla cerrado.
    */
@@ -180,11 +180,8 @@ export interface QASpec {
 }
 
 /**
- * Evidencia visual del elemento, tomada al DESCUBRIRLO (browser_find_element
- * o browser_request_manual_pick con purpose 'discover') — ver
- * gtm/discovery-screenshot.ts. `source` distingue si la tomó Playwright solo
- * o un humano vía el picker del SDK, para mostrarlo distinto en el detalle
- * de validación.
+ * Captura del elemento, tomada al encontrarlo con browser_find_element (ver gtm/discovery-screenshot.ts).
+ * `source` distingue si la tomó el navegador solo o una persona, para decirlo en el detalle de la prueba.
  */
 export interface DiscoveryScreenshot {
   /** Ruta de la captura en la carpeta de datos del plugin. */

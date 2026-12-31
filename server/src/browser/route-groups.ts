@@ -51,8 +51,19 @@ const unique = <T>(values: T[]) => [...new Set(values)];
 const offerOf = (route: InventoryRoute) =>
   unique(
     route.elements
-      .filter((element) => element.kind !== 'link' && element.viewports.includes('desktop') && element.consent.includes('accept'))
-      .map((element) => JSON.stringify([element.kind, element.label.replace(/\d+/g, '0'), element.method, element.action, element.fields]))
+      .filter(
+        (element) =>
+          element.kind !== 'link' && element.viewports.includes('desktop') && element.consent.includes('accept')
+      )
+      .map((element) =>
+        JSON.stringify([
+          element.kind,
+          element.label.replace(/\d+/g, '0'),
+          element.method,
+          element.action,
+          element.fields,
+        ])
+      )
   )
     .sort()
     .join();
@@ -63,7 +74,12 @@ interface Seen<T> {
 }
 
 /** Junta lo repetido y recuerda en qué rutas está cada cosa. */
-function collect<T>(routes: InventoryRoute[], itemsOf: (route: InventoryRoute) => T[], idOf: (item: T) => string, merge: (into: T, next: T) => T) {
+function collect<T>(
+  routes: InventoryRoute[],
+  itemsOf: (route: InventoryRoute) => T[],
+  idOf: (item: T) => string,
+  merge: (into: T, next: T) => T
+) {
   const seen = new Map<string, Seen<T>>();
   for (const route of routes) {
     for (const item of itemsOf(route)) {
@@ -86,7 +102,10 @@ const mergeElement = (into: InventoryElement, next: InventoryElement): Inventory
 function lacking<T>(routes: InventoryRoute[], { item, routes: having }: Seen<T>): InventoryRoute[] {
   const { viewports, consent } = item as Partial<InventoryElement>;
   return routes.filter(
-    (route) => !having.has(route) && (!viewports || viewports.some((v) => route.viewports.includes(v))) && (!consent || consent.some((c) => route.consent.includes(c)))
+    (route) =>
+      !having.has(route) &&
+      (!viewports || viewports.some((v) => route.viewports.includes(v))) &&
+      (!consent || consent.some((c) => route.consent.includes(c)))
   );
 }
 
@@ -102,7 +121,12 @@ export function groupRoutes(reviewed: ReviewedRoute[]): { groups: RouteGroup[]; 
   const common: CommonParts = { elements: [], endpoints: [], notPressed: [] };
 
   /** Saca lo común de todo el recorrido y devuelve lo propio de cada entrada. */
-  const split = <T>(into: Array<Placed<T>>, itemsOf: (route: InventoryRoute) => T[], idOf: (item: T) => string, merge: (into: T, next: T) => T) => {
+  const split = <T>(
+    into: Array<Placed<T>>,
+    itemsOf: (route: InventoryRoute) => T[],
+    idOf: (item: T) => string,
+    merge: (into: T, next: T) => T
+  ) => {
     const shared = new Set<string>();
     // Lo de una sola plantilla con muchas fichas es de esa plantilla, no del sitio.
     if (all.length >= MIN_ROUTES_FOR_COMMON && grouped.length > 1) {
@@ -117,12 +141,25 @@ export function groupRoutes(reviewed: ReviewedRoute[]): { groups: RouteGroup[]; 
     return (routes: InventoryRoute[]): Array<Placed<T>> =>
       [...collect(routes, itemsOf, idOf, merge)]
         .filter(([id]) => !shared.has(id))
-        .map(([, found]) => ({ ...found.item, ...(lacking(routes, found).length > 0 ? { onlyIn: pathsOf([...found.routes]) } : {}) }));
+        .map(([, found]) => ({
+          ...found.item,
+          ...(lacking(routes, found).length > 0 ? { onlyIn: pathsOf([...found.routes]) } : {}),
+        }));
   };
 
   const elements = split(common.elements, (route) => route.elements, elementId, mergeElement);
-  const endpoints = split(common.endpoints, (route) => route.endpoints, endpointId, (into, next) => (next.count > into.count ? next : into));
-  const notPressed = split(common.notPressed, (route) => route.notPressed, notPressedId, (into) => into);
+  const endpoints = split(
+    common.endpoints,
+    (route) => route.endpoints,
+    endpointId,
+    (into, next) => (next.count > into.count ? next : into)
+  );
+  const notPressed = split(
+    common.notPressed,
+    (route) => route.notPressed,
+    notPressedId,
+    (into) => into
+  );
 
   return {
     common,

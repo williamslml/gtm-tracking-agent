@@ -1,6 +1,6 @@
 /** Vuelve a probar eventos publicados en el sitio real, a pedido y sin enviar datos a las plataformas. */
 import { withCancellableBrowser } from '../../browser/cancellable.js';
-import { monitorProperty, type MonitorReport } from '../../ga4/monitor.js';
+import { missingRowsNotes, monitorProperty, type MonitorReport } from '../../ga4/monitor.js';
 import { ga4LinkOf } from '../../ga4/report.js';
 import { getProperty } from '../../gtm/client.js';
 import { AppError } from '../../lib/errors.js';
@@ -20,10 +20,12 @@ export interface ValidatedEvent extends CatalogValidation {
 }
 
 function select(rows: CatalogRow[], tagIds: readonly string[] | undefined): CatalogRow[] {
-  const active = rows.filter((row) => row.isLive);
+  // Un evento secundario no tiene prueba propia, y su resultado pisaría el del principal del mismo tag.
+  const active = rows.filter((row) => row.isLive && !row.secondary);
   if (!tagIds) return active;
   const missing = tagIds.filter((id) => !active.some((row) => row.tagId === id));
-  if (missing.length > 0) throw new AppError('VALIDATION_ERROR', `No hay eventos publicados con estos tags: ${missing.join(', ')}.`);
+  if (missing.length > 0)
+    throw new AppError('VALIDATION_ERROR', `No hay eventos publicados con estos tags: ${missing.join(', ')}.`);
   return active.filter((row) => tagIds.includes(row.tagId));
 }
 
@@ -44,11 +46,16 @@ export async function validateCatalogEvents(
     operation.progress?.(index, events.length, `Probando ${row.eventName}`);
     if (index > 0) await pause(BETWEEN_EVENTS_MS, operation.signal);
     const check = await withCancellableBrowser('validation', operation.signal, () => runLiveValidation(row, runner));
-    const validation: CatalogValidation = { ...check, validatedAt: new Date().toISOString(), configFingerprint: row.configFingerprint };
+    const validation: CatalogValidation = {
+      ...check,
+      validatedAt: new Date().toISOString(),
+      configFingerprint: row.configFingerprint,
+    };
     updatePropertyState(propertyAlias, (state) => {
       state.validations[row.tagId] = validation;
       const correction = state.corrections[row.tagId];
-      if (correction && !isCorrectionOpen({ correction, validation, configFingerprint: row.configFingerprint })) delete state.corrections[row.tagId];
+      if (correction && !isCorrectionOpen({ correction, validation, configFingerprint: row.configFingerprint }))
+        delete state.corrections[row.tagId];
     });
     results.push({ ...validation, tagId: row.tagId, eventName: row.eventName });
   }
@@ -61,7 +68,11 @@ function describeGa4(event: CatalogRow, isLinked: boolean, report: MonitorReport
   const found = report.events.find((item) => item.eventName === event.eventName);
   if (!found) return report.notInGa4.find((item) => item.eventName === event.eventName)?.reason ?? 'Sin datos.';
   const since = found.since ? ` Con problemas desde el ${found.since}.` : '';
-  return `${found.count} en los últimos ${report.period.days} días con datos completos, frente a ${found.previousCount} en los anteriores. Último dato: ${found.lastSeen ?? 'ninguno'}.${since}`;
+  return `${found.count} en los últimos ${report.period.days} días con datos completos, frente a ${found.previousCount} en los anteriores. Último dato: ${found.lastSeen ?? 'ninguno'}.${since}${missingRowsNotes(
+    report
+  )
+    .map((note) => ` ${note}`)
+    .join('')}`;
 }
 
 /** Abre la corrección y devuelve lo que se sabe de cada evento para corregirlo. */
@@ -85,7 +96,11 @@ export async function startCorrection(propertyAlias: string, tagIds: readonly st
     }))
   );
   updatePropertyState(propertyAlias, (state) => {
-    for (const event of events) state.corrections[event.tagId] = { startedAt: new Date().toISOString(), configFingerprint: event.configFingerprint };
+    for (const event of events)
+      state.corrections[event.tagId] = {
+        startedAt: new Date().toISOString(),
+        configFingerprint: event.configFingerprint,
+      };
   });
   return { context: buildCorrectionMessage(contexts) };
 }

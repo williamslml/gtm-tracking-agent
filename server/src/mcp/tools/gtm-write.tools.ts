@@ -19,11 +19,33 @@ import { assertSpecProvesTag, firesOnPageLoad, resolveQaSpecTaggingStyle } from 
 import { plain, sdkEventKeys } from '../../gtm/sdk-action.js';
 import { resolveDiscoveryScreenshot } from '../../gtm/discovery-screenshot.js';
 import { resolveContextHeadIds } from '../../gtm/tag-context.js';
-import { getPlatformSpec, type PlatformBaseSpec, type PlatformId, type PlatformSpec } from '../../gtm/platform-catalog.js';
+import {
+  getPlatformSpec,
+  type PlatformBaseSpec,
+  type PlatformId,
+  type PlatformSpec,
+} from '../../gtm/platform-catalog.js';
 import { assertManaged, ensureAgentFolder, recordAgentEntity, setPauseReason } from '../../gtm/attribution.js';
-import { gtmTagToEntity, gtmTriggerToEntity, gtmVariableToEntity, mergeTagPatch, tagConfigToPayload, triggerConfigToPayload, variableConfigToPayload } from '../../gtm/mappers.js';
+import {
+  gtmTagToEntity,
+  gtmTriggerToEntity,
+  gtmVariableToEntity,
+  mergeTagPatch,
+  tagConfigToPayload,
+  triggerConfigToPayload,
+  variableConfigToPayload,
+} from '../../gtm/mappers.js';
 import { resolveEventTagFiringTrigger, tagHtmlFromPayload } from '../../gtm/event-tag-trigger.js';
-import type { EntityRef, QASpec, Tag, TagConfig, Trigger, TriggerConfig, Variable, VariableConfig } from '../../gtm/types.js';
+import type {
+  EntityRef,
+  QASpec,
+  Tag,
+  TagConfig,
+  Trigger,
+  TriggerConfig,
+  Variable,
+  VariableConfig,
+} from '../../gtm/types.js';
 import { AppError } from '../../lib/errors.js';
 import { childLogger } from '../../lib/logger.js';
 import {
@@ -37,6 +59,10 @@ import {
 } from './gtm-tag-checks.js';
 
 const log = childLogger('mcp.gtm.tools');
+
+/** Repetir sin mirar podría dejarlo dos veces. */
+const unconfirmed = (item: string) =>
+  `GTM no confirmó si creó ${item}. Mira la lista del workspace antes de volver a intentarlo: puede que ya esté.`;
 
 export async function gtm_create_trigger(
   propertyAlias: string,
@@ -53,7 +79,7 @@ export async function gtm_create_trigger(
   await enableBuiltInVariableTypes(client, property, workspaceId, builtInTypesForTrigger(payload));
   const created = await client.createTrigger(property, workspaceId, payload);
   if (!created.triggerId) {
-    throw new AppError('GTM_API_ERROR', 'GTM no devolvió triggerId al crear el trigger');
+    throw new AppError('GTM_API_ERROR', unconfirmed('el trigger'));
   }
   await ensureAgentFolder(client, property, workspaceId, { triggerId: [created.triggerId] });
   await recordAgentEntity(propertyAlias, 'trigger', created.triggerId);
@@ -95,7 +121,8 @@ export async function gtm_enable_built_in_variables(
   workspaceId: string,
   types: string[]
 ): Promise<{ enabled: string[]; alreadyEnabled: string[] }> {
-  if (types.length === 0) throw new AppError('VALIDATION_ERROR', 'Indica al menos una variable integrada para habilitar.');
+  if (types.length === 0)
+    throw new AppError('VALIDATION_ERROR', 'Indica al menos una variable integrada para habilitar.');
   const unknown = types.filter((type) => resolveBuiltInVariableType(type) === null);
   if (unknown.length > 0) {
     throw new AppError(
@@ -165,7 +192,7 @@ export async function gtm_create_variable(
   assertCustomJavaScriptIsSafe(payload);
   const created = await client.createVariable(property, workspaceId, payload);
   if (!created.variableId) {
-    throw new AppError('GTM_API_ERROR', 'GTM no devolvió variableId al crear la variable');
+    throw new AppError('GTM_API_ERROR', unconfirmed('la variable'));
   }
   await ensureAgentFolder(client, property, workspaceId, { variableId: [created.variableId] });
   await recordAgentEntity(propertyAlias, 'variable', created.variableId);
@@ -173,7 +200,12 @@ export async function gtm_create_variable(
 }
 
 /** Tags nativos que dicen por sí solos de qué plataforma son. */
-const PLATFORM_OF_TYPE: Partial<Record<string, PlatformId>> = { awct: 'google_ads', sp: 'google_ads', flc: 'floodlight', fls: 'floodlight' };
+const PLATFORM_OF_TYPE: Partial<Record<string, PlatformId>> = {
+  awct: 'google_ads',
+  sp: 'google_ads',
+  flc: 'floodlight',
+  fls: 'floodlight',
+};
 
 /** Trigger integrado «Initialization - All Pages». GTM no lo incluye al listar los triggers. */
 const INIT_TRIGGER_ID_FALLBACK = '2147479573';
@@ -212,7 +244,10 @@ export async function ensurePlatformExtraBases(
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
   const tags = await client.listTags(property, workspaceId);
-  const faltantes = missingExtraBases(spec, tags.map((tag) => String(tag.type ?? '')));
+  const faltantes = missingExtraBases(
+    spec,
+    tags.map((tag) => String(tag.type ?? ''))
+  );
   const existentes = (spec.extraBases ?? [])
     .filter((extra) => !faltantes.includes(extra))
     .map((extra) => extra.nameHint);
@@ -226,11 +261,12 @@ export async function ensurePlatformExtraBases(
 
   const creadas: string[] = [];
   for (const extra of faltantes) {
-    const creado = await gtm_create_tag(
-      propertyAlias,
-      workspaceId,
-      { name: extra.nameHint, type: String(extra.tagType), firingTriggerId, parameter: [] }
-    );
+    const creado = await gtm_create_tag(propertyAlias, workspaceId, {
+      name: extra.nameHint,
+      type: String(extra.tagType),
+      firingTriggerId,
+      parameter: [],
+    });
     creadas.push(extra.nameHint);
     log.info(
       { propertyAlias, platform, tagType: extra.tagType, tagId: creado.entityId },
@@ -272,7 +308,7 @@ export async function gtm_create_tag(
   const repeated = await repeatedEventWarnings(client, property, workspaceId, payload);
   const created = await client.createTag(property, workspaceId, payload);
   if (!created.tagId) {
-    throw new AppError('GTM_API_ERROR', 'GTM no devolvió tagId al crear el tag');
+    throw new AppError('GTM_API_ERROR', unconfirmed('el tag'));
   }
   await ensureAgentFolder(client, property, workspaceId, { tagId: [created.tagId] });
   await recordAgentEntity(propertyAlias, 'tag', created.tagId);
@@ -282,21 +318,43 @@ export async function gtm_create_tag(
   if (!platform) return { ...gtmTagToEntity(created), ...(repeated.length > 0 ? { warnings: repeated } : {}) };
   try {
     const { creadas } = await ensurePlatformExtraBases(propertyAlias, workspaceId, platform);
-    return { ...gtmTagToEntity(created), ...(creadas.length > 0 ? { alsoCreated: creadas } : {}), ...(repeated.length > 0 ? { warnings: repeated } : {}) };
+    return {
+      ...gtmTagToEntity(created),
+      ...(creadas.length > 0 ? { alsoCreated: creadas } : {}),
+      ...(repeated.length > 0 ? { warnings: repeated } : {}),
+    };
   } catch (error) {
     log.warn({ err: error, propertyAlias, platform }, 'no se pudieron asegurar las bases extra de la plataforma');
-    return { ...gtmTagToEntity(created), warnings: [...repeated, 'El tag se creó, pero no se pudo comprobar ni crear «Vinculación de conversiones», que esta plataforma necesita. Revísala antes de probar.'] };
+    return {
+      ...gtmTagToEntity(created),
+      warnings: [
+        ...repeated,
+        'El tag se creó, pero no se pudo comprobar ni crear «Vinculación de conversiones», que esta plataforma necesita. Revísala antes de probar.',
+      ],
+    };
   }
 }
 
 /** Avisa, sin bloquear, si otro tag activo ya registra el mismo evento sobre lo mismo. */
-async function repeatedEventWarnings(client: GtmClient, property: GtmPropertyRecord, workspaceId: string, tag: tagmanager_v2.Schema$Tag): Promise<string[]> {
+async function repeatedEventWarnings(
+  client: GtmClient,
+  property: GtmPropertyRecord,
+  workspaceId: string,
+  tag: tagmanager_v2.Schema$Tag
+): Promise<string[]> {
   const keys = sdkEventKeys(tag);
   if (keys.length === 0) return [];
-  const others = (await client.listTags(property, workspaceId)).filter((other) => other.paused !== true && sdkEventKeys(other).some((key) => keys.includes(key)));
+  const others = (await client.listTags(property, workspaceId)).filter(
+    (other) => other.paused !== true && sdkEventKeys(other).some((key) => keys.includes(key))
+  );
   if (others.length === 0) return [];
-  const names = others.slice(0, 5).map((other) => `«${plain(other.name ?? other.tagId ?? '')}»`).join(', ');
-  return [`Ya registran el mismo evento sobre el mismo elemento y ruta: ${names}. Se contará más de una vez: deja uno solo.`];
+  const names = others
+    .slice(0, 5)
+    .map((other) => `«${plain(other.name ?? other.tagId ?? '')}»`)
+    .join(', ');
+  return [
+    `Ya registran el mismo evento sobre el mismo elemento y ruta: ${names}. Se contará más de una vez: deja uno solo.`,
+  ];
 }
 
 /**
@@ -330,12 +388,12 @@ export async function gtm_register_pending_item(
   // (fan-out). Un tag ya es cabecera;
   // una huérfana (sin tag que la refiera) → no-op.
   const heads = await resolveContextHeadIds(
-  propertyAlias,
-  workspaceId,
-  entity.entityId,
-  entity.entityType,
-  entity.entityName
-);
+    propertyAlias,
+    workspaceId,
+    entity.entityId,
+    entity.entityType,
+    entity.entityName
+  );
   if (heads.length === 0) return { registered: 0 };
 
   const client = getGtmClient();
@@ -350,14 +408,24 @@ export async function gtm_register_pending_item(
     // variable compartida no reemplaza la prueba de cada tag que la usa.
     const spec = entity.entityType === 'tag' ? styledQaSpec : (previous?.qaSpec ?? styledQaSpec);
     const tag = await client.getTag(property, workspaceId, head.entityId);
-    const template = tag.type?.startsWith('cvt_') ? platformOfTemplate(tag.type, await client.listTemplates(property, workspaceId)) : null;
+    const template = tag.type?.startsWith('cvt_')
+      ? platformOfTemplate(tag.type, await client.listTemplates(property, workspaceId))
+      : null;
     const templatePlatform = template === 'bing' ? 'bing_uet' : template;
     assertSpecProvesTag(spec, tag, { onPageLoad: firesOnPageLoad(tag, triggers), templatePlatform });
     registrations.push({ head, spec });
   }
   // Se registran juntos: una prueba que no sirve no deja la lista a medias.
   for (const { head, spec } of registrations) {
-    await registerPendingItem(propertyAlias, workspaceId, head, spec, parameterDescriptions, discoveryScreenshot, ...(requirement ? [requirement] : []));
+    await registerPendingItem(
+      propertyAlias,
+      workspaceId,
+      head,
+      spec,
+      parameterDescriptions,
+      discoveryScreenshot,
+      ...(requirement ? [requirement] : [])
+    );
   }
   return { registered: heads.length };
 }
@@ -373,20 +441,23 @@ export async function gtm_update_tag(
   const property = await getProperty(propertyAlias);
   const current = await client.getTag(property, workspaceId, tagId);
   if (isSdkInstallTag(current) && (patch.parameter !== undefined || patch.type !== undefined)) {
-    throw new AppError('VALIDATION_ERROR', 'Este tag carga el SDK de tracking: su código solo cambia con gtm_update_tracking_sdk o gtm_migrate_tracking_sdk.');
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Este tag carga el SDK de tracking: su código solo cambia con gtm_update_tracking_sdk o gtm_migrate_tracking_sdk.'
+    );
   }
   const resolvedPatch =
     patch.type !== undefined
       ? {
           ...patch,
-    type: await resolveTagTypeForWrite(
-      propertyAlias,
-      workspaceId,
-      patch.type,
-      patch.platform,
-      patch.tagRole,
-      patch.parameter
-    ),
+          type: await resolveTagTypeForWrite(
+            propertyAlias,
+            workspaceId,
+            patch.type,
+            patch.platform,
+            patch.tagRole,
+            patch.parameter
+          ),
         }
       : patch;
   const merged = mergeTagPatch(current, resolvedPatch);
@@ -395,7 +466,8 @@ export async function gtm_update_tag(
   // El del SDK no llega cambiado hasta aquí.
   const isCodeChanged = htmlCode(merged) !== htmlCode(current);
   const isRunChanged = [patch.type, patch.parameter, patch.firingTriggerId].some((value) => value !== undefined);
-  if (isCodeChanged || (isRunChanged && !isSdkInstallTag(current))) assertCustomHtmlIsSafe(merged, { es5: isCodeChanged });
+  if (isCodeChanged || (isRunChanged && !isSdkInstallTag(current)))
+    assertCustomHtmlIsSafe(merged, { es5: isCodeChanged });
   assertNoFixedPersonalData(merged);
   await assertVariableReferencesExist(client, property, workspaceId, merged.parameter ?? []);
   const trigger = await resolveEventTagFiringTrigger(
@@ -437,11 +509,7 @@ export async function gtm_pause_tag(
   await setPauseReason(propertyAlias, tagId, reason);
 }
 
-export async function gtm_unpause_tag(
-  propertyAlias: string,
-  workspaceId: string,
-  tagId: string
-): Promise<void> {
+export async function gtm_unpause_tag(propertyAlias: string, workspaceId: string, tagId: string): Promise<void> {
   assertManaged(propertyAlias, 'tag', tagId);
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);

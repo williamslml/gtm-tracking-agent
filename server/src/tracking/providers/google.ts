@@ -41,17 +41,35 @@ export const ga4Provider: TrackingProvider = {
     return {
       accountId: firstParam(payload.params, ['tid']),
       event: firstParam(payload.params, ['en']),
-      params: { ...withoutPrefix(payload.params, ['ep.', 'epn.']), ...(payload.params.cu ? { currency: payload.params.cu } : {}) },
+      params: {
+        ...renamed(payload.params),
+        ...withoutPrefix(payload.params, ['ep.', 'epn.']),
+        ...(payload.params.cu ? { currency: payload.params.cu } : {}),
+      },
     };
   },
   validate(hit) {
     const problems: string[] = [];
-    if (!hit.accountId) problems.push('El hit de GA4 no trae `tid` (Measurement ID)');
+    if (!hit.accountId) problems.push('El envío de GA4 no trae `tid` (Measurement ID)');
     else if (!/^G-[A-Z0-9]{6,}$/i.test(hit.accountId)) problems.push(`\`tid\` con forma inesperada: ${hit.accountId}`);
-    if (hit.bodyReadable && !hit.event) problems.push('El hit de GA4 no trae `en` (nombre del evento)');
+    if (hit.bodyReadable && !hit.event) problems.push('El envío de GA4 no trae `en` (nombre del evento)');
     return problems;
   },
 };
+
+/** Lo que GA4 manda con nombre corto y sin prefijo. */
+const SHORT_NAMES: Record<string, string> = {
+  dl: 'page_location',
+  dt: 'page_title',
+  dr: 'page_referrer',
+  ul: 'language',
+  uid: 'user_id',
+};
+
+const renamed = (params: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(SHORT_NAMES).flatMap(([short, name]) => (params[short] ? [[name, params[short]]] : []))
+  );
 
 const ADS_HOSTS = ['googleadservices.com', 'googleads.g.doubleclick.net'];
 
@@ -63,7 +81,10 @@ export const googleAdsProvider: TrackingProvider = {
   match(request, payload) {
     const host = matchHost(ADS_HOSTS, hostnameOf(request.url));
     if (!host) return null;
-    const path = matchPath(['/pagead/conversion', '/pagead/viewthroughconversion', '/pagead/1p-conversion'], pathnameOf(request.url));
+    const path = matchPath(
+      ['/pagead/conversion', '/pagead/viewthroughconversion', '/pagead/1p-conversion'],
+      pathnameOf(request.url)
+    );
     if (!path) return null;
     const params = matchParams(payload.params, { label: /^[\w-]{6,}$/, tid: /^(G|AW|DC|GTM)-[A-Z0-9]+$/i });
     return scoreMatch({ host, path, params });
@@ -81,7 +102,7 @@ export const googleAdsProvider: TrackingProvider = {
   },
   validate(hit) {
     const problems: string[] = [];
-    if (!hit.accountId) problems.push('El hit de Ads no trae identificador (`tid`/`conversion_id`)');
+    if (!hit.accountId) problems.push('El envío de Ads no trae identificador (`tid`/`conversion_id`)');
     else if (!/^(G|AW|DC|GTM)-[A-Z0-9]+$/i.test(hit.accountId) && !/^\d+$/.test(hit.accountId)) {
       problems.push(`Identificador de Ads con forma inesperada: ${hit.accountId}`);
     }
@@ -112,13 +133,16 @@ export const floodlightProvider: TrackingProvider = {
       accountId: firstParam(merged, ['src', 'advertiser_id']),
       // La conversión es group tag + activity tag, no un nombre de evento.
       event: firstParam(merged, ['cat', 'type']),
-      params: pick(merged, ['type', 'cat', 'ord', 'num', 'qty', 'cost', 'u1', 'u2', 'u3']),
+      params: pick(merged, [
+        ...['type', 'cat', 'ord', 'num', 'qty', 'cost'],
+        ...Object.keys(merged).filter((key) => /^u\d+$/.test(key)),
+      ]),
     };
   },
   validate(hit) {
     const problems: string[] = [];
-    if (!hit.accountId) problems.push('El hit de Floodlight no trae `src` (advertiser ID)');
-    if (!hit.event) problems.push('El hit de Floodlight no trae activity/group tag');
+    if (!hit.accountId) problems.push('El envío de Floodlight no trae `src` (advertiser ID)');
+    if (!hit.event) problems.push('El envío de Floodlight no trae activity/group tag');
     return problems;
   },
 };
@@ -130,10 +154,18 @@ function floodlightPathParams(url: string): Record<string, string> {
   if (index === -1) return {};
   const params: Record<string, string> = {};
   for (const pair of path.slice(index + 1).split(';')) {
-    const [key, value] = pair.split('=');
-    if (key) params[key] = value ?? '';
+    const [key, ...value] = pair.split('=');
+    if (key) params[key] = decoded(value.join('='));
   }
   return params;
+}
+
+function decoded(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 /** `/pagead/conversion/123456789/` → `123456789` (el ID real va en el path). */
@@ -151,4 +183,3 @@ function withoutPrefix(params: Record<string, string>, prefixes: readonly string
   }
   return out;
 }
-

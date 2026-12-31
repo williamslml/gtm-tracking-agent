@@ -173,7 +173,10 @@ export function normalizeRoutePattern(pattern: string): string {
   const wildcard = value.endsWith('/*');
   let base = wildcard ? value.slice(0, -2) : value;
   if (base.includes('*')) {
-    throw new AppError('VALIDATION_ERROR', `La ruta "${pattern}" solo admite el comodín al final, por ejemplo /cuenta/*.`);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `La ruta "${pattern}" solo admite el comodín al final, por ejemplo /cuenta/*.`
+    );
   }
   base = base.replace(/\/+$/, '');
   if (wildcard) return `${base}/*`;
@@ -263,11 +266,22 @@ export function findBuilderConflicts(records: ContainerRoleRecord[]): string[] {
   return conflicts;
 }
 
-type RoleFields = Pick<PropertyNote, 'accountId' | 'containerId' | 'roles' | 'scopeType' | 'scopeHost' | 'scopeRoutes' | 'receivesFrom'>;
+type RoleFields = Pick<
+  PropertyNote,
+  'accountId' | 'containerId' | 'roles' | 'scopeType' | 'scopeHost' | 'scopeRoutes' | 'receivesFrom'
+>;
 
 /** Lo que la persona confirmó. Si alguien edita la nota, la huella cambia y hay que confirmar otra vez. */
 function rolesFingerprint(note: RoleFields): string {
-  const content = [note.accountId, note.containerId, [...note.roles].sort(), note.scopeType, note.scopeHost, [...note.scopeRoutes].sort(), [...note.receivesFrom].sort()];
+  const content = [
+    note.accountId,
+    note.containerId,
+    [...note.roles].sort(),
+    note.scopeType,
+    note.scopeHost,
+    [...note.scopeRoutes].sort(),
+    [...note.receivesFrom].sort(),
+  ];
   return createHash('sha256').update(JSON.stringify(content)).digest('hex');
 }
 
@@ -355,14 +369,23 @@ export async function setContainerRole(
  * Valida varios contenedores a la vez, cada uno frente a cómo quedarían los demás,
  * y devuelve cómo guardarlos. Si uno no es válido, no se guarda ninguno.
  */
-export async function planContainerRoles(items: ReadonlyArray<{ alias: string; input: ContainerRoleInput }>) {
+export async function planContainerRoles(
+  items: ReadonlyArray<{ alias: string; input: ContainerRoleInput }>,
+  options: { skipConflictCheck?: boolean } = {}
+) {
   const candidates = items.map(({ alias, input }) => {
     const current = toRecord(noteOrThrow(alias));
     const roles = [...new Set(input.roles ?? [])].sort() as ContainerRole[];
-    return { ...current, roles, confirmed: input.roles !== null, scope: buildScope(input, current.scope.host), receivesFrom: input.receivesFrom ?? [] };
+    return {
+      ...current,
+      roles,
+      confirmed: input.roles !== null,
+      scope: buildScope(input, current.scope.host),
+      receivesFrom: input.receivesFrom ?? [],
+    };
   });
   const planned: Array<Awaited<ReturnType<typeof planContainerRole>>> = [];
-  for (const { alias, input } of items) planned.push(await planContainerRole(alias, input, {}, candidates));
+  for (const { alias, input } of items) planned.push(await planContainerRole(alias, input, options, candidates));
   return {
     /** Alcances ya normalizados, en el orden de `items`: es lo que se guarda y lo que se muestra. */
     scopes: planned.map((item) => item.scope),
@@ -372,7 +395,12 @@ export async function planContainerRoles(items: ReadonlyArray<{ alias: string; i
   };
 }
 
-async function planContainerRole(alias: string, input: ContainerRoleInput, options: { skipConflictCheck?: boolean }, pending: ContainerRoleRecord[] = []) {
+async function planContainerRole(
+  alias: string,
+  input: ContainerRoleInput,
+  options: { skipConflictCheck?: boolean },
+  pending: ContainerRoleRecord[] = []
+) {
   const property = noteOrThrow(alias);
   const current = toRecord(property);
   const scope = buildScope(input, current.scope.host ?? normalizeHost(property.baseUrl));
@@ -383,7 +411,10 @@ async function planContainerRole(alias: string, input: ContainerRoleInput, optio
 
   const receivesFrom = tracking ? [...new Set(input.receivesFrom ?? [])].sort() : [];
   if (!tracking && (input.receivesFrom ?? []).length > 0) {
-    throw new AppError('VALIDATION_ERROR', 'Solo una propiedad con el rol distribuidor recibe eventos de un constructor.');
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Solo una propiedad con el rol distribuidor recibe eventos de un constructor.'
+    );
   }
 
   const others = (await listContainerRoles(property.client))
@@ -393,7 +424,11 @@ async function planContainerRole(alias: string, input: ContainerRoleInput, optio
   for (const builderAlias of receivesFrom) {
     // Una propiedad que construye y envía recibe de sí misma.
     if (builderAlias === alias) {
-      if (!builder) throw new AppError('VALIDATION_ERROR', 'Para recibir de sí misma, la propiedad también tiene que tener el rol constructor.');
+      if (!builder)
+        throw new AppError(
+          'VALIDATION_ERROR',
+          'Para recibir de sí misma, la propiedad también tiene que tener el rol constructor.'
+        );
       continue;
     }
     const source = others.find((record) => record.propertyAlias === builderAlias);
@@ -419,7 +454,10 @@ async function planContainerRole(alias: string, input: ContainerRoleInput, optio
   return { alias, confirmed, roles, scope, receivesFrom, builder };
 }
 
-async function saveContainerRole({ alias, confirmed, roles, scope, receivesFrom, builder }: Awaited<ReturnType<typeof planContainerRole>>, confirmedBy: string) {
+async function saveContainerRole(
+  { alias, confirmed, roles, scope, receivesFrom, builder }: Awaited<ReturnType<typeof planContainerRole>>,
+  confirmedBy: string
+) {
   // Se lee de nuevo: guardar otro contenedor de la misma llamada pudo cambiar esta ficha.
   const property = noteOrThrow(alias);
   const saved: PropertyNote = {
@@ -432,7 +470,9 @@ async function saveContainerRole({ alias, confirmed, roles, scope, receivesFrom,
   };
   savePropertyNote(saved);
   updatePropertyState(alias, (state) => {
-    state.rolesConfirmed = confirmed ? { fingerprint: rolesFingerprint(saved), by: confirmedBy, at: new Date().toISOString() } : null;
+    state.rolesConfirmed = confirmed
+      ? { fingerprint: rolesFingerprint(saved), by: confirmedBy, at: new Date().toISOString() }
+      : null;
   });
   if (!builder) await removeAsSource(alias, property.client);
 }
@@ -453,7 +493,10 @@ export function saveReceivesFrom(note: PropertyNote, receivesFrom: string[]): vo
 async function removeAsSource(alias: string, client: string): Promise<void> {
   for (const other of listPropertyNotes()) {
     if (other.client !== client || other.alias === alias || !other.receivesFrom.includes(alias)) continue;
-    saveReceivesFrom(other, other.receivesFrom.filter((item) => item !== alias));
+    saveReceivesFrom(
+      other,
+      other.receivesFrom.filter((item) => item !== alias)
+    );
   }
 }
 

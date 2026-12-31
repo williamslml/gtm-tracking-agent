@@ -3,6 +3,7 @@
  * el entorno `latest` y reintenta los fallos pasajeros. No publica.
  */
 import { withCancellableBrowser } from '../browser/cancellable.js';
+import { closeQaSession } from '../browser/sessions.js';
 import { testedFingerprint } from '../catalog/config-fingerprint.js';
 import { getGtmClient, getProperty } from '../gtm/client.js';
 import { extractTagEventName } from '../gtm/tagging-style.js';
@@ -10,7 +11,15 @@ import { findConfirmedContractForItem } from '../gtm/contracts.js';
 import { getContainerRole } from '../gtm/container-roles.js';
 import { readLiveVersion } from '../catalog/published.js';
 import { toSnakeCase } from '../browser/datalayer.js';
-import { approveManually, currentEvidence, getPendingItem, listLatestTagItems, listPendingItemsForWorkspace, reopenPendingItem, type PendingItemRecord } from '../gtm/pending-items.js';
+import {
+  approveManually,
+  currentEvidence,
+  getPendingItem,
+  listLatestTagItems,
+  listPendingItemsForWorkspace,
+  reopenPendingItem,
+  type PendingItemRecord,
+} from '../gtm/pending-items.js';
 import { QA_VERSION_PREFIX } from '../gtm/versions.js';
 import { resolveWorkspaceId } from '../gtm/workspace-resolution.js';
 import { dialogText, nameList } from '../lib/dialog.js';
@@ -46,7 +55,8 @@ export interface QaRunReport {
 }
 
 function requireOwn(item: PendingItem, propertyAlias: string): PendingItem {
-  if (item.propertyAlias !== propertyAlias) throw new AppError('VALIDATION_ERROR', `Ese pendiente no pertenece a "${propertyAlias}".`);
+  if (item.propertyAlias !== propertyAlias)
+    throw new AppError('VALIDATION_ERROR', `Ese pendiente no pertenece a "${propertyAlias}".`);
   return item;
 }
 
@@ -60,13 +70,19 @@ interface BuilderSource {
  * Sin publicar, el evento no está en el sitio y la prueba del distribuidor no lo ve. Solo cuenta un tag que
  * el constructor todavía no publicó: uno publicado ya envía el evento en la página.
  */
-async function builderSource(propertyAlias: string, item: PendingItem, liveOf: typeof readLiveVersion): Promise<BuilderSource | null> {
+async function builderSource(
+  propertyAlias: string,
+  item: PendingItem,
+  liveOf: typeof readLiveVersion
+): Promise<BuilderSource | null> {
   const event = item.qaSpec?.expectedEvent;
   if (!event) return null;
   const role = await getContainerRole(propertyAlias).catch(() => null);
   for (const builder of role?.receivesFrom ?? []) {
     if (builder === propertyAlias) continue;
-    const creators = (await listLatestTagItems(builder)).filter((other) => toSnakeCase(other.qaSpec?.expectedEvent ?? '') === toSnakeCase(event));
+    const creators = (await listLatestTagItems(builder)).filter(
+      (other) => toSnakeCase(other.qaSpec?.expectedEvent ?? '') === toSnakeCase(event)
+    );
     if (creators.length === 0) continue;
     const live = await liveOf(builder);
     if (creators.some((other) => live?.tag?.some((tag) => tag.tagId === other.entityId))) return null;
@@ -96,7 +112,9 @@ export async function qaPartners(propertyAlias: string, itemIds: readonly string
   return [
     ...new Set([
       ...contracts.flatMap((contract) => (contract ? [contract.emitterProperty, contract.receiverProperty] : [])),
-      ...[...sources.values()].filter((source) => source.item.qaStatus === 'approved').map((source) => source.propertyAlias),
+      ...[...sources.values()]
+        .filter((source) => source.item.qaStatus === 'approved')
+        .map((source) => source.propertyAlias),
     ]),
   ];
 }
@@ -112,24 +130,41 @@ export async function runQa(
   options: { workspaceId?: string; itemIds?: string[] } = {},
   operation: Operation = {}
 ): Promise<QaRunReport> {
-  const requested = options.itemIds ? await Promise.all(options.itemIds.map(async (id) => requireOwn(await getPendingItem(id), propertyAlias))) : null;
+  const requested = options.itemIds
+    ? await Promise.all(options.itemIds.map(async (id) => requireOwn(await getPendingItem(id), propertyAlias)))
+    : null;
   const workspaceId = await resolveWorkspaceId(propertyAlias, options.workspaceId);
-  const latest = (await listPendingItemsForWorkspace(propertyAlias, workspaceId)).filter((item) => item.entityType === 'tag');
+  const latest = (await listPendingItemsForWorkspace(propertyAlias, workspaceId)).filter(
+    (item) => item.entityType === 'tag'
+  );
   if (requested) {
     const outdated = requested.filter((item) => !latest.some((other) => other.id === item.id));
     if (outdated.length > 0) {
-      throw new AppError('VALIDATION_ERROR', `Estos pendientes ya fueron reemplazados o son de otro workspace: ${outdated.map((item) => item.entityName).join(', ')}. Vuelve a listarlos.`);
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Estos pendientes ya fueron reemplazados o son de otro workspace: ${outdated.map((item) => item.entityName).join(', ')}. Vuelve a listarlos.`
+      );
     }
   }
   // Pedido por su nombre se repite siempre; sin elegir, lo que todavía no está aprobado o dejó de estarlo.
   const outdatedIds = requested ? new Set<string>() : await withOutdatedEvidence(propertyAlias, latest);
-  const items = requested ?? latest.filter((item) => outdatedIds.has(item.id) || (item.qaStatus !== 'approved' && item.qaStatus !== 'paused'));
+  const items =
+    requested ??
+    latest.filter((item) => outdatedIds.has(item.id) || (item.qaStatus !== 'approved' && item.qaStatus !== 'paused'));
   if (items.length === 0) return { containerVersionId: null, items: [] };
 
-  const contracts = new Map(await Promise.all(items.map(async (item) => [item.id, await findConfirmedContractForItem(item.id)] as const)));
+  const contracts = new Map(
+    await Promise.all(items.map(async (item) => [item.id, await findConfirmedContractForItem(item.id)] as const))
+  );
   const sources = await builderSources(propertyAlias, items);
-  const partners = [...contracts.values()].flatMap((contract) => (contract ? [contract.emitterProperty, contract.receiverProperty] : []));
-  partners.push(...[...sources.values()].filter((source) => source.item.qaStatus === 'approved').map((source) => source.propertyAlias));
+  const partners = [...contracts.values()].flatMap((contract) =>
+    contract ? [contract.emitterProperty, contract.receiverProperty] : []
+  );
+  partners.push(
+    ...[...sources.values()]
+      .filter((source) => source.item.qaStatus === 'approved')
+      .map((source) => source.propertyAlias)
+  );
 
   return withPropertyLocks(
     [propertyAlias, ...partners],
@@ -143,12 +178,17 @@ export async function runQa(
       const report = new Map<string, QaRunItem>();
       const covered = new Set<string>();
       const versionOf = async (alias: string) => {
-        const version = pairedVersions.get(alias) ?? (await gtm_create_version(alias, await resolveWorkspaceId(alias), stamp)).containerVersionId;
+        const version =
+          pairedVersions.get(alias) ??
+          (await gtm_create_version(alias, await resolveWorkspaceId(alias), stamp)).containerVersionId;
         pairedVersions.set(alias, version);
         return version;
       };
       /** La versión de prueba del constructor sirve solo si lleva la configuración que se aprobó. */
-      const readySource = async ({ propertyAlias: alias, item: creator }: BuilderSource): Promise<QaCycleInput['source']> => {
+      const readySource = async ({
+        propertyAlias: alias,
+        item: creator,
+      }: BuilderSource): Promise<QaCycleInput['source']> => {
         if (creator.qaStatus !== 'approved') return undefined;
         const containerVersionId = await versionOf(alias);
         const version = await getGtmClient().getVersion(await getProperty(alias), containerVersionId);
@@ -164,7 +204,11 @@ export async function runQa(
           const isEmitter = contract.emitterItemId === item.id;
           const partner = isEmitter ? contract.receiverProperty : contract.emitterProperty;
           const partnerItem = (isEmitter ? contract.receiverItemId : contract.emitterItemId)!;
-          pairedItem = { propertyAlias: partner, pendingItemId: partnerItem, containerVersionId: await versionOf(partner) };
+          pairedItem = {
+            propertyAlias: partner,
+            pendingItemId: partnerItem,
+            containerVersionId: await versionOf(partner),
+          };
           // La prueba cruzada resuelve los dos lados a la vez.
           covered.add(partnerItem);
         }
@@ -175,19 +219,44 @@ export async function runQa(
           // Cada intento prueba los dos lados: el resultado de ambos sale siempre de la misma pasada.
           await reopenPendingItem(item.id);
           if (pairedItem) await reopenPendingItem(pairedItem.pendingItemId);
-          operation.progress?.(index, items.length, `Probando ${item.entityName}${attempt > 1 ? ` (intento ${attempt} de ${MAX_RETRIES_PER_ITEM})` : ''}`);
-          const { classification } = await withCancellableBrowser('qa', operation.signal, () =>
-            runQaCycleForItem({ propertyAlias, pendingItemId: item.id, containerVersionId, attempt, pairedItem, source, waitingFor, signal: operation.signal })
+          operation.progress?.(
+            index,
+            items.length,
+            `Probando ${item.entityName}${attempt > 1 ? ` (intento ${attempt} de ${MAX_RETRIES_PER_ITEM})` : ''}`
+          );
+          const { classification, result } = await withCancellableBrowser('qa', operation.signal, () =>
+            runQaCycleForItem({
+              propertyAlias,
+              pendingItemId: item.id,
+              containerVersionId,
+              attempt,
+              pairedItem,
+              source,
+              waitingFor,
+              signal: operation.signal,
+            })
           );
           const partner = pairedItem ? await getPendingItem(pairedItem.pendingItemId) : null;
-          if (classification.action === 'retry' || (partner?.qaStatus === 'pending' && attempt < MAX_RETRIES_PER_ITEM)) {
+          if (
+            classification.action === 'retry' ||
+            (partner?.qaStatus === 'pending' && attempt < MAX_RETRIES_PER_ITEM)
+          ) {
+            await closeQaSession(result.sessionId);
             await pause(retryDelayMs, operation.signal);
             continue;
           }
           const saved = await getPendingItem(item.id);
           for (const tested of partner ? [saved, partner] : [saved]) {
             const { reason } = tested.lastQaResult as { reason: string };
-            report.set(tested.id, { itemId: tested.id, propertyAlias: tested.propertyAlias, entityName: tested.entityName, status: tested.qaStatus, reason, attempts: attempt, ...(tested.evidence ? { evidence: tested.evidence } : {}) });
+            report.set(tested.id, {
+              itemId: tested.id,
+              propertyAlias: tested.propertyAlias,
+              entityName: tested.entityName,
+              status: tested.qaStatus,
+              reason,
+              attempts: attempt,
+              ...(tested.evidence ? { evidence: tested.evidence } : {}),
+            });
           }
           break;
         }
@@ -205,7 +274,9 @@ type Workspace = Awaited<ReturnType<typeof readWorkspace>>;
 function workspaceReader(propertyAlias: string): (workspaceId: string) => Promise<Workspace> {
   const read = new Map<string, Promise<Workspace>>();
   return (workspaceId) => {
-    const found = read.get(workspaceId) ?? getProperty(propertyAlias).then((property) => readWorkspace(getGtmClient(), property, workspaceId));
+    const found =
+      read.get(workspaceId) ??
+      getProperty(propertyAlias).then((property) => readWorkspace(getGtmClient(), property, workspaceId));
     read.set(workspaceId, found);
     return found;
   };
@@ -218,7 +289,10 @@ async function withOutdatedEvidence(propertyAlias: string, items: PendingItem[])
   for (const item of items) {
     if (item.qaStatus !== 'approved' || !item.evidence?.length) continue;
     const { tags, triggers, variables, templates } = await read(item.workspaceId);
-    const fingerprint = testedFingerprint({ tag: tags, trigger: triggers, variable: variables, customTemplate: templates }, item.entityId);
+    const fingerprint = testedFingerprint(
+      { tag: tags, trigger: triggers, variable: variables, customTemplate: templates },
+      item.entityId
+    );
     // Un tag que ya no está no se puede probar.
     if (fingerprint && currentEvidence(item, fingerprint).length === 0) outdated.add(item.id);
   }
@@ -233,7 +307,7 @@ export async function describeBlockedItem(
 ): Promise<{ item: PendingItemRecord; fingerprint: string; summary: string }> {
   const item = requireOwn(await getPendingItem(itemId), propertyAlias);
   if (item.qaStatus !== 'manual_required') {
-    throw new AppError('VALIDATION_ERROR', 'Solo se aprueba a mano un evento que el QA no pudo probar porque el sitio lo bloqueó.');
+    throw new AppError('VALIDATION_ERROR', 'Solo se aprueba a mano un evento que el QA no pudo comprobar.');
   }
   const { tags, triggers, variables, templates } = await read(item.workspaceId);
   const content = { tag: tags, trigger: triggers, variable: variables, customTemplate: templates };
@@ -241,9 +315,14 @@ export async function describeBlockedItem(
   const tag = tags.find((candidate) => candidate.tagId === item.entityId);
   if (!fingerprint || !tag) throw new AppError('GTM_NOT_FOUND', `"${item.entityName}" ya no está en el workspace.`);
   if (fingerprint !== item.testedFingerprint) {
-    throw new AppError('VALIDATION_ERROR', `"${item.entityName}" cambió después de la prueba. Corre el QA otra vez antes de aprobarlo.`);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `"${item.entityName}" cambió después de la prueba. Corre el QA otra vez antes de aprobarlo.`
+    );
   }
-  const firesOn = triggers.filter((trigger) => tag.firingTriggerId?.includes(trigger.triggerId ?? '')).map((trigger) => trigger.name ?? '');
+  const firesOn = triggers
+    .filter((trigger) => tag.firingTriggerId?.includes(trigger.triggerId ?? ''))
+    .map((trigger) => trigger.name ?? '');
   // Van en un diálogo: un nombre de GTM no puede agregar líneas ni esconder el resto.
   const summary = [
     `Evento: ${dialogText(extractTagEventName(tag) ?? item.qaSpec?.expectedEvent ?? 'sin nombre', 80)}`,
@@ -266,7 +345,11 @@ async function excludedApproval(propertyAlias: string, itemId: string, error: un
     (item) => (item.propertyAlias === propertyAlias ? item.entityName : null),
     () => null
   );
-  return { itemId, entityName, reason: error instanceof AppError ? error.message : 'No se pudo revisar en GTM. Vuelve a intentarlo.' };
+  return {
+    itemId,
+    entityName,
+    reason: error instanceof AppError ? error.message : 'No se pudo revisar en GTM. Vuelve a intentarlo.',
+  };
 }
 
 /** Separa los que se pueden aprobar a mano de los que no, con el motivo. */
@@ -290,12 +373,15 @@ async function approve(
   itemId: string,
   note: string,
   approvedBy: string,
-  read = workspaceReader(propertyAlias),
-  shown?: string
+  read: ReturnType<typeof workspaceReader>,
+  shown: string
 ): Promise<string> {
   const { item, fingerprint } = await describeBlockedItem(propertyAlias, itemId, read);
-  if (shown !== undefined && fingerprint !== shown) {
-    throw new AppError('VALIDATION_ERROR', `"${item.entityName}" cambió mientras respondías. Vuelve a pedir la aprobación.`);
+  if (fingerprint !== shown) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `"${item.entityName}" cambió mientras respondías. Vuelve a pedir la aprobación.`
+    );
   }
   if (!(await approveManually(itemId, note, approvedBy, fingerprint))) {
     throw new AppError('VALIDATION_ERROR', 'Ese evento ya se resolvió desde otra sesión.');
@@ -308,13 +394,10 @@ const requireNote = (note: string): string => {
   return note.trim();
 };
 
-/** Quien llama ya obtuvo la confirmación y la nota de la persona. Vuelve a comprobar que nada haya cambiado mientras respondía. */
-export async function approveBlockedItem(propertyAlias: string, itemId: string, note: string, approvedBy: string): Promise<void> {
-  const clean = requireNote(note);
-  await withPropertyLock(propertyAlias, () => approve(propertyAlias, itemId, clean, approvedBy));
-}
-
-/** Como `approveBlockedItem`, con la misma nota para todos: si uno ya no se puede, los demás siguen. */
+/**
+ * Quien llama ya obtuvo la confirmación y la nota de la persona, la misma para todos. Vuelve a comprobar que nada haya
+ * cambiado mientras respondía: si uno ya no se puede, los demás siguen.
+ */
 export async function approveBlockedItems(
   propertyAlias: string,
   items: ReadonlyArray<{ itemId: string; fingerprint: string }>,
@@ -328,7 +411,10 @@ export async function approveBlockedItems(
     const excluded: ExcludedApproval[] = [];
     for (const { itemId, fingerprint } of items) {
       try {
-        approved.push({ itemId, entityName: await approve(propertyAlias, itemId, clean, approvedBy, read, fingerprint) });
+        approved.push({
+          itemId,
+          entityName: await approve(propertyAlias, itemId, clean, approvedBy, read, fingerprint),
+        });
       } catch (error) {
         excluded.push(await excludedApproval(propertyAlias, itemId, error));
       }

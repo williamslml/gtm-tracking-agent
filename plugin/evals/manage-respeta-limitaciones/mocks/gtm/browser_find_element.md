@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-{"sessionId": "s1", "exactMatch": {"selector": "header a.cotizar", "visibleText": "Cotizar", "tagName": "a", "position": "header", "section": "encabezado"}, "similarMatches": [], "patternMatches": []}
+{"sessionId":"s1","exactMatch":{"selector":"form#reclamos","visibleText":"Enviar reclamo","tagName":"form","position":"center","section":{"selector":"main","description":"reclamos"}},"similarMatches":[],"patternMatches":[]}

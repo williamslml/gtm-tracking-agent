@@ -9,7 +9,9 @@
  * (`tracking/registry.ts`). Nunca hace clic, nunca escribe y nunca toca GTM.
  */
 import type { Page } from 'playwright';
-import { closeBrowser, defaultLauncher, pendingBrowsers, type BrowserLauncher } from './sessions.js';
+import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
+import { pageError } from './external-block.js';
+import { hasStopped, PAGE_STOPPED } from './responsiveness.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
@@ -46,7 +48,10 @@ export function gtmIdFromRequestUrl(raw: string): string | null {
 const DESTINATION_ID: Record<string, string> = { bing_uet: 'bing' };
 
 /** IDs de plataformas de los hits, sin repetir. */
-export function platformIdsFromRequests(requests: TrackingRequest[], firstPartyHost: string | null): Array<{ platform: string; id: string }> {
+export function platformIdsFromRequests(
+  requests: TrackingRequest[],
+  firstPartyHost: string | null
+): Array<{ platform: string; id: string }> {
   const seen = new Map<string, { platform: string; id: string }>();
   for (const hit of analyzeTrackingRequests(requests, { firstPartyHost }).hits) {
     if (!hit.accountId) continue;
@@ -75,12 +80,17 @@ async function scanPage(
   await gotoPublicUrl(page, url);
   await page.waitForLoadState('networkidle', { timeout: 8_000 }).catch(() => undefined);
   const fromWindow = (await page
-    .evaluate(() => Object.keys((window as unknown as { google_tag_manager?: Record<string, unknown> }).google_tag_manager ?? {}))
+    .evaluate(() =>
+      Object.keys((window as unknown as { google_tag_manager?: Record<string, unknown> }).google_tag_manager ?? {})
+    )
     .catch(() => [])) as string[];
   for (const key of fromWindow ?? []) if (GTM_ID.test(key)) ids.add(key);
   const links = (await page
-    .evaluate(() => Array.from(document.querySelectorAll('a[href]')).map((anchor) => (anchor as HTMLAnchorElement).href))
+    .evaluate(() =>
+      Array.from(document.querySelectorAll('a[href]')).map((anchor) => (anchor as HTMLAnchorElement).href)
+    )
     .catch(() => [])) as string[];
+  if (hasStopped(page)) throw new Error(PAGE_STOPPED);
   return { ids, links: links ?? [], platforms: platformIdsFromRequests(requests, new URL(url).hostname) };
 }
 
@@ -118,9 +128,7 @@ export async function scanGtmContainers(
   const queue = [...new Set(urls)].slice(0, MAX_PAGES);
   for (const url of queue) await assertPublicHttpUrl(url);
 
-  const browser = await (options.launchBrowser ?? defaultLauncher)();
-  // Registrado: al cancelar o apagar también se cierra.
-  pendingBrowsers.set(browser, Date.now());
+  const browser = await openBrowser(options.launchBrowser ?? defaultLauncher);
   const results: ContainerScanPage[] = [];
   try {
     // Si se canceló mientras abría, nadie lo cerró todavía.
@@ -139,8 +147,9 @@ export async function scanGtmContainers(
           const room = Math.min(options.discoverLinks, MAX_PAGES - queue.length);
           for (const extra of pickLinkedRoutes(url, links, room)) if (!queue.includes(extra)) queue.push(extra);
         }
-      } catch (error) {
+      } catch (raw) {
         signal?.throwIfAborted();
+        const error = pageError(raw, page);
         results.push({
           url,
           path: new URL(url).pathname || '/',

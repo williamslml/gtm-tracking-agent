@@ -5,7 +5,7 @@
  *   node scripts/announce-sdk.mjs --publish   lo crea con la orden gh
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const json = (path) => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'));
@@ -23,16 +23,26 @@ export function announcement({ repository, commit, version, file, integrity }, {
   return { tag: `sdk-v${version}`, title: `SDK ${version}`, notes, commit, repository };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// Por una ruta enlazada, `argv[1]` no es la ruta real.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const { tag, title, notes, commit, repository } = announcement(json('server/src/config/sdk-release.json'), json('sdk/changelog.json'));
+    const { tag, title, notes, commit, repository } = announcement(
+      json('server/src/config/sdk-release.json'),
+      json('sdk/changelog.json')
+    );
     if (process.argv.includes('--publish')) {
-      execFileSync('gh', ['release', 'create', tag, '--repo', repository, '--target', commit, '--title', title, '--notes', notes], { stdio: 'inherit' });
+      execFileSync(
+        'gh',
+        ['release', 'create', tag, '--repo', repository, '--target', commit, '--title', title, '--notes', notes],
+        { stdio: 'inherit' }
+      );
     } else {
-      console.log(`${title} (${tag})\n\n${notes}\n\nNo se creó nada. Para anunciarlo: node scripts/announce-sdk.mjs --publish`);
+      console.log(
+        `${title} (${tag})\n\n${notes}\n\nNo se creó nada. Para anunciarlo: node scripts/announce-sdk.mjs --publish`
+      );
     }
   } catch (error) {
-    console.error(`No se pudo anunciar: ${error.message}`);
+    console.error(`No se pudo anunciar: ${error instanceof Error ? error.message : error}`);
     process.exit(1);
   }
 }

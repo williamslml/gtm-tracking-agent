@@ -27,7 +27,10 @@ function literalProblem(node: AnyNode, raw: string): [string, string] | null {
   if (node.regex) {
     const { pattern, flags } = node.regex as { pattern: string; flags: string };
     return /[^gim]/.test(flags) || /\(\?<|\\[pP]\{|\\k</.test(pattern)
-      ? ['una expresión regular con opciones nuevas', 'usa solo las opciones `g`, `i` y `m`, sin grupos con nombre ni `(?<`']
+      ? [
+          'una expresión regular con opciones nuevas',
+          'usa solo las opciones `g`, `i` y `m`, sin grupos con nombre ni `(?<`',
+        ]
       : null;
   }
   if (typeof node.value === 'string') {
@@ -40,23 +43,33 @@ function literalProblem(node: AnyNode, raw: string): [string, string] | null {
 }
 
 /** Qué tiene de ES2015 o posterior este nodo. */
-function newSyntax(node: AnyNode, parent: AnyNode | null, grandparent: AnyNode | null, source: string): Array<[string, string]> {
+function newSyntax(
+  node: AnyNode,
+  parent: AnyNode | null,
+  grandparent: AnyNode | null,
+  source: string
+): Array<[string, string]> {
   const found: Array<[string, string]> = [];
   const add = (what: string, how: string) => found.push([what, how]);
   const isFunction = /Function(Declaration|Expression)$/.test(node.type);
   if (node.type === 'VariableDeclaration' && node.kind !== 'var') add(`\`${String(node.kind)}\``, USE_VAR);
   if (node.type === 'ArrowFunctionExpression') add('la función flecha `=>`', 'usa `function (x) { return x; }`');
-  if (node.type === 'TemplateLiteral') add('el texto con comillas invertidas', 'usa comillas simples y une las partes con `+`');
-  if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') add('`class`', 'usa una función y su `prototype`');
+  if (node.type === 'TemplateLiteral')
+    add('el texto con comillas invertidas', 'usa comillas simples y une las partes con `+`');
+  if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression')
+    add('`class`', 'usa una función y su `prototype`');
   if (node.type === 'ForOfStatement') add('`for...of`', 'usa un `for` con índice');
-  if (node.type === 'SpreadElement') add('el operador `...`', 'usa `concat` o `apply`, o copia las propiedades con un `for`');
+  if (node.type === 'SpreadElement')
+    add('el operador `...`', 'usa `concat` o `apply`, o copia las propiedades con un `for`');
   if (node.type === 'RestElement') add('el operador `...`', 'lee los datos de `arguments`');
-  if (node.type === 'ObjectPattern' || node.type === 'ArrayPattern') add('la desestructuración', 'asigna cada dato a su propia variable');
+  if (node.type === 'ObjectPattern' || node.type === 'ArrayPattern')
+    add('la desestructuración', 'asigna cada dato a su propia variable');
   if (node.type === 'AssignmentPattern') add('un parámetro con valor por defecto', 'asígnalo dentro de la función');
   if (node.type === 'ChainExpression') add('el operador `?.`', 'comprueba con `&&`, como `a && a.b`');
   if (node.type === 'LogicalExpression' && node.operator === '??') add('el operador `??`', 'usa `a != null ? a : b`');
   if (node.type === 'BinaryExpression' && node.operator === '**') add('el operador `**`', 'usa `Math.pow(a, b)`');
-  if (node.type === 'AssignmentExpression' && OPERATOR_ASSIGNMENTS[String(node.operator)]) add(...OPERATOR_ASSIGNMENTS[String(node.operator)]!);
+  if (node.type === 'AssignmentExpression' && OPERATOR_ASSIGNMENTS[String(node.operator)])
+    add(...OPERATOR_ASSIGNMENTS[String(node.operator)]!);
   if (node.type === 'CatchClause' && !node.param) add('`catch` sin variable', 'escribe `catch (error)`');
   if (node.type === 'ImportExpression') add('`import`', "carga el archivo con `document.createElement('script')`");
   if (node.type === 'MetaProperty') add('`new.target`', 'comprueba con `this instanceof`');
@@ -68,13 +81,22 @@ function newSyntax(node: AnyNode, parent: AnyNode | null, grandparent: AnyNode |
     if (node.shorthand) add('la propiedad abreviada `{ a }`', 'escribe `{ a: a }`');
     else if (node.method) add('el método abreviado `{ f() {} }`', 'escribe `{ f: function () {} }`');
   }
-  if (node.computed && node.type === 'Property') add('la clave calculada `{ [clave]: valor }`', 'crea el objeto y asigna `objeto[clave] = valor`');
+  if (node.computed && node.type === 'Property')
+    add('la clave calculada `{ [clave]: valor }`', 'crea el objeto y asigna `objeto[clave] = valor`');
   if (node.async) add('`async` y `await`', 'usa una función con `.then()`');
   if (node.generator) add('un generador `function*`', 'devuelve una lista armada con un bucle');
-  const isBodyLevel = parent?.type === 'Program' || (parent?.type === 'BlockStatement' && /Function(Declaration|Expression)$/.test(grandparent?.type ?? ''));
-  if (node.type === 'FunctionDeclaration' && !isBodyLevel) add('una función declarada dentro de un bloque', 'escribe `var g = function () {};`');
-  const last = isFunction ? (node.params as AnyNode[]).at(-1) : node.type === 'CallExpression' || node.type === 'NewExpression' ? (node.arguments as AnyNode[]).at(-1) : undefined;
-  if (last && hasTrailingComma(source.slice(last.end, isFunction ? (node.body as AnyNode).start : node.end))) add('la coma final en una lista de parámetros', 'quita esa coma');
+  const isBodyLevel =
+    parent?.type === 'Program' ||
+    (parent?.type === 'BlockStatement' && /Function(Declaration|Expression)$/.test(grandparent?.type ?? ''));
+  if (node.type === 'FunctionDeclaration' && !isBodyLevel)
+    add('una función declarada dentro de un bloque', 'escribe `var g = function () {};`');
+  const last = isFunction
+    ? (node.params as AnyNode[]).at(-1)
+    : node.type === 'CallExpression' || node.type === 'NewExpression'
+      ? (node.arguments as AnyNode[]).at(-1)
+      : undefined;
+  if (last && hasTrailingComma(source.slice(last.end, isFunction ? (node.body as AnyNode).start : node.end)))
+    add('la coma final en una lista de parámetros', 'quita esa coma');
   return found;
 }
 
@@ -89,7 +111,8 @@ function findNewSyntax(root: Node, source: string, lineOf: (position: number) =>
     if (isNode) {
       for (const [what, how] of newSyntax(node, parent, grandparent, source)) {
         const previous = found.get(what);
-        if (!previous || node.start < previous.start) found.set(what, { what, how, start: node.start, line: lineOf(node.start) });
+        if (!previous || node.start < previous.start)
+          found.set(what, { what, how, start: node.start, line: lineOf(node.start) });
       }
     }
     Object.values(node).forEach((child) => visit(child, isNode ? node : parent, isNode ? parent : grandparent));
@@ -107,7 +130,10 @@ const STRICT_ERRORS: Array<[RegExp, (match: string) => [string, string]]> = [
   [/(?:Binding|Assigning to) (eval|arguments)/, (name) => [`usar \`${name}\` como variable`, 'usa otro nombre']],
   [/Argument name clash/, () => ['un parámetro repetido', 'da a cada uno un nombre distinto']],
   [/Redefinition of property/, () => ['una propiedad repetida en un objeto', 'déjala una sola vez']],
-  [/The keyword '(\w+)' is reserved/, (name) => [`usar \`${name}\`, que es una palabra reservada`, 'usa otro nombre, y `var` para declarar']],
+  [
+    /The keyword '(\w+)' is reserved/,
+    (name) => [`usar \`${name}\`, que es una palabra reservada`, 'usa otro nombre, y `var` para declarar'],
+  ],
 ];
 
 const describe = ({ line, what, how }: Problem) => `No es ES5, línea ${line}: ${what}. En ES5, ${how}.`;
@@ -134,6 +160,8 @@ export function es5Errors(source: string, modern: Node, firstLine: number): stri
         return [describe({ line, what, how })];
       }
     }
-    return [`No es ES5, línea ${line}: hay una construcción que ES5 no admite (${message.replace(/\s*\(\d+:\d+\)$/, '')}).`];
+    return [
+      `No es ES5, línea ${line}: hay una construcción que ES5 no admite (${message.replace(/\s*\(\d+:\d+\)$/, '')}).`,
+    ];
   }
 }

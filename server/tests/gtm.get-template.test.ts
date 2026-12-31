@@ -46,6 +46,32 @@ describe('gtm_get_template', () => {
     expect(result.fields).toEqual(['customId', 'projectId']);
   });
 
+  it('lee los campos declarados de la plantilla, no las respuestas a GTM', async () => {
+    const templateData = [
+      '___INFO___',
+      '',
+      '{}',
+      '',
+      '___TEMPLATE_PARAMETERS___',
+      '',
+      JSON.stringify([
+        { type: 'TEXT', name: 'pixelId' },
+        { type: 'GROUP', name: 'avanzado', subParams: [{ type: 'CHECKBOX', name: 'debug' }] },
+        { type: 'LABEL', name: 'ayuda' },
+      ]),
+      '',
+      '___SANDBOXED_JS_FOR_WEB_TEMPLATE___',
+      '',
+      'log(data.pixelId); data.gtmOnSuccess();',
+    ].join('\r\n');
+    const client = { getTemplate: vi.fn().mockResolvedValue({ ...TEMPLATE, templateData }) };
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+
+    expect((await gtm_get_template('demo', 'ws1', '7')).fields).toEqual(['debug', 'pixelId']);
+    client.getTemplate.mockResolvedValue({ ...TEMPLATE, templateData: 'data.pixelId; data.gtmOnFailure();' });
+    expect((await gtm_get_template('demo', 'ws1', '7')).fields).toEqual(['pixelId']);
+  });
+
   it('sin templateData devuelve una lista de campos vacía (no rompe)', async () => {
     const client = { getTemplate: vi.fn().mockResolvedValue({ templateId: '9', name: 'X' }) };
     vi.mocked(getGtmClient).mockReturnValue(client as never);

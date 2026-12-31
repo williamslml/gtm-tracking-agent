@@ -2,9 +2,9 @@
 
 ## Roles
 
-| Rol | Qué hace | Qué va ahí |
-|---|---|---|
-| Constructor (`builder`) | Detecta las acciones del sitio | El SDK y los eventos |
+| Rol                       | Qué hace                            | Qué va ahí                         |
+| ------------------------- | ----------------------------------- | ---------------------------------- |
+| Constructor (`builder`)   | Detecta las acciones del sitio      | El SDK y los eventos               |
 | Distribuidor (`tracking`) | Envía los eventos a las plataformas | Los tags de GA4, Ads, Meta y demás |
 
 - Una propiedad puede tener los dos, uno o ninguno. Con ninguno, solo se consulta.
@@ -17,14 +17,14 @@
 
 - `sdk`: los eventos salen del SDK, instalado por el plugin o por la persona. Sirve para acciones complejas, ecommerce y respuestas del servidor.
 - `native`: solo triggers y tags de GTM, sin código propio. Sirve para clics, formularios y vistas simples, y donde no se admite código.
-- Con un solo estilo, úsalo sin preguntar. Con los dos, sigue el que ya usan los eventos parecidos. Si no hay antecedentes, elige `native` cuando baste y `sdk` cuando haga falta más, y dilo en el plan.
+- Con un solo estilo, úsalo sin preguntar. Con los dos, sigue el que ya usan los eventos parecidos. Si no hay antecedentes, elige `native` cuando baste y `sdk` cuando haga falta más, y dilo al final en una línea.
 - El SDK del plugin es opcional. Si un evento lo necesita y todavía no hay uno cargado, pregunta antes de instalarlo si la persona ya tiene uno propio en GTM o en el código de su sitio, si quiere el del plugin o si prefiere tags nativos. Una vez que hay uno en uso, no vuelvas a preguntar.
 - `gtm_detect_tagging_style` muestra cómo está hecho lo publicado. Cambiar los estilos admitidos lo decide la persona, con `gtm_update_property`.
 - No conviertas eventos de un estilo a otro si no te lo pidieron.
 
 ## SDK
 
-Es opcional y solo va en propiedades constructoras. `gtm_get_sdk_status` dice qué hay. Las opciones son el que la persona ya tiene (en GTM o en el código de su sitio; recomiéndalo si existe), el del plugin, que se carga desde jsDelivr con un tag de GTM, o ninguno, con tags nativos. Solo se revisa la página de inicio: si tiene uno y no aparece, pregunta dónde se carga. Si no está anotado cuál usa, pregúntalo, y no instales, actualices ni migres sin su respuesta.
+Es opcional y solo va en propiedades constructoras. `gtm_get_sdk_status` dice qué hay. Las opciones son el que la persona ya tiene (en GTM o en el código de su sitio; recomiéndalo si existe), el del plugin, que se carga desde jsDelivr con un tag de GTM, o ninguno, con tags nativos. Solo se revisa la página de inicio: si tiene uno y no aparece, pregunta dónde se carga. Si no está anotado cuál usa, pregúntalo, y no instales, actualices ni migres sin su respuesta. Si falta, es la pregunta con la que termina el mensaje, aunque haya otras cosas por decidir, y nombra las tres opciones en una sola frase, también si la propiedad solo admite tags nativos o nada sugiere que use uno: no la reduzcas a confirmar que no tiene otro ni a permitir el del plugin.
 
 Si usa uno propio, no cambies ese SDK ni el código de su sitio:
 
@@ -34,7 +34,7 @@ Si usa uno propio, no cambies ese SDK ni el código de su sitio:
 Lo que carga GTM:
 
 | Estado | Qué hacer |
-|---|---|
+| --- | --- |
 | `missing` | Si eligió el del plugin, instalar con `gtm_ensure_tracking_sdk_installed`, que abre un diálogo |
 | `current` | Nada |
 | `other-version` | Mencionar en una línea la versión nueva; actualizar con `gtm_update_tracking_sdk` si lo pide |
@@ -44,6 +44,17 @@ Lo que carga GTM:
 - Después de instalar, actualizar o migrar, compruébalo con `gtm_check_tracking_sdk`. El sitio cambia al publicar.
 - Si migra, la dirección de antes tiene que seguir en línea hasta que todos los sitios estén migrados, publicados y comprobados. Dilo antes de que la persona la apague.
 - Si todavía no se puede instalar, cuenta el motivo que da la herramienta y ofrece el estilo nativo.
+
+### Versión nueva
+
+El sitio se queda con la versión que tiene hasta que alguien la cambia. `gtm_list_sdk_updates` dice si hay otra:
+
+- Avisa solo si `announce` es `true`, una vez en la conversación, en una línea al final, en **Avisos**, con el modelo de [wording.md](wording.md). No frena el pedido ni se pregunta.
+- Di `Recomendada` u `Opcional` según `level`, y el motivo que trae `reasons`, en una frase, sin exagerarlo ni agregar otro.
+- Si `pluginOutdated` es `true`, primero se actualiza el plugin: `claude plugin update gtm-tracking@gtm-tracking-agent` y después `/reload-plugins`.
+- Si `blocked` trae un motivo, dilo: el plugin no puede actualizar esa propiedad.
+
+**Si la persona pide actualizar,** en cada propiedad: pide el workspace, llama a `gtm_update_tracking_sdk` si `readyInWorkspace` es `false`, compruébalo con `gtm_check_tracking_sdk`, prueba los eventos que usan el SDK y prepara la versión con `/gtm-tracking:publish`. Si una falla, déjala como estaba, dilo y sigue con las demás. Si pide publicar, prepara todas y publícalas juntas, en un solo diálogo.
 
 ## Un evento entre dos propiedades
 

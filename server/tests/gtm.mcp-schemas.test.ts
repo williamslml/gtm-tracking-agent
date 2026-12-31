@@ -37,7 +37,10 @@ describe('gtmParameterSchema', () => {
   });
 
   it('acepta los ejemplos de la guía de plataformas', () => {
-    const guide = readFileSync(new URL('../../plugin/skills/tracking/references/platforms.md', import.meta.url), 'utf8');
+    const guide = readFileSync(
+      new URL('../../plugin/skills/tracking/references/platforms.md', import.meta.url),
+      'utf8'
+    );
     const examples = [...guide.matchAll(/```json\r?\n([\s\S]*?)```/g)].map((match) => JSON.parse(match[1]!) as unknown);
     expect(examples.length).toBeGreaterThan(0);
     for (const example of examples) expect(gtmParameterSchema.parse(example)).toEqual(example);
@@ -47,10 +50,7 @@ describe('gtmParameterSchema', () => {
     const parsed = tagConfigSchema.parse({
       name: 'GA4 - Custom - Global',
       type: 'gaawe',
-      parameter: [
-        { type: 'template', key: 'eventName', value: '{{DataLayer - event_name}}' },
-        ...GA4_EVENT_PARAMETERS,
-      ],
+      parameter: [{ type: 'template', key: 'eventName', value: '{{DataLayer - event_name}}' }, ...GA4_EVENT_PARAMETERS],
     });
     expect(JSON.stringify(parsed)).toContain('{{DataLayer - event_name}}');
     expect(JSON.stringify(parsed)).toContain('eventParameters');

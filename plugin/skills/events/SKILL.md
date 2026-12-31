@@ -2,7 +2,7 @@
 name: events
 description: Consulta los eventos publicados en Google Tag Manager, con sus datos, plataformas, estado e historial, y exporta la documentación. Mantiene Knowledge, el vocabulario de eventos y parámetros. Úsala para saber qué se mide, dónde, desde cuándo o qué significa un parámetro.
 argument-hint: "[propiedad, evento o búsqueda]"
-allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_list_pending_items, mcp__plugin_gtm-tracking_gtm__gtm_list_event_contracts, mcp__plugin_gtm-tracking_gtm__gtm_update_catalog_description, mcp__plugin_gtm-tracking_gtm__gtm_save_catalog, mcp__plugin_gtm-tracking_gtm__gtm_export_catalog, mcp__plugin_gtm-tracking_gtm__gtm_save_knowledge_event, mcp__plugin_gtm-tracking_gtm__gtm_save_knowledge_parameter, mcp__plugin_gtm-tracking_gtm__gtm_review_changes
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_list_pending_items, mcp__plugin_gtm-tracking_gtm__gtm_update_catalog_description, mcp__plugin_gtm-tracking_gtm__gtm_save_catalog, mcp__plugin_gtm-tracking_gtm__gtm_export_catalog, mcp__plugin_gtm-tracking_gtm__gtm_save_knowledge_event, mcp__plugin_gtm-tracking_gtm__gtm_save_knowledge_parameter, mcp__plugin_gtm-tracking_gtm__gtm_review_changes
 ---
 
 # Eventos publicados

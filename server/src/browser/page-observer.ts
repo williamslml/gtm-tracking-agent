@@ -3,16 +3,25 @@
  * mensajes recibe de otras ventanas y qué cambia al repetir una acción. Sirve para elegir la señal
  * de un evento cuando el DOM no alcanza.
  *
- * Nunca devuelve valores: solo nombres, formas y qué cambió. En un almacenamiento suele haber
- * tokens y datos personales.
+ * De lo guardado nunca devuelve valores, solo nombres, formas y qué cambió: ahí suele haber tokens y
+ * datos personales. De un pedido, solo el valor de los campos que dicen el resultado (ver endpoint-shape.ts).
  */
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
 import { readDataLayer } from './datalayer.js';
 import { installLiveTrafficGuard, installWriteHold } from './live-traffic-guard.js';
+import type { Page } from 'playwright';
+import { pageError } from './external-block.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { performInteraction } from './qa-interactions.js';
-import { closeBrowser, defaultLauncher, pendingBrowsers, type BrowserLauncher } from './sessions.js';
-import { recordEndpoints, type ObservedEndpoint } from './endpoint-shape.js';
+import { closeBrowser, defaultLauncher, openBrowser, pendingBrowsers, type BrowserLauncher } from './sessions.js';
+import {
+  cleanName,
+  cleanResultText,
+  recordEndpoints,
+  templatePath,
+  templateUrl,
+  type ObservedEndpoint,
+} from './endpoint-shape.js';
 import { answerConsent, contextOptionsFor, type ConsentChoice, type Viewport } from './page-conditions.js';
 import { applyResponseSimulation, assertSimulationRules } from './response-simulator.js';
 import type { SimulationRule } from './simulation-types.js';
@@ -45,9 +54,16 @@ export interface PageObservation {
   routeChanges: string[];
   stored: { localStorage: StoredKey[]; sessionStorage: StoredKey[]; cookies: string[] };
   /** Lo que cambió después de las acciones. Sin acciones queda vacío. */
-  changes: Array<{ where: 'localStorage' | 'sessionStorage' | 'cookie'; key: string; change: 'nuevo' | 'quitado' | 'cambió'; paths: Array<{ path: string; change: PathChange }> }>;
+  changes: Array<{
+    where: 'localStorage' | 'sessionStorage' | 'cookie';
+    key: string;
+    change: 'nuevo' | 'quitado' | 'cambió';
+    paths: Array<{ path: string; change: PathChange }>;
+  }>;
   /** Pedidos al servidor, sin parámetros de la dirección: su forma y, de lo recibido, el resultado. */
-  requests: Array<Omit<ObservedEndpoint, 'path'> & { when: 'al cargar' | 'tras las acciones'; simulated?: SimulationRule['outcome'] }>;
+  requests: Array<
+    Omit<ObservedEndpoint, 'path'> & { when: 'al cargar' | 'tras las acciones'; simulated?: SimulationRule['outcome'] }
+  >;
   /** Mensajes de otras ventanas o de un iframe. */
   messages: Array<{ origin: string; type: string | null; keys: string[]; count: number }>;
   dataLayerEvents: string[];
@@ -72,8 +88,17 @@ function installRecorders(): void {
       }
     }
     const record = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
-    const type = [record.type, record.event, record.eventType, record.action].find((value) => typeof value === 'string') as string | undefined;
-    if (seen.messages.length < 200) seen.messages.push({ origin: event.origin, type: type ? clip(type, 80) : null, keys: Object.keys(record).slice(0, 12).map((key) => clip(key, 40)) });
+    const type = [record.type, record.event, record.eventType, record.action].find(
+      (value) => typeof value === 'string'
+    ) as string | undefined;
+    if (seen.messages.length < 200)
+      seen.messages.push({
+        origin: event.origin,
+        type: type ? clip(type, 80) : null,
+        keys: Object.keys(record)
+          .slice(0, 12)
+          .map((key) => clip(key, 40)),
+      });
   });
   const note = () => {
     if (seen.routes.at(-1) !== location.pathname && seen.routes.length < 50) seen.routes.push(location.pathname);
@@ -86,14 +111,31 @@ function installRecorders(): void {
     };
   }
   globalThis.addEventListener('popstate', note);
-  const NOTICES = '[role="alert"],[role="status"],[role="dialog"],[aria-modal="true"],[data-toast],[class*="toast" i],[class*="snackbar" i],[class*="error" i],[class*="alert" i],[class*="modal" i]';
+  const NOTICES =
+    '[role="alert"],[role="status"],[role="dialog"],[aria-modal="true"],[data-toast],[class*="toast" i],[class*="snackbar" i],[class*="error" i],[class*="alert" i],[class*="modal" i]';
   const describe = (element: Element) => {
     const role = element.getAttribute('role');
-    const dataAttr = [...element.attributes].find((attribute) => attribute.name.startsWith('data-') && attribute.value.length < 30);
-    const className = typeof element.className === 'string' ? element.className.split(/\s+/).find((name) => /toast|snackbar|error|alert|modal/i.test(name)) : undefined;
-    const selector = role ? `[role="${role}"]` : dataAttr ? `[${dataAttr.name}${dataAttr.value ? `="${dataAttr.value}"` : ''}]` : className ? `[class*="${className.replace(/[_-]{1,2}[A-Za-z0-9]{5,}$/, '')}"]` : element.tagName.toLowerCase();
-    const kind = role === 'dialog' || element.getAttribute('aria-modal') === 'true' || /modal/i.test(className ?? '') ? 'ventana' : /error/i.test(className ?? '') ? 'error' : 'aviso';
-    return { kind, selector, text: clip(element.textContent ?? '', 120) };
+    const dataAttr = [...element.attributes].find(
+      (attribute) => attribute.name.startsWith('data-') && attribute.value.length < 30
+    );
+    const className =
+      typeof element.className === 'string'
+        ? element.className.split(/\s+/).find((name) => /toast|snackbar|error|alert|modal/i.test(name))
+        : undefined;
+    const selector = role
+      ? `[role="${role}"]`
+      : dataAttr
+        ? `[${dataAttr.name}${dataAttr.value ? `="${dataAttr.value}"` : ''}]`
+        : className
+          ? `[class*="${className.replace(/[_-]{1,2}[A-Za-z0-9]{5,}$/, '')}"]`
+          : element.tagName.toLowerCase();
+    const kind =
+      role === 'dialog' || element.getAttribute('aria-modal') === 'true' || /modal/i.test(className ?? '')
+        ? 'ventana'
+        : /error/i.test(className ?? '')
+          ? 'error'
+          : 'aviso';
+    return { kind, selector, text: clip(element.textContent ?? '', 500) };
   };
   const start = () => {
     new MutationObserver((mutations) => {
@@ -127,7 +169,9 @@ function takeSnapshot(): Snapshot {
       out[`${path}.length`] = { type: 'número', mark: value.length };
       if (value.length > 0 && depth < 5) flatten(value[0], `${path}[0]`, out, depth + 1);
     } else if (depth >= 5) out[path] = { type: 'objeto', mark: hash(JSON.stringify(value)) };
-    else for (const [key, item] of Object.entries(value as object).slice(0, 40)) flatten(item, path ? `${path}.${key}` : key, out, depth + 1);
+    else
+      for (const [key, item] of Object.entries(value as object).slice(0, 40))
+        flatten(item, path ? `${path}.${key}` : key, out, depth + 1);
   };
   const read = (storage: Storage): Record<string, Record<string, FlatValue>> => {
     const result: Record<string, Record<string, FlatValue>> = {};
@@ -142,7 +186,10 @@ function takeSnapshot(): Snapshot {
       } catch {
         // No es JSON: se trata como un texto suelto.
       }
-      if (Object.keys(flat).length === 0) flat[''] = /^-?\d+(\.\d+)?$/.test(raw.trim()) ? { type: 'número', mark: Number(raw) } : { type: 'texto', mark: hash(raw) };
+      if (Object.keys(flat).length === 0)
+        flat[''] = /^-?\d+(\.\d+)?$/.test(raw.trim())
+          ? { type: 'número', mark: Number(raw) }
+          : { type: 'texto', mark: hash(raw) };
       result[key.slice(0, 80)] = flat;
     }
     return result;
@@ -157,18 +204,36 @@ function takeSnapshot(): Snapshot {
   return { localStorage: safe(() => localStorage), sessionStorage: safe(() => sessionStorage) };
 }
 
+/** El valor de un atributo puede ser un dato de la persona: sin él, el selector sigue sirviendo. */
+const cleanSelector = (selector: string): string =>
+  selector.replace(/="([^"]*)"\]$/, (all, value: string) =>
+    cleanName(value) === value && cleanResultText(value) === value ? all : ']'
+  );
+
 const shapeOf = (flat: Record<string, FlatValue>): StoredKey['paths'] =>
   Object.entries(flat)
     .filter(([path]) => path !== '')
-    .map(([path, value]) => ({ path: path.replace(/^\./, ''), type: value.type }));
+    .map(([path, value]) => ({ path: path.replace(/^\./, ''), type: value.type }))
+    .map((item) => ({ ...item, path: cleanName(item.path) }));
 
-function diffKey(before: Record<string, FlatValue> | undefined, after: Record<string, FlatValue> | undefined): Array<{ path: string; change: PathChange }> {
+function diffKey(
+  before: Record<string, FlatValue> | undefined,
+  after: Record<string, FlatValue> | undefined
+): Array<{ path: string; change: PathChange }> {
   const paths = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]);
   return [...paths].flatMap((path) => {
     const [old, now] = [before?.[path], after?.[path]];
     if (old && now && old.mark === now.mark) return [];
-    const change: PathChange = !old ? 'nuevo' : !now ? 'quitado' : typeof old.mark === 'number' && typeof now.mark === 'number' ? (now.mark > old.mark ? 'subió' : 'bajó') : 'cambió';
-    return [{ path: path.replace(/^\./, ''), change }];
+    const change: PathChange = !old
+      ? 'nuevo'
+      : !now
+        ? 'quitado'
+        : typeof old.mark === 'number' && typeof now.mark === 'number'
+          ? now.mark > old.mark
+            ? 'subió'
+            : 'bajó'
+          : 'cambió';
+    return [{ path: cleanName(path.replace(/^\./, '')), change }];
   });
 }
 
@@ -181,25 +246,38 @@ export async function observePage(
     viewport,
     consent,
     simulate = [],
-  }: { launchBrowser?: BrowserLauncher; signal?: AbortSignal; viewport?: Viewport; consent?: ConsentChoice; simulate?: readonly SimulationRule[] } = {}
+  }: {
+    launchBrowser?: BrowserLauncher;
+    signal?: AbortSignal;
+    viewport?: Viewport;
+    consent?: ConsentChoice;
+    simulate?: readonly SimulationRule[];
+  } = {}
 ): Promise<PageObservation> {
   await assertPublicHttpUrl(baseUrl);
   assertSimulationRules(simulate);
-  const browser = await launchBrowser();
-  pendingBrowsers.set(browser, Date.now());
+  const browser = await openBrowser(launchBrowser);
+  let opened: Page | undefined;
   try {
     signal?.throwIfAborted();
     const context = await newGuardedContext(browser, contextOptionsFor(viewport));
     // Los envíos a plataformas se detienen; los pedidos del propio sitio siguen, para verlo funcionar.
-    await installLiveTrafficGuard(context, [], { blockSiteWrites: false });
+    await installLiveTrafficGuard(context, [], {
+      blockSiteWrites: false,
+      isHoldingWrites: () => writes.isHolding,
+    });
     const writes = await installWriteHold(context);
     await context.addInitScript(installRecorders);
-    const page = await context.newPage();
+    const page = (opened = await context.newPage());
     let phase: 'al cargar' | 'tras las acciones' = 'al cargar';
     const simulation = await applyResponseSimulation(page, simulate);
     const endpoints = recordEndpoints(page, (request) => {
       const simulated = simulation.outcomeOf(request);
-      return { when: phase, ...(simulated ? { simulated } : {}), ...(writes.held.has(request) ? { blocked: true } : {}) };
+      return {
+        when: phase,
+        ...(simulated ? { simulated } : {}),
+        ...(writes.held.has(request) ? { blocked: true } : {}),
+      };
     });
 
     await gotoPublicUrl(page, baseUrl);
@@ -215,7 +293,7 @@ export async function observePage(
     const cookiesBefore = new Map((await context.cookies()).map((cookie) => [cookie.name, cookie.value]));
     const marks = await page.evaluate(() => {
       const seen = (globalThis as unknown as { __pageObserver: { appeared: unknown[] } }).__pageObserver;
-      return { appeared: seen.appeared.length };
+      return { appeared: seen.appeared.length, page: performance.timeOrigin };
     });
 
     phase = 'tras las acciones';
@@ -225,20 +303,30 @@ export async function observePage(
       signal?.throwIfAborted();
       try {
         await performInteraction(page, interaction);
-      } catch (error) {
-        notes.push(`No se pudo repetir una acción (${interaction.type}): ${error instanceof Error ? error.message.split('\n')[0]!.slice(0, 160) : 'error desconocido'}. Lo de después no se observó.`);
+      } catch (raw) {
+        const error = pageError(raw);
+        notes.push(
+          `No se pudo repetir una acción (${interaction.type}): ${error instanceof Error ? error.message.split('\n')[0]!.slice(0, 160) : 'error desconocido'}. Lo de después no se observó.`
+        );
         break;
       }
     }
     if (interactions.length > 0) await page.waitForTimeout(SETTLE_MS);
 
-    if (writes.heldMessages > 0) notes.push(`Se detuvieron ${writes.heldMessages} mensajes por WebSocket: lo que dependa de su respuesta no se observó.`);
+    if (writes.heldMessages > 0)
+      notes.push(
+        `Se detuvieron ${writes.heldMessages} mensajes por WebSocket: lo que dependa de su respuesta no se observó.`
+      );
 
     const after = await page.evaluate(takeSnapshot);
     const cookiesAfter = new Map((await context.cookies()).map((cookie) => [cookie.name, cookie.value]));
     const seen = await page.evaluate(() => {
-      const record = (globalThis as unknown as { __pageObserver?: { messages: unknown[]; routes: string[]; appeared: unknown[] } }).__pageObserver;
-      return record ? { messages: record.messages, routes: record.routes, appeared: record.appeared } : null;
+      const record = (
+        globalThis as unknown as { __pageObserver?: { messages: unknown[]; routes: string[]; appeared: unknown[] } }
+      ).__pageObserver;
+      return record
+        ? { messages: record.messages, routes: record.routes, appeared: record.appeared, page: performance.timeOrigin }
+        : null;
     });
     // Una navegación con recarga empieza otra página: lo anterior ya no está.
     if (!seen) notes.push('La página no dejó instalar los observadores: faltan los mensajes y los avisos.');
@@ -250,17 +338,32 @@ export async function observePage(
         for (const key of new Set([...Object.keys(before[where]), ...Object.keys(after[where])])) {
           const paths = diffKey(before[where][key], after[where][key]);
           if (paths.length === 0) continue;
-          changes.push({ where, key, change: !before[where][key] ? 'nuevo' : !after[where][key] ? 'quitado' : 'cambió', paths: paths.filter((item) => item.path !== '').slice(0, MAX_LIST) });
+          changes.push({
+            where,
+            key: cleanName(key),
+            change: !before[where][key] ? 'nuevo' : !after[where][key] ? 'quitado' : 'cambió',
+            paths: paths.filter((item) => item.path !== '').slice(0, MAX_LIST),
+          });
         }
       }
       for (const name of new Set([...cookiesBefore.keys(), ...cookiesAfter.keys()])) {
         if (cookiesBefore.get(name) === cookiesAfter.get(name)) continue;
-        changes.push({ where: 'cookie', key: name.slice(0, 80), change: !cookiesBefore.has(name) ? 'nuevo' : !cookiesAfter.has(name) ? 'quitado' : 'cambió', paths: [] });
+        changes.push({
+          where: 'cookie',
+          key: cleanName(name),
+          change: !cookiesBefore.has(name) ? 'nuevo' : !cookiesAfter.has(name) ? 'quitado' : 'cambió',
+          paths: [],
+        });
       }
     }
 
     const messages = new Map<string, PageObservation['messages'][number]>();
-    for (const item of (seen?.messages ?? []) as Array<{ origin: string; type: string | null; keys: string[] }>) {
+    for (const raw of (seen?.messages ?? []) as Array<{ origin: string; type: string | null; keys: string[] }>) {
+      const item = {
+        origin: raw.origin,
+        type: raw.type && cleanName(raw.type),
+        keys: raw.keys.map((key) => cleanName(key, 40)),
+      };
       const key = `${item.origin} ${item.type} ${item.keys.join(',')}`;
       const known = messages.get(key);
       if (known) known.count += 1;
@@ -269,19 +372,39 @@ export async function observePage(
     const list = (where: 'localStorage' | 'sessionStorage'): StoredKey[] =>
       Object.entries(after[where])
         .slice(0, MAX_LIST)
-        .map(([key, flat]) => ({ key, paths: shapeOf(flat).slice(0, MAX_LIST) }));
+        .map(([key, flat]) => ({ key: cleanName(key), paths: shapeOf(flat).slice(0, MAX_LIST) }));
     return {
-      startUrl,
-      endUrl: page.url(),
-      routeChanges: seen?.routes ?? [],
-      stored: { localStorage: list('localStorage'), sessionStorage: list('sessionStorage'), cookies: [...cookiesAfter.keys()].slice(0, MAX_LIST).map((name) => name.slice(0, 80)) },
+      startUrl: templateUrl(startUrl),
+      endUrl: templateUrl(page.url()),
+      routeChanges: (seen?.routes ?? []).map(templatePath),
+      stored: {
+        localStorage: list('localStorage'),
+        sessionStorage: list('sessionStorage'),
+        cookies: [...cookiesAfter.keys()].slice(0, MAX_LIST).map((name) => cleanName(name)),
+      },
       changes: changes.slice(0, MAX_LIST),
       requests: (await endpoints.read()).slice(0, MAX_LIST).map(({ path: _path, ...request }) => request),
       messages: [...messages.values()].slice(0, MAX_LIST),
-      dataLayerEvents: [...new Set(dataLayer.map((entry) => (typeof entry.event === 'string' ? entry.event : '')).filter((name) => name && !name.startsWith('gtm.')))].slice(0, MAX_LIST),
-      appeared: ((seen?.appeared ?? []) as PageObservation['appeared']).slice(interactions.length > 0 ? marks.appeared : 0),
+      dataLayerEvents: [
+        ...new Set(
+          dataLayer
+            .map((entry) => (typeof entry.event === 'string' ? entry.event : ''))
+            .filter((name) => name && !name.startsWith('gtm.'))
+        ),
+      ]
+        .slice(0, MAX_LIST)
+        .map((name) => cleanName(name)),
+      appeared: ((seen?.appeared ?? []) as PageObservation['appeared'])
+        .slice(interactions.length > 0 && seen?.page === marks.page ? marks.appeared : 0)
+        .map(({ kind, selector, text }) => ({
+          kind,
+          selector: cleanSelector(selector),
+          text: cleanResultText(text),
+        })),
       notes,
     };
+  } catch (error) {
+    throw pageError(error, opened);
   } finally {
     pendingBrowsers.delete(browser);
     await closeBrowser(browser);

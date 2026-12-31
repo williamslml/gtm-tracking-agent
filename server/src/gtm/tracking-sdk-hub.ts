@@ -64,7 +64,9 @@ export async function publishedSdkWarnings(aliases: readonly string[]): Promise<
         if (!(live?.tag ?? []).some((tag) => isSdkInstallTag(tag) && tag.paused !== true)) return [];
       } catch (error) {
         log.warn({ err: error, propertyAlias: alias }, 'no se pudo leer lo publicado para revisar el SDK');
-        return [`No se pudo leer lo publicado en "${alias}" para saber si todavía carga el SDK de tracking. Revísalo con gtm_get_sdk_status.`];
+        return [
+          `No se pudo leer lo publicado en "${alias}" para saber si todavía carga el SDK de tracking. Revísalo con gtm_get_sdk_status.`,
+        ];
       }
       return [
         `"${alias}" sigue cargando el SDK de tracking en lo publicado y ya no le corresponde: ${why}. Cuando ningún evento dependa de él, quita ese tag y publica una versión nueva en Google Tag Manager.`,

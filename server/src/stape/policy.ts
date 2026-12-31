@@ -27,10 +27,9 @@ const GTM: Record<StapePath, Allowlist> = {
     gtm_container_read: ['list'],
   },
   agent: {
-    gtm_auth_status: null,
-    gtm_account_read: ['list', 'get'],
-    gtm_container_read: ['list', 'get', 'lookup', 'snippet'],
-    gtm_workspace_read: ['get', 'list', 'getStatus', 'quickPreview'],
+    gtm_account_read: ['list'],
+    gtm_container_read: ['list'],
+    gtm_workspace_read: ['list', 'getStatus', 'quickPreview'],
     gtm_workspace_write: ['create', 'sync', 'resolveConflict', 'createVersion'],
     gtm_tag_read: ENTITY_READS,
     gtm_tag_write: ENTITY_WRITES,
@@ -47,11 +46,11 @@ const GTM: Record<StapePath, Allowlist> = {
     gtm_folder_write: ['create', 'moveEntitiesToFolder'],
     gtm_template_read: ['get', 'list'],
     gtm_template_write: ['importFromGallery'],
-    gtm_environment_read: ['get', 'list'],
+    gtm_environment_read: ['list'],
     gtm_version_read: ['get', 'live'],
     // Esta herramienta también publica: solo se admite borrar una versión.
     gtm_version_write: ['remove'],
-    gtm_version_header_read: ['list', 'latest'],
+    gtm_version_header_read: ['list'],
   },
   // `setLatest`, `update` y `undelete` siguen fuera: publicar no reescribe versiones.
   publish: { gtm_version_write: ['publish'] },
@@ -62,7 +61,6 @@ const GA4_READ: Allowlist = {
   get_property_details: null,
   get_custom_dimensions_and_metrics: null,
   run_report: null,
-  run_realtime_report: null,
 };
 
 const GA4: Record<StapePath, Allowlist> = {
@@ -78,7 +76,9 @@ export function assertAllowed(path: StapePath, server: StapeServer, tool: string
   const actions = Object.hasOwn(tools, tool) ? tools[tool] : undefined;
   const action = args.action;
   const allowed =
-    actions === null ? action === undefined : actions !== undefined && typeof action === 'string' && actions.includes(action);
+    actions === null
+      ? action === undefined
+      : actions !== undefined && typeof action === 'string' && actions.includes(action);
   if (!allowed) {
     throw new AppError(
       'GTM_PERMISSION_DENIED',

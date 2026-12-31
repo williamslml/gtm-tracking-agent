@@ -147,9 +147,7 @@ describe('navegación del modelo con un navegador real', () => {
   });
 
   it('una redirección a file:// no se sigue', async () => {
-    await expect(
-      findElement(redirectTo('file:///C:/Windows/win.ini'), 'x', 'single', launcher)
-    ).rejects.toThrow();
+    await expect(findElement(redirectTo('file:///C:/Windows/win.ini'), 'x', 'single', launcher)).rejects.toThrow();
   });
 
   it('un goto de interactions en el preview no sigue la redirección', async () => {

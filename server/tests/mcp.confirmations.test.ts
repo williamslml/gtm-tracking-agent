@@ -1,12 +1,15 @@
 /** Un solo diálogo para una lista: borrar, confirmar roles, cambiar un destino y la primera escritura. */
 import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
-vi.mock('../src/browser/sdk-check.js', () => ({ checkSdkInBrowser: vi.fn(async () => ({ passed: true, problem: null, loadedVersion: '9.9.9', detail: 'Cargado.' })) }));
+vi.mock('../src/browser/sdk-check.js', () => ({
+  checkSdkInBrowser: vi.fn(async () => ({ passed: true, problem: null, loadedVersion: '9.9.9', detail: 'Cargado.' })),
+}));
 
 const { createServer } = await import('../src/mcp/server.js');
 const { fakeGtm, registerTestProperty } = await import('./helpers/fake-gtm.js');
@@ -14,11 +17,14 @@ const { connections } = await import('../src/stape/connection.js');
 const { addEvent, fingerprintOf } = await import('./helpers/release.js');
 const { getPlatformConsents } = await import('../src/gtm/platform-consents.js');
 const { getPendingItem, updatePendingItemQaResult } = await import('../src/gtm/pending-items.js');
+const { isManagedEntity, recordAgentEntity } = await import('../src/gtm/attribution.js');
+const { clientPath } = await import('../src/store/notes.js');
+const { AppError } = await import('../src/lib/errors.js');
 const { getContainerRole } = await import('../src/gtm/container-roles.js');
 const { deleteElements } = await import('../src/mcp/tools/gtm-delete.tools.js');
 const published = await import('../src/catalog/published.js');
 const { gtm_pause_tag } = await import('../src/mcp/tools/gtm-write.tools.js');
-const { confirmWrites, getProperty, isWriteConfirmed } = await import('../src/gtm/client.js');
+const { confirmWrites, getProperty, GtmClient, isWriteConfirmed } = await import('../src/gtm/client.js');
 const { setSdkReleaseForTests, sdkUrl } = await import('../src/config/sdk-release.js');
 const { buildTrackingSdkTagHtml } = await import('../src/gtm/tracking-sdk-install.js');
 
@@ -26,7 +32,10 @@ const accept: ElicitResult = { action: 'accept', content: { confirmo: true } };
 
 async function connect(answer: ElicitResult | null = accept, before?: () => Promise<void>) {
   const { server } = createServer();
-  const client = new Client({ name: 'prueba', version: '1' }, { capabilities: answer ? { elicitation: { form: {}, url: {} } } : {} });
+  const client = new Client(
+    { name: 'prueba', version: '1' },
+    { capabilities: answer ? { elicitation: { form: {}, url: {} } } : {} }
+  );
   const questions: string[] = [];
   if (answer) {
     client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {
@@ -63,7 +72,9 @@ describe('borrar una lista', () => {
   it('un diálogo para la primera escritura y uno solo con toda la lista, en orden', async () => {
     const { container, tagId, triggerId, element } = await setup();
     const { call, questions } = await connect();
-    const { data } = await call('gtm_delete_elements', { elements: [element('trigger', triggerId), element('tag', tagId)] });
+    const { data } = await call('gtm_delete_elements', {
+      elements: [element('trigger', triggerId), element('tag', tagId)],
+    });
     expect(questions).toHaveLength(2);
     expect(questions[1]).toContain('GA4 compra');
     expect(questions[1]).toContain('Evento compra');
@@ -76,7 +87,9 @@ describe('borrar una lista', () => {
     const { container, triggerId, element } = await setup();
     const other = await addEvent(container, 'registro');
     const { call, questions } = await connect();
-    const { data } = await call('gtm_delete_elements', { elements: [element('trigger', triggerId), element('tag', other.tagId)] });
+    const { data } = await call('gtm_delete_elements', {
+      elements: [element('trigger', triggerId), element('tag', other.tagId)],
+    });
     expect(questions[1]).toMatch(/No se borran:[\s\S]*Evento compra[\s\S]*depende/);
     expect(data.excluded).toHaveLength(1);
     expect(container.workspace().trigger.map((item) => item.triggerId)).toContain(triggerId);
@@ -124,7 +137,8 @@ describe('roles de varios contenedores', () => {
 });
 
 describe('los roles y la primera escritura', () => {
-  const write = (call: Awaited<ReturnType<typeof connect>>['call']) => call('gtm_get_or_create_active_workspace', { propertyAlias: 'sitio' });
+  const write = (call: Awaited<ReturnType<typeof connect>>['call']) =>
+    call('gtm_get_or_create_active_workspace', { propertyAlias: 'sitio' });
   const confirm = (call: Awaited<ReturnType<typeof connect>>['call'], roles: string[] = ['builder']) =>
     call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles }] });
   const isConfirmed = async (email = 'persona@empresa.test') => isWriteConfirmed(await getProperty('sitio'), email);
@@ -146,6 +160,48 @@ describe('los roles y la primera escritura', () => {
     await confirm(call, []);
     expect(questions[0]).not.toMatch(/podrá modificar/);
     expect(await isConfirmed()).toBe(false);
+  });
+
+  const editNote = async (change: (text: string) => string) => {
+    const file = clientPath((await getProperty('sitio')).client, 'containers.md');
+    writeFileSync(file, change(readFileSync(file, 'utf8')));
+  };
+
+  it.each([
+    ['antes de confirmar', false],
+    ['después de confirmar', true],
+  ])('si la nota nombra otro contenedor %s, no pregunta ni escribe', async (_when, isLate) => {
+    const container = await registerTestProperty('sitio');
+    const { call, questions } = await connect();
+    if (isLate) await write(call);
+    const asked = questions.length;
+    await editNote((text) => text.replace(container.publicId, 'GTM-OTRO99'));
+    for (const result of [await write(call), await confirm(call)]) {
+      expect(result.error).toBe(true);
+      expect(result.text).toContain(container.publicId);
+    }
+    expect(questions).toHaveLength(asked);
+  });
+
+  it('si la nota pasa a otro contenedor, lo del anterior no se toma por propio', async () => {
+    const container = await registerTestProperty('sitio');
+    const { call, questions } = await connect();
+    await confirm(call);
+    await write(call);
+    await recordAgentEntity('sitio', 'tag', '7');
+    const other = fakeGtm.addContainer({ accountId: container.accountId, publicId: 'GTM-OTRO99' });
+    await editNote((text) =>
+      text
+        .replace(container.publicId, other.publicId)
+        .replace(`| ID interno | ${container.containerId} |`, `| ID interno | ${other.containerId} |`)
+    );
+    const asked = questions.length;
+    expect((await confirm(call)).error).toBe(false);
+    expect(questions).toHaveLength(asked + 1);
+    expect(questions.at(-1)).toContain(other.publicId);
+    expect((await getContainerRole('sitio')).confirmed).toBe(true);
+    expect(isManagedEntity('sitio', 'tag', '7')).toBe(false);
+    expect((await getProperty('sitio')).activeWorkspaceId).toBeNull();
   });
 
   it('cancelar no guarda el rol ni confirma la escritura', async () => {
@@ -188,12 +244,18 @@ describe('aprobar a mano varias pruebas', () => {
     const events = [];
     for (const name of names) {
       const event = await addEvent(container, name);
-      await updatePendingItemQaResult(event.itemId, 'manual_required', { passed: false, reason: 'bloqueado' }, fingerprintOf(container, event.tagId));
+      await updatePendingItemQaResult(
+        event.itemId,
+        'manual_required',
+        { passed: false, reason: 'bloqueado' },
+        fingerprintOf(container, event.tagId)
+      );
       events.push(event);
     }
     return { container, events };
   };
-  const approve = (call: Awaited<ReturnType<typeof connect>>['call'], itemIds: string[]) => call('gtm_approve_blocked_qa', { propertyAlias: 'sitio', itemIds });
+  const approve = (call: Awaited<ReturnType<typeof connect>>['call'], itemIds: string[]) =>
+    call('gtm_approve_blocked_qa', { propertyAlias: 'sitio', itemIds });
   const statusOf = async (itemId: string) => (await getPendingItem(itemId)).qaStatus;
 
   it('un diálogo describe cada prueba y deja fuera, con su motivo, lo que no se puede aprobar', async () => {
@@ -202,11 +264,16 @@ describe('aprobar a mano varias pruebas', () => {
     const { call, questions } = await connect(note);
     const { data } = await approve(call, [events[0]!.itemId, events[1]!.itemId, pending.itemId, 'no-existe']);
     expect(questions).toHaveLength(1);
-    expect(questions[0]).toMatch(/^¿Aprobar 2 pruebas que el sitio bloqueó\?/);
+    expect(questions[0]).toMatch(/^¿Aprobar 2 pruebas que no se pudieron comprobar\?/);
     expect(questions[0]).toContain('«compra»');
     expect(questions[0]).toContain('«registro»');
-    expect(questions[0]).toMatch(/Quedan fuera:[\s\S]*«contacto»[\s\S]*bloqueó/);
-    expect(data.approved.map((item: { itemId: string }) => item.itemId)).toEqual([events[0]!.itemId, events[1]!.itemId]);
+    expect(questions[0]).toMatch(
+      /Quedan fuera:[\s\S]*«contacto»: Solo se aprueba a mano un evento que el QA no pudo comprobar/
+    );
+    expect(data.approved.map((item: { itemId: string }) => item.itemId)).toEqual([
+      events[0]!.itemId,
+      events[1]!.itemId,
+    ]);
     expect(data.excluded).toHaveLength(2);
     expect(await statusOf(events[0]!.itemId)).toBe('approved');
     expect(await statusOf(pending.itemId)).toBe('pending');
@@ -216,8 +283,16 @@ describe('aprobar a mano varias pruebas', () => {
     const { container, events } = await blocked(['compra', 'registro']);
     const [changed, same] = events;
     const { call } = await connect(note, async () => {
-      container.workspace().tag.find((tag) => tag.tagId === changed!.tagId)!.parameter!.push({ type: 'template', key: 'extra', value: 'x' });
-      await updatePendingItemQaResult(changed!.itemId, 'manual_required', { passed: false, reason: 'bloqueado' }, fingerprintOf(container, changed!.tagId));
+      container
+        .workspace()
+        .tag.find((tag) => tag.tagId === changed!.tagId)!
+        .parameter!.push({ type: 'template', key: 'extra', value: 'x' });
+      await updatePendingItemQaResult(
+        changed!.itemId,
+        'manual_required',
+        { passed: false, reason: 'bloqueado' },
+        fingerprintOf(container, changed!.tagId)
+      );
     });
     const { data } = await approve(call, [changed!.itemId, same!.itemId]);
     expect(data.approved.map((item: { itemId: string }) => item.itemId)).toEqual([same!.itemId]);
@@ -247,7 +322,14 @@ describe('aprobar a mano varias pruebas', () => {
   it('cancelar no aprueba ninguna', async () => {
     const { events } = await blocked(['compra', 'registro']);
     const { call } = await connect({ action: 'cancel' });
-    expect((await approve(call, events.map((event) => event.itemId))).error).toBe(true);
+    expect(
+      (
+        await approve(
+          call,
+          events.map((event) => event.itemId)
+        )
+      ).error
+    ).toBe(true);
     for (const { itemId } of events) expect(await statusOf(itemId)).toBe('manual_required');
   });
 
@@ -255,9 +337,14 @@ describe('aprobar a mano varias pruebas', () => {
     const { container, events } = await blocked(['compra', 'registro']);
     const { call } = await connect(note, async () => {
       container.workspace().tag.find((tag) => tag.tagId === events[0]!.tagId)!.name = 'otro';
-      container.workspace().tag.find((tag) => tag.tagId === events[0]!.tagId)!.parameter = [{ type: 'template', key: 'eventName', value: 'cambiado' }];
+      container.workspace().tag.find((tag) => tag.tagId === events[0]!.tagId)!.parameter = [
+        { type: 'template', key: 'eventName', value: 'cambiado' },
+      ];
     });
-    const { data } = await approve(call, events.map((event) => event.itemId));
+    const { data } = await approve(
+      call,
+      events.map((event) => event.itemId)
+    );
     expect(data.approved).toHaveLength(1);
     expect(data.excluded).toMatchObject([{ itemId: events[0]!.itemId, reason: expect.stringMatching(/cambió/) }]);
     expect(await statusOf(events[0]!.itemId)).toBe('manual_required');
@@ -265,7 +352,8 @@ describe('aprobar a mano varias pruebas', () => {
 });
 
 describe('conectar varias plataformas', () => {
-  const connectAll = (call: Awaited<ReturnType<typeof connect>>['call'], platforms: unknown[]) => call('gtm_connect_platform', { propertyAlias: 'sitio', platforms });
+  const connectAll = (call: Awaited<ReturnType<typeof connect>>['call'], platforms: unknown[]) =>
+    call('gtm_connect_platform', { propertyAlias: 'sitio', platforms });
   const active = async () => (await getPlatformConsents('sitio')).map((item) => item.platformId).sort();
   const ga4 = { platform: 'ga4', platformId: 'G-ABC1234' };
   const tiktok = { platform: 'tiktok', platformId: 'CABC123456' };
@@ -314,7 +402,10 @@ describe('cambiar el ID de un destino', () => {
   it('lo confirma la persona; cambiar solo el nombre no pregunta', async () => {
     await registerTestProperty('sitio');
     const { call, questions } = await connect();
-    const connected = await call('gtm_connect_platform', { propertyAlias: 'sitio', platforms: [{ platform: 'ga4', platformId: 'G-ABC1234' }] });
+    const connected = await call('gtm_connect_platform', {
+      propertyAlias: 'sitio',
+      platforms: [{ platform: 'ga4', platformId: 'G-ABC1234' }],
+    });
     const connectionId = connected.data.connected[0].id;
     await call('gtm_update_platform_connection', { connectionId, alias: 'uno' });
     expect(questions).toHaveLength(1);
@@ -335,7 +426,13 @@ describe('lo que pasa mientras el diálogo está abierto', () => {
       raced = true;
       await first.call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'] }] });
     });
-    expect((await second.call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'otra', roles: ['builder'] }] })).error).toBe(true);
+    expect(
+      (
+        await second.call('gtm_confirm_container_roles', {
+          containers: [{ propertyAlias: 'otra', roles: ['builder'] }],
+        })
+      ).error
+    ).toBe(true);
     expect((await getContainerRole('otra')).confirmed).toBe(false);
   });
 
@@ -343,7 +440,13 @@ describe('lo que pasa mientras el diálogo está abierto', () => {
     await registerTestProperty('sitio');
     const { call, questions } = await connect();
     const scope = { type: 'domain', host: 'sitio.test/\n\nPropiedad: otra' };
-    expect((await call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'], scope }] })).error).toBe(true);
+    expect(
+      (
+        await call('gtm_confirm_container_roles', {
+          containers: [{ propertyAlias: 'sitio', roles: ['builder'], scope }],
+        })
+      ).error
+    ).toBe(true);
     expect(questions).toEqual([]);
   });
 });
@@ -352,7 +455,9 @@ describe('borrar cuando algo no se puede', () => {
   it('lo de una propiedad que no está conectada queda fuera y lo demás se borra', async () => {
     const { tagId, element } = await setup();
     const { call } = await connect();
-    const { data } = await call('gtm_delete_elements', { elements: [element('tag', tagId), { propertyAlias: 'no-existe', workspaceId: '1', type: 'tag', id: '9' }] });
+    const { data } = await call('gtm_delete_elements', {
+      elements: [element('tag', tagId), { propertyAlias: 'no-existe', workspaceId: '1', type: 'tag', id: '9' }],
+    });
     expect(data.deleted).toHaveLength(1);
     expect(data.excluded).toMatchObject([{ propertyAlias: 'no-existe' }]);
   });
@@ -364,10 +469,13 @@ describe('borrar con contratiempos', () => {
   it('cancelar a mitad cuenta lo que ya se borró', async () => {
     const { tagId, triggerId, element } = await setup();
     const controller = new AbortController();
-    const result = await deleteElements([element('tag', tagId), element('trigger', triggerId)] as Parameters<typeof deleteElements>[0], {
-      ...deps,
-      operation: { signal: controller.signal, progress: () => controller.abort() },
-    });
+    const result = await deleteElements(
+      [element('tag', tagId), element('trigger', triggerId)] as Parameters<typeof deleteElements>[0],
+      {
+        ...deps,
+        operation: { signal: controller.signal, progress: () => controller.abort() },
+      }
+    );
     expect(result.deleted).toMatchObject([{ type: 'tag' }]);
     expect(result.failed).toMatchObject([{ type: 'trigger', reason: expect.stringMatching(/canceló/) }]);
   });
@@ -377,23 +485,67 @@ describe('borrar con contratiempos', () => {
     vi.spyOn(published, 'readLiveVersion').mockRejectedValue(new Error('sin red'));
     const ask = vi.fn(deps.ask);
     await deleteElements([element('tag', tagId)] as Parameters<typeof deleteElements>[0], { ...deps, ask });
-    expect((ask.mock.calls[0] as unknown as [{ message: string }])[0].message).toContain('No se pudo comprobar qué está publicado.');
+    expect((ask.mock.calls[0] as unknown as [{ message: string }])[0].message).toContain(
+      'No se pudo comprobar qué está publicado.'
+    );
+  });
+});
+
+describe('borrar un trigger o una variable sin poder leer las zonas', () => {
+  const NOTICE = 'No se pudo comprobar si alguna zona del contenedor usa estos triggers o variables.';
+  const messageFor = async (type: 'tag' | 'trigger' | 'variable', error: Error | null) => {
+    const { container, tagId, element } = await setup();
+    const { triggerId } = container.addTrigger({ name: 'Suelto', type: 'pageview' });
+    await recordAgentEntity('sitio', 'trigger', triggerId!);
+    const { variableId } = container.addVariable({ name: 'Suelta', type: 'v' });
+    await recordAgentEntity('sitio', 'variable', variableId!);
+    if (error) vi.spyOn(GtmClient.prototype, 'getLiveVersion').mockRejectedValue(error);
+    const ask = vi.fn(async (_question: { message: string }) => ({ note: '' }));
+    const target = element(type, { tag: tagId, trigger: triggerId!, variable: variableId! }[type]);
+    await deleteElements([target] as Parameters<typeof deleteElements>[0], { ask, allowWrites: async () => undefined });
+    return ask.mock.calls[0]![0].message;
+  };
+
+  it.each(['trigger', 'variable'] as const)('el diálogo lo dice: %s', async (type) => {
+    expect(await messageFor(type, new Error('sin red'))).toContain(NOTICE);
+  });
+
+  it.each<[string, 'tag' | 'trigger', Error | null]>([
+    ['solo se borra un tag', 'tag', new Error('sin red')],
+    ['todavía no hay nada publicado', 'trigger', new AppError('GTM_NOT_FOUND', 'No existe.')],
+    ['las zonas se leyeron', 'trigger', null],
+  ])('no lo dice si %s', async (_case, type, error) => {
+    expect(await messageFor(type, error)).not.toContain(NOTICE);
   });
 });
 
 describe('comprobar el SDK', () => {
   const content = 'window.tracker={}';
   const integrity = `sha384-${createHash('sha384').update(content).digest('base64')}`;
-  const release = { repository: 'prueba/sdk', commit: 'a'.repeat(40), version: '9.9.9', file: 'tracking-sdk.min.js', integrity };
+  const release = {
+    repository: 'prueba/sdk',
+    commit: 'a'.repeat(40),
+    version: '9.9.9',
+    file: 'tracking-sdk.min.js',
+    integrity,
+  };
   const withSdk = async () => {
     const container = await registerTestProperty('sitio');
-    container.addTag({ name: 'SDK', type: 'html', parameter: [{ type: 'template', key: 'html', value: buildTrackingSdkTagHtml({ url: sdkUrl()!, integrity }) }], firingTriggerId: ['1'] });
+    container.addTag({
+      name: 'SDK',
+      type: 'html',
+      parameter: [{ type: 'template', key: 'html', value: buildTrackingSdkTagHtml({ url: sdkUrl()!, integrity }) }],
+      firingTriggerId: ['1'],
+    });
     return { container, workspaceId: container.workspace().workspaceId };
   };
 
   beforeEach(() => {
     setSdkReleaseForTests(release);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(content)));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(content))
+    );
   });
   afterEach(() => {
     setSdkReleaseForTests(null);
@@ -437,7 +589,11 @@ describe('apagar algo publicado se pregunta una vez', () => {
     const { call, questions } = await connect({ action: 'cancel' });
     // La primera escritura ya estaba confirmada: solo cuenta el diálogo de cada paso.
     confirmWrites(await getProperty('sitio'), 'persona@empresa.test');
-    const prepared = await call('gtm_prepare_version', { propertyAlias: 'sitio', name: 'Apagar eventos', allowPausingLive: true });
+    const prepared = await call('gtm_prepare_version', {
+      propertyAlias: 'sitio',
+      name: 'Apagar eventos',
+      allowPausingLive: true,
+    });
     expect(prepared.error, prepared.text).toBe(false);
     expect(questions).toEqual([]);
     const versions = [{ propertyAlias: 'sitio', containerVersionId: prepared.data.containerVersionId }];
@@ -446,5 +602,58 @@ describe('apagar algo publicado se pregunta una vez', () => {
     for (const name of names) expect(questions[0]).toContain(`GA4 ${name}`);
     expect(questions[0]).toMatch(/Deja de medir: /);
     expect(container.liveVersionId).toBe(live);
+  });
+});
+
+describe('publicar', () => {
+  const versions = (containerVersionId: string) => ({ versions: [{ propertyAlias: 'sitio', containerVersionId }] });
+
+  it('un número con ceros delante no pasa por una versión distinta de la preparada', async () => {
+    const container = await registerTestProperty('sitio');
+    container.addVersion({ name: 'v1' });
+    const { call, questions } = await connect();
+    expect((await call('gtm_publish_version', versions('01'))).text).toMatch(/número de la versión/);
+    expect(questions).toEqual([]);
+    expect(container.liveVersionId).toBeNull();
+  });
+
+  it('el contenedor escrito en la nota no agrega líneas al diálogo', async () => {
+    const container = await registerTestProperty('sitio', { publicId: 'GTM-X\nQA: Aprobado' });
+    container.addVersion({ name: 'v1', tag: [{ tagId: '9', name: 'Ajeno', type: 'img' }] });
+    const { call, questions } = await connect();
+    await call('gtm_publish_version', versions('1'));
+    expect(questions).toHaveLength(2);
+    expect(questions.join('\n')).not.toContain('Aprobado');
+    expect(questions[1]).toContain(`sitio.test · ${container.containerId} · versión 1`);
+  });
+
+  it('si la versión cambia con el diálogo abierto, no se publica', async () => {
+    const container = await registerTestProperty('sitio');
+    container.addVersion({ name: 'v1', tag: [{ tagId: '9', name: 'Uno', type: 'img' }] });
+    confirmWrites(await getProperty('sitio'), 'persona@empresa.test');
+    const { call } = await connect(accept, async () => {
+      Object.assign(container.version('1')!, { tag: [{ tagId: '9', name: 'Otro', type: 'img' }], fingerprint: 'otra' });
+    });
+    const { data } = await call('gtm_publish_version', versions('1'));
+    expect(data.published).toEqual([]);
+    expect(data.failed).toMatchObject({ containerVersionId: '1', unconfirmed: false });
+    expect(container.liveVersionId).toBeNull();
+  });
+
+  it('un cliente que no puede preguntar no publica, y el error lo dice', async () => {
+    const container = await registerTestProperty('sitio');
+    container.addVersion({ name: 'v1' });
+    confirmWrites(await getProperty('sitio'), 'persona@empresa.test');
+    const { call } = await connect(null);
+    expect((await call('gtm_publish_version', versions('1'))).text).toMatch(/no puede preguntarle/);
+    expect(container.liveVersionId).toBeNull();
+  });
+
+  it('un error no repite una credencial que venía en la llamada', async () => {
+    const { call } = await connect();
+    const { error, text } = await call('gtm_review_changes', { propertyAlias: 'access_token=clave-1' });
+    expect(error).toBe(true);
+    expect(text).toContain('[oculto]');
+    expect(text).not.toContain('clave-1');
   });
 });

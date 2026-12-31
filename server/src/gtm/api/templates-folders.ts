@@ -18,7 +18,10 @@ export async function listTemplates(
 ): Promise<tagmanager_v2.Schema$CustomTemplate[]> {
   try {
     return await listAllPages(async (pageToken) => {
-      const { data } = await api.accounts.containers.workspaces.templates.list({ parent: workspacePath(property, workspaceId), pageToken });
+      const { data } = await api.accounts.containers.workspaces.templates.list({
+        parent: workspacePath(property, workspaceId),
+        pageToken,
+      });
       return [data.template, data.nextPageToken];
     });
   } catch (error) {
@@ -72,7 +75,10 @@ export async function listFolders(
 ): Promise<tagmanager_v2.Schema$Folder[]> {
   try {
     return await listAllPages(async (pageToken) => {
-      const { data } = await api.accounts.containers.workspaces.folders.list({ parent: workspacePath(property, workspaceId), pageToken });
+      const { data } = await api.accounts.containers.workspaces.folders.list({
+        parent: workspacePath(property, workspaceId),
+        pageToken,
+      });
       return [data.folder, data.nextPageToken];
     });
   } catch (error) {

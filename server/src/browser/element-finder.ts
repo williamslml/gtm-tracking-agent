@@ -112,11 +112,24 @@ type Kind = CollectedElement['kind'];
 
 /** Palabras con las que la persona nombra el tipo de elemento. Manda la primera que aparezca. */
 const KIND_WORDS: Record<string, readonly Kind[]> = {
-  boton: ['button', 'link'], button: ['button', 'link'], enlace: ['link', 'button'], link: ['link', 'button'],
-  campo: ['field', 'select'], input: ['field'], caja: ['field'], buscador: ['field'],
-  desplegable: ['select'], selector: ['select'], select: ['select'], dropdown: ['select'], combo: ['select'],
-  casilla: ['checkbox'], checkbox: ['checkbox'], interruptor: ['checkbox'],
-  formulario: ['form'], form: ['form'],
+  boton: ['button', 'link'],
+  button: ['button', 'link'],
+  enlace: ['link', 'button'],
+  link: ['link', 'button'],
+  campo: ['field', 'select'],
+  input: ['field'],
+  caja: ['field'],
+  buscador: ['field'],
+  desplegable: ['select'],
+  selector: ['select'],
+  select: ['select'],
+  dropdown: ['select'],
+  combo: ['select'],
+  casilla: ['checkbox'],
+  checkbox: ['checkbox'],
+  interruptor: ['checkbox'],
+  formulario: ['form'],
+  form: ['form'],
 };
 
 /** Sitios en inglés descritos en español. Solo sirve para nombres técnicos, nunca para dar por bueno un texto. */
@@ -140,7 +153,22 @@ const SYNONYMS: ReadonlyArray<readonly string[]> = [
   ['cantidad', 'quantity', 'qty'],
 ];
 
-const FILLER = new Set(['para', 'por', 'dice', 'este', 'esta', 'ese', 'esa', 'donde', 'lista', 'pagina', 'sitio', 'texto', 'escribir', 'elegir']);
+const FILLER = new Set([
+  'para',
+  'por',
+  'dice',
+  'este',
+  'esta',
+  'ese',
+  'esa',
+  'donde',
+  'lista',
+  'pagina',
+  'sitio',
+  'texto',
+  'escribir',
+  'elegir',
+]);
 
 interface Request {
   words: string[];
@@ -154,16 +182,25 @@ function readDescription(description: string): Request {
   const all = tokenize(description);
   const kindWord = all.find((word) => word in KIND_WORDS);
   const words = all.filter((word) => !STOPWORDS.has(word) && !QUANTIFIER_WORDS.has(word));
-  const positions = new Set(words.map((word) => POSITION_KEYWORDS[word]).filter((position): position is ElementPosition => position !== undefined));
-  const content = words.filter((word) => (word === 'buscador' || !(word in KIND_WORDS)) && !POSITION_KEYWORDS[word] && !FILLER.has(word) && word.length > 1);
+  const positions = new Set(
+    words
+      .map((word) => POSITION_KEYWORDS[word])
+      .filter((position): position is ElementPosition => position !== undefined)
+  );
+  const content = words.filter(
+    (word) =>
+      (word === 'buscador' || !(word in KIND_WORDS)) && !POSITION_KEYWORDS[word] && !FILLER.has(word) && word.length > 1
+  );
   return { words, content, kinds: kindWord ? KIND_WORDS[kindWord]! : null, positions };
 }
 
 const namesMatch = (a: string, b: string): boolean =>
-  wordsMatch(a, b) || SYNONYMS.some((group) => group.some((word) => wordsMatch(word, a)) && group.some((word) => wordsMatch(word, b)));
+  wordsMatch(a, b) ||
+  SYNONYMS.some((group) => group.some((word) => wordsMatch(word, a)) && group.some((word) => wordsMatch(word, b)));
 
 /** `userEmail`, `user_email` y `user-email` son dos palabras. */
-const nameWords = (value: string): string[] => tokenize(value.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ')).filter((word) => word.length > 1);
+const nameWords = (value: string): string[] =>
+  tokenize(value.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ')).filter((word) => word.length > 1);
 
 export interface MatchableElement {
   visibleText: string;
@@ -178,10 +215,14 @@ export interface MatchableElement {
  * en un campo, una lista, una casilla o un formulario, que sus nombres cubran lo que se pidió. Con un empate
  * o una coincidencia parcial todo queda en `similarMatches`, hasta 8.
  */
-export function matchElementsByDescription<T extends MatchableElement>(elements: T[], description: string): { exactMatch: T | null; similarMatches: T[] } {
+export function matchElementsByDescription<T extends MatchableElement>(
+  elements: T[],
+  description: string
+): { exactMatch: T | null; similarMatches: T[] } {
   const request = readDescription(description);
   // Sin un tipo pedido, un campo o un formulario no compite con el botón del mismo nombre.
-  const isAsked = ({ kind }: T) => !kind || (request.kinds ? request.kinds.includes(kind) : kind !== 'form' && kind !== 'field');
+  const isAsked = ({ kind }: T) =>
+    !kind || (request.kinds ? request.kinds.includes(kind) : kind !== 'form' && kind !== 'field');
 
   const scored = elements.filter(isAsked).map((element) => {
     const text = tokenize(element.visibleText).filter((word) => !STOPWORDS.has(word) && word.length > 1);
@@ -193,12 +234,16 @@ export function matchElementsByDescription<T extends MatchableElement>(elements:
     const byText = text.length > 0 ? matched / text.length : 0;
     const byName = request.content.length > 0 ? covered / request.content.length : 0;
     const isFull = isClickable ? text.length > 0 && matched === text.length : covered === request.content.length;
-    let score = isClickable ? Math.max(byText, byName * 0.6) : Math.max(byText, byName, request.content.length === 0 ? 1 : 0.1);
+    let score = isClickable
+      ? Math.max(byText, byName * 0.6)
+      : Math.max(byText, byName, request.content.length === 0 ? 1 : 0.1);
     if (score > 0 && request.positions.has(element.position)) score += 0.15;
     return { element, score, isFull, matched };
   });
 
-  const found = scored.filter((entry) => entry.score > 0).sort((a, b) => Number(b.isFull) - Number(a.isFull) || b.score - a.score);
+  const found = scored
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => Number(b.isFull) - Number(a.isFull) || b.score - a.score);
   const full = found.filter((entry) => entry.isFull);
   // «Add to cart» cubre más de lo pedido que «Cart»: no es un empate.
   const longest = Math.max(0, ...full.map((entry) => entry.matched));
@@ -206,7 +251,10 @@ export function matchElementsByDescription<T extends MatchableElement>(elements:
   const exact = best.length === 1 && !best[0]!.element.isInsideSharedHost ? best[0]! : null;
   return {
     exactMatch: exact?.element ?? null,
-    similarMatches: found.filter((entry) => entry !== exact).slice(0, 8).map((entry) => entry.element),
+    similarMatches: found
+      .filter((entry) => entry !== exact)
+      .slice(0, 8)
+      .map((entry) => entry.element),
   };
 }
 
@@ -238,7 +286,10 @@ export function findPatternMatches(
   const scored = [...groups].flatMap(([selector, { name, instances, items }]) => {
     if (items.length < 2) return [];
     const names = nameWords(name);
-    const byName = names.length > 0 ? names.filter((word) => request.words.some((asked) => namesMatch(word, asked))).length / names.length : 0;
+    const byName =
+      names.length > 0
+        ? names.filter((word) => request.words.some((asked) => namesMatch(word, asked))).length / names.length
+        : 0;
     const sameText = items.filter(hasAskedText).length;
     // Un selector que además atrapa otros elementos vale menos que uno que solo toma los pedidos.
     const byText = sameText >= 2 ? sameText / Math.max(instances, items.length) : 0;
@@ -247,7 +298,10 @@ export function findPatternMatches(
     const score = byName + byText * 2 + (request.positions.has(position) ? 0.15 : 0);
     return [{ selector, items, position, instances: Math.max(instances, items.length), sameText, score }];
   });
-  scored.sort((a, b) => b.score - a.score || b.sameText - a.sameText || b.instances - a.instances || a.selector.length - b.selector.length);
+  scored.sort(
+    (a, b) =>
+      b.score - a.score || b.sameText - a.sameText || b.instances - a.instances || a.selector.length - b.selector.length
+  );
 
   const seen = new Set<string>();
   return scored
@@ -259,11 +313,17 @@ export function findPatternMatches(
     .map(({ selector, items, position, instances }) => ({
       selector,
       instanceCount: instances,
-      sampleTexts: items.map((item) => item.visibleText).filter(Boolean).slice(0, 3),
+      sampleTexts: items
+        .map((item) => item.visibleText)
+        .filter(Boolean)
+        .slice(0, 3),
       position,
     }));
 }
 
-export function positionOf(element: CollectedElement, viewport: { width: number; height: number; pageHeight?: number }): ElementPosition {
+export function positionOf(
+  element: CollectedElement,
+  viewport: { width: number; height: number; pageHeight?: number }
+): ElementPosition {
   return element.landmark ?? computePosition(element.boundingBox, viewport);
 }

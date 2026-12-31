@@ -69,10 +69,10 @@ export const PLATFORM_NATIVE_EVENTS: Record<PlatformId, readonly string[]> = {
     'Donate',
     'FindLocation',
     'InitiateCheckout',
-  'Lead',
-  // `PageView` es el evento estándar de la BASE de Meta: sin él, la base figuraría como "evento no nativo".
-  'PageView',
-  'Purchase',
+    'Lead',
+    // `PageView` es el evento estándar de la BASE de Meta: sin él, la base figuraría como "evento no nativo".
+    'PageView',
+    'Purchase',
     'Schedule',
     'Search',
     'StartTrial',

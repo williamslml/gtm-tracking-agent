@@ -85,7 +85,17 @@ export interface ContainerContent {
 
 /** Variables que usa un valor. Dentro del JSON el nombre puede llevar comillas o barras escapadas. */
 export const references = (value: unknown): string[] =>
-  [...JSON.stringify(value ?? null).matchAll(/\{\{([^{}]+)\}\}/g)].map((match) => JSON.parse(`"${match[1]!}"`) as string);
+  [...JSON.stringify(value ?? null).matchAll(/\{\{([^{}]+)\}\}/g)].map(
+    (match) => JSON.parse(`"${match[1]!}"`) as string
+  );
+
+interface Named {
+  name?: unknown;
+  notes?: unknown;
+}
+
+/** Variables que usa un tag, un trigger o una variable al funcionar: lo que diga su nombre o su nota no cuenta. */
+export const referencesOf = ({ name: _name, notes: _notes, ...config }: Named): string[] => references(config);
 
 /** Triggers que agrupa otro trigger. */
 export const groupedTriggerIds = (trigger: tagmanager_v2.Schema$Trigger | undefined): string[] => {
@@ -97,6 +107,29 @@ export const groupedTriggerIds = (trigger: tagmanager_v2.Schema$Trigger | undefi
     ]);
   return walk(trigger?.parameter);
 };
+
+/** Los triggers y las variables que algo del contenedor usa. Una zona también usa los dos. */
+export function usedIn(version: tagmanager_v2.Schema$ContainerVersion): {
+  triggers: ReadonlySet<string>;
+  variables: ReadonlySet<string>;
+} {
+  const { tag, trigger, variable, client, transformation, gtagConfig, zone } = version;
+  return {
+    triggers: new Set([
+      ...(tag ?? []).flatMap((item) => [...(item.firingTriggerId ?? []), ...(item.blockingTriggerId ?? [])]),
+      ...(trigger ?? []).flatMap(groupedTriggerIds),
+      ...(zone ?? []).flatMap((item) => item.boundary?.customEvaluationTriggerId ?? []),
+    ]),
+    variables: new Set(
+      [tag, trigger, variable, client, transformation, gtagConfig, zone].flatMap((list) =>
+        (list ?? []).flatMap((item: Named) => referencesOf(item))
+      )
+    ),
+  };
+}
+
+/** Un campo sin nada escrito no cuenta: así la huella de quien no lo usa es la misma de siempre. */
+const filled = <T>(list: readonly T[] | null | undefined) => (list?.length ? list : undefined);
 
 /** Código de la plantilla que usa un tag o una variable `cvt_…`. */
 function templateCode(content: ContainerContent, type: string | null | undefined): string | null | undefined {
@@ -124,21 +157,57 @@ export function testedFingerprint(content: ContainerContent, tagId: string): str
   }
   const byName = new Map((content.variable ?? []).map((item) => [item.name, item]));
   const used = new Map<string, unknown>();
-  const sequence = [...(tag.setupTag ?? []), ...(tag.teardownTag ?? [])].map(({ tagName }) => content.tag?.find((item) => item.name === tagName) ?? null);
-  const queue = references([tag, triggers, sequence]);
+  const calledBy = (caller: tagmanager_v2.Schema$Tag) =>
+    [...(caller.setupTag ?? []), ...(caller.teardownTag ?? [])].map(
+      ({ tagName }) => content.tag?.find((item) => item.name === tagName) ?? null
+    );
+  const sequence = calledBy(tag);
+  // Los que esos tags llaman a su vez, sin repetir ninguno aunque se llamen en círculo.
+  const known = new Set<unknown>([tag, ...sequence]);
+  const nested: Array<tagmanager_v2.Schema$Tag | null> = [];
+  for (const queue = sequence.filter((item) => item !== null); queue.length > 0;) {
+    for (const called of calledBy(queue.shift()!)) {
+      if (called && known.has(called)) continue;
+      known.add(called);
+      nested.push(called);
+      if (called) queue.push(called);
+    }
+  }
+  const conditionsOf = (triggerIds: string[] | null | undefined) =>
+    filled(triggerIds)?.map((id) => [
+      id,
+      eventConfigFingerprint(
+        {},
+        content.trigger?.find((item) => item.triggerId === id)
+      ),
+    ]);
+  const queue = references([tag, triggers, sequence, nested]);
   for (let name = queue.pop(); name !== undefined; name = queue.pop()) {
     const variable = byName.get(name);
     if (!variable || used.has(name)) continue;
-    const config = { type: variable.type, parameter: variable.parameter, formatValue: variable.formatValue, template: templateCode(content, variable.type) };
+    const config = {
+      type: variable.type,
+      parameter: variable.parameter,
+      formatValue: variable.formatValue,
+      template: templateCode(content, variable.type),
+      // Fuera de su programación o de sus condiciones, la variable no da su valor.
+      scheduleStartMs: variable.scheduleStartMs,
+      scheduleEndMs: variable.scheduleEndMs,
+      enabledBy: conditionsOf(variable.enablingTriggerId),
+      disabledBy: conditionsOf(variable.disablingTriggerId),
+    };
     used.set(name, config);
     queue.push(...references(config));
   }
+  const configOf = (other: tagmanager_v2.Schema$Tag | null) =>
+    other && { config: eventConfigFingerprint(other, undefined), template: templateCode(content, other.type) };
   return hash({
     tag: eventConfigFingerprint(tag, undefined),
     triggers: triggers.map((trigger, i) => [ids[i], trigger ? eventConfigFingerprint({}, trigger) : null]),
     variables: Object.fromEntries(used),
     template: templateCode(content, tag.type),
     // Los tags que corren antes o después también deciden si este dispara.
-    sequence: sequence.length > 0 ? sequence.map((other) => other && { config: eventConfigFingerprint(other, undefined), template: templateCode(content, other.type) }) : undefined,
+    sequence: filled(sequence)?.map(configOf),
+    nestedSequence: filled(nested)?.map(configOf),
   });
 }

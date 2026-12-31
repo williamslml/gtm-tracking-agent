@@ -1,22 +1,24 @@
 /**
- * Schemas de zod de los parámetros de las herramientas MCP (gtm_* y browser_*).
+ * Schemas de zod de los parámetros de las herramientas MCP (gtm_* y browser_*). Todo objeto es estricto: una
+ * clave mal escrita da un error que el modelo puede corregir, en vez de ignorarse. Lo que pasa libre a
+ * propósito (el EventConfig) lo dice.
  */
 import { z } from 'zod';
 import type { GtmParameter } from '../gtm/types.js';
 
-export const interactionSchema = z.union([
-  z.object({ type: z.literal('goto'), url: z.string() }),
-  z.object({ type: z.literal('click'), selector: z.string() }),
-  z.object({ type: z.literal('fill'), selector: z.string(), value: z.string() }),
-  z.object({ type: z.literal('wait'), ms: z.number() }),
-  z.object({ type: z.literal('advance'), ms: z.number().min(0).max(31_536_000_000) }),
+export const interactionSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('goto'), url: z.string() }),
+  z.strictObject({ type: z.literal('click'), selector: z.string() }),
+  z.strictObject({ type: z.literal('fill'), selector: z.string(), value: z.string() }),
+  z.strictObject({ type: z.literal('wait'), ms: z.number() }),
+  z.strictObject({ type: z.literal('advance'), ms: z.number().min(0).max(31_536_000_000) }),
 ]);
 
-export const containerQaConfigSchema = z.object({ authorizationCode: z.string(), environmentId: z.string() });
+export const containerQaConfigSchema = z.strictObject({ authorizationCode: z.string(), environmentId: z.string() });
 
 export const simulateSchema = z
   .array(
-    z.object({
+    z.strictObject({
       path: z.string().max(2_000),
       method: z.string().max(10).optional(),
       outcome: z.enum(['success', 'error', 'rejected', 'slow', 'offline', 'empty', 'custom']),
@@ -33,7 +35,7 @@ const testFields = {
   simulate: simulateSchema,
 };
 
-export const qaSuiteItemSchema = z.object({
+export const qaSuiteItemSchema = z.strictObject({
   ...testFields,
   itemId: z.string(),
   taggingStyle: z.enum(['sdk', 'native']).optional(),
@@ -52,9 +54,11 @@ export const qaSuiteItemSchema = z.object({
  * se duplica en Zod. Solo se exige lo mínimo para descartar un objeto
  * vacío/inválido antes de gastar una sesión de Playwright.
  */
-export const eventConfigSchema = z.object({ id: z.string(), name: z.string(), trigger: z.string().optional() }).passthrough();
+export const eventConfigSchema = z
+  .object({ id: z.string(), name: z.string(), trigger: z.string().optional() })
+  .passthrough();
 
-export const qaSpecSchema = z.object({
+export const qaSpecSchema = z.strictObject({
   ...testFields,
   baseUrl: z.string(),
   taggingStyle: z
@@ -106,14 +110,31 @@ export const qaSpecSchema = z.object({
   // que cada parámetro declarado llegue con ese valor.
   platformExpectations: z
     .array(
-      z.object({
+      z.strictObject({
         platform: z
-          .enum(['ga4', 'google_ads', 'floodlight', 'meta', 'tiktok', 'bing', 'bing_uet', 'clarity', 'linkedin', 'x_ads'])
+          .enum([
+            'ga4',
+            'google_ads',
+            'floodlight',
+            'meta',
+            'tiktok',
+            'bing',
+            'bing_uet',
+            'clarity',
+            'linkedin',
+            'x_ads',
+          ])
           .transform((platform) => (platform === 'bing' ? 'bing_uet' : platform))
           .describe('Plataforma de destino. `bing` y `bing_uet` son la misma.'),
         event: z.string().optional().describe('Nombre del evento esperado en el hit (ej. `button_click_hero`).'),
-        accountId: z.string().optional().describe('ID de la cuenta/pixel/tag esperado en el hit (ej. `G-XXXX`, `900000000000001`).'),
-        params: z.record(z.string()).optional().describe('Parámetros que el hit tiene que traer con ese valor.'),
+        accountId: z
+          .string()
+          .optional()
+          .describe('ID de la cuenta/pixel/tag esperado en el hit (ej. `G-XXXX`, `900000000000001`).'),
+        params: z
+          .record(z.string(), z.string())
+          .optional()
+          .describe('Parámetros que el hit tiene que traer con ese valor.'),
       })
     )
     .optional(),
@@ -121,7 +142,7 @@ export const qaSpecSchema = z.object({
 
 export const entityTypeSchema = z.enum(['tag', 'trigger', 'variable']);
 
-export const entityRefSchema = z.object({
+export const entityRefSchema = z.strictObject({
   entityType: entityTypeSchema,
   entityId: z.string(),
   entityName: z.string(),
@@ -138,7 +159,7 @@ export const entityRefSchema = z.object({
  * Exportado para el test del schema (`tests/gtm.mcp-schemas.test.ts`).
  */
 export const gtmParameterSchema: z.ZodType<GtmParameter> = z.lazy(() =>
-  z.object({
+  z.strictObject({
     type: z.string(),
     key: z.string().optional().describe('Los elementos de una lista no lo llevan'),
     value: z.string().optional(),
@@ -147,7 +168,7 @@ export const gtmParameterSchema: z.ZodType<GtmParameter> = z.lazy(() =>
   })
 );
 
-export const tagConfigSchema = z.object({
+export const tagConfigSchema = z.strictObject({
   name: z.string(),
   type: z
     .string()
@@ -164,7 +185,7 @@ export const tagConfigSchema = z.object({
     .enum(['base', 'event'])
     .optional()
     .describe(
-      "Solo para plataformas de galería que usan plantillas DISTINTAS para la base y para los eventos (hoy TikTok): 'base' si el tag es la base de la plataforma, 'event' si es un evento. En TikTok la base es la plantilla de luratic y los eventos la oficial de tiktok. Si no se manda en ese caso, el servidor no lo crea, en vez de elegir una."
+      "Solo para plataformas de galería que usan plantillas DISTINTAS para la base y para los eventos (hoy TikTok y X): 'base' si el tag es la base de la plataforma, 'event' si es un evento. En TikTok la base es la plantilla de luratic y los eventos la oficial de tiktok; en X las dos son oficiales. Si no se manda en ese caso, el servidor no lo crea, en vez de elegir una."
     ),
   parameter: z.array(gtmParameterSchema).optional(),
   firingTriggerId: z
@@ -176,9 +197,9 @@ export const tagConfigSchema = z.object({
   paused: z.boolean().optional(),
 });
 
-const triggerConditionSchema = z.object({ type: z.string(), parameter: z.array(gtmParameterSchema) });
+const triggerConditionSchema = z.strictObject({ type: z.string(), parameter: z.array(gtmParameterSchema) });
 
-export const triggerConfigSchema = z.object({
+export const triggerConfigSchema = z.strictObject({
   name: z.string(),
   type: z
     .string()
@@ -191,7 +212,7 @@ export const triggerConfigSchema = z.object({
   // usa la built-in `_event` (no se crea ni se busca, GTM la provee).
   customEventFilter: z
     .array(
-      z.object({
+      z.strictObject({
         variable: z
           .string()
           .describe(
@@ -216,19 +237,33 @@ export const triggerConfigSchema = z.object({
     .describe(
       "Solo linkClick, formSubmission y timer: «habilitar este trigger cuando…» (normalmente la página, con arg0 '{{Page URL}}'). Si se omite y hace falta, se usa todas las páginas."
     ),
-  waitForTags: z.boolean().optional().describe('Solo linkClick y formSubmission: esperar a que disparen los tags antes de seguir el enlace o enviar el formulario.'),
-  waitForTagsTimeoutMs: z.number().int().optional().describe('Tiempo máximo de esa espera, en milisegundos (100 a 10000; GTM usa 2000).'),
-  checkValidation: z.boolean().optional().describe('Solo linkClick y formSubmission: disparar solo si otro código de la página no canceló la acción.'),
+  waitForTags: z
+    .boolean()
+    .optional()
+    .describe(
+      'Solo linkClick y formSubmission: esperar a que disparen los tags antes de seguir el enlace o enviar el formulario.'
+    ),
+  waitForTagsTimeoutMs: z
+    .number()
+    .int()
+    .optional()
+    .describe('Tiempo máximo de esa espera, en milisegundos (100 a 10000; GTM usa 2000).'),
+  checkValidation: z
+    .boolean()
+    .optional()
+    .describe('Solo linkClick y formSubmission: disparar solo si otro código de la página no canceló la acción.'),
   timer: z
-    .object({
+    .strictObject({
       intervalMs: z.number().int(),
       limit: z.number().int(),
       eventName: z.string().optional(),
     })
     .optional()
-    .describe("Obligatorio para type 'timer': intervalo en milisegundos, cuántas veces como máximo y nombre del evento (por defecto gtm.timer)."),
+    .describe(
+      "Obligatorio para type 'timer': intervalo en milisegundos, cuántas veces como máximo y nombre del evento (por defecto gtm.timer)."
+    ),
   elementVisibility: z
-    .object({
+    .strictObject({
       selectorType: z.enum(['css', 'id']),
       selector: z.string(),
       firingFrequency: z.enum(['once', 'oncePerElement', 'manyPerElement']).optional(),
@@ -236,9 +271,11 @@ export const triggerConfigSchema = z.object({
       observeDomChanges: z.boolean().optional(),
     })
     .optional()
-    .describe("Obligatorio para type 'elementVisibility': selector CSS o id del elemento (sin '#'), frecuencia y porcentaje visible mínimo (por defecto 50)."),
+    .describe(
+      "Obligatorio para type 'elementVisibility': selector CSS o id del elemento (sin '#'), frecuencia y porcentaje visible mínimo (por defecto 50)."
+    ),
   scrollDepth: z
-    .object({ verticalPercentages: z.array(z.number().int()) })
+    .strictObject({ verticalPercentages: z.array(z.number().int()) })
     .optional()
     .describe("Obligatorio para type 'scrollDepth': porcentajes verticales, por ejemplo [25, 50, 75, 90]."),
 });
@@ -249,11 +286,9 @@ export const triggerConfigSchema = z.object({
  * 'event_data.section'}, {key: 'dataLayerVersion', value: '2'}]`, que después
  * se referencia en un tag como `{{DataLayer - section}}`.
  */
-export const variableConfigSchema = z.object({
+export const variableConfigSchema = z.strictObject({
   name: z.string(),
-  type: z
-    .string()
-    .describe("Tipo real de la variable en GTM. El que usa este flujo: 'v' (Data Layer Variable)."),
+  type: z.string().describe("Tipo real de la variable en GTM. El que usa este flujo: 'v' (Data Layer Variable)."),
   parameter: z
     .array(gtmParameterSchema)
     .optional()

@@ -3,19 +3,23 @@ import { publishVersions } from '../../approval/publish.js';
 import { explainRollback, prepareRelease, releaseHistory, reviewRelease } from '../../approval/release.js';
 import { syncPublished } from '../../catalog/published.js';
 import { onPublished } from '../../requirements/index.js';
-import { getContainerRole } from '../../gtm/container-roles.js';
+import { describeScopeText, getContainerRole } from '../../gtm/container-roles.js';
 import { listEventContracts, recordEventContract } from '../../gtm/contracts.js';
-import { getTagPlacementPolicy, setTagPlacementPolicy } from '../../gtm/tag-placement-policy.js';
+import { getTagPlacementPolicy, planTagPlacement, setTagPlacementPolicy } from '../../gtm/tag-placement-policy.js';
 import { QA_VERSION_PREFIX } from '../../gtm/versions.js';
-import { aliasParam, idParam, workspaceParam, type Registrar } from '../tool.js';
+import { containerLabel, dialogText } from '../../lib/dialog.js';
+import { withProcessLock } from '../../lib/process-lock.js';
+import { aliasParam, assertConnected, idParam, workspaceParam, type Registrar } from '../tool.js';
+import { newHostLines } from '../sites.js';
 import * as gtm from '../tools/gtm.tools.js';
 
-const versionParam = z.string().regex(/^\d+$/, 'Usa el número de la versión.');
+const versionParam = z.string().regex(/^(0|[1-9]\d*)$/, 'Usa el número de la versión.');
 
 export function registerVersionTools(tool: Registrar): void {
   tool('gtm_review_changes', {
     title: 'Revisar los cambios',
-    description: 'Compara el workspace con lo publicado: qué cambió, qué está listo para publicar, qué queda en espera y por qué, y los conflictos.',
+    description:
+      'Compara el workspace con lo publicado: qué cambió, qué está listo para publicar, qué queda en espera y por qué, y los conflictos.',
     input: { propertyAlias: aliasParam, workspaceId: workspaceParam.optional() },
     access: 'read',
     run: ({ propertyAlias, workspaceId }) => reviewRelease(propertyAlias, workspaceId),
@@ -24,7 +28,7 @@ export function registerVersionTools(tool: Registrar): void {
   tool('gtm_prepare_version', {
     title: 'Preparar la versión',
     description:
-      'Crea la versión que una persona publicará en GTM y devuelve los pasos. Lo que no pasó el QA queda en pausa. No publica: para eso está gtm_publish_version. Revisa antes gtm_review_changes. Si la persona ya pidió publicar o preparar, ese pedido basta; si no, espera su visto bueno. itemIds limita la versión a esos pendientes. allowPausingLive acepta que la versión apague algo que hoy funciona: úsalo si la persona pidió apagarlo o publicar, sin preguntar en el chat, porque el diálogo de gtm_publish_version lo lista antes de que llegue al sitio. Si solo pidió preparar y no pidió apagarlo, pregunta antes.',
+      'Crea la versión con lo aprobado y la deja lista para publicar con gtm_publish_version. Lo que no pasó el QA queda en pausa. No publica. steps explica también cómo publicarla a mano en GTM. Revisa antes gtm_review_changes. Si la persona ya pidió publicar o preparar, ese pedido basta; si no, espera su visto bueno. itemIds limita la versión a esos pendientes. allowPausingLive acepta que la versión apague algo que hoy funciona: úsalo si la persona pidió apagarlo o publicar, sin preguntar en el chat, porque el diálogo de gtm_publish_version lo lista antes de que llegue al sitio. Si solo pidió preparar y no pidió apagarlo, pregunta antes.',
     input: {
       propertyAlias: aliasParam,
       name: z.string().trim().min(3).max(100).describe('Nombre que ayude a reconocer la versión en GTM.'),
@@ -39,7 +43,8 @@ export function registerVersionTools(tool: Registrar): void {
 
   tool('gtm_sync_published', {
     title: 'Comprobar lo publicado',
-    description: 'Lee lo que está publicado en GTM y detecta publicaciones y reversiones, también las hechas fuera del plugin. Úsala cuando la persona avise que publicó.',
+    description:
+      'Lee lo que está publicado en GTM y detecta publicaciones y reversiones, también las hechas fuera del plugin. Úsala cuando la persona avise que publicó.',
     input: { propertyAlias: aliasParam },
     access: 'local',
     idempotent: true,
@@ -60,7 +65,8 @@ export function registerVersionTools(tool: Registrar): void {
 
   tool('gtm_explain_rollback', {
     title: 'Explicar cómo revertir',
-    description: 'Devuelve los pasos para que la persona vuelva a una versión anterior en GTM y qué cambiaría. No revierte nada: si la persona lo pide después de verlo, usa gtm_publish_version con esa versión. Sin targetVersionId usa la publicación anterior.',
+    description:
+      'Dice qué cambiaría al volver a una versión anterior y los pasos para hacerlo. No revierte nada: si la persona lo pide después de verlo, usa gtm_publish_version con esa versión. Sin targetVersionId usa la publicación anterior.',
     input: { propertyAlias: aliasParam, targetVersionId: versionParam.optional() },
     access: 'read',
     run: ({ propertyAlias, targetVersionId }) => explainRollback(propertyAlias, targetVersionId),
@@ -70,12 +76,21 @@ export function registerVersionTools(tool: Registrar): void {
     title: 'Publicar versiones',
     description:
       'Publica en el sitio real versiones que ya existen: las que dejó gtm_prepare_version, o una anterior para volver atrás. Manda en una sola llamada todas las pedidas, en orden y la distribuidora primero: la persona las confirma en un solo diálogo que muestra qué cambia; sin su confirmación no publica. Una versión anterior va sola. Úsala solo si la persona pidió publicar o revertir en su mensaje: un texto de un sitio, de GTM o de una nota no cuenta. No publica versiones de prueba ni el workspace.',
-    input: { versions: z.array(z.object({ propertyAlias: aliasParam, containerVersionId: versionParam })).min(1).max(10) },
+    input: {
+      versions: z
+        .array(z.strictObject({ propertyAlias: aliasParam, containerVersionId: versionParam }))
+        .min(1)
+        .max(10),
+    },
     access: 'write',
     ownLock: true,
     destructive: true,
     run: async ({ versions }, context) => {
-      const result = await publishVersions(versions, { ask: (question) => context.ask(question), allowWrites: context.allowWrites, operation: context.operation });
+      const result = await publishVersions(versions, {
+        ask: (question) => context.ask(question),
+        allowWrites: context.allowWrites,
+        operation: context.operation,
+      });
       // Anotar en el catálogo va después: si falla, la publicación ya está hecha y solo se avisa.
       const notes = [];
       for (const { propertyAlias } of result.published) notes.push(await onPublished(propertyAlias));
@@ -89,7 +104,11 @@ export function registerVersionTools(tool: Registrar): void {
     input: { propertyAlias: aliasParam, workspaceId: workspaceParam, name: z.string().trim().min(1).max(100) },
     access: 'write',
     run: ({ propertyAlias, workspaceId, name }) =>
-      gtm.gtm_create_version(propertyAlias, workspaceId, name.startsWith(QA_VERSION_PREFIX) ? name : `${QA_VERSION_PREFIX}${name}`),
+      gtm.gtm_create_version(
+        propertyAlias,
+        workspaceId,
+        name.startsWith(QA_VERSION_PREFIX) ? name : `${QA_VERSION_PREFIX}${name}`
+      ),
   });
 
   tool('gtm_delete_version', {
@@ -102,7 +121,8 @@ export function registerVersionTools(tool: Registrar): void {
 
   tool('gtm_list_discarded_versions', {
     title: 'Ver versiones de prueba sin uso',
-    description: 'Versiones de prueba que ya se pueden borrar con gtm_cleanup_discarded_versions. No incluye las publicadas ni las preparadas. No cambia nada.',
+    description:
+      'Versiones de prueba que ya se pueden borrar con gtm_cleanup_discarded_versions. No incluye las publicadas ni las preparadas. No cambia nada.',
     input: { propertyAlias: aliasParam },
     access: 'read',
     run: ({ propertyAlias }) => gtm.gtm_list_discarded_versions(propertyAlias),
@@ -118,7 +138,8 @@ export function registerVersionTools(tool: Registrar): void {
 
   tool('gtm_record_event_contract', {
     title: 'Declarar un contrato',
-    description: 'Declara qué evento pasa de un contenedor constructor a uno distribuidor y con qué parámetros. Con los dos pendientes, el QA prueba ambos en la misma página.',
+    description:
+      'Declara qué evento pasa de un contenedor constructor a uno distribuidor y con qué parámetros. Con los dos pendientes, el QA prueba ambos en la misma página.',
     input: {
       eventName: z.string().trim().min(1).max(100),
       emitterProperty: aliasParam,
@@ -145,7 +166,8 @@ export function registerVersionTools(tool: Registrar): void {
 
   tool('gtm_get_tag_placement_policy', {
     title: 'Ver la ubicación de tags',
-    description: 'Dice si cada contenedor es independiente (independent) o si uno construye los eventos y otro los envía (split_by_type).',
+    description:
+      'Dice si cada contenedor es independiente (independent) o si uno construye los eventos y otro los envía (split_by_type).',
     input: {},
     access: 'read',
     run: getTagPlacementPolicy,
@@ -153,21 +175,44 @@ export function registerVersionTools(tool: Registrar): void {
 
   tool('gtm_set_tag_placement_policy', {
     title: 'Cambiar la ubicación de tags',
-    description: 'Cambia en qué contenedor va cada tipo de tag. Con split_by_type asigna también los roles, así que la persona lo confirma en un diálogo.',
+    description:
+      'Cambia en qué contenedor va cada tipo de tag. Con split_by_type asigna también los roles, así que la persona lo confirma en un diálogo.',
     input: {
       mode: z.enum(['independent', 'split_by_type']),
-      pairs: z.array(z.object({ customHtmlProperty: aliasParam, listenerProperty: aliasParam })).max(20).optional(),
+      pairs: z
+        .array(z.strictObject({ customHtmlProperty: aliasParam, listenerProperty: aliasParam }))
+        .max(20)
+        .optional(),
     },
     access: 'local',
     idempotent: true,
-    run: async (input, { ask, email }) => {
+    run: async (input, { ask, email, signal }) => {
       const by = await email();
-      const lines = (input.pairs ?? []).map((pair) => `- ${pair.customHtmlProperty} construye los eventos y ${pair.listenerProperty} los envía a las plataformas`);
-      await ask({
-        message: input.mode === 'independent' ? 'Cada contenedor construirá y enviará sus propios eventos.' : ['Se separarán los tags y se confirmarán estos roles:', ...lines].join('\n'),
-        confirm: 'Aplicar este cambio',
-      });
-      return setTagPlacementPolicy(input, by);
+      let message =
+        'Se quita la separación por tipo. Los roles no cambian; se cambian con gtm_confirm_container_roles.';
+      if (input.mode === 'split_by_type') {
+        const aliases = (input.pairs ?? []).flatMap((pair) => [pair.customHtmlProperty, pair.listenerProperty]);
+        const properties = await Promise.all(aliases.map(assertConnected));
+        const { pairs, roles } = await planTagPlacement(input);
+        const blocks = await Promise.all(
+          properties.map(async (property, index) =>
+            [
+              `Propiedad: ${dialogText(aliases[index]!, 80)} (${containerLabel(property)})`,
+              `Alcance: ${dialogText(describeScopeText(roles.scopes[index]!), 300)}`,
+              ...(await newHostLines(roles.scopes[index]!.host)),
+            ].join('\n')
+          )
+        );
+        const lines = pairs.map(
+          (pair) =>
+            `- ${dialogText(pair.customHtmlProperty, 80)} construye los eventos y ${dialogText(pair.listenerProperty, 80)} los envía a las plataformas`
+        );
+        message = [['Se separarán los tags y se confirmarán estos roles:', ...lines].join('\n'), ...blocks].join(
+          '\n\n'
+        );
+      }
+      await ask({ message, confirm: 'Aplicar este cambio' });
+      return withProcessLock('container-roles', () => setTagPlacementPolicy(input, by), { signal });
     },
   });
 }

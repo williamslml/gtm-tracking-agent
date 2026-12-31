@@ -39,22 +39,27 @@ export async function grantPlatformConsent(input: {
   const scope = input.scope === undefined ? undefined : toScope(input.scope);
   const saved = updateState((state) => {
     const existing = state.consents.find(
-      (item) => item.propertyAlias === input.propertyAlias && item.platform === input.platform && item.platformId === platformId
+      (item) =>
+        item.propertyAlias === input.propertyAlias && item.platform === input.platform && item.platformId === platformId
     );
     const renewed = {
-      alias: input.alias ?? null,
       galleryOwner: input.galleryOwner ?? null,
       galleryRepository: input.galleryRepository ?? null,
       consentedBy: input.consentedBy,
       consentedAt: new Date().toISOString(),
       revokedAt: null,
     };
-    if (existing) return Object.assign(existing, renewed, scope === undefined ? {} : { scope });
+    if (existing) {
+      // Lo que no llega se conserva, salvo el alcance de una desconectada: su diálogo no lo muestra.
+      const ownScope = scope !== undefined ? scope : existing.revokedAt ? null : existing.scope;
+      return Object.assign(existing, renewed, { alias: input.alias ?? existing.alias, scope: ownScope });
+    }
     const created: StoredConsent = {
       id: randomUUID(),
       propertyAlias: input.propertyAlias,
       platform: input.platform,
       platformId,
+      alias: input.alias ?? null,
       galleryTemplateId: null,
       scope: scope ?? null,
       ...renewed,
@@ -66,10 +71,15 @@ export async function grantPlatformConsent(input: {
   return saved;
 }
 
-export async function recordGalleryTemplateId(propertyAlias: string, platform: string, galleryTemplateId: string): Promise<void> {
+export async function recordGalleryTemplateId(
+  propertyAlias: string,
+  platform: string,
+  galleryTemplateId: string
+): Promise<void> {
   updateState((state) => {
     for (const item of state.consents) {
-      if (item.propertyAlias === propertyAlias && item.platform === platform && !item.revokedAt) item.galleryTemplateId = galleryTemplateId;
+      if (item.propertyAlias === propertyAlias && item.platform === platform && !item.revokedAt)
+        item.galleryTemplateId = galleryTemplateId;
     }
   });
 }
@@ -94,7 +104,10 @@ export async function updatePlatformConsent(
       const platformId = input.platformId;
       const collision = state.consents.find(
         (other) =>
-          other.id !== consentId && other.propertyAlias === item.propertyAlias && other.platform === item.platform && other.platformId === platformId
+          other.id !== consentId &&
+          other.propertyAlias === item.propertyAlias &&
+          other.platform === item.platform &&
+          other.platformId === platformId
       );
       if (collision) {
         throw new AppError(
@@ -127,11 +140,17 @@ export async function getActivePlatformConsent(
   platform: string,
   platformId?: string | null
 ): Promise<PlatformConsent | null> {
-  return readState().consents.find((item) => isActive(item, propertyAlias, platform) && (!platformId || item.platformId === platformId)) ?? null;
+  return (
+    readState().consents.find(
+      (item) => isActive(item, propertyAlias, platform) && (!platformId || item.platformId === platformId)
+    ) ?? null
+  );
 }
 
 async function listActivePlatformIds(propertyAlias: string, platform: string): Promise<string[]> {
-  return readState().consents.flatMap((item) => (isActive(item, propertyAlias, platform) && item.platformId ? [item.platformId] : []));
+  return readState().consents.flatMap((item) =>
+    isActive(item, propertyAlias, platform) && item.platformId ? [item.platformId] : []
+  );
 }
 
 /** Sin una conexión aceptada por la persona no se instala ninguna plantilla ni se crea el tag. */
@@ -188,17 +207,24 @@ export async function listPlatformConnections(client?: string): Promise<ScopedPl
  * proyecto de Clarity) conectado desde más de un contenedor con alcances que
  * comparten alguna ruta: ahí el mismo evento le llega dos veces.
  */
-export function findDuplicateDestinations(connections: ScopedPlatformConnection[]): string[] {
-  const warnings: string[] = [];
+export const findDuplicateDestinations = (connections: ScopedPlatformConnection[]): string[] =>
+  duplicateDestinations(connections).map((item) => item.message);
+
+/** Lo mismo con las propiedades que comparten el destino, para no buscarlas dentro del texto. */
+export function duplicateDestinations(
+  connections: ScopedPlatformConnection[]
+): Array<{ propertyAliases: [string, string]; message: string }> {
+  const found: ReturnType<typeof duplicateDestinations> = [];
   for (let i = 0; i < connections.length; i++) {
     for (let j = i + 1; j < connections.length; j++) {
       const [a, b] = [connections[i]!, connections[j]!];
       if (a.platform !== b.platform || !a.platformId || a.platformId !== b.platformId) continue;
       if (a.propertyAlias === b.propertyAlias || !scopesIntersect(a.scope, b.scope)) continue;
-      warnings.push(
-        `${a.platformId} recibe eventos desde ${a.propertyAlias} y desde ${b.propertyAlias} en ${describeScopeText(a.scope)}. Si los dos envían el mismo evento, se cuenta dos veces.`
-      );
+      found.push({
+        propertyAliases: [a.propertyAlias, b.propertyAlias],
+        message: `${a.platformId} recibe eventos desde ${a.propertyAlias} y desde ${b.propertyAlias} en ${describeScopeText(a.scope)}. Si los dos envían el mismo evento, se cuenta dos veces.`,
+      });
     }
   }
-  return warnings;
+  return found;
 }

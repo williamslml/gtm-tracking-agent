@@ -13,15 +13,33 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { installGtmPreview } from './route-interceptor.js';
 import { matchesDataLayerEntry, buildDataLayerMatcher, readDataLayer, waitForDataLayerEvent } from './datalayer.js';
-import type { BrowserRunQaSuiteConfig, NetworkCall, QaSuiteItem, QASuiteResult } from './types.js';
+import type { BrowserRunQaSuiteConfig, Interaction, NetworkCall, QaSuiteItem, QASuiteResult } from './types.js';
+import { hasStopped, PAGE_STOPPED } from './responsiveness.js';
 import { gotoPublicUrl, newGuardedContext } from './navigation-guard.js';
 import { installLiveTrafficGuard, withoutGuardFailures } from './live-traffic-guard.js';
 import { contextOptionsFor } from './page-conditions.js';
 import { viewNetworkCall, type NetworkCallView } from './network-view.js';
 import { captureNetwork } from './network-capture.js';
-import { sessions, pendingBrowsers, evictStaleSessions, ensureEvictionTimerStarted, getSession, closeQaSession, type BrowserLauncher, defaultLauncher } from './sessions.js';
-import { describePageProblems, describePayloadProblem } from './qa-checks.js';
-import { runInteractionsWithSdkReady } from './qa-interactions.js';
+import {
+  sessions,
+  pendingBrowsers,
+  evictStaleSessions,
+  ensureEvictionTimerStarted,
+  openBrowser,
+  throwIfJobCancelled,
+  getSession,
+  closeQaSession,
+  type BrowserLauncher,
+  defaultLauncher,
+} from './sessions.js';
+import {
+  describePageProblems,
+  describePayloadProblem,
+  hasNetworkContract,
+  isUserAction,
+  NOTHING_TO_VALIDATE,
+} from './qa-checks.js';
+import { runInteractionsWithSdkReady, waitForLateHits } from './qa-interactions.js';
 import { installSdkWatch } from './sdk-watch.js';
 import { attributionProblem } from './attribution.js';
 import { runNetworkSmoke } from './qa-network-smoke.js';
@@ -55,8 +73,7 @@ export async function runQaSuite(
   /** Una corrida completa del item: navegador, sesión y veredicto propios. */
   const runItemOnce = async (item: QaSuiteItem & QaItemSetup): Promise<QaEvidenceResult> => {
     const sessionId = randomUUID();
-    const browser = await launchBrowser();
-    pendingBrowsers.set(browser, Date.now());
+    const browser = await openBrowser(launchBrowser);
     const context = await newGuardedContext(browser, contextOptionsFor(item.viewport));
     await installQaJsHooksIfEnabled(context);
     await installSdkWatch(context);
@@ -73,21 +90,39 @@ export async function runQaSuite(
     // Validación en vivo: ningún hit llega a las plataformas y nada con efectos
     // llega al sitio. Va después del retraso de navegación (gana la última ruta).
     // Las plataformas nunca reciben los envíos de una prueba. Los formularios del sitio solo se bloquean en lo publicado.
-    const liveTraffic = await installLiveTrafficGuard(context, networkCalls, { blockSiteWrites: options.live === true, answerSiteWrites: options.answerSiteWrites });
+    const liveTraffic = await installLiveTrafficGuard(context, networkCalls, {
+      blockSiteWrites: options.live === true,
+      answerSiteWrites: options.answerSiteWrites,
+    });
     const preview = options.live
       ? null
-      : await installGtmPreview(context, { authorizationCode: config.authorizationCode, environmentId: config.environmentId }, config.containerConfigs);
+      : await installGtmPreview(
+          context,
+          { authorizationCode: config.authorizationCode, environmentId: config.environmentId },
+          config.containerConfigs
+        );
     const evidence = await watchQaEvidence(page, item, config.baseUrl, !options.live);
+    let actedAt: number | undefined;
+    const beforeInteraction = async (interaction: Interaction, index: number): Promise<void> => {
+      if (interaction.type !== 'goto') liveTraffic.isActing = true;
+      await evidence.beforeInteraction(interaction, index);
+      if (isUserAction(interaction)) actedAt ??= Date.now();
+    };
     const finalize = async (result: QASuiteResult): Promise<QASuiteResult> => {
       const finalized = await finalizeQaItem(
-        { page, item, sessionId, baseUrl: config.baseUrl, networkCalls, abortedUrls, settleNetwork },
+        { page, item, sessionId, baseUrl: config.baseUrl, networkCalls, abortedUrls, settleNetwork, actedAt },
         result
       );
       return {
         ...(await evidence.finish(preview?.check(finalized) ?? finalized)),
         pageErrors: withoutGuardFailures(finalized.pageErrors),
         failedRequests: withoutGuardFailures(finalized.failedRequests),
-        liveTraffic: { blockedPlatformHits: [...liveTraffic.blockedPlatformHits], blockedSiteRequests: [...liveTraffic.blockedSiteRequests] },
+        sentToSite: liveTraffic.sentToSite,
+        ...(hasStopped(page) ? { passed: false, error: PAGE_STOPPED } : {}),
+        liveTraffic: {
+          blockedPlatformHits: [...liveTraffic.blockedPlatformHits],
+          blockedSiteRequests: [...liveTraffic.blockedSiteRequests],
+        },
       };
     };
     sessions.set(sessionId, { browser, context, page, networkCalls, lastUsedAt: Date.now(), inUse: true });
@@ -99,7 +134,7 @@ export async function runQaSuite(
       // dataLayer. Ver `runNetworkSmoke`.
       const smokeByNetwork = (item.networkMatch?.length ?? 0) > 0 || (item.networkMatchAll?.length ?? 0) > 0;
       if (smokeByNetwork && !item.expectedEvent) {
-        const evidencia = await runNetworkSmoke(page, item, networkCalls, defaultTimeoutMs);
+        const evidencia = await runNetworkSmoke(page, item, networkCalls, defaultTimeoutMs, beforeInteraction);
         return finalize({
           itemId: item.itemId,
           sessionId,
@@ -113,18 +148,8 @@ export async function runQaSuite(
         });
       }
 
-      if (!item.expectedEvent) {
-        // Falla cerrado: un item sin evento esperado NI fragmentos de red NI contrato por plataforma no tiene
-        // nada que validar, y un `expectedEvent` vacío coincide con cualquier entrada del dataLayer.
-        // `platformExpectations` también cuenta: es la forma preferida de verificar una plataforma.
-        const sinContrato = (item.platformExpectations ?? []).length === 0;
-        if (sinContrato) {
-          throw new Error(
-            'El item no tiene nada que validar: define `expectedEvent` (dataLayer), `networkMatch`/`networkMatchAll` (red) o `platformExpectations` (contrato por plataforma).'
-          );
-        }
-      }
-      await runInteractionsWithSdkReady(page, item, item.interactions, defaultTimeoutMs, evidence.beforeInteraction);
+      if (!item.expectedEvent && !hasNetworkContract(item)) throw new Error(NOTHING_TO_VALIDATE);
+      await runInteractionsWithSdkReady(page, item, item.interactions, defaultTimeoutMs, beforeInteraction);
       // Un item que solo declara `platformExpectations` no espera un evento en el dataLayer: sin esta guarda el
       // matcher queda `undefined` y la espera falla.
       const dataLayerMatcher = buildDataLayerMatcher(item.expectedEvent, item.eventConfig);
@@ -133,8 +158,11 @@ export async function runQaSuite(
         const foreign = await attributionProblem(page, item.eventConfig, item.expectedEvent, defaultTimeoutMs);
         if (foreign) throw new Error(foreign);
       }
+      if (item.expectHits !== undefined) await waitForLateHits(page);
       const observed = await readDataLayer(page);
-      const count = observed.filter((entry) => matchesDataLayerEntry(entry, item.expectedEvent, item.eventConfig)).length;
+      const count = observed.filter((entry) =>
+        matchesDataLayerEntry(entry, item.expectedEvent, item.eventConfig)
+      ).length;
       if (item.expectHits !== undefined && item.expectedEvent && count !== item.expectHits) {
         throw new Error(
           `Se esperaban ${item.expectHits} evento(s) "${item.expectedEvent}" en el dataLayer y llegaron ${count}: revisa si el tag dispara de más (duplicados) o de menos.`
@@ -142,7 +170,12 @@ export async function runQaSuite(
       }
       // El evento en el dataLayer no prueba que el tag haya enviado: si la prueba pide un envío, tiene que verse.
       const network = smokeByNetwork
-        ? await runNetworkSmoke(page, { ...item, interactions: [], expectHits: undefined }, networkCalls, defaultTimeoutMs)
+        ? await runNetworkSmoke(
+            page,
+            { ...item, interactions: [], expectHits: undefined },
+            networkCalls,
+            defaultTimeoutMs
+          )
         : null;
       // Forma del payload: nombre en snake_case y parámetros declarados con
       // valor. Sin esto, un evento que llega con el nombre correcto pero sin sus
@@ -186,16 +219,22 @@ export async function runQaSuite(
     // Un evento nativo no pasa por el SDK: sin eventConfig no se espera su
     // motor, no se arma un matcher de dataLayer con él y no se re-dispara un
     // `custom.track` (ver finalizeQaItem); el veredicto sale del hit de red.
-    const item: QaSuiteItem & QaItemSetup = rawItem.taggingStyle === 'native' ? { ...rawItem, eventConfig: undefined } : rawItem;
+    const item: QaSuiteItem & QaItemSetup =
+      rawItem.taggingStyle === 'native' ? { ...rawItem, eventConfig: undefined } : rawItem;
     const runs = Math.max(1, Math.floor(item.runs ?? 1));
     const outcomes: QaEvidenceResult[] = [];
     for (let run = 0; run < runs; run++) {
+      // Solo se puede consultar la última corrida, que es la del resultado.
+      if (run > 0) await closeQaSession(outcomes[run - 1]!.sessionId);
       outcomes.push(await runItemOnce(item));
+      throwIfJobCancelled();
+      if (outcomes.at(-1)!.sentToSite) break;
     }
     const pasaron = outcomes.filter((outcome) => outcome.passed).length;
-    if (runs === 1 || pasaron === 0 || pasaron === runs) {
+    if (pasaron === 0 || pasaron === outcomes.length) {
       // Resultado estable: vale la última corrida (es la que tiene la evidencia).
-      results.push(outcomes[outcomes.length - 1]);
+      const stoppedAfterSending = outcomes.length < runs;
+      results.push({ ...outcomes[outcomes.length - 1]!, ...(stoppedAfterSending ? { stoppedAfterSending } : {}) });
       continue;
     }
     // Intermitente: no sirve como veredicto.
@@ -204,9 +243,7 @@ export async function runQaSuite(
     results.push({
       ...last,
       passed: false,
-      error: `El item es INTERMITENTE: ${pasaron} de ${runs} corridas pasaron (${outcomes
-        .map((outcome) => (outcome.passed ? 'ok' : 'falló'))
-        .join(', ')}). Un resultado que no se repite no sirve como QA: revisa los timeouts, el selector o si algo de la página carga a veces.`,
+      error: `La prueba no dio siempre lo mismo: pasó ${pasaron} de ${outcomes.length} veces. Revisa si algo de la página carga a veces o tarda más, y si el elemento es siempre el mismo.`,
     });
   }
 

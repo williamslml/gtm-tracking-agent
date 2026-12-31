@@ -14,6 +14,7 @@
  */
 import { parse } from 'acorn';
 import type { tagmanager_v2 } from 'googleapis';
+import { AppError } from '../lib/errors.js';
 
 const TAGGING_STYLES = ['sdk', 'native'] as const;
 export type TaggingStyle = (typeof TAGGING_STYLES)[number];
@@ -29,11 +30,14 @@ const DEFAULT_TAGGING_STYLES: readonly TaggingStyle[] = ['sdk'];
 export function normalizeTaggingStyles(input: readonly string[]): TaggingStyle[] {
   const unknown = input.filter((style) => !(TAGGING_STYLES as readonly string[]).includes(style));
   if (unknown.length > 0) {
-    throw new Error(`Estilo de etiquetado desconocido: ${unknown.join(', ')}`);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `"${unknown.join(', ')}" no es un estilo de etiquetado. Usa sdk, native o los dos.`
+    );
   }
   const normalized = TAGGING_STYLES.filter((style) => input.includes(style));
   if (normalized.length === 0) {
-    throw new Error('La propiedad tiene que admitir al menos un estilo de etiquetado');
+    throw new AppError('VALIDATION_ERROR', 'Elige al menos un estilo de etiquetado: sdk, native o los dos.');
   }
   return normalized;
 }
@@ -55,7 +59,9 @@ export function allowsTaggingStyle(
  * Estilo de un evento cuando el pedido no lo fija: si la propiedad admite uno solo, ese. Con los dos,
  * `null`: lo decide el modelo, siguiendo cómo están hechos los eventos parecidos.
  */
-export function implicitTaggingStyle(property: { taggingStyles?: readonly TaggingStyle[] | null }): TaggingStyle | null {
+export function implicitTaggingStyle(property: {
+  taggingStyles?: readonly TaggingStyle[] | null;
+}): TaggingStyle | null {
   const styles = taggingStylesOf(property);
   return styles.length === 1 ? styles[0] : null;
 }
@@ -92,7 +98,6 @@ export function canonicalTriggerType(type: string | null | undefined): string {
 /** Tipos de tag que no son un evento: Custom HTML, la base de Google y bases de terceros. */
 const NON_EVENT_TAG_TYPES = new Set(['html', 'img', 'googtag', 'gaawc', 'ua']);
 
-
 /** Valor literal del primer filtro `_event` de un Custom Event, si lo tiene. */
 function customEventName(trigger: tagmanager_v2.Schema$Trigger): string | null {
   for (const condition of trigger.customEventFilter ?? []) {
@@ -125,7 +130,14 @@ export function triggerTaggingStyle(trigger: tagmanager_v2.Schema$Trigger): Tagg
  * `event` o `eventType`). Solo valores literales: una referencia `{{...}}` no
  * dice el nombre real. `null` si el tag no lo declara.
  */
-export const EVENT_NAME_KEYS = ['eventName', 'event', 'eventType', 'standardEventName', 'customEventName', 'customEventAction'];
+export const EVENT_NAME_KEYS = [
+  'eventName',
+  'event',
+  'eventType',
+  'standardEventName',
+  'customEventName',
+  'customEventAction',
+];
 /** En Meta y Bing este campo dice de qué clase es el evento; su nombre está en otro. */
 const EVENT_KIND = /^(standard|custom|variable|page_load)$/i;
 
@@ -163,12 +175,14 @@ interface Node {
 function literalOf(node: Node | undefined, depth = 0): unknown {
   if (!node || depth > 8) return UNREADABLE;
   if (node.type === 'Literal') return node.value instanceof RegExp ? UNREADABLE : node.value;
-  if (node.type === 'TemplateLiteral') return node.expressions?.length === 0 ? node.quasis?.[0]?.value.cooked : UNREADABLE;
+  if (node.type === 'TemplateLiteral')
+    return node.expressions?.length === 0 ? node.quasis?.[0]?.value.cooked : UNREADABLE;
   if (node.type === 'UnaryExpression' && node.argument?.type === 'Literal') {
     if (node.operator === '!') return !node.argument.value;
     if (node.operator === '-') return -Number(node.argument.value);
   }
-  if (node.type === 'ArrayExpression') return (node.elements ?? []).map((item) => literalOf(item ?? undefined, depth + 1));
+  if (node.type === 'ArrayExpression')
+    return (node.elements ?? []).map((item) => literalOf(item ?? undefined, depth + 1));
   if (node.type !== 'ObjectExpression') return UNREADABLE;
   const entries: Array<[string, unknown]> = [];
   for (const property of node.properties ?? []) {
@@ -195,11 +209,20 @@ export function readSdkEvents(tag: tagmanager_v2.Schema$Tag): SdkEvent[] {
       if (Array.isArray(node)) return node.forEach(visit);
       const item = node as { type?: string; callee?: { property?: { name?: string } }; arguments?: Node[] };
       const argument = item.arguments?.[0];
-      if (item.type === 'CallExpression' && item.callee?.property?.name === 'registerEvent' && argument?.type === 'ObjectExpression') {
+      if (
+        item.type === 'CallExpression' &&
+        item.callee?.property?.name === 'registerEvent' &&
+        argument?.type === 'ObjectExpression'
+      ) {
         let name: string | null = null;
         for (const property of argument.properties ?? []) {
           const value = (property.value as Node | undefined)?.value;
-          if ((property.key?.name ?? property.key?.value) === 'name' && typeof value === 'string' && !value.includes('{{')) name = value;
+          if (
+            (property.key?.name ?? property.key?.value) === 'name' &&
+            typeof value === 'string' &&
+            !value.includes('{{')
+          )
+            name = value;
         }
         const config = literalOf(argument);
         if (name) events.push({ name, config: config === UNREADABLE ? null : (config as SdkConfig) });

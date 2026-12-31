@@ -53,7 +53,8 @@ export async function withProcessLock<T>(name: string, run: () => Promise<T>, op
 
   const file = dataPath('locks', `${createHash('sha256').update(name).digest('hex').slice(0, 24)}.json`);
   const token = randomUUID();
-  const write = () => writeTextAtomic(file, JSON.stringify({ token, pid: process.pid, expiresAt: Date.now() + TTL_MS }));
+  const write = () =>
+    writeTextAtomic(file, JSON.stringify({ token, pid: process.pid, expiresAt: Date.now() + TTL_MS }));
   const acquire = () =>
     withFileTurn('process-locks', () => {
       const owner = read(file);
@@ -66,7 +67,10 @@ export async function withProcessLock<T>(name: string, run: () => Promise<T>, op
   while (!acquire()) {
     options.signal?.throwIfAborted();
     if (Date.now() >= deadline) {
-      throw new AppError('BUSY', options.busyMessage ?? 'Otra operación sigue en curso. Espera a que termine e inténtalo nuevamente.');
+      throw new AppError(
+        'BUSY',
+        options.busyMessage ?? 'Otra operación sigue en curso. Espera a que termine e inténtalo nuevamente.'
+      );
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
@@ -91,14 +95,22 @@ export async function withProcessLock<T>(name: string, run: () => Promise<T>, op
 }
 
 /** Los cerrojos de varias propiedades, siempre en el mismo orden para que dos sesiones no se bloqueen entre sí. */
-export function withPropertyLocks<T>(propertyAliases: readonly string[], run: () => Promise<T>, options: LockOptions = {}): Promise<T> {
+export function withPropertyLocks<T>(
+  propertyAliases: readonly string[],
+  run: () => Promise<T>,
+  options: LockOptions = {}
+): Promise<T> {
   const [first, ...rest] = [...new Set(propertyAliases)].sort();
   if (first === undefined) return run();
   return withPropertyLock(first, () => withPropertyLocks(rest, run, options), options);
 }
 
 /** Un solo QA, sincronización o escritura a la vez por propiedad. */
-export function withPropertyLock<T>(propertyAlias: string, run: () => Promise<T>, options: LockOptions = {}): Promise<T> {
+export function withPropertyLock<T>(
+  propertyAlias: string,
+  run: () => Promise<T>,
+  options: LockOptions = {}
+): Promise<T> {
   return withProcessLock(`property:${propertyAlias}`, run, {
     busyMessage: `Otra sesión de Claude está trabajando en "${propertyAlias}". Espera a que termine e inténtalo nuevamente.`,
     ...options,

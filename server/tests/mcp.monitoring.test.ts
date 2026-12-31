@@ -43,38 +43,66 @@ beforeEach(async () => {
   await registerTestProperty('sin-ga4');
 });
 afterEach(() => setGa4ApiForTests(null));
-const watch = () => call('gtm_set_monitored_events', { propertyAlias: 'con-ga4', add: [{ eventName: 'compra', reason: 'Ventas' }] });
+const watch = () =>
+  call('gtm_set_monitored_events', { propertyAlias: 'con-ga4', add: [{ eventName: 'compra', reason: 'Ventas' }] });
 
 it('sin eventos elegidos no revisa el catálogo entero: pide elegirlos', async () => {
   await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100200' });
   await expect(call('gtm_monitor_events', { propertyAlias: 'con-ga4' })).rejects.toThrow('monitoring.md');
-  expect((await call('gtm_monitor_events')).notReviewed[0]).toMatchObject({ propertyAlias: 'con-ga4', reason: expect.stringContaining('monitoring.md') });
+  expect((await call('gtm_monitor_events')).notReviewed[0]).toMatchObject({
+    propertyAlias: 'con-ga4',
+    reason: expect.stringContaining('monitoring.md'),
+  });
 });
 
 it('la lista solo admite eventos publicados y respeta lo que la persona edita a mano', async () => {
   const file = clientPath((await getProperty('con-ga4')).client, 'monitoring.md');
-  await expect(call('gtm_set_monitored_events', { propertyAlias: 'con-ga4', add: [{ eventName: 'inventado' }] })).rejects.toThrow('inventado');
+  await expect(
+    call('gtm_set_monitored_events', { propertyAlias: 'con-ga4', add: [{ eventName: 'inventado' }] })
+  ).rejects.toThrow('inventado');
   expect((await watch()).events).toEqual([{ eventName: 'compra', reason: 'Ventas' }]);
   // Una fila escrita a mano, sin comillas invertidas.
   writeFileSync(file, readFileSync(file, 'utf8').replace(/(\| `compra` .*\n)/, '$1| lead | Contactos |\n'));
-  expect((await call('gtm_set_monitored_events', { propertyAlias: 'con-ga4', add: [{ eventName: 'compra' }] })).events).toEqual([
+  expect(
+    (await call('gtm_set_monitored_events', { propertyAlias: 'con-ga4', add: [{ eventName: 'compra' }] })).events
+  ).toEqual([
     { eventName: 'compra', reason: 'Ventas' },
     { eventName: 'lead', reason: 'Contactos' },
   ]);
-  expect((await call('gtm_set_monitored_events', { propertyAlias: 'con-ga4', remove: ['compra', 'lead'] })).events).toEqual([]);
+  expect(
+    (await call('gtm_set_monitored_events', { propertyAlias: 'con-ga4', remove: ['compra', 'lead'] })).events
+  ).toEqual([]);
   expect((await call('gtm_set_monitored_events', { propertyAlias: 'con-ga4' })).events).toEqual([]);
 });
 
 it('al vincular avisa si el contenedor envía a otro ID de medición', async () => {
-  const other = await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100200', measurementId: 'G-OTRO5678' });
-  expect(other).toMatchObject({ publishedMeasurementIds: ['G-ABCD1234'], warnings: [expect.stringContaining('G-ABCD1234')] });
-  expect((await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100200', measurementId: 'G-ABCD1234' })).warnings).toEqual([]);
+  const other = await call('gtm_link_ga4', {
+    propertyAlias: 'con-ga4',
+    ga4PropertyId: '100200',
+    measurementId: 'G-OTRO5678',
+  });
+  expect(other).toMatchObject({
+    publishedMeasurementIds: ['G-ABCD1234'],
+    warnings: [expect.stringContaining('G-ABCD1234')],
+  });
+  expect(
+    (await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100200', measurementId: 'G-ABCD1234' }))
+      .warnings
+  ).toEqual([]);
 });
 
 it('admite otra GA4 en la misma propiedad sin cambiar la que se vigila', async () => {
   await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100200', measurementId: 'G-ABCD1234' });
-  const extra = await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100300', measurementId: 'G-EXTRA999', additional: true });
-  expect(extra).toMatchObject({ ga4PropertyId: '100200', otherGa4: [{ propertyId: '100300', measurementId: 'G-EXTRA999' }] });
+  const extra = await call('gtm_link_ga4', {
+    propertyAlias: 'con-ga4',
+    ga4PropertyId: '100300',
+    measurementId: 'G-EXTRA999',
+    additional: true,
+  });
+  expect(extra).toMatchObject({
+    ga4PropertyId: '100200',
+    otherGa4: [{ propertyId: '100300', measurementId: 'G-EXTRA999' }],
+  });
   await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100300', additional: true });
   expect((await getProperty('con-ga4')).otherGa4).toEqual([{ propertyId: '100300', measurementId: 'G-EXTRA999' }]);
   await call('gtm_unlink_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100300' });
@@ -82,14 +110,18 @@ it('admite otra GA4 en la misma propiedad sin cambiar la que se vigila', async (
 });
 
 it('la otra GA4 exige una principal', async () => {
-  await expect(call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100300', additional: true })).rejects.toThrow('principal');
+  await expect(
+    call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100300', additional: true })
+  ).rejects.toThrow('principal');
 });
 
 it('sin propiedad resume todas y dice cuáles no pudo revisar', async () => {
   await call('gtm_link_ga4', { propertyAlias: 'con-ga4', ga4PropertyId: '100200' });
   await watch();
   expect(await call('gtm_monitor_events')).toMatchObject({
-    reviewed: [{ propertyAlias: 'con-ga4', totalEvents: 1, needAttention: 1, attention: [{ eventName: 'compra', count: 0 }] }],
+    reviewed: [
+      { propertyAlias: 'con-ga4', totalEvents: 1, needAttention: 1, attention: [{ eventName: 'compra', count: 0 }] },
+    ],
     notReviewed: [{ propertyAlias: 'sin-ga4', reason: 'No tiene GA4 vinculado.' }],
   });
 });

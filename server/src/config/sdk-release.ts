@@ -35,10 +35,13 @@ export function compareVersions(a: string, b: string): number {
 }
 
 /** El commit exacto fija el archivo: una rama o una etiqueta se pueden mover. */
-export const sdkUrl = ({ repository, commit, version, file }: SdkRelease = release) => (commit ? `${CDN}${repository}@${commit}/sdk/releases/${version}/${file}` : null);
+export const sdkUrl = ({ repository, commit, version, file }: SdkRelease = release) =>
+  commit ? `${CDN}${repository}@${commit}/sdk/releases/${version}/${file}` : null;
 
 /** Descarga el archivo publicado y comprueba que sean los mismos bytes que se construyeron. */
-export async function requirePublishedSdk(fetcher: typeof fetch = fetch): Promise<{ url: string; integrity: string; version: string }> {
+export async function requirePublishedSdk(
+  fetcher: typeof fetch = fetch
+): Promise<{ url: string; integrity: string; version: string }> {
   const url = sdkUrl();
   if (!url) throw new AppError('CONFIG_ERROR', `El SDK de tracking todavía no está publicado en GitHub. ${NOT_READY}`);
   const { integrity, version } = release;
@@ -50,21 +53,33 @@ export async function requirePublishedSdk(fetcher: typeof fetch = fetch): Promis
       throw new AppError('CONFIG_ERROR', `No se pudo descargar el SDK desde jsDelivr para comprobarlo. ${NOT_READY}`);
     }
     if (!response.ok) {
-      const reason = response.status === 404 ? `La versión ${version} del SDK todavía no está publicada` : `jsDelivr respondió ${response.status}`;
+      const reason =
+        response.status === 404
+          ? `La versión ${version} del SDK todavía no está publicada`
+          : `jsDelivr respondió ${response.status}`;
       throw new AppError('CONFIG_ERROR', `${reason}. ${NOT_READY}`);
     }
-    const actual = `sha384-${createHash('sha384').update(Buffer.from(await response.arrayBuffer())).digest('base64')}`;
-    if (actual !== integrity) throw new AppError('CONFIG_ERROR', `El SDK publicado no coincide con el que trae el plugin. ${NOT_READY}`);
+    const actual = `sha384-${createHash('sha384')
+      .update(Buffer.from(await response.arrayBuffer()))
+      .digest('base64')}`;
+    if (actual !== integrity)
+      throw new AppError('CONFIG_ERROR', `El SDK publicado no coincide con el que trae el plugin. ${NOT_READY}`);
     verified.add(url);
   }
   return { url, integrity, version };
 }
 
 /** De dónde carga el SDK un tag: la dirección propia, otra versión propia u otro origen (por ejemplo, un servidor propio). */
-export function readSdkSource(html: string): { kind: 'current' | 'other-version' | 'other-origin'; url: string | null; version: string | null } {
+export function readSdkSource(html: string): {
+  kind: 'current' | 'other-version' | 'other-origin';
+  url: string | null;
+  version: string | null;
+} {
   const url = /["'](https:\/\/[^"'\s]*tracking-sdk[^"'\s]*\.js[^"'\s]*)["']/.exec(html)?.[1] ?? null;
   if (url && url === sdkUrl()) return { kind: 'current', url, version: release.version };
-  const version = url?.startsWith(`${CDN}${release.repository}@`) ? /^[^/]+\/sdk\/releases\/(\d+\.\d+\.\d+)\//.exec(url.slice(CDN.length + release.repository.length + 1))?.[1] : null;
+  const version = url?.startsWith(`${CDN}${release.repository}@`)
+    ? /^[^/]+\/sdk\/releases\/(\d+\.\d+\.\d+)\//.exec(url.slice(CDN.length + release.repository.length + 1))?.[1]
+    : null;
   if (url && version) return { kind: 'other-version', url, version };
   return { kind: 'other-origin', url, version: null };
 }

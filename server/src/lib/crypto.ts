@@ -4,7 +4,7 @@
  * Límite real: otro programa de la misma cuenta de Windows podría pedirle lo mismo
  * a DPAPI (docs/SECURITY.md).
  */
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dataDir, dataPath } from './data-dir.js';
 import { windowsProtector, type KeyProtector } from './dpapi.js';
@@ -16,50 +16,64 @@ const IV_LENGTH = 12;
 const KEY_LENGTH = 32;
 
 let protector: KeyProtector = windowsProtector;
-let cached: { file: string; key: Promise<Buffer> } | null = null;
+let cached: { file: string; payload: string; key: Promise<Buffer> } | null = null;
 
 const keyFile = () => dataPath('credentials.key');
 
-async function readKey(file: string): Promise<Buffer | null> {
-  let payload: string;
+async function readPayload(file: string): Promise<string | null> {
   try {
-    payload = await readFile(file, 'utf8');
+    return await readFile(file, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   }
+}
+
+async function unprotectKey(payload: string): Promise<Buffer> {
   const key = await protector.unprotect(Buffer.from(payload, 'base64'));
   if (key.length !== KEY_LENGTH) throw unreadable();
   return key;
 }
 
-async function createKey(file: string): Promise<Buffer> {
-  const key = randomBytes(KEY_LENGTH);
-  await mkdir(dataDir(), { recursive: true });
-  const temporary = `${file}.${process.pid}.tmp`;
-  await writeFile(temporary, (await protector.protect(key)).toString('base64'), { encoding: 'utf8', mode: 0o600 });
-  await rename(temporary, file);
-  return key;
-}
-
-function resolveKey(): Promise<Buffer> {
-  const file = keyFile();
-  if (cached?.file === file) return cached.key;
-  const key = (async () => {
-    const existing = await readKey(file);
-    if (existing) return existing;
-    // Otra sesión puede estar creándola: se vuelve a mirar con el turno tomado.
-    return withProcessLock('credentials-key', async () => (await readKey(file)) ?? (await createKey(file)));
-  })();
-  cached = { file, key };
+/** Abrir la clave con Windows es lento: se guarda en memoria mientras el archivo siga siendo el mismo. */
+function openKey(file: string, payload: string): Promise<Buffer> {
+  if (cached?.file === file && cached.payload === payload) return cached.key;
+  const key = unprotectKey(payload);
+  cached = { file, payload, key };
   key.catch(() => {
     if (cached?.key === key) cached = null;
   });
   return key;
 }
 
+async function createKey(file: string): Promise<Buffer> {
+  const key = randomBytes(KEY_LENGTH);
+  await mkdir(dataDir(), { recursive: true });
+  const payload = (await protector.protect(key)).toString('base64');
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  await writeFile(temporary, payload, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+  await rename(temporary, file);
+  cached = { file, payload, key: Promise.resolve(key) };
+  return key;
+}
+
+/** El archivo se mira cada vez: otra sesión pudo apartar la clave y crear otra. */
+async function resolveKey(): Promise<Buffer> {
+  const file = keyFile();
+  const payload = await readPayload(file);
+  if (payload !== null) return openKey(file, payload);
+  // Otra sesión puede estar creándola: se vuelve a mirar con el turno tomado.
+  return withProcessLock('credentials-key', async () => {
+    const created = await readPayload(file);
+    return created === null ? createKey(file) : openKey(file, created);
+  });
+}
+
 const unreadable = () =>
-  new AppError('CREDENTIALS_UNREADABLE', 'No se pudieron abrir las credenciales guardadas. Vuelve a conectar tu cuenta de Google.');
+  new AppError(
+    'CREDENTIALS_UNREADABLE',
+    'No se pudieron abrir las credenciales guardadas. Vuelve a conectar tu cuenta de Google.'
+  );
 
 /** Devuelve `iv:authTag:ciphertext`, cada parte en base64. */
 export async function encrypt(plaintext: string): Promise<string> {

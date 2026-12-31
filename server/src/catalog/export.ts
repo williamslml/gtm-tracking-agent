@@ -7,12 +7,32 @@ import { listVocabulary } from '../gtm/knowledge.js';
 import { AppError } from '../lib/errors.js';
 import { readState } from '../store/state.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
-import { parseTable, readSection, renderTable, writeSectionTable, type MarkdownTable } from '../store/markdown.js';
+import {
+  keepAdditions,
+  readSectionTable,
+  renderTable,
+  writeSectionTable,
+  type MarkdownTable,
+} from '../store/markdown.js';
 import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes.js';
 import { listPropertyNotes } from '../store/properties.js';
 import { reportPath } from '../store/reports.js';
+import { localDay } from '../store/today.js';
 import type { ContainerContent } from './config-fingerprint.js';
-import { cellsOf, draftFinder, HEADERS, lineOf, mergeLine, mergeTable, noteRows, sortRows, written, writtenCell, type Current, type Line } from './note.js';
+import {
+  cellsOf,
+  draftFinder,
+  HEADERS,
+  lineOf,
+  mergeLine,
+  mergeTable,
+  noteRows,
+  sortRows,
+  written,
+  writtenCell,
+  type Current,
+  type Line,
+} from './note.js';
 import { EVENT_STATE_LABEL } from './states.js';
 import { queryFilteredCatalog, readPropertyCatalog, type CatalogFilters, type CatalogRow } from './query.js';
 
@@ -44,8 +64,12 @@ export async function gtm_export_catalog(filters: CatalogFilters): Promise<{ fil
     const own = new Set(properties.filter((property) => property.client === client).map((property) => property.alias));
     const mine = rows.filter((row) => own.has(row.propertyAlias));
     const file = reportPath('catalog', client, propertyAlias);
-    const table = mine.length > 0 ? renderTable(await tableOf(mine, !propertyAlias)) : 'Ningún evento cumple el filtro.';
-    writeTextAtomic(file, `# Catálogo de eventos\n\nLeído de Google Tag Manager el ${new Date().toISOString().slice(0, 10)}. Eventos: ${mine.length}.\n\n${table}\n`);
+    const table =
+      mine.length > 0 ? renderTable(await tableOf(mine, !propertyAlias)) : 'Ningún evento cumple el filtro.';
+    writeTextAtomic(
+      file,
+      `# Catálogo de eventos\n\nLeído de Google Tag Manager el ${localDay()}. Eventos: ${mine.length}.\n\n${table}\n`
+    );
     files.push(file);
   }
   return { files, events: rows.length };
@@ -68,7 +92,12 @@ export interface SavedCatalog {
  */
 function buildersOf(properties: readonly GtmPropertyRecord[]): Map<string, string[]> {
   const own = new Set(properties.map((property) => property.alias));
-  return new Map(listPropertyNotes().map((note) => [note.alias, note.receivesFrom.filter((alias) => alias !== note.alias && own.has(alias))]));
+  return new Map(
+    listPropertyNotes().map((note) => [
+      note.alias,
+      note.receivesFrom.filter((alias) => alias !== note.alias && own.has(alias)),
+    ])
+  );
 }
 
 /** Propiedades que comparten filas: se escriben juntas o ninguna. */
@@ -100,7 +129,11 @@ async function readDrafts(property: GtmPropertyRecord): Promise<ContainerContent
   );
 }
 
-async function tablesOf(group: readonly Read[], builders: ReadonlyMap<string, string[]>, note: string): Promise<(text: string) => Array<[string, MarkdownTable]>> {
+async function tablesOf(
+  group: readonly Read[],
+  builders: ReadonlyMap<string, string[]>,
+  note: string
+): Promise<(text: string) => Array<[string, MarkdownTable]>> {
   const lines = (await Promise.all(group.map(({ rows }) => linesOf(rows)))).flat();
   // Una fila por evento: primero dentro de cada propiedad y después hacia sus constructores.
   const byKey = new Map<string, Line>();
@@ -118,8 +151,12 @@ async function tablesOf(group: readonly Read[], builders: ReadonlyMap<string, st
   }
 
   const aliases = group.map(({ property }) => property.alias);
-  const liveTags = new Set(group.flatMap(({ live }) => (live?.tag ?? []).map((tag) => written(stripAgentPrefix(tag.name ?? '')))));
-  const hasPending = aliases.some((alias) => noteRows(parseTable(readSection(note, alias) ?? '')).some((row) => row.Estado === EVENT_STATE_LABEL.pending));
+  const liveTags = new Set(
+    group.flatMap(({ live }) => (live?.tag ?? []).map((tag) => written(stripAgentPrefix(tag.name ?? ''))))
+  );
+  const hasPending = aliases.some((alias) =>
+    noteRows(readSectionTable(note, alias, HEADERS)).some((row) => row.Estado === EVENT_STATE_LABEL.pending)
+  );
   const drafts = hasPending
     ? await Promise.all(group.map(async ({ property, live }) => draftFinder(live, await readDrafts(property))))
     : [];
@@ -127,21 +164,30 @@ async function tablesOf(group: readonly Read[], builders: ReadonlyMap<string, st
     liveTags,
     isDraft: (eventName, tags) => drafts.some((isDraft) => isDraft(eventName, tags)),
     isKnown: (eventName) =>
-      readState().pendingItems.some((item) => aliases.includes(item.propertyAlias) && item.entityType === 'tag' && written(item.qaSpec?.expectedEvent ?? item.entityName) === eventName),
+      readState().pendingItems.some(
+        (item) =>
+          aliases.includes(item.propertyAlias) &&
+          item.entityType === 'tag' &&
+          written(item.qaSpec?.expectedEvent ?? item.entityName) === eventName
+      ),
   };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
 
   return (text) => {
-    const old = new Map(aliases.map((alias) => [alias, noteRows(parseTable(readSection(text, alias) ?? ''))]));
+    const old = new Map(aliases.map((alias) => [alias, noteRows(readSectionTable(text, alias, HEADERS))]));
     const fresh = [...byKey.values()];
     const everywhere = [...old.values()].flat();
     const names = new Set(fresh.map((line) => line.eventName));
     return aliases.map((alias) => {
       const here = fresh.filter((line) => line.alias === alias);
       // Una fila que ahora va en la tabla del constructor no se queda además en la suya.
-      const own = (old.get(alias) ?? []).filter((row) => here.some((line) => line.eventName === row.Evento) || !names.has(row.Evento));
+      const own = (old.get(alias) ?? []).filter(
+        (row) => here.some((line) => line.eventName === row.Evento) || !names.has(row.Evento)
+      );
       const table = mergeTable(here, everywhere, own, current, today);
-      return [alias, { headers: table.headers, rows: table.rows.map((row) => row.map(writtenCell)) }];
+      const written = { headers: table.headers, rows: table.rows.map((row) => row.map(writtenCell)) };
+      // Las filas son del plugin; una columna que agregó la persona sigue con su evento.
+      return [alias, keepAdditions(readSectionTable(text, alias, HEADERS), written, () => true)];
     });
   };
 }
@@ -151,7 +197,9 @@ export async function saveCatalog(propertyAlias?: string): Promise<SavedCatalog>
   const all = await listProperties();
   const client = propertyAlias ? (await getProperty(propertyAlias)).client : null;
   const byClient = new Map<string, GtmPropertyRecord[]>();
-  for (const property of all) if (client === null || property.client === client) byClient.set(property.client, [...(byClient.get(property.client) ?? []), property]);
+  for (const property of all)
+    if (client === null || property.client === client)
+      byClient.set(property.client, [...(byClient.get(property.client) ?? []), property]);
 
   const result: SavedCatalog = { files: [], events: 0, notUpdated: [] };
   for (const [name, properties] of byClient) {
@@ -171,11 +219,18 @@ export async function saveCatalog(propertyAlias?: string): Promise<SavedCatalog>
     const note = readNote(file) ?? '';
     const writers: Array<(text: string) => Array<[string, MarkdownTable]>> = [];
     let isComplete = true;
-    for (const group of groupsOf(properties.map((property) => property.alias), builders)) {
+    for (const group of groupsOf(
+      properties.map((property) => property.alias),
+      builders
+    )) {
       const broken = group.find((alias) => failed.has(alias));
       if (broken) {
         isComplete = false;
-        for (const alias of group) result.notUpdated.push({ propertyAlias: alias, reason: failed.get(alias) ?? `Comparte filas con "${broken}", que no se pudo leer.` });
+        for (const alias of group)
+          result.notUpdated.push({
+            propertyAlias: alias,
+            reason: failed.get(alias) ?? `Comparte filas con "${broken}", que no se pudo leer.`,
+          });
         continue;
       }
       const members = group.map((alias) => reads.get(alias)!);
@@ -192,7 +247,10 @@ export async function saveCatalog(propertyAlias?: string): Promise<SavedCatalog>
     updateNote(
       file,
       noteHeader('Catálogo de eventos', CATALOG_INTRO),
-      (text) => writers.flatMap((write) => write(text)).reduce((next, [alias, table]) => writeSectionTable(next, alias, table), text),
+      (text) =>
+        writers
+          .flatMap((write) => write(text))
+          .reduce((next, [alias, table]) => writeSectionTable(next, alias, table), text),
       { isVerified: isComplete }
     );
     result.files.push(file);

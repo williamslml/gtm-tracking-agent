@@ -1,16 +1,14 @@
 {
-  "description": "Impide publicar en GTM por fuera del plugin, protege las pruebas y los permisos guardados y pide confirmación antes de borrar versiones de prueba o de cambiar en otros servidores.",
+  "description": "Impide publicar en GTM por fuera del plugin, protege las pruebas, los permisos guardados y los archivos instalados, y pide confirmación antes de borrar versiones de prueba o de cambiar GTM por otro medio.",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^mcp__(?!plugin_gtm-tracking_gtm__).*([Gg][Tt][Mm]|[Tt][Aa][Gg][ _-]?[Mm][Aa][Nn][Aa][Gg][Ee][Rr]|[Ss][Tt][Aa][Pp][Ee]).*$",
+        "matcher": "^mcp__(?!plugin_gtm-tracking_gtm__).*([Gg][Tt][Mm]|[Tt][Aa][Gg][ _-]?[Mm][Aa][Nn][Aa][Gg][Ee][Rr]|[Ss][Tt][Aa][Pp][Ee]|navigate|go_?to|open_url|__open|preview_start|browser_batch|new_page|tabs|evaluate|javascript|run_code|terminal|shell|run_command|execute_command|start_process|__exec$|__execute$|__request$|http_request|fetch|(write|edit|create|move|delete)_file|create_text_file|replace_in_file).*$",
         "hooks": [
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "timeout": 10,
             "onFailure": "block"
           }
@@ -22,23 +20,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
-            "timeout": 10,
-            "onFailure": "block"
-          }
-        ]
-      },
-      {
-        "matcher": "^mcp__.*(navigate|goto|open_url|preview_start|browser_batch|new_page|tabs).*$",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "timeout": 10,
             "onFailure": "block"
           }
@@ -50,9 +32,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "if": "Bash(*tagmanager*)",
             "timeout": 10,
             "onFailure": "block"
@@ -60,9 +40,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "if": "Bash(*stape*)",
             "timeout": 10,
             "onFailure": "block"
@@ -70,12 +48,25 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
-            "if": "Bash(*gtm-tracking*)",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
+            "if": "Bash(*.claude*)",
             "timeout": 10,
             "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
+            "if": "Bash(*plugins*)",
+            "timeout": 10,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
+            "timeout": 10,
+            "onFailure": "continue"
           }
         ]
       },
@@ -85,9 +76,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "if": "PowerShell(*tagmanager*)",
             "timeout": 10,
             "onFailure": "block"
@@ -95,9 +84,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
             "if": "PowerShell(*stape*)",
             "timeout": 10,
             "onFailure": "block"
@@ -105,35 +92,56 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
-            "if": "PowerShell(*gtm-tracking*)",
-            "timeout": 10,
-            "onFailure": "block"
-          }
-        ]
-      },
-      {
-        "matcher": "Write|Edit|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
-            "if": "Edit(~/.claude/plugins/data/**)",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
+            "if": "PowerShell(*.claude*)",
             "timeout": 10,
             "onFailure": "block"
           },
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"
-            ],
-            "if": "Write(~/.claude/plugins/data/**)",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
+            "if": "PowerShell(*plugins*)",
+            "timeout": 10,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      },
+      {
+        "matcher": "Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
+            "if": "Edit(//**/plugins/**)",
+            "timeout": 10,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"],
+            "if": "Write(//**/plugins/**)",
             "timeout": 10,
             "onFailure": "block"
           }

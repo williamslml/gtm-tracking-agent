@@ -123,7 +123,14 @@ export interface PropertyState {
   /** Última versión opcional del SDK de la que ya se avisó. */
   sdkNotice: string | null;
   /** La persona confirmó cuenta y contenedor. Vale solo para esos mismos datos. */
-  writeConfirmed: { accountId: string; containerId: string; email: string; at: string } | null;
+  writeConfirmed: {
+    accountId: string;
+    containerId: string;
+    /** El que se mostró. Falta en lo confirmado antes de que se anotara. */
+    publicId?: string | null;
+    email: string;
+    at: string;
+  } | null;
   /** Huella de los roles confirmados: si alguien edita la nota, hay que confirmarlos otra vez. */
   rolesConfirmed: { fingerprint: string; by: string; at: string } | null;
   preparedVersions: Array<{ containerVersionId: string; name: string; preparedAt: string }>;
@@ -149,8 +156,16 @@ export interface LocalState {
   managedEntities: ManagedEntity[];
   consents: StoredConsent[];
   contracts: EventContract[];
-  rejections: Array<{ propertyAlias: string; workspaceId: string; rejectedBy: string; rejectedAt: string; note: string | null }>;
+  rejections: Array<{
+    propertyAlias: string;
+    workspaceId: string;
+    rejectedBy: string;
+    rejectedAt: string;
+    note: string | null;
+  }>;
   tagPlacement: TagPlacement;
+  /** Parámetros que el plugin escribió en cada evento de un requerimiento: los demás son de la persona. */
+  notedParameters: Record<string, string[]>;
 }
 
 const emptyState = (): LocalState => ({
@@ -164,6 +179,7 @@ const emptyState = (): LocalState => ({
   contracts: [],
   rejections: [],
   tagPlacement: { mode: 'independent', pairs: [] },
+  notedParameters: {},
 });
 
 const emptyProperty = (): PropertyState => ({
@@ -182,6 +198,16 @@ const emptyProperty = (): PropertyState => ({
 
 const stateFile = () => dataPath('state.json');
 
+/** Un campo de otro tipo no es un campo que falta: completarlo borraría lo que había. */
+function assertShape(parsed: LocalState): void {
+  for (const [key, empty] of Object.entries(emptyState())) {
+    const value = (parsed as unknown as Record<string, unknown>)[key];
+    if (value === undefined || empty === null || typeof empty !== 'object') continue;
+    if (value === null || typeof value !== 'object' || Array.isArray(value) !== Array.isArray(empty))
+      throw new Error(`${key} no tiene la forma esperada`);
+  }
+}
+
 export function readState(): LocalState {
   const text = readTextIfExists(stateFile());
   if (text === null) return emptyState();
@@ -189,12 +215,20 @@ export function readState(): LocalState {
   try {
     parsed = JSON.parse(text) as LocalState | null;
     if (typeof parsed?.version !== 'number') throw new Error('Sin versión');
+    if (parsed.version === 1) assertShape(parsed);
   } catch (error) {
     // Nunca se reemplaza por uno vacío: se perderían las pruebas y los permisos.
-    throw new AppError('CONFIG_ERROR', `El archivo de datos local está dañado: ${stateFile()}. Cámbiale el nombre para empezar uno nuevo.`, { cause: error });
+    throw new AppError(
+      'CONFIG_ERROR',
+      `El archivo de datos local está dañado: ${stateFile()}. Cámbiale el nombre para empezar uno nuevo.`,
+      { cause: error }
+    );
   }
   if (parsed.version !== 1) {
-    throw new AppError('CONFIG_ERROR', 'El archivo de datos local es de una versión más nueva del plugin. Actualiza el plugin y vuelve a abrir Claude.');
+    throw new AppError(
+      'CONFIG_ERROR',
+      'El archivo de datos local es de una versión más nueva del plugin. Actualiza el plugin y vuelve a abrir Claude.'
+    );
   }
   return { ...emptyState(), ...parsed };
 }

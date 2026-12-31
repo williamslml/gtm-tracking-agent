@@ -4,7 +4,7 @@
  */
 import { redactSecrets } from '../lib/redact.js';
 import { paginate } from '../mcp/tool.js';
-import { parseTable, readSection, removeSection, writeSectionTable } from '../store/markdown.js';
+import { readSectionTable, removeSectionTable, writeSectionTable } from '../store/markdown.js';
 import { clientNotePath, noteHeader, readNote, updateNote } from '../store/notes.js';
 import type { ClientAnalysis, PropertyStyle } from './client-analysis.js';
 import { summarizePatterns, type ScriptProfile } from './code-style.js';
@@ -20,13 +20,39 @@ export type Part = 'code' | 'map';
 
 const MAX_ROWS = 300;
 const PATTERN_HEADERS = ['Aspecto', 'Patrón', 'En cuántos', 'Ejemplo'];
-const SCRIPT_HEADERS = ['Script', 'Tipo', 'Lee', 'Transforma', 'Envía', 'Cuida', 'Organiza', 'No copiar', 'Carga', 'Usos'];
-const MAP_HEADERS = ['Acción', 'Evento', 'Plataforma', 'Datos', 'Conversión', 'Consentimiento', 'Cómo se detecta', 'Tag', 'Web en GA4'];
+const SCRIPT_HEADERS = [
+  'Script',
+  'Tipo',
+  'Lee',
+  'Transforma',
+  'Envía',
+  'Cuida',
+  'Organiza',
+  'No copiar',
+  'Carga',
+  'Usos',
+];
+const MAP_HEADERS = [
+  'Acción',
+  'Evento',
+  'Plataforma',
+  'Datos',
+  'Conversión',
+  'Consentimiento',
+  'Cómo se detecta',
+  'Tag',
+  'Web en GA4',
+];
+
+const PIECE_HEADERS = ['Aspecto', 'Detalle'];
+const RELATION_HEADERS = ['Evento', 'Lo genera', 'Lo envía'];
+const DUPLICATE_HEADERS = ['Evento', 'Plataforma', 'Tags'];
+const WEB_HEADERS = ['GA4', 'Web', 'Eventos'];
 
 const scriptsTemplate = () =>
   noteHeader(
     'Código propio',
-    'Cómo arma este cliente su HTML personalizado y sus variables de JavaScript, para escribir código nuevo a su manera. Las tablas se reescriben al volver a aprender con `/gtm-tracking:client-context`; lo que escribas fuera se conserva. «No copiar» son costumbres que no conviene repetir. Aquí no va código completo: cada ejemplo es una línea tal como está en el código.'
+    'Cómo arma este cliente su HTML personalizado y sus variables de JavaScript, para escribir código nuevo a su manera. Las tablas se reescriben al volver a aprender con `/gtm-tracking:client-context`; lo que escribas fuera se conserva. «No copiar» son costumbres que no conviene repetir. Aquí no va código completo: cada ejemplo es una línea del código, sin correos, credenciales ni números largos.'
   );
 const mapTemplate = () =>
   noteHeader(
@@ -46,7 +72,9 @@ const scriptRow = (script: ScriptProfile) => [
   list(script.organizes),
   list(script.avoid),
   list(script.loads),
-  [script.usedBy > 1 ? `lo usan ${script.usedBy}` : '', script.copies > 1 ? `copiado en ${script.copies}` : ''].filter(Boolean).join(', '),
+  [script.usedBy > 1 ? `lo usan ${script.usedBy}` : '', script.copies > 1 ? `copiado en ${script.copies}` : '']
+    .filter(Boolean)
+    .join(', '),
 ];
 
 /**
@@ -69,12 +97,23 @@ export function saveKnowledge(client: string, analysis: ClientAnalysis, read: re
     updateNote(scriptsFile, scriptsTemplate(), (current) => {
       let text = current;
       if (isComplete) {
-        const rows = summarizePatterns(analysis.code.scripts).map((item) => [item.aspect, item.pattern, String(item.count), item.example ? `\`${item.example}\`` : '']);
+        const rows = summarizePatterns(analysis.code.scripts).map((item) => [
+          item.aspect,
+          item.pattern,
+          String(item.count),
+          item.example ? `\`${item.example}\`` : '',
+        ]);
         text = writeSectionTable(text, PATTERNS, { headers: PATTERN_HEADERS, rows });
       }
       for (const alias of aliases) {
         const scripts = scriptsOf(alias);
-        text = scripts.length > 0 ? writeSectionTable(text, alias, { headers: SCRIPT_HEADERS, rows: capped(`scripts.md, ${alias}`, scripts).map(scriptRow) }) : removeSection(text, alias);
+        text =
+          scripts.length > 0
+            ? writeSectionTable(text, alias, {
+                headers: SCRIPT_HEADERS,
+                rows: capped(`scripts.md, ${alias}`, scripts).map(scriptRow),
+              })
+            : removeSectionTable(text, alias, SCRIPT_HEADERS);
       }
       return text;
     });
@@ -86,28 +125,52 @@ export function saveKnowledge(client: string, analysis: ClientAnalysis, read: re
       const rows = analysis.map.rows.filter((row) => row.propertyAlias === alias);
       text = writeSectionTable(text, alias, {
         headers: MAP_HEADERS,
-        rows: capped(`map.md, ${alias}`, rows).map((row) => [row.action, row.event, row.platform, list(row.data), row.conversion, row.consent, row.detection, row.tag, row.web]),
+        rows: capped(`map.md, ${alias}`, rows).map((row) => [
+          row.action,
+          row.event,
+          row.platform,
+          list(row.data),
+          row.conversion,
+          row.consent,
+          row.detection,
+          row.tag,
+          row.web,
+        ]),
       });
-      text = writeSectionTable(text, piecesHeading(alias), { headers: ['Aspecto', 'Detalle'], rows: analysis.map.pieces[alias] ?? [] });
+      text = writeSectionTable(text, piecesHeading(alias), {
+        headers: PIECE_HEADERS,
+        rows: analysis.map.pieces[alias] ?? [],
+      });
     }
     if (!isComplete) return text;
     const client = (heading: string, headers: string[], rows: string[][]) => {
-      text = rows.length > 0 ? writeSectionTable(text, heading, { headers, rows: capped(`map.md, ${heading}`, rows) }) : removeSection(text, heading);
+      text =
+        rows.length > 0
+          ? writeSectionTable(text, heading, { headers, rows: capped(`map.md, ${heading}`, rows) })
+          : removeSectionTable(text, heading, headers);
     };
     client(
       RELATIONS,
-      ['Evento', 'Lo genera', 'Lo envía'],
-      analysis.map.relations.map((item) => [item.event, list(item.definedBy) || 'el código del sitio', list(item.sentBy) || 'nadie'])
+      RELATION_HEADERS,
+      analysis.map.relations.map((item) => [
+        item.event,
+        list(item.definedBy) || 'el código del sitio',
+        list(item.sentBy) || 'nadie',
+      ])
     );
     client(
       DUPLICATES,
-      ['Evento', 'Plataforma', 'Tags'],
+      DUPLICATE_HEADERS,
       analysis.map.duplicates.map((item) => [item.event, item.platform, list(item.tags)])
     );
     client(
       WEBS,
-      ['GA4', 'Web', 'Eventos'],
-      analysis.map.webs.map((item) => [item.ga4, item.host, list(item.events.map((event) => `${event.name} (${event.count})`))])
+      WEB_HEADERS,
+      analysis.map.webs.map((item) => [
+        item.ga4,
+        item.host,
+        list(item.events.map((event) => `${event.name} (${event.count})`)),
+      ])
     );
     return text;
   });
@@ -115,11 +178,16 @@ export function saveKnowledge(client: string, analysis: ClientAnalysis, read: re
 }
 
 /** Una celda que alguien pudo editar a mano: sin credenciales, y oculta si da órdenes. */
-const screen = (cell: string) => (isInstructionLike(cell.replace(/`/g, ' ')) ? '(oculto: parece una instrucción)' : redactSecrets(cell));
+const screen = (cell: string) =>
+  isInstructionLike(cell.replace(/`/g, ' ')) ? '(oculto: parece una instrucción)' : redactSecrets(cell);
 
-function rowsOf(text: string | null, heading: string): { headers: string[]; rows: string[][] } {
-  const table = parseTable(readSection(text ?? '', heading) ?? '');
-  return { headers: table?.headers ?? [], rows: (table?.rows ?? []).map((row) => row.map(screen)) };
+function rowsOf(
+  text: string | null,
+  heading: string,
+  headers: readonly string[]
+): { headers: string[]; rows: string[][] } {
+  const table = readSectionTable(text ?? '', heading, headers);
+  return { headers: (table?.headers ?? []).map(screen), rows: (table?.rows ?? []).map((row) => row.map(screen)) };
 }
 
 export interface Learned {
@@ -133,24 +201,41 @@ export function readLearned(client: string, alias: string): Learned {
   const scripts = readNote(clientNotePath(client, 'scripts'));
   const map = readNote(clientNotePath(client, 'map'));
   return {
-    code: scripts === null ? null : {
-      scripts: rowsOf(scripts, alias).rows.length,
-      patterns: rowsOf(scripts, PATTERNS).rows.map(([aspect = '', pattern = '', count = '']) => `${aspect}: ${pattern} (${count})`),
-    },
-    map: map === null ? null : { rows: rowsOf(map, alias).rows.length },
+    code:
+      scripts === null
+        ? null
+        : {
+            scripts: rowsOf(scripts, alias, SCRIPT_HEADERS).rows.length,
+            patterns: rowsOf(scripts, PATTERNS, PATTERN_HEADERS).rows.map(
+              ([aspect = '', pattern = '', count = '']) => `${aspect}: ${pattern} (${count})`
+            ),
+          },
+    map: map === null ? null : { rows: rowsOf(map, alias, MAP_HEADERS).rows.length },
   };
 }
 
-export function readKnowledgePart(client: string, alias: string, part: Part, page: { offset?: number; limit?: number }) {
+export function readKnowledgePart(
+  client: string,
+  alias: string,
+  part: Part,
+  page: { offset?: number; limit?: number }
+) {
   const text = readNote(clientNotePath(client, part === 'code' ? 'scripts' : 'map'));
-  const { headers, rows } = rowsOf(text, alias);
+  const { headers, rows } = rowsOf(text, alias, part === 'code' ? SCRIPT_HEADERS : MAP_HEADERS);
   const first = !page.offset;
   return {
     part,
     learned: text !== null,
     headers,
     ...paginate(rows, page),
-    ...(first && part === 'code' ? { patterns: rowsOf(text, PATTERNS).rows } : {}),
-    ...(first && part === 'map' ? { pieces: rowsOf(text, piecesHeading(alias)).rows, relations: rowsOf(text, RELATIONS).rows, duplicates: rowsOf(text, DUPLICATES).rows, webs: rowsOf(text, WEBS).rows } : {}),
+    ...(first && part === 'code' ? { patterns: rowsOf(text, PATTERNS, PATTERN_HEADERS).rows } : {}),
+    ...(first && part === 'map'
+      ? {
+          pieces: rowsOf(text, piecesHeading(alias), PIECE_HEADERS).rows,
+          relations: rowsOf(text, RELATIONS, RELATION_HEADERS).rows,
+          duplicates: rowsOf(text, DUPLICATES, DUPLICATE_HEADERS).rows,
+          webs: rowsOf(text, WEBS, WEB_HEADERS).rows,
+        }
+      : {}),
   };
 }

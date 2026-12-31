@@ -8,16 +8,39 @@ import { stripAgentPrefix } from '../gtm/attribution.js';
 import { extractSdkEventName, extractTagEventName } from '../gtm/tagging-style.js';
 import { cleanForReport } from '../lib/redact.js';
 import { inertText, type MarkdownTable } from '../store/markdown.js';
+import { localDay } from '../store/today.js';
 import { readState, type PendingItem } from '../store/state.js';
 import { testedFingerprint, type ContainerContent } from './config-fingerprint.js';
 import type { CatalogRow } from './query.js';
 import { EVENT_HEALTH_LABEL, EVENT_STATE_LABEL, type EventHealth, type EventState } from './states.js';
 import { cleanRoute, isPersonalName, momentOf, responseOf, UNCONFIRMED, valuesText } from './wording.js';
 
-export const HEADERS = ['Evento', 'Qué mide', 'Plataforma', 'Tag', 'Se activa con', 'Datos', 'Valores posibles', 'Estado', 'Fecha de cambio', 'Salud', 'Versión', 'Requerimiento'] as const;
+export const HEADERS = [
+  'Evento',
+  'Qué mide',
+  'Plataforma',
+  'Tag',
+  'Se activa con',
+  'Datos',
+  'Valores posibles',
+  'Estado',
+  'Fecha de cambio',
+  'Salud',
+  'Versión',
+  'Requerimiento',
+] as const;
 
 /** Configuración del tag, no datos del evento. */
-const SETTINGS = new Set(['eventName', 'measurementId', 'measurementIdOverride', 'sendEcommerceData', 'getEcommerceDataFrom', 'html', 'supportDocumentWrite', 'enhancedUserId']);
+const SETTINGS = new Set([
+  'eventName',
+  'measurementId',
+  'measurementIdOverride',
+  'sendEcommerceData',
+  'getEcommerceDataFrom',
+  'html',
+  'supportDocumentWrite',
+  'enhancedUserId',
+]);
 /** Lo que se dice cuando no se sabe qué datos lleva: nunca pisa los nombres que la nota ya tenía. */
 const IN_CODE = 'En el código del tag';
 const NO_DATA = 'Ninguno';
@@ -59,8 +82,15 @@ export const requirementLink = (id: string, base = '') => `[${id}](${base}work/$
 /** Los pendientes aprobados de un tag, del más nuevo al más viejo. */
 function approvedItems(row: CatalogRow): PendingItem[] {
   return readState()
-    .pendingItems.filter((item) => item.propertyAlias === row.propertyAlias && item.entityType === 'tag' && item.entityId === row.tagId && item.qaStatus === 'approved' && !item.rejectedAt)
-    .filter((item) => row.status !== 'deleted' || item.qaSpec?.expectedEvent === row.eventName)
+    .pendingItems.filter(
+      (item) =>
+        item.propertyAlias === row.propertyAlias &&
+        item.entityType === 'tag' &&
+        item.entityId === row.tagId &&
+        item.qaStatus === 'approved' &&
+        !item.rejectedAt
+    )
+    .filter((item) => (row.status !== 'deleted' && !row.secondary) || item.qaSpec?.expectedEvent === row.eventName)
     .reverse();
 }
 
@@ -77,18 +107,30 @@ export function dataNames(row: Pick<CatalogRow, 'parameters' | 'tagType'>, items
 export const nameOf = (data: string) => data.split(':')[0]!.trim();
 export const isGeneric = (data: readonly string[]) => data.every((item) => item === IN_CODE || item === NO_DATA);
 
-export function valuesOf(row: Pick<CatalogRow, 'fixed'>, data: readonly string[], items: readonly PendingItem[]): Map<string, Value> {
+export function valuesOf(
+  row: Pick<CatalogRow, 'fixed'>,
+  data: readonly string[],
+  items: readonly PendingItem[]
+): Map<string, Value> {
   const passed = items.flatMap((item) => (item.evidence ?? []).filter((evidence) => evidence.status === 'passed'));
-  let names = [...(isGeneric(data) ? [] : data.map(nameOf)), ...items.flatMap((item) => Object.keys(item.parameterValues ?? {}))];
+  let names = [
+    ...(isGeneric(data) ? [] : data.map(nameOf)),
+    ...items.flatMap((item) => Object.keys(item.parameterValues ?? {})),
+  ];
   if (names.length === 0) names = passed.flatMap((evidence) => Object.keys(evidence.parameters));
   return new Map(
     [...new Set(names)].map((name): [string, Value] => {
       const declared = items.find((item) => item.parameterValues?.[name])?.parameterValues![name];
-      if (declared && !(declared.coverage === 'unconfirmed' && declared.values.length === 0)) return [name, { text: valuesText(name, declared), rank: RANK.declared }];
+      if (declared && !(declared.coverage === 'unconfirmed' && declared.values.length === 0))
+        return [name, { text: valuesText(name, declared), rank: RANK.declared }];
       const fixed = row.fixed?.[name];
-      if (fixed !== undefined) return [name, { text: valuesText(name, { values: [fixed], coverage: 'all' }), rank: RANK.fixed }];
-      const seen = passed.flatMap((evidence) => (evidence.parameters[name] === undefined ? [] : [String(evidence.parameters[name])]));
-      if (seen.length > 0 || isPersonalName(name)) return [name, { text: valuesText(name, { values: seen, coverage: 'examples' }), rank: RANK.evidence }];
+      if (fixed !== undefined)
+        return [name, { text: valuesText(name, { values: [fixed], coverage: 'all' }), rank: RANK.fixed }];
+      const seen = passed.flatMap((evidence) =>
+        evidence.parameters[name] === undefined ? [] : [String(evidence.parameters[name])]
+      );
+      if (seen.length > 0 || isPersonalName(name))
+        return [name, { text: valuesText(name, { values: seen, coverage: 'examples' }), rank: RANK.evidence }];
       return [name, { text: UNCONFIRMED, rank: RANK.unknown }];
     })
   );
@@ -96,7 +138,10 @@ export function valuesOf(row: Pick<CatalogRow, 'fixed'>, data: readonly string[]
 
 function activationOf(row: CatalogRow, items: readonly PendingItem[]): string[] {
   const spec = items[0]?.qaSpec;
-  const tested = items[0]?.evidence?.filter((evidence) => evidence.status === 'passed').map((evidence) => cleanRoute(evidence.route)) ?? [];
+  const tested =
+    items[0]?.evidence
+      ?.filter((evidence) => evidence.status === 'passed')
+      .map((evidence) => cleanRoute(evidence.route)) ?? [];
   const home = spec && cleanRoute(spec.baseUrl);
   const routes = [...new Set(tested.length > 0 ? tested : home && home !== '/' ? [home] : [])];
   return [
@@ -121,7 +166,7 @@ export function lineOf(row: CatalogRow, meaning: string, linkBase = ''): Line {
     data,
     values: valuesOf(row, data, items),
     status: row.status,
-    since: row.stateSince?.slice(0, 10) ?? '',
+    since: row.stateSince ? localDay(row.stateSince) : '',
     health: row.healthText ? row.health : null,
     versions: row.containerVersionId ? [row.containerVersionId] : [],
     requirement: requirement ? requirementLink(requirement, linkBase) : '',
@@ -137,16 +182,24 @@ const latest = (a: string, b: string) => (a > b ? a : b);
 export function mergeLine(into: Line, other: Line): void {
   into.platforms = unique([...into.platforms, ...other.platforms]);
   into.tags = unique([...into.tags, ...other.tags]);
-  into.activation = unique([...into.activation, ...other.activation.filter((line) => into.alias === other.alias || /^(Ruta|Respuesta):/.test(line))]);
+  into.activation = unique([
+    ...into.activation,
+    ...other.activation.filter((line) => into.alias === other.alias || /^(Ruta|Respuesta):/.test(line)),
+  ]);
   into.data = unique([...into.data, ...other.data]);
   if (!isGeneric(into.data)) into.data = into.data.filter((item) => item !== IN_CODE && item !== NO_DATA);
-  for (const [name, value] of other.values) if (value.rank > (into.values.get(name)?.rank ?? -1)) into.values.set(name, value);
+  for (const [name, value] of other.values)
+    if (value.rank > (into.values.get(name)?.rank ?? -1)) into.values.set(name, value);
   if (STATE_WEIGHT.indexOf(other.status) < STATE_WEIGHT.indexOf(into.status)) {
     into.status = other.status;
     into.since = other.since;
   } else if (other.status === into.status) into.since = latest(into.since, other.since);
-  if (other.health && (!into.health || HEALTH_WEIGHT.indexOf(other.health) < HEALTH_WEIGHT.indexOf(into.health))) into.health = other.health;
-  into.versions = unique([...into.versions, ...other.versions.map((version) => (into.alias === other.alias ? version : `${other.alias}: ${version}`))]);
+  if (other.health && (!into.health || HEALTH_WEIGHT.indexOf(other.health) < HEALTH_WEIGHT.indexOf(into.health)))
+    into.health = other.health;
+  into.versions = unique([
+    ...into.versions,
+    ...other.versions.map((version) => (into.alias === other.alias ? version : `${other.alias}: ${version}`)),
+  ]);
   into.requirement ||= other.requirement;
 }
 
@@ -169,13 +222,17 @@ export function cellsOf(line: Line): string[] {
 
 export type NoteRow = Record<(typeof HEADERS)[number], string>;
 
+/** Las filas de una tabla leída con `readSectionTable`. */
 export function noteRows(table: MarkdownTable | null): NoteRow[] {
-  return (table?.rows ?? []).map((cells) => Object.fromEntries(HEADERS.map((header) => [header, cells[table!.headers.indexOf(header)] ?? ''])) as NoteRow);
+  return (table?.rows ?? []).map(
+    (cells) => Object.fromEntries(HEADERS.map((header, i) => [header, cells[i] ?? ''])) as NoteRow
+  );
 }
 
 const lines = (cell: string) => cell.split('\n').filter(Boolean);
 const tagsOf = (row: NoteRow) => lines(row.Tag).map((tag) => tag.replace(PAUSED_MARK, ''));
-const statusOf = (label: string) => (Object.keys(EVENT_STATE_LABEL) as EventState[]).find((state) => EVENT_STATE_LABEL[state] === label);
+const statusOf = (label: string) =>
+  (Object.keys(EVENT_STATE_LABEL) as EventState[]).find((state) => EVENT_STATE_LABEL[state] === label);
 
 /** Lo que GTM dice hoy de las propiedades de una fila, para no depender solo de la nota. */
 export interface Current {
@@ -186,12 +243,16 @@ export interface Current {
   liveTags: ReadonlySet<string>;
 }
 
-export function draftFinder(live: ContainerContent | null, workspaces: readonly ContainerContent[]): Current['isDraft'] {
+export function draftFinder(
+  live: ContainerContent | null,
+  workspaces: readonly ContainerContent[]
+): Current['isDraft'] {
   return (eventName, tags) =>
     workspaces.some((content) =>
       (content.tag ?? []).some(
         (tag: tagmanager_v2.Schema$Tag) =>
-          (tags.includes(written(stripAgentPrefix(tag.name ?? ''))) || written(extractTagEventName(tag) ?? extractSdkEventName(tag) ?? '') === eventName) &&
+          (tags.includes(written(stripAgentPrefix(tag.name ?? ''))) ||
+            written(extractTagEventName(tag) ?? extractSdkEventName(tag) ?? '') === eventName) &&
           testedFingerprint(content, tag.tagId!) !== (live && testedFingerprint(live, tag.tagId!))
       )
     );
@@ -199,7 +260,12 @@ export function draftFinder(live: ContainerContent | null, workspaces: readonly 
 
 /** Completa la fila nueva con lo que la anterior sabía y este equipo no. */
 function keepKnown(line: Line, old: NoteRow, current: Current): void {
-  if (old.Estado === EVENT_STATE_LABEL.pending && line.status !== 'pending' && !current.isKnown(line.eventName) && current.isDraft(line.eventName, tagsOf(old))) {
+  if (
+    old.Estado === EVENT_STATE_LABEL.pending &&
+    line.status !== 'pending' &&
+    !current.isKnown(line.eventName) &&
+    current.isDraft(line.eventName, tagsOf(old))
+  ) {
     line.status = 'pending';
     line.since = '';
   }
@@ -213,7 +279,8 @@ function keepKnown(line: Line, old: NoteRow, current: Current): void {
   line.requirement ||= old.Requerimiento;
   if (isGeneric(line.data) && !isGeneric(lines(old.Datos))) line.data = lines(old.Datos);
   for (const prefix of ['Ruta:', 'Respuesta:']) {
-    if (!line.activation.some((item) => item.startsWith(prefix))) line.activation.push(...lines(old['Se activa con']).filter((item) => item.startsWith(prefix)));
+    if (!line.activation.some((item) => item.startsWith(prefix)))
+      line.activation.push(...lines(old['Se activa con']).filter((item) => item.startsWith(prefix)));
   }
   const names = new Set([...line.values.keys(), ...(isGeneric(line.data) ? [] : line.data.map(nameOf))]);
   for (const entry of lines(old['Valores posibles'])) {
@@ -227,13 +294,20 @@ function keepKnown(line: Line, old: NoteRow, current: Current): void {
 
 const ESTADO = HEADERS.indexOf('Estado');
 const rank = (row: string[]) => Object.values(EVENT_STATE_LABEL).indexOf(row[ESTADO]!);
-export const sortRows = (rows: string[][]) => [...rows].sort((a, b) => rank(a) - rank(b) || a[0]!.localeCompare(b[0]!, 'es'));
+export const sortRows = (rows: string[][]) =>
+  [...rows].sort((a, b) => rank(a) - rank(b) || a[0]!.localeCompare(b[0]!, 'es'));
 
 /**
  * La tabla de una propiedad: las filas de hoy y, de la nota, las que este equipo no puede deducir.
  * `old` trae también las de su distribuidor, para las filas que ahora van juntas.
  */
-export function mergeTable(fresh: readonly Line[], old: readonly NoteRow[], own: readonly NoteRow[], current: Current, today: string): MarkdownTable {
+export function mergeTable(
+  fresh: readonly Line[],
+  old: readonly NoteRow[],
+  own: readonly NoteRow[],
+  current: Current,
+  today: string
+): MarkdownTable {
   const names = new Set(fresh.map((line) => line.eventName));
   for (const line of fresh) {
     // La de su propia tabla; si todavía no tiene, la del distribuidor.
@@ -247,7 +321,8 @@ export function mergeTable(fresh: readonly Line[], old: readonly NoteRow[], own:
     const cells = HEADERS.map((header) => row[header]);
     const state = statusOf(row.Estado);
     if (state === 'deleted') return [cells];
-    if (state === 'pending') return !current.isKnown(row.Evento) && current.isDraft(row.Evento, tagsOf(row)) ? [cells] : [];
+    if (state === 'pending')
+      return !current.isKnown(row.Evento) && current.isDraft(row.Evento, tagsOf(row)) ? [cells] : [];
     if (tagsOf(row).some((tag) => current.liveTags.has(tag) && !shownTags.has(tag))) return [cells];
     // Estaba publicado y ya no está.
     const gone: NoteRow = { ...row, Estado: EVENT_STATE_LABEL.deleted, 'Fecha de cambio': today, Salud: '' };

@@ -1,7 +1,7 @@
 ---
 description: Arma con bloques un evento que depende de varios momentos y de un plazo, en un contexto distinto
 max_turns: 30
-timeout_seconds: 400
+timeout_seconds: 600
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 

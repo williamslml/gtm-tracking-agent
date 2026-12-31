@@ -4,9 +4,18 @@
  * un envío bloqueado (catalog/validation/live-check.ts).
  */
 import { describe, expect, it, vi } from 'vitest';
-import { installLiveTrafficGuard, isPlatformHitRequest, isSideEffectRequest } from '../src/browser/live-traffic-guard.js';
-import { accountForBlockedSideEffects, ELEMENT_MISSING_REASON, SIDE_EFFECT_BLOCKED_REASON } from '../src/catalog/validation/live-check.js';
+import {
+  installLiveTrafficGuard,
+  isPlatformHitRequest,
+  isSideEffectRequest,
+} from '../src/browser/live-traffic-guard.js';
+import {
+  accountForBlockedSideEffects,
+  ELEMENT_MISSING_REASON,
+  SIDE_EFFECT_BLOCKED_REASON,
+} from '../src/catalog/validation/live-check.js';
 import type { NetworkCall, QASuiteResult } from '../src/browser/types.js';
+import { redirectWatch } from './helpers/browser.js';
 
 describe('isPlatformHitRequest', () => {
   it.each([
@@ -71,19 +80,26 @@ describe('isSideEffectRequest', () => {
   });
 });
 
-describe('installLiveTrafficGuard', () => {
-  function fakeRoute(url: string, method: string, resourceType: string, postData: string | null = null) {
-    return {
-      request: () => ({ url: () => url, method: () => method, resourceType: () => resourceType, postData: () => postData }),
-      abort: vi.fn().mockResolvedValue(undefined),
-      fallback: vi.fn().mockResolvedValue(undefined),
-    };
-  }
+function fakeRoute(url: string, method: string, resourceType: string, postData: string | null = null) {
+  return {
+    request: () => ({
+      url: () => url,
+      method: () => method,
+      resourceType: () => resourceType,
+      postData: () => postData,
+    }),
+    abort: vi.fn().mockResolvedValue(undefined),
+    fallback: vi.fn().mockResolvedValue(undefined),
+  };
+}
 
+describe('installLiveTrafficGuard', () => {
   it('captura el hit con su cuerpo y lo aborta; aborta los envíos al sitio; deja pasar el resto', async () => {
     let handler!: (route: ReturnType<typeof fakeRoute>) => Promise<void>;
     const context = {
-      addInitScript: vi.fn().mockResolvedValue(undefined), exposeBinding: vi.fn(),
+      ...redirectWatch(),
+      addInitScript: vi.fn().mockResolvedValue(undefined),
+      exposeBinding: vi.fn(),
       route: vi.fn(async (_pattern: string, cb: typeof handler) => {
         handler = cb;
       }),
@@ -97,7 +113,9 @@ describe('installLiveTrafficGuard', () => {
     await handler(hit);
     expect(hit.abort).toHaveBeenCalledWith('blockedbyclient');
     expect(hit.fallback).not.toHaveBeenCalled();
-    expect(networkCalls).toEqual([expect.objectContaining({ method: 'POST', body: 'en=purchase', resourceType: 'ping' })]);
+    expect(networkCalls).toEqual([
+      expect.objectContaining({ method: 'POST', body: 'en=purchase', resourceType: 'ping' }),
+    ]);
 
     const order = fakeRoute('https://tienda.com/api/pedido?token=secreto', 'POST', 'fetch', '{"tarjeta":"x"}');
     await handler(order);
@@ -109,8 +127,33 @@ describe('installLiveTrafficGuard', () => {
     await handler(page);
     expect(page.fallback).toHaveBeenCalled();
     expect(page.abort).not.toHaveBeenCalled();
-    expect(log.blockedPlatformHits).toEqual([{ method: 'POST', url: 'https://region1.google-analytics.com/g/collect' }]);
+    expect(log.blockedPlatformHits).toEqual([
+      { method: 'POST', url: 'https://region1.google-analytics.com/g/collect' },
+    ]);
   });
+});
+
+it('anota un envío real al sitio solo si salió durante las acciones', async () => {
+  let handler!: (route: ReturnType<typeof fakeRoute>) => Promise<void>;
+  const context = {
+    ...redirectWatch(),
+    addInitScript: vi.fn().mockResolvedValue(undefined),
+    route: vi.fn(async (_pattern: string, cb: typeof handler) => {
+      handler = cb;
+    }),
+  };
+  const log = await installLiveTrafficGuard(context as never, [], { blockSiteWrites: false });
+  await handler(fakeRoute('https://tienda.com/api/visita', 'POST', 'fetch'));
+  expect(log.sentToSite).toBe(false);
+
+  log.isActing = true;
+  await handler(fakeRoute('https://tienda.com/productos', 'GET', 'document'));
+  await handler(fakeRoute('https://region1.google-analytics.com/g/collect', 'POST', 'ping'));
+  await handler(fakeRoute('https://o1.ingest.sentry.io/api/1/envelope/', 'POST', 'fetch'));
+  expect(log.sentToSite).toBe(false);
+
+  await handler(fakeRoute('https://tienda.com/api/pedido', 'POST', 'fetch'));
+  expect(log.sentToSite).toBe(true);
 });
 
 describe('accountForBlockedSideEffects', () => {
@@ -128,7 +171,10 @@ describe('accountForBlockedSideEffects', () => {
 
   it('si el evento no llegó y se bloqueó un envío al sitio, no lo marca fallido: pide revisarlo a mano', () => {
     const explained = { outcome: 'failed' as const, reason: 'El evento no llegó.' };
-    expect(accountForBlockedSideEffects(explained, result(1))).toEqual({ outcome: 'unavailable', reason: SIDE_EFFECT_BLOCKED_REASON });
+    expect(accountForBlockedSideEffects(explained, result(1))).toEqual({
+      outcome: 'unavailable',
+      reason: SIDE_EFFECT_BLOCKED_REASON,
+    });
     expect(accountForBlockedSideEffects(explained, result(0))).toEqual(explained);
   });
 

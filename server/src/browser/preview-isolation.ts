@@ -25,7 +25,8 @@ export function isolatePreview(original: Record<string, unknown>, expectedEvent:
   const mark = (text: unknown) => `${String(text)}_${token}`;
   // Un nombre sin letras ni números deja la marca sin el guion bajo.
   const marked = new RegExp(`_?${token}`, 'g');
-  const restore = <T>(value: T): T => (value === undefined ? value : (JSON.parse(JSON.stringify(value).replace(marked, '')) as T));
+  const restore = <T>(value: T): T =>
+    value === undefined ? value : (JSON.parse(JSON.stringify(value).replace(marked, '')) as T);
 
   const id = String(original.id);
   const markOwnReset = <T>(block: T): T => {
@@ -37,12 +38,17 @@ export function isolatePreview(original: Record<string, unknown>, expectedEvent:
   const eventConfig: Record<string, unknown> = { ...markOwnReset(original), id: mark(id), name: mark(original.name) };
   if (Array.isArray(original.steps)) eventConfig.steps = original.steps.map(markOwnReset);
   const otherwise = original.otherwise as { name?: unknown } | undefined;
-  if (otherwise) eventConfig.otherwise = { ...markOwnReset(otherwise), ...(otherwise.name ? { name: mark(otherwise.name) } : {}) };
+  if (otherwise)
+    eventConfig.otherwise = { ...markOwnReset(otherwise), ...(otherwise.name ? { name: mark(otherwise.name) } : {}) };
 
-  const names = [original.name, otherwise?.name].filter((name): name is string => typeof name === 'string' && name !== '');
+  const names = [original.name, otherwise?.name].filter(
+    (name): name is string => typeof name === 'string' && name !== ''
+  );
   const type = original.eventType === 'ecommerce' ? 'ecommerce.track' : 'custom.track';
   const isFromSite = (entry: DataLayerEvent) =>
-    names.some((name, index) => entry.event === (index === 0 ? type : 'custom.track') && entry.event_name === toSnakeCase(name)) ||
+    names.some(
+      (name, index) => entry.event === (index === 0 ? type : 'custom.track') && entry.event_name === toSnakeCase(name)
+    ) ||
     (names.length === 0 && matchesDataLayerEntry(entry, expectedEvent));
 
   return {

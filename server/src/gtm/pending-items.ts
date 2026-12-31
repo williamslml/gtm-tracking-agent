@@ -8,8 +8,12 @@ import type { DiscoveryScreenshot, EntityRef, QASpec } from './types.js';
 export type PendingItemQaStatus = QaStatus;
 export type PendingItemRecord = PendingItem;
 
+/** Intentos ya reemplazados de una misma prueba que se guardan. */
+const MAX_REPLACED = 5;
+
 /** El más reciente primero; con la misma hora, el último registrado. */
-const newestFirst = (items: PendingItem[]) => [...items].reverse().sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
+const newestFirst = (items: PendingItem[]) =>
+  [...items].reverse().sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
 
 export async function registerPendingItem(
   propertyAlias: string,
@@ -25,7 +29,12 @@ export async function registerPendingItem(
     // La prueba nueva reemplaza a la anterior también en el contrato: sin eso, el evento dejaría de probarse con las dos propiedades.
     const replaced = new Set(
       state.pendingItems
-        .filter((item) => item.propertyAlias === propertyAlias && item.entityType === entity.entityType && item.entityId === entity.entityId)
+        .filter(
+          (item) =>
+            item.propertyAlias === propertyAlias &&
+            item.entityType === entity.entityType &&
+            item.entityId === entity.entityId
+        )
         .map((item) => item.id)
     );
     // Probar de nuevo lo mismo no lo saca de su requerimiento.
@@ -36,6 +45,20 @@ export async function registerPendingItem(
       if (contract.emitterItemId && replaced.has(contract.emitterItemId)) contract.emitterItemId = id;
       if (contract.receiverItemId && replaced.has(contract.receiverItemId)) contract.receiverItemId = id;
     }
+    // Los intentos sin aprobar de la misma prueba no crecen sin fin: quedan los últimos, para poder decir que
+    // uno ya fue reemplazado. Lo aprobado, lo rechazado y lo ligado a un requerimiento se conserva siempre.
+    const old = state.pendingItems
+      .filter(
+        (item) =>
+          replaced.has(item.id) &&
+          item.workspaceId === workspaceId &&
+          item.requirementId === undefined &&
+          item.qaStatus !== 'approved' &&
+          item.rejectedAt === null &&
+          item.qaSpec?.expectedEvent === qaSpec.expectedEvent
+      )
+      .slice(0, -MAX_REPLACED);
+    state.pendingItems = state.pendingItems.filter((item) => !old.includes(item));
     state.pendingItems.push({
       id,
       propertyAlias,
@@ -116,7 +139,12 @@ export async function reopenPendingItem(id: string): Promise<void> {
 export const currentEvidence = (item: PendingItem, fingerprint: string | null): TestEvidence[] =>
   (item.evidence ?? []).filter((evidence) => evidence.fingerprint === fingerprint);
 
-export async function approveManually(id: string, note: string, approvedBy: string, approvedFingerprint: string): Promise<boolean> {
+export async function approveManually(
+  id: string,
+  note: string,
+  approvedBy: string,
+  approvedFingerprint: string
+): Promise<boolean> {
   return updateState((state) => {
     const item = state.pendingItems.find((candidate) => candidate.id === id);
     if (item?.qaStatus !== 'manual_required' || item.testedFingerprint !== approvedFingerprint) return false;
@@ -132,7 +160,10 @@ export async function approveManually(id: string, note: string, approvedBy: stri
 }
 
 /** El último pendiente de cada entidad del workspace, sin la captura (es pesada). */
-export async function listPendingItemsForWorkspace(propertyAlias: string, workspaceId: string): Promise<PendingItemRecord[]> {
+export async function listPendingItemsForWorkspace(
+  propertyAlias: string,
+  workspaceId: string
+): Promise<PendingItemRecord[]> {
   const latest = new Map<string, PendingItemRecord>();
   for (const item of newestFirst(readState().pendingItems)) {
     if (item.propertyAlias !== propertyAlias || item.workspaceId !== workspaceId) continue;
@@ -146,13 +177,21 @@ export async function listPendingItemsForWorkspace(propertyAlias: string, worksp
 export async function listLatestTagItems(propertyAlias: string): Promise<PendingItemRecord[]> {
   const latest = new Map<string, PendingItemRecord>();
   for (const item of newestFirst(readState().pendingItems)) {
-    if (item.propertyAlias === propertyAlias && item.entityType === 'tag' && !latest.has(item.entityId)) latest.set(item.entityId, item);
+    if (item.propertyAlias === propertyAlias && item.entityType === 'tag' && !latest.has(item.entityId))
+      latest.set(item.entityId, item);
   }
   return [...latest.values()].filter((item) => !item.rejectedAt);
 }
 
-export async function getMostRecentPendingItemForEntity(propertyAlias: string, entityId: string): Promise<PendingItemRecord | null> {
-  return newestFirst(readState().pendingItems).find((item) => item.propertyAlias === propertyAlias && item.entityId === entityId) ?? null;
+export async function getMostRecentPendingItemForEntity(
+  propertyAlias: string,
+  entityId: string
+): Promise<PendingItemRecord | null> {
+  return (
+    newestFirst(readState().pendingItems).find(
+      (item) => item.propertyAlias === propertyAlias && item.entityId === entityId
+    ) ?? null
+  );
 }
 
 export async function listMostRecentPendingItemsForEntities(
@@ -171,23 +210,38 @@ export async function listMostRecentPendingItemsForEntities(
 export async function discardPendingItemsForEntity(propertyAlias: string, entityId: string): Promise<number> {
   return updateState((state) => {
     const before = state.pendingItems.length;
-    state.pendingItems = state.pendingItems.filter((item) => item.propertyAlias !== propertyAlias || item.entityId !== entityId);
+    state.pendingItems = state.pendingItems.filter(
+      (item) => item.propertyAlias !== propertyAlias || item.entityId !== entityId
+    );
     return before - state.pendingItems.length;
   });
 }
 
-export async function reassignPendingItemsWorkspace(propertyAlias: string, fromWorkspaceId: string, toWorkspaceId: string): Promise<number> {
+export async function reassignPendingItemsWorkspace(
+  propertyAlias: string,
+  fromWorkspaceId: string,
+  toWorkspaceId: string
+): Promise<number> {
   return updateState((state) => {
-    const moved = state.pendingItems.filter((item) => item.propertyAlias === propertyAlias && item.workspaceId === fromWorkspaceId);
+    const moved = state.pendingItems.filter(
+      (item) => item.propertyAlias === propertyAlias && item.workspaceId === fromWorkspaceId
+    );
     for (const item of moved) item.workspaceId = toWorkspaceId;
     return moved.length;
   });
 }
 
-export async function getMostRecentApprovedPendingItemForEntity(propertyAlias: string, entityId: string): Promise<PendingItemRecord | null> {
+export async function getMostRecentApprovedPendingItemForEntity(
+  propertyAlias: string,
+  entityId: string
+): Promise<PendingItemRecord | null> {
   return (
     newestFirst(readState().pendingItems).find(
-      (item) => item.propertyAlias === propertyAlias && item.entityId === entityId && item.qaStatus === 'approved' && !item.rejectedAt
+      (item) =>
+        item.propertyAlias === propertyAlias &&
+        item.entityId === entityId &&
+        item.qaStatus === 'approved' &&
+        !item.rejectedAt
     ) ?? null
   );
 }

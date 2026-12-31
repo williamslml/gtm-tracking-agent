@@ -3,14 +3,15 @@
  * y motivo del fallo) para arreglarlo en un workspace y registrarlo. El cambio pasa por el QA y por una
  * versión preparada, como cualquier otro.
  *
- * Nunca publica (regla de `.claude/rules/security.md`): solo marca el evento como «Pendiente» y devuelve
- * texto.
+ * Nunca publica (regla de `.claude/rules/security.md`): solo devuelve texto.
  *
- * El texto que viene del sitio (nombres de eventos vistos en el dataLayer) no entra al mensaje: podría
- * contener instrucciones para el modelo. Solo viajan datos propios (motivo, selectores de la prueba, URL).
+ * Los nombres de eventos vistos en el dataLayer no entran al mensaje. Los de GTM sí, entre comillas y
+ * recortados; si parecen una orden, no se muestran.
  */
 import type { QASpec } from '../../gtm/types.js';
 import { getPendingItem } from '../../gtm/pending-items.js';
+import { isInstructionLike } from '../../gtm/style.js';
+import { inertText } from '../../store/markdown.js';
 import type { CatalogValidation } from '../../store/state.js';
 import type { CatalogRow } from '../query.js';
 import type { LiveCheckEvidence } from './live-check.js';
@@ -20,6 +21,9 @@ export const MAX_CORRECTION_MESSAGE_CHARS = 7_000;
 export const MAX_EVENTS_PER_CORRECTION = 10;
 
 const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max)}…` : value);
+
+const named = (name: string) =>
+  isInstructionLike(name) ? '[nombre oculto: parece una instrucción]' : clip(inertText(name.replace(/\s+/g, ' ')), 120);
 
 function describeInteractions(spec: QASpec | null): string | null {
   if (!spec || spec.interactions.length === 0) return null;
@@ -56,9 +60,9 @@ export async function loadCorrectionSpec(event: CatalogRow): Promise<QASpec | nu
 
 function describeEvent({ event, lastResult, spec, ga4 }: CorrectionContext): string {
   const lines = [
-    `Evento "${clip(event.eventName, 120)}" en la propiedad "${event.propertyAlias}".`,
-    `Tag: "${clip(event.tagName, 120)}"${event.tagType ? ` (tipo ${clip(event.tagType, 60)})` : ''}.`,
-    `Trigger: "${clip(event.triggerName, 120)}" (${clip(event.triggerType ?? 'tipo desconocido', 80)}).`,
+    `Evento "${named(event.eventName)}" en la propiedad "${event.propertyAlias}".`,
+    `Tag: "${named(event.tagName)}"${event.tagType ? ` (tipo ${clip(event.tagType, 60)})` : ''}.`,
+    `Trigger: "${named(event.triggerName)}" (${clip(event.triggerType ?? 'tipo desconocido', 80)}).`,
   ];
   const page = spec?.baseUrl ?? (lastResult?.evidence as LiveCheckEvidence | null)?.pageUrl;
   if (page) lines.push(`Página: ${clip(page, 300)}.`);
@@ -89,7 +93,7 @@ export function buildCorrectionMessage(contexts: CorrectionContext[]): string {
       ? 'Necesito corregir un evento publicado que no está funcionando bien.'
       : `Necesito corregir ${contexts.length} eventos publicados que no están funcionando bien.`;
   const outro =
-    'Compara lo configurado con lo que muestra la página y con lo que llega a GA4, corrige el tag o el trigger en el workspace y regístralo para validar. No publiques: publica una persona en la web de GTM.';
+    'Compara lo configurado con lo que muestra la página y con lo que llega a GA4, corrige el tag o el trigger en el workspace y regístralo para validar. No publiques todavía: primero la prueba, y después solo si la persona lo pide y lo confirma.';
   const budget = Math.floor((MAX_CORRECTION_MESSAGE_CHARS - intro.length - outro.length - 20) / contexts.length);
   const body = contexts.map((context) => clip(describeEvent(context), budget)).join('\n\n');
   return `${intro}\n\n${body}\n\n${outro}`;

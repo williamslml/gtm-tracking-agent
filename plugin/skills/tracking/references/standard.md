@@ -18,7 +18,7 @@ Si dos indicaciones chocan, manda primero lo que pidió la persona, después las
 - ¿Qué pasos tiene, y qué pasa si se cancela, falla, se abandona o se repite?
 - ¿Qué prueba que salió bien? Un clic es un intento. El éxito suele verse en un cambio de estado.
 - ¿Cuántas fuentes tiene cada dato y en cuál se confía primero?
-- ¿Qué se parece y no debe contar?
+- ¿Qué se parece y no debe contar? ¿Es un elemento único o un patrón repetido? Un componente repetido se mide con un solo seguimiento y datos variables, no con uno por elemento.
 - ¿Cambia con la primera vez, con un experimento o con el origen de la visita?
 - ¿En qué orden y con qué demora ocurre todo? El tag tiene que llegar a tiempo para ver la señal y leer los datos.
 
@@ -27,7 +27,7 @@ Lo que no se pueda ver, pregúntalo.
 ## Qué incluir según lo que encuentres
 
 | Si encuentras | Incluye |
-|---|---|
+| --- | --- |
 | Algo que ya lo mide | Amplíalo. Si es el mismo envío se decide como dice «Duplicados» en [events.md](events.md) |
 | Varios caminos | Todos, distinguiendo el camino si importa |
 | La misma estructura en varias rutas, con otro sentido | La ruta en la condición |
@@ -52,6 +52,28 @@ Lo que no se pueda ver, pregúntalo.
 - Lo que usan varios tags va una sola vez, bajo un mismo espacio de nombres y sin depender del orden en que carguen. Lo de un solo uso se queda en su tag.
 - No reescribas un script del cliente solo para ordenarlo.
 - Antes de cambiar una pieza compartida, prueba todos los eventos que la usan, para saber cómo estaban, y otra vez después.
+
+## Código propio
+
+- **Todo JavaScript para GTM es ES5 estricto,** el de cualquier `<script>` de un HTML personalizado y el de las variables de JavaScript personalizado, o no se puede publicar: `var` y `function`, texto unido con `+`, `for` con índice. Nada de ES2015 o posterior (`const`, `let`, `=>`, comillas invertidas, `class`, `...`, `?.`, `??`, `async`, ni métodos como `includes` u `Object.assign`), sin `<script type="module">` ni otro `type` para esquivar la regla. Vale aunque el código del cliente esté escrito de otra forma. No agregues `"use strict"`.
+- **El script de un tag solo hace la lógica; cuándo se ejecuta lo decide su trigger.** No esperes ni escuches dentro del código lo que un trigger de GTM ya puede detectar, aunque el código del cliente lo haga. Si ninguno puede, como con un mensaje de un iframe, el tag pone solo esa escucha.
+
+## Las notas del cliente
+
+`gtm_get_client_context` trae sus convenciones, limitaciones y decisiones:
+
+- `corrections` es lo que dictó la persona y vale por encima de lo aprendido.
+- Con `conventions.inherited`, la propiedad no tiene eventos propios y sigue lo común del cliente. Con eventos propios gana lo suyo, aunque otra propiedad lo haga distinto. Un `conflicts` se pregunta solo si vas a nombrar algo afectado y la propiedad no tiene su propia forma ni una corrección.
+- Si `stale` trae un motivo, dilo una sola vez, en una línea en **Avisos**, y sigue con el pedido.
+- `learned` resume cómo arma su código y cuántos envíos tiene el mapa. **Antes de escribir un script o una variable de JavaScript,** pide `part: 'code'` y hazlo a su manera: misma organización, misma forma de leer, de cargar y de evitar duplicados, sin copiar lo de `No copiar`. **Antes de crear, cambiar o quitar un envío,** pide `part: 'map'` y mira quién lo genera, quién lo envía y a qué plataformas llega.
+- Lo aprendido no baja la exigencia: el HTML personalizado sigue pasando por el validador y sin datos personales.
+
+Al anotar con `gtm_record_client_note`:
+
+- `limitation` es lo que el sitio impide y va a repetirse: que bloquea la prueba automática, que el menú del teléfono es otro componente o que su política de contenido no deja cargar jsDelivr.
+- `decision` lleva su motivo: que no se mide cierto formulario o que solo se usa el estilo nativo.
+- `correction` lleva `allProperties` si vale para todas sus propiedades.
+- No anotes lo que vale solo para esta conversación. Si una anotación ya no es cierta, dilo: la persona la corrige en `limitations.md`, en `decisions.md` o en `conventions.md`.
 
 ## Limpieza
 

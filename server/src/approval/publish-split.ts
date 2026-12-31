@@ -27,7 +27,15 @@ export const AUTO_PAUSE_REASON = 'El tag no pasó la validación y quedó en pau
 export const LINKER_TYPE = 'gclidw';
 const NEEDS_LINKER = new Set(['awct', 'sp', 'flc', 'fls']);
 
-export type HoldReason = 'paused-by-person' | 'rejected' | 'qa-pending' | 'qa-outdated' | 'never-tested' | 'sdk-unchecked' | 'not-selected';
+export type HoldReason =
+  | 'paused-by-person'
+  | 'rejected'
+  | 'qa-pending'
+  | 'qa-outdated'
+  | 'never-tested'
+  | 'sdk-unchecked'
+  | 'not-selected'
+  | 'sequence-paused';
 
 export const HOLD_REASONS: Record<HoldReason, string> = {
   'paused-by-person': 'Está en pausa y no por el plugin: actívalo si quieres incluirlo.',
@@ -37,14 +45,64 @@ export const HOLD_REASONS: Record<HoldReason, string> = {
   'never-tested': 'Cambió y no tiene una prueba registrada.',
   'sdk-unchecked': 'Falta comprobar en el navegador que el SDK cargue.',
   'not-selected': 'No se eligió para esta versión.',
+  'sequence-paused': 'Se activa en secuencia con otro tag que queda en pausa.',
 };
 
+type Tags = readonly tagmanager_v2.Schema$Tag[];
+
+/** Tags que GTM activa antes o después de este, también los de esos tags. */
+function sequenceOf(tag: tagmanager_v2.Schema$Tag, tags: Tags): Set<tagmanager_v2.Schema$Tag> {
+  const found = new Set<tagmanager_v2.Schema$Tag>();
+  const queue = [tag];
+  while (queue.length > 0) {
+    const current = queue.pop()!;
+    for (const { tagName } of [...(current.setupTag ?? []), ...(current.teardownTag ?? [])]) {
+      const next = tags.find((item) => item.name === tagName);
+      if (!next || next === tag || found.has(next)) continue;
+      found.add(next);
+      queue.push(next);
+    }
+  }
+  return found;
+}
+
+/**
+ * La prueba se hizo con la secuencia completa: sin una parte, el evento no mide lo que se aprobó. La huella
+ * no lo ve, porque el plugin pausa y reactiva tags sin que cambie lo probado. No cuenta si ya está así en lo
+ * publicado: pausarlo apagaría algo que hoy funciona.
+ */
+export function losesSequence(input: {
+  tag: tagmanager_v2.Schema$Tag;
+  tags: Tags;
+  isPaused: (tag: tagmanager_v2.Schema$Tag) => boolean;
+  live: ContainerContent | null;
+}): boolean {
+  const published = input.live?.tag?.find((item) => item.tagId === input.tag.tagId && item.paused !== true);
+  const alreadyPaused = new Set(
+    published
+      ? [...sequenceOf(published, input.live!.tag!)].filter((item) => item.paused === true).map((item) => item.tagId)
+      : []
+  );
+  return [...sequenceOf(input.tag, input.tags)].some((item) => input.isPaused(item) && !alreadyPaused.has(item.tagId));
+}
+
 export function isApprovedForPublish(item: PendingItem | null, currentFingerprint: string | null): boolean {
-  return item !== null && item.qaStatus === 'approved' && item.rejectedAt === null && currentFingerprint !== null && item.approvedFingerprint === currentFingerprint;
+  return (
+    item !== null &&
+    item.qaStatus === 'approved' &&
+    item.rejectedAt === null &&
+    currentFingerprint !== null &&
+    item.approvedFingerprint === currentFingerprint
+  );
 }
 
 export function isSdkApproved(check: SdkCheck | null, currentFingerprint: string | null): boolean {
-  return check !== null && check.passed && check.sdkVersion === sdkRelease().version && check.tagFingerprint === currentFingerprint;
+  return (
+    check !== null &&
+    check.passed &&
+    check.sdkVersion === sdkRelease().version &&
+    check.tagFingerprint === currentFingerprint
+  );
 }
 
 /** null: puede quedar activa. */
@@ -103,33 +161,56 @@ export async function computePublishSplit(
     readWorkspace(getGtmClient(), property, workspaceId),
     readLiveVersion(propertyAlias),
   ]);
-  const content: ContainerContent = { tag: workspace.tags, trigger: workspace.triggers, variable: workspace.variables, customTemplate: workspace.templates };
+  const content: ContainerContent = {
+    tag: workspace.tags,
+    trigger: workspace.triggers,
+    variable: workspace.variables,
+    customTemplate: workspace.templates,
+  };
   const managedIds = new Set(managedTags.map((tag) => tag.gtmEntityId));
   const pending = await listMostRecentPendingItemsForEntities(propertyAlias, [...managedIds]);
   const { sdkCheck } = propertyState(propertyAlias);
   const liveById = new Map((live?.tag ?? []).filter((tag) => tag.paused !== true).map((tag) => [tag.tagId!, tag]));
 
-  const pauseReasons = await getPauseReasons(propertyAlias, workspace.tags.filter((tag) => tag.paused === true).map((tag) => tag.tagId ?? ''));
+  const pauseReasons = await getPauseReasons(
+    propertyAlias,
+    workspace.tags.filter((tag) => tag.paused === true).map((tag) => tag.tagId ?? '')
+  );
 
   // Un evento del SDK no funciona sin su motor: va con él, si pasó su comprobación.
   const sdkIsNeeded = [...(selection ?? [])].some((tagId) => {
     const tag = workspace.tags.find((item) => item.tagId === tagId);
-    return pending.get(tagId)?.qaSpec?.eventConfig !== undefined || (tag !== undefined && extractSdkEventName(tag) !== null);
+    return (
+      pending.get(tagId)?.qaSpec?.eventConfig !== undefined || (tag !== undefined && extractSdkEventName(tag) !== null)
+    );
   });
-  const linkerIsNeeded = workspace.tags.some((tag) => selection?.has(tag.tagId ?? '') && NEEDS_LINKER.has(tag.type ?? ''));
-  const split: PublishSplit = { toPublish: [], toPause: [], pausedTagIds: [], removedLive: [], untestedLive: [], unselectable: [] };
+  const linkerIsNeeded = workspace.tags.some(
+    (tag) => selection?.has(tag.tagId ?? '') && NEEDS_LINKER.has(tag.type ?? '')
+  );
+  const split: PublishSplit = {
+    toPublish: [],
+    toPause: [],
+    pausedTagIds: [],
+    removedLive: [],
+    untestedLive: [],
+    unselectable: [],
+  };
   const present = new Set(workspace.tags.map((tag) => tag.tagId));
-  for (const [tagId, tag] of liveById) if (!present.has(tagId)) split.removedLive.push({ tagId, entityName: stripAgentPrefix(tag.name ?? tagId) });
+  for (const [tagId, tag] of liveById)
+    if (!present.has(tagId)) split.removedLive.push({ tagId, entityName: stripAgentPrefix(tag.name ?? tagId) });
   for (const tag of workspace.tags) {
     const tagId = tag.tagId;
     if (!tagId) continue;
     const entry = { tagId, entityName: stripAgentPrefix(tag.name ?? tagId) };
     const published = liveById.get(tagId);
     const isUnchanged =
-      published !== undefined && testedFingerprint(live!, tagId) === testedFingerprint(content, tagId) && sameConfiguration(published, tag, ['paused', 'parentFolderId']);
+      published !== undefined &&
+      testedFingerprint(live!, tagId) === testedFingerprint(content, tagId) &&
+      sameConfiguration(published, tag, ['paused', 'parentFolderId']);
     if (!managedIds.has(tagId)) {
       if (published && tag.paused === true) split.removedLive.push(entry);
-      else if (published && testedFingerprint(live!, tagId) !== testedFingerprint(content, tagId)) split.untestedLive.push(entry);
+      else if (published && testedFingerprint(live!, tagId) !== testedFingerprint(content, tagId))
+        split.untestedLive.push(entry);
       if (selection && tag.paused !== true && !isUnchanged) split.unselectable.push(entry);
       continue;
     }
@@ -139,18 +220,48 @@ export async function computePublishSplit(
       split.toPause.push({ ...entry, reason: 'paused-by-person', isLive: published !== undefined });
       continue;
     }
-    const isLeftOut = selection !== null && !selection.has(tagId) && !isUnchanged && !(tag.type === LINKER_TYPE && linkerIsNeeded) && !(isSdkInstallTag(tag) && sdkIsNeeded);
-    if (isLeftOut || reason) split.toPause.push({ ...entry, reason: isLeftOut ? 'not-selected' : reason!, isLive: published !== undefined });
+    const isLeftOut =
+      selection !== null &&
+      !selection.has(tagId) &&
+      !isUnchanged &&
+      !(tag.type === LINKER_TYPE && linkerIsNeeded) &&
+      !(isSdkInstallTag(tag) && sdkIsNeeded);
+    if (isLeftOut || reason)
+      split.toPause.push({ ...entry, reason: isLeftOut ? 'not-selected' : reason!, isLive: published !== undefined });
     else split.toPublish.push(entry);
+  }
+  // Cada tag que pasa a espera puede dejar incompleta la secuencia de otro.
+  for (let isSettled = false; !isSettled;) {
+    const held = new Set(split.toPause.map((entry) => entry.tagId));
+    const isPaused = (tag: tagmanager_v2.Schema$Tag) =>
+      managedIds.has(tag.tagId!) ? held.has(tag.tagId!) : tag.paused === true;
+    const broken = split.toPublish.filter((entry) =>
+      losesSequence({
+        tag: workspace.tags.find((tag) => tag.tagId === entry.tagId)!,
+        tags: workspace.tags,
+        isPaused,
+        live,
+      })
+    );
+    split.toPublish = split.toPublish.filter((entry) => !broken.includes(entry));
+    for (const entry of broken)
+      split.toPause.push({ ...entry, reason: 'sequence-paused', isLive: liveById.has(entry.tagId) });
+    isSettled = broken.length === 0;
   }
   return split;
 }
 
 const quoted = (entries: PublishSplitEntry[]) =>
-  entries.slice(0, 5).map((entry) => `«${entry.entityName}»`).join(', ') + (entries.length > 5 ? ` y ${entries.length - 5} más` : '');
+  entries
+    .slice(0, 5)
+    .map((entry) => `«${entry.entityName}»`)
+    .join(', ') + (entries.length > 5 ? ` y ${entries.length - 5} más` : '');
 
 /** Lo que hoy funciona en el sitio y esta versión apagaría, por quedar en pausa o por haberse borrado. */
-export const tagsTurnedOff = (split: PublishSplit): PublishSplitEntry[] => [...split.toPause.filter((entry) => entry.isLive), ...split.removedLive];
+export const tagsTurnedOff = (split: PublishSplit): PublishSplitEntry[] => [
+  ...split.toPause.filter((entry) => entry.isLive),
+  ...split.removedLive,
+];
 
 /** Comprueba antes de tocar nada que la separación no apague ni arrastre algo sin que la persona lo sepa. */
 export function assertSplitIsSafe(split: PublishSplit, options: { allowPausingLive?: boolean } = {}): void {
@@ -170,7 +281,11 @@ export function assertSplitIsSafe(split: PublishSplit, options: { allowPausingLi
 }
 
 /** Deja activo lo aprobado y en pausa el resto. No deshace una pausa puesta por una persona. */
-export async function applyPublishSplit(propertyAlias: string, workspaceId: string, split: PublishSplit): Promise<void> {
+export async function applyPublishSplit(
+  propertyAlias: string,
+  workspaceId: string,
+  split: PublishSplit
+): Promise<void> {
   const paused = new Set(split.pausedTagIds);
   const reasons = await getPauseReasons(propertyAlias, split.pausedTagIds);
   const settled = await Promise.allSettled([
@@ -183,5 +298,9 @@ export async function applyPublishSplit(propertyAlias: string, workspaceId: stri
   ]);
   const failed = settled.find((result) => result.status === 'rejected');
   if (failed) throw failed.reason;
-  if (split.toPause.length > 0) log.info({ propertyAlias, workspaceId, paused: split.toPause.length }, 'tags sin aprobar en pausa antes de versionar');
+  if (split.toPause.length > 0)
+    log.info(
+      { propertyAlias, workspaceId, paused: split.toPause.length },
+      'tags sin aprobar en pausa antes de versionar'
+    );
 }

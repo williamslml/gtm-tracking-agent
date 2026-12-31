@@ -52,12 +52,37 @@ export function buildTrackingSdkTagHtml({ url, integrity }: { url: string; integ
 
 const htmlOf = (tag: tagmanager_v2.Schema$Tag) => tag.parameter?.find((item) => item.key === 'html')?.value ?? '';
 
+/** Sin la huella y el modo anónimo el navegador acepta cualquier archivo: hay que volver a escribir el tag. */
+const isProtected = (html: string) =>
+  html.includes(sdkRelease().integrity) && /crossorigin["']?\s*[=:]\s*["']anonymous["']/i.test(html);
+
+/** La versión del plugin solo está al día si el tag también comprueba su integridad. */
+function readSourceOf(html: string): ReturnType<typeof readSdkSource> {
+  const source = readSdkSource(html);
+  return source.kind === 'current' && !isProtected(html) ? { ...source, kind: 'other-version' } : source;
+}
+
+const activeSdkTags = (tags: readonly tagmanager_v2.Schema$Tag[]) =>
+  tags.filter((tag) => isSdkInstallTag(tag) && tag.paused !== true);
+
+/** ¿El tag que carga el SDK comprueba que el archivo sea el de la versión del plugin? */
+export const isSdkVerified = (tags: readonly tagmanager_v2.Schema$Tag[]): boolean =>
+  activeSdkTags(tags).every((tag) => isProtected(htmlOf(tag)));
+
 export function readSdkInstallation(tags: readonly tagmanager_v2.Schema$Tag[]): SdkInstallation {
-  const installed = tags.filter((tag) => isSdkInstallTag(tag) && tag.paused !== true);
+  const installed = activeSdkTags(tags);
   const [tag] = installed;
   if (!tag) return { state: 'missing', tagId: null, url: null, version: null };
-  const { kind, url, version } = readSdkSource(htmlOf(tag));
-  return { state: installed.length > 1 ? 'duplicated' : kind, tagId: tag.tagId ?? null, url, version, ...(installed.length > 1 ? { duplicates: installed.map((item) => ({ tagId: item.tagId ?? '', name: item.name ?? '' })) } : {}) };
+  const { kind, url, version } = readSourceOf(htmlOf(tag));
+  return {
+    state: installed.length > 1 ? 'duplicated' : kind,
+    tagId: tag.tagId ?? null,
+    url,
+    version,
+    ...(installed.length > 1
+      ? { duplicates: installed.map((item) => ({ tagId: item.tagId ?? '', name: item.name ?? '' })) }
+      : {}),
+  };
 }
 
 async function assertSdkAllowed(propertyAlias: string): Promise<void> {
@@ -68,11 +93,16 @@ async function assertSdkAllowed(propertyAlias: string): Promise<void> {
 async function publishedHtml(): Promise<string> {
   const html = buildTrackingSdkTagHtml(await requirePublishedSdk());
   const { valid, errors, warnings } = validateCustomHTML(html);
-  if (!valid) throw new AppError('VALIDATION_ERROR', `El tag del SDK no pasó la validación: ${[...errors, ...warnings].join('; ')}`);
+  if (!valid)
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `El tag del SDK no pasó la validación: ${[...errors, ...warnings].join('; ')}`
+    );
   return html;
 }
 
-const DUPLICATED = 'El contenedor tiene más de un tag que carga el SDK. Pausa los que sobran con gtm_pause_tag y deja uno solo.';
+const DUPLICATED =
+  'El contenedor tiene más de un tag que carga el SDK. Pausa los que sobran con gtm_pause_tag y deja uno solo.';
 
 export async function installTrackingSdk(propertyAlias: string, workspaceId: string): Promise<SdkChange> {
   await assertSdkAllowed(propertyAlias);
@@ -86,12 +116,17 @@ export async function installTrackingSdk(propertyAlias: string, workspaceId: str
     return { ...current, changed: false };
   }
   if (tags.some(isSdkInstallTag)) {
-    throw new AppError('VALIDATION_ERROR', 'El contenedor ya tiene el tag del SDK, pero está en pausa. Actívalo en vez de instalar otro.');
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'El contenedor ya tiene el tag del SDK, pero está en pausa. Actívalo en vez de instalar otro.'
+    );
   }
   const html = await publishedHtml();
 
   // GTM devuelve el tipo en mayúsculas al crear y en minúsculas al listar.
-  let trigger = (await client.listTriggers(property, workspaceId)).find((item) => item.type?.toUpperCase() === 'INIT' && !item.filter?.length);
+  let trigger = (await client.listTriggers(property, workspaceId)).find(
+    (item) => item.type?.toUpperCase() === 'INIT' && !item.filter?.length
+  );
   if (!trigger) {
     trigger = await client.createTrigger(property, workspaceId, { name: INIT_TRIGGER_NAME, type: 'INIT' });
     if (!trigger.triggerId) throw new AppError('GTM_API_ERROR', 'GTM no confirmó el trigger de inicialización.');
@@ -117,7 +152,7 @@ export async function installTrackingSdk(propertyAlias: string, workspaceId: str
 }
 
 const readSdkSourceOf = (html: string) => {
-  const { kind, url, version } = readSdkSource(html);
+  const { kind, url, version } = readSourceOf(html);
   return { state: kind, url, version };
 };
 
@@ -125,29 +160,49 @@ const readSdkSourceOf = (html: string) => {
  * Cambia la versión de un SDK propio, o migra uno que carga desde otro origen. La migración
  * solo la pide quien ya obtuvo la confirmación de la persona.
  */
-export async function replaceTrackingSdk(propertyAlias: string, workspaceId: string, action: 'update' | 'migrate'): Promise<SdkChange> {
+export async function replaceTrackingSdk(
+  propertyAlias: string,
+  workspaceId: string,
+  action: 'update' | 'migrate'
+): Promise<SdkChange> {
   await assertSdkAllowed(propertyAlias);
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
   const tags = await client.listTags(property, workspaceId);
   const current = readSdkInstallation(tags);
   if (current.state === 'duplicated') throw new AppError('VALIDATION_ERROR', DUPLICATED);
-  if (current.state === 'missing') throw new AppError('VALIDATION_ERROR', 'Este contenedor no tiene el SDK activo. Instálalo primero.');
+  if (current.state === 'missing')
+    throw new AppError('VALIDATION_ERROR', 'Este contenedor no tiene el SDK activo. Instálalo primero.');
   if (current.state === 'current') return { ...current, changed: false };
   if (action === 'update' && current.state === 'other-origin') {
-    throw new AppError('VALIDATION_ERROR', 'Este sitio carga el SDK desde otra dirección y no se modificó. Cambiarlo es una migración, que se confirma por separado.');
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Este sitio carga el SDK desde otra dirección y no se modificó. Cambiarlo es una migración, que se confirma por separado.'
+    );
   }
-  if (action === 'migrate' && current.state === 'other-version') throw new AppError('VALIDATION_ERROR', 'Este sitio ya usa jsDelivr: solo hace falta actualizar la versión.');
+  if (action === 'migrate' && current.state === 'other-version')
+    throw new AppError('VALIDATION_ERROR', 'Este sitio ya usa jsDelivr: solo hace falta actualizar la versión.');
 
   if (current.version && compareVersions(current.version, sdkRelease().version) > 0) {
-    throw new AppError('VALIDATION_ERROR', `Este sitio ya usa la versión ${current.version} del SDK, más nueva que la de este plugin. Actualiza el plugin.`);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Este sitio ya usa la versión ${current.version} del SDK, más nueva que la de este plugin. Actualiza el plugin.`
+    );
   }
 
   const html = await publishedHtml();
   const tag = tags.find((item) => item.tagId === current.tagId)!;
-  await client.updateTag(property, workspaceId, current.tagId!, mergeTagPatch(tag, { parameter: [{ type: 'template', key: 'html', value: html }] }));
+  await client.updateTag(
+    property,
+    workspaceId,
+    current.tagId!,
+    mergeTagPatch(tag, { parameter: [{ type: 'template', key: 'html', value: html }] })
+  );
   await recordAgentEntity(propertyAlias, 'tag', current.tagId!);
   await setTrackingSdkTagId(propertyAlias, current.tagId);
-  log.info({ propertyAlias, workspaceId, tagId: current.tagId, action, version: sdkRelease().version }, 'tag del SDK actualizado en el workspace');
+  log.info(
+    { propertyAlias, workspaceId, tagId: current.tagId, action, version: sdkRelease().version },
+    'tag del SDK actualizado en el workspace'
+  );
   return { ...readSdkSourceOf(html), tagId: current.tagId, changed: true };
 }

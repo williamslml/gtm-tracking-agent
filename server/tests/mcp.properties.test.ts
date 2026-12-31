@@ -5,8 +5,14 @@ import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sd
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
-vi.mock('../src/lib/ssrf-guard.js', async (original) => ({ ...(await original<object>()), assertPublicHttpUrl: vi.fn(async () => undefined) }));
-vi.mock('../src/browser/container-scan.js', async (original) => ({ ...(await original<object>()), scanGtmContainers: vi.fn() }));
+vi.mock('../src/lib/ssrf-guard.js', async (original) => ({
+  ...(await original<object>()),
+  assertPublicHttpUrl: vi.fn(async () => undefined),
+}));
+vi.mock('../src/browser/container-scan.js', async (original) => ({
+  ...(await original<object>()),
+  scanGtmContainers: vi.fn(),
+}));
 
 import { scanGtmContainers } from '../src/browser/container-scan.js';
 import { pendingBrowsers } from '../src/browser/sessions.js';
@@ -24,7 +30,10 @@ const accept: ElicitResult = { action: 'accept', content: { confirmo: true } };
 
 /** Sin respuesta, el cliente no admite diálogos. */
 async function connect(answer?: ElicitResult) {
-  const client = new Client({ name: 'prueba', version: '1' }, { capabilities: answer ? { elicitation: { form: {} } } : {} });
+  const client = new Client(
+    { name: 'prueba', version: '1' },
+    { capabilities: answer ? { elicitation: { form: {} } } : {} }
+  );
   const questions: string[] = [];
   if (answer) {
     client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {
@@ -51,7 +60,10 @@ beforeEach(async () => {
 });
 
 function publishSdk(): void {
-  const html = buildTrackingSdkTagHtml({ url: 'https://cdn.jsdelivr.net/npm/x@1.0.0/tracking-sdk.min.js', integrity: 'sha384-x' });
+  const html = buildTrackingSdkTagHtml({
+    url: 'https://cdn.jsdelivr.net/npm/x@1.0.0/tracking-sdk.min.js',
+    integrity: 'sha384-x',
+  });
   container.addTag({ name: 'SDK', type: 'html', parameter: [{ type: 'template', key: 'html', value: html }] });
   container.publishWorkspace();
 }
@@ -67,7 +79,10 @@ describe('estilos de etiquetado', () => {
     await setContainerRole('sitio', { roles: ['builder'] }, EMAIL);
     const before = await getProperty('sitio');
     const { call } = await connect(answer);
-    expect((await call('gtm_update_property', { propertyAlias: 'sitio', taggingStyles: ['native'], description: 'otra' })).error).toBe(true);
+    expect(
+      (await call('gtm_update_property', { propertyAlias: 'sitio', taggingStyles: ['native'], description: 'otra' }))
+        .error
+    ).toBe(true);
     expect(await getProperty('sitio')).toEqual(before);
   });
 
@@ -77,14 +92,21 @@ describe('estilos de etiquetado', () => {
     const { call, questions } = await connect(accept);
     const { data } = await call('gtm_update_property', { propertyAlias: 'sitio', taggingStyles: ['native'] });
     expect(questions).toEqual([expect.stringMatching(/Estilos de hoy: SDK de tracking\nEstilos nuevos: tags nativos/)]);
-    expect(data).toMatchObject({ taggingStyles: ['native'], warnings: [expect.stringMatching(/sigue cargando el SDK/)] });
+    expect(data).toMatchObject({
+      taggingStyles: ['native'],
+      warnings: [expect.stringMatching(/sigue cargando el SDK/)],
+    });
   });
 
   it('no pregunta si los estilos no cambian o los roles no están confirmados', async () => {
     const { call, questions } = await connect(accept);
-    expect((await call('gtm_update_property', { propertyAlias: 'sitio', taggingStyles: ['native'] })).data.warnings).toEqual([]);
+    expect(
+      (await call('gtm_update_property', { propertyAlias: 'sitio', taggingStyles: ['native'] })).data.warnings
+    ).toEqual([]);
     await setContainerRole('sitio', { roles: ['builder'] }, EMAIL);
-    expect((await call('gtm_update_property', { propertyAlias: 'sitio', taggingStyles: ['native'], description: 'x' })).error).toBe(false);
+    expect(
+      (await call('gtm_update_property', { propertyAlias: 'sitio', taggingStyles: ['native'], description: 'x' })).error
+    ).toBe(false);
     expect(questions).toEqual([]);
   });
 });
@@ -93,14 +115,22 @@ describe('confirmar roles', () => {
   it('avisa si el contenedor deja de ser constructor con el SDK publicado, y guarda igual', async () => {
     publishSdk();
     const { call } = await connect(accept);
-    expect((await call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'] }] })).data.warnings).toEqual([]);
-    expect((await call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['tracking'] }] })).data.warnings).toEqual([expect.stringMatching(/distribuidor/)]);
+    expect(
+      (await call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'] }] })).data
+        .warnings
+    ).toEqual([]);
+    expect(
+      (await call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['tracking'] }] }))
+        .data.warnings
+    ).toEqual([expect.stringMatching(/distribuidor/)]);
     expect((await getContainerRole('sitio')).roles).toEqual(['tracking']);
   });
 
   it('el diálogo muestra los estilos que se van a guardar aunque no sea constructor', async () => {
     const { call, questions } = await connect(accept);
-    await call('gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['tracking'], taggingStyles: ['native'] }] });
+    await call('gtm_confirm_container_roles', {
+      containers: [{ propertyAlias: 'sitio', roles: ['tracking'], taggingStyles: ['native'] }],
+    });
     expect(questions[0]).toContain('Estilos: tags nativos');
   });
 });
@@ -114,9 +144,15 @@ describe('olvidar una propiedad', () => {
 
   it('dice qué se borra y que el contenedor no cambia; quitarla sin olvidar no pregunta', async () => {
     const { call, questions } = await connect(accept);
-    expect((await call('gtm_remove_property', { propertyAlias: 'sitio' })).data).toEqual({ removed: 'sitio', notesKept: true });
+    expect((await call('gtm_remove_property', { propertyAlias: 'sitio' })).data).toEqual({
+      removed: 'sitio',
+      notesKept: true,
+    });
     expect(questions).toEqual([]);
-    expect((await call('gtm_remove_property', { propertyAlias: 'sitio', forget: true })).data).toEqual({ removed: 'sitio', notesKept: false });
+    expect((await call('gtm_remove_property', { propertyAlias: 'sitio', forget: true })).data).toEqual({
+      removed: 'sitio',
+      notesKept: false,
+    });
     expect(questions[0]).toMatch(/Se borran[\s\S]*no cambia/);
     await expect(getProperty('sitio')).rejects.toMatchObject({ code: 'CONFIG_ERROR' });
   });
@@ -162,10 +198,25 @@ describe('registrar varios contenedores', () => {
     const third = fakeGtm.addContainer();
     vi.spyOn(googleSync, 'snapshot').mockResolvedValue({
       syncedAt: '2026-12-28T00:00:00.000Z',
-      gtm: [{ accountId: '100', name: 'Cuenta', containers: [second, third].map((item) => ({ containerId: item.containerId, publicId: item.publicId, name: item.name })) }],
+      gtm: [
+        {
+          accountId: '100',
+          name: 'Cuenta',
+          containers: [second, third].map((item) => ({
+            containerId: item.containerId,
+            publicId: item.publicId,
+            name: item.name,
+          })),
+        },
+      ],
       ga4: [],
     });
-    const row = (alias: string, item: FakeContainer) => ({ alias, accountId: item.accountId, containerId: item.containerId, baseUrl: `https://${alias}.tienda.test` });
+    const row = (alias: string, item: FakeContainer) => ({
+      alias,
+      accountId: item.accountId,
+      containerId: item.containerId,
+      baseUrl: `https://${alias}.tienda.test`,
+    });
     return { second: row('blog', second), third: row('ayuda', third) };
   };
 
