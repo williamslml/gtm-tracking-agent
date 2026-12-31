@@ -1132,4 +1132,26 @@ describe('SDK - detección', () => {
     expect(await site.events()).toEqual([{ name: 'pedido', plan: 'pro', ok: 'true' }]);
     await site.close();
   });
+  it('el evento de un pedido se arma antes de que el sitio procese la respuesta y vacíe lo que se lee', async () => {
+    const site = await open({
+      api: { '/api/orden': { body: '{}' } },
+      events: [
+        {
+          id: 'o',
+          name: 'compra',
+          eventType: 'custom',
+          trigger: 'http-request',
+          xhrConfig: { endpoint: '/api/orden' },
+          parameters: [param('total', 'localStorage', { value: 'total' })],
+        },
+      ],
+    });
+    await site.page.evaluate(async () => {
+      localStorage.setItem('total', '99');
+      await fetch('/api/orden', { method: 'POST', body: 'x' });
+      localStorage.removeItem('total');
+    });
+    expect(await site.events()).toEqual([{ name: 'compra', total: 99 }]);
+    await site.close();
+  });
 });

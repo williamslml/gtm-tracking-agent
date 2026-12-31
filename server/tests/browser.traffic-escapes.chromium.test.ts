@@ -166,10 +166,11 @@ describe('lo que la página envía al irse', () => {
   };
 
   it.each(LEAVES)('no llega a la plataforma ni al sitio: %s', async (name, how) => {
-    // Sin guarda, el navegador puede abandonar el envío si cambia de página o se cierra todo de golpe: el control
-    // solo vale al cerrar la página.
-    if (name.startsWith('se cierra') && name !== AT_ONCE) {
-      await leave(how);
+    // Sin guarda, el navegador puede abandonar el envío si cambia de página, así que el control solo vale al cerrar.
+    // Al cerrarlo todo de golpe sale unas veces sí y otras no: basta con que salga en alguna.
+    if (name.startsWith('se cierra')) {
+      for (let attempt = 0; attempt < (name === AT_ONCE ? 10 : 1) && received.length === 0; attempt += 1)
+        await leave(how);
       expect(received.length, 'control: sin la guarda sí llega').toBeGreaterThan(0);
     }
     received = [];
