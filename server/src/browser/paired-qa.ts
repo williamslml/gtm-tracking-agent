@@ -27,6 +27,7 @@ import {
   describePayloadProblem,
   hasNetworkContract,
   isUserAction,
+  waitForPageQuiet,
   NOTHING_TO_VALIDATE,
   PAGE_PROBLEMS_SEPARATOR,
 } from './qa-checks.js';
@@ -152,7 +153,10 @@ async function runPairedSession(
       async (interaction, index) => {
         if (interaction.type !== 'goto') liveTraffic.isActing = true;
         await evidence.beforeInteraction(interaction, index);
-        if (isUserAction(interaction)) actedAt ??= Date.now();
+        if (isUserAction(interaction) && actedAt === undefined) {
+          await waitForPageQuiet(page);
+          actedAt = Date.now();
+        }
       }
     );
     await waitForDataLayerEvent(

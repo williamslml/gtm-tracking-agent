@@ -1,6 +1,7 @@
 /**
  * Comprobaciones sobre lo observado en una prueba: red, errores de la página y forma del evento.
  */
+import type { Page } from 'playwright';
 import { buildDataLayerMatcher, toSnakeCase } from './datalayer.js';
 import type { DataLayerEvent, Interaction, NetworkCall, QaSuiteItem } from './types.js';
 
@@ -31,6 +32,18 @@ export const hasNetworkContract = (item: QaSuiteItem): boolean =>
   [item.platformExpectations, item.networkMatch, item.networkMatchAll].some((list) => (list?.length ?? 0) > 0);
 
 export const SENT_BEFORE_ACTION = 'El envío salió antes de la acción de la prueba y no después';
+
+/**
+ * Deja que salga lo que la carga aún tiene pendiente antes de la primera acción: un envío suyo que llegara después se
+ * contaría como causado por ella. Un sitio que nunca se calma solo se espera hasta el tope.
+ */
+export async function waitForPageQuiet(page: Page): Promise<void> {
+  try {
+    await page.waitForLoadState('networkidle', { timeout: 5_000 });
+  } catch {
+    // Se sigue: la prueba no depende de que el sitio deje de pedir.
+  }
+}
 
 /** Una persona hace estas acciones; esperar o abrir otra página no provoca un evento de clic. */
 export const isUserAction = ({ type }: Interaction): boolean => type === 'click' || type === 'fill';
