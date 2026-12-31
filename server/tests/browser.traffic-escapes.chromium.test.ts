@@ -166,8 +166,9 @@ describe('lo que la página envía al irse', () => {
   };
 
   it.each(LEAVES)('no llega a la plataforma ni al sitio: %s', async (name, how) => {
-    // Sin guarda, el navegador puede abandonar la navegación: el control solo vale al cerrar.
-    if (name.startsWith('se cierra')) {
+    // Sin guarda, el navegador puede abandonar el envío si cambia de página o se cierra todo de golpe: el control
+    // solo vale al cerrar la página.
+    if (name.startsWith('se cierra') && name !== AT_ONCE) {
       await leave(how);
       expect(received.length, 'control: sin la guarda sí llega').toBeGreaterThan(0);
     }
