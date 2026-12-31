@@ -2345,18 +2345,13 @@
             var url = isRequest ? input.url : String(input);
             var method = String((init && init.method) || (isRequest && input.method) || 'GET');
             var requestPayload = init && init.body;
-            // El cuerpo de un Request solo se puede copiar antes de enviarlo. Está listo antes que la respuesta.
+            // El cuerpo de un Request solo se puede copiar antes de enviarlo, y leerlo puede tardar más que la respuesta.
             try {
               if (self._readsPayload && isRequest && !requestPayload && !/^(GET|HEAD)$/i.test(method))
-                input
+                requestPayload = input
                   .clone()
                   .text()
-                  .then(
-                    function (text) {
-                      requestPayload = text;
-                    },
-                    function () {}
-                  );
+                  .catch(function () {});
             } catch (e) {}
 
             var promise = originalFetch.apply(this, args);
@@ -2366,7 +2361,6 @@
                   url: url,
                   method: method.toUpperCase(),
                   status: res.status,
-                  requestPayload: requestPayload,
                   responseHeaders: {},
                 };
                 try {
@@ -2375,22 +2369,22 @@
                   });
                 } catch (e) {}
 
-                var finish = function (text) {
+                // La copia se hace una sola vez y ahora: cuando el sitio lea el cuerpo ya no se puede.
+                var body;
+                try {
+                  if (self._needsResponseBody(url, method, res.status))
+                    body = res
+                      .clone()
+                      .text()
+                      .catch(function () {});
+                } catch (e) {}
+                Promise.all([body, requestPayload]).then(function (read) {
                   // Sin cuerpo legible igual se registra la petición.
-                  if (text !== undefined) httpData.responseBody = parseBody(text);
+                  if (read[0] !== undefined) httpData.responseBody = parseBody(read[0]);
+                  httpData.requestPayload = read[1];
                   addToHistory(httpData);
                   self._checkNetworkMatch('fetch', url, httpData);
-                };
-                // La copia se hace una sola vez y ahora: cuando el sitio lea el cuerpo ya no se puede.
-                var body = null;
-                try {
-                  if (self._needsResponseBody(url, method, res.status)) body = res.clone().text();
-                } catch (e) {}
-                if (body)
-                  body.then(finish, function () {
-                    finish();
-                  });
-                else finish();
+                });
               },
               function () {}
             );
