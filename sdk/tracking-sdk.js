@@ -1136,7 +1136,7 @@
        * sitio («Pro») se lee entero, y uno que puede traer más datos también da vacío.
        */
       _extractPathFromValue: function (rawValue, path, strict) {
-        if (!path) return strict && (typeof rawValue !== 'string' || /[@{[=<]|[^]{100}/.test(rawValue)) ? '' : rawValue;
+        if (!path) return strict && (typeof rawValue === 'object' || /[@{[=<]|[^]{100}/.test(rawValue)) ? '' : rawValue;
         try {
           var data = rawValue;
           if (typeof rawValue === 'string') {

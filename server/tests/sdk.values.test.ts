@@ -129,6 +129,24 @@ describe('SDK - datos', () => {
     await site.close();
   });
 
+  it('sin camino, un mensaje que es solo un número se envía, como en la versión publicada', async () => {
+    const site = await open({
+      events: [
+        {
+          id: 'aviso',
+          name: 'aviso',
+          eventType: 'custom',
+          trigger: 'postmessage',
+          parameters: [param('dato', 'postMessageData')],
+        },
+      ],
+    });
+    await site.page.evaluate(() => window.postMessage(42, '*'));
+    const [event] = await site.events();
+    expect(String(event?.dato)).toBe('42');
+    await site.close();
+  });
+
   it('una palabra que coincide con un código de moneda no se descarta', async () => {
     expect(await track("{ a: 'Cup', b: 'Pen', c: 'Try', d: 'Ron', e: 'PEN', f: 'S/', g: 'Bs.' }")).toEqual({
       name: 'prueba',
