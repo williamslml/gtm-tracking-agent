@@ -2341,9 +2341,9 @@
             var input = args[0];
             var init = args[1];
             // `fetch` también recibe un Request o un URL: siempre se compara un texto.
-            var isRequest = !!input && typeof input === 'object' && typeof input.url === 'string';
-            var url = isRequest ? input.url : String(input);
-            var method = String((init && init.method) || (isRequest && input.method) || 'GET');
+            var isRequest = input && input.url;
+            var url = String(isRequest ? input.url : input);
+            var method = String((init && init.method) || (isRequest && input.method) || 'GET').toUpperCase();
             var requestPayload = init && init.body;
             // El cuerpo de un Request solo se puede copiar antes de enviarlo, y leerlo puede tardar más que la respuesta.
             try {
@@ -2351,15 +2351,18 @@
                 requestPayload = input
                   .clone()
                   .text()
-                  .catch(function () {});
+                  .catch(function () {})
+                  .then(function (text) {
+                    requestPayload = text;
+                  });
             } catch (e) {}
 
-            var promise = originalFetch.apply(this, args);
+            var promise = originalFetch.apply(this, arguments);
             promise.then(
               function (res) {
                 var httpData = {
                   url: url,
-                  method: method.toUpperCase(),
+                  method: method,
                   status: res.status,
                   responseHeaders: {},
                 };
@@ -2369,6 +2372,15 @@
                   });
                 } catch (e) {}
 
+                var finish = function (text) {
+                  // El cuerpo de un Request puede estar todavía leyéndose.
+                  if (requestPayload && requestPayload.then) return requestPayload.then(finish.bind(0, text));
+                  // Sin cuerpo legible igual se registra la petición.
+                  if (text !== undefined) httpData.responseBody = parseBody(text);
+                  httpData.requestPayload = requestPayload;
+                  addToHistory(httpData);
+                  self._checkNetworkMatch('fetch', url, httpData);
+                };
                 // La copia se hace una sola vez y ahora: cuando el sitio lea el cuerpo ya no se puede.
                 var body;
                 try {
@@ -2378,13 +2390,9 @@
                       .text()
                       .catch(function () {});
                 } catch (e) {}
-                Promise.all([body, requestPayload]).then(function (read) {
-                  // Sin cuerpo legible igual se registra la petición.
-                  if (read[0] !== undefined) httpData.responseBody = parseBody(read[0]);
-                  httpData.requestPayload = read[1];
-                  addToHistory(httpData);
-                  self._checkNetworkMatch('fetch', url, httpData);
-                });
+                // Sin nada que esperar se registra ya, antes de que el sitio procese la respuesta y cambie la página.
+                if (body) body.then(finish);
+                else finish();
               },
               function () {}
             );
