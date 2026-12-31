@@ -185,6 +185,9 @@ describe('la carpeta .claude que no es la del usuario', () => {
     'Remove-Item -Recurse C:\\Users\\Ana\\.claude',
     'rm -rf /home/ana/.claude/*',
     'cd ~ && rm -rf .claude',
+    'cd && rm -rf .claude',
+    'Remove-Item -Recurse (Join-Path $env:USERPROFILE ".claude")',
+    'Remove-Item -Recurse "$env:HOMEDRIVE$env:HOMEPATH\\.claude"',
     'cd /home/ana; rm -rf ./.claude',
   ])('niega la del usuario: %s', (command) => expect(run(command)).toEqual(['deny', 'deny']));
 

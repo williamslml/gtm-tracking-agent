@@ -81,7 +81,8 @@ function locate(path, dataDir) {
   const holds = /(?:^|\/)\.claude(?:\/\*|\/plugins(?:\/(?:\*|data|cache(?:\/([^/]+))?))?)?$/.exec(file);
   // El marketplace se llama gtm-tracking-agent; la copia de otro no contiene este plugin.
   if (!holds || (holds[1] !== undefined && !canBePlugin(holds[1]))) return null;
-  return BARE_CLAUDE.test(file) && !IN_HOME.test(file) ? 'folder' : 'parent';
+  // Con una variable sin resolver no se sabe dónde está.
+  return BARE_CLAUDE.test(file) && !IN_HOME.test(file) && !/[$%]/.test(file) ? 'folder' : 'parent';
 }
 
 const CLAUDE_FOLDER = ask(
@@ -365,13 +366,19 @@ const strongest = (decisions) =>
 
 function decideFiles(command, dataDir, depth = 0) {
   let folder = null;
+  // La orden nombra la carpeta del usuario o entra en ella: un `.claude` suelto puede ser el suyo.
+  const atHome =
+    /(?:HOMEPATH%?|USERPROFILE%?|\$\{?(?:env:)?HOME\b\}?|(?<=^|[\s"'(])~)(?![\\/]\.?\w)|(?:^|[;&|\n])\s*cd\s*(?=$|[;&|\n])/i.test(
+      command
+    );
+  const reach = (kind) => (kind === 'folder' && atHome ? 'parent' : kind);
   const decisions = [];
   const { text, bodies } = takeHeredocs(expandVariables(command));
   const find = (path) => {
     const own = locate(path, dataDir);
-    if ((own && own !== 'folder') || folder === null || isAbsolute(path) || path.startsWith('-')) return own;
+    if ((own && own !== 'folder') || folder === null || isAbsolute(path) || path.startsWith('-')) return reach(own);
     // La carpeta a la que se entró dice si un `.claude` suelto es el del usuario.
-    return locate(`${folder}/${path}`, dataDir) ?? own;
+    return reach(locate(`${folder}/${path}`, dataDir) ?? own);
   };
   for (const step of stepsOf(text)) {
     for (const segment of step) {
