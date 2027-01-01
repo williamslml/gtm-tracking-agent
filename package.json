@@ -17,7 +17,7 @@
     "lint": "eslint .",
     "test": "npm run test --workspace=server",
     "eval": "node scripts/eval-skills.mjs",
-    "check": "node scripts/generate-references.mjs --check && node scripts/build-plugin.mjs --check && node sdk/build.cjs --check && npm run check:docs && npm run typecheck && npm run lint && npm run test",
+    "check": "node scripts/generate-references.mjs --check && node scripts/build-plugin.mjs --check && node sdk/build.cjs --check && npm run check:docs && node scripts/check-version.mjs && npx prettier --check . && npm run typecheck && npm run lint && npm run test",
     "format": "prettier --write .",
     "check:docs": "node scripts/check-markdown.mjs"
   },
