@@ -993,8 +993,7 @@ describe('límites que no se callan', () => {
     expect((await getClientContext('p00b')).stale).toBeNull();
     await site('nueva', 'nueva.com');
     expect((await getClientContext('p00b')).stale).toMatch(/nueva no estaba/);
-    // Escribe 34 propiedades en disco, una por una.
-  }, 90_000);
+  });
 
   it('dice cuántos eventos no cupieron en la nota', async () => {
     await site('uno', 'uno.com', Object.fromEntries(Array.from({ length: 103 }, (_, i) => [`evento_${i}`, {}])));

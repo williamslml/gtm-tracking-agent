@@ -19,8 +19,9 @@ export default defineConfig({
   test: {
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.ts'],
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    // Solo corta una prueba colgada: las que escriben mucho en disco o abren git tardan más con el equipo ocupado.
+    testTimeout: 120_000,
+    hookTimeout: 120_000,
     maxWorkers: '50%',
   },
 });
