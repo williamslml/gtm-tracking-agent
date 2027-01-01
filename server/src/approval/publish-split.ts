@@ -303,7 +303,7 @@ export function assertSplitIsSafe(split: PublishSplit, options: { allowPausingLi
   if (split.unselectable.length > 0) {
     throw new AppError(
       'VALIDATION_ERROR',
-      `No se creó ninguna versión: también cambiaron tags que el plugin no gestiona (${quoted(split.unselectable)}) y no se pueden dejar fuera de una selección. Prepara la versión completa o revísalos en GTM.`
+      `No se creó ninguna versión: también cambiaron tags que el plugin no gestiona (${quoted(split.unselectable)}) y no se pueden dejar fuera de una selección. Prepara la versión completa o míralos con gtm_review_changes: si la persona quiere que el plugin los pruebe, incorpóralos con gtm_adopt_entity.`
     );
   }
   const turnedOff = tagsTurnedOff(split);
