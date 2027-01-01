@@ -11,7 +11,7 @@ Es obligatoria al cambiar cualquiera de estas piezas:
 - `server/src/stape/`, `server/src/lib/crypto.ts`, `server/src/lib/redact.ts` o la forma de guardar el acceso.
 - `server/src/mcp/tool.ts`, `server/src/mcp/ask.ts` o el `access` de una herramienta.
 - `server/src/approval/`, `server/src/qa/` o los consentimientos de plataformas.
-- `server/src/browser/navigation-guard.ts`, `server/src/browser/live-traffic-guard.ts` o `server/src/lib/ssrf-guard.ts`.
+- En `server/src/browser/`: `navigation-guard.ts`, `live-traffic-guard.ts`, `route-interceptor.ts`, `response-simulator.ts` o `preview-isolation.ts`. También `server/src/lib/ssrf-guard.ts`.
 - `server/src/security/validator.ts`.
 - `server/src/mcp/sites.ts` o el `allowed-tools` de una skill.
 - `plugin/hooks/` o `plugin/scripts/`.
@@ -24,11 +24,13 @@ Es obligatoria al cambiar cualquiera de estas piezas:
 - [ ] `stape/policy.ts` permite publicar solo en el camino `publish`, que usa únicamente `approval/publish.ts`. No permite fijar la última versión, reescribir versiones, crear ni cambiar environments, borrar contenedores ni gestionar usuarios. GA4 sigue en solo lectura.
 - [ ] Toda llamada a Stape sale por `stape/gateway.ts`. El transporte no se exporta y ninguna herramienta acepta una acción libre de Stape.
 - [ ] `gtm_publish_version` abre un diálogo en cada llamada, que muestra cada versión de la lista; no publica versiones `agent-qa-…`, no mezcla una vuelta atrás con otras y comprueba que GTM sirva cada versión.
-- [ ] El hook niega publicar con otros servidores MCP de GTM, por la terminal o por la web, y conserva `onFailure: "block"`. La publicación del plugin tiene una sola confirmación: su diálogo.
+- [ ] El hook niega publicar con otros servidores MCP de GTM, por la terminal, con un cliente HTTP o con código que maneje un navegador, y conserva `onFailure: "block"`. Al abrir la web de Tag Manager pregunta, no niega, y no ve los clics posteriores: por eso el modelo no publica ni revierte ahí. La publicación del plugin tiene una sola confirmación: su diálogo.
 
 **Confirmaciones**
 
-- [ ] Cada publicación, cada borrado de tags, triggers y variables, la primera escritura en un contenedor, los roles, las plataformas y el cambio de su ID, la instalación y la migración del SDK y la aprobación de una prueba bloqueada las confirma la persona en un diálogo. Varias del mismo tipo en una llamada pueden ir juntas, y los de roles, publicar y borrar confirman además la primera escritura, con las cuentas y el contenedor a la vista. Publicar y borrar exigen marcar una casilla. Ningún parámetro lo reemplaza.
+- [ ] Todo lo que está en «Confirmaciones» de `docs/SECURITY.md` abre un diálogo. Esa es la única lista: un diálogo que se agrega se anota ahí, y quitar uno o juntarlo afloja una regla, así que se pregunta antes.
+- [ ] La primera escritura en un contenedor muestra las cuentas y el contenedor, sola o dentro del diálogo de roles, publicar o borrar.
+- [ ] Publicar, borrar elementos, borrar un workspace y olvidar una propiedad exigen marcar una casilla. Ningún parámetro reemplaza un diálogo.
 - [ ] Sin diálogo disponible, o si la persona cancela, no se hace nada.
 - [ ] Una aprobación de QA vale solo para la configuración que se probó.
 
