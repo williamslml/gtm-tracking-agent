@@ -25,7 +25,7 @@ const withDialog = new Set(
     readFileSync(new URL(`../src/mcp/register/${file}`, import.meta.url), 'utf8')
       .split(/\n {2}tool\('/)
       .slice(1)
-      .filter((block) => /\bask(?:ToOpen)?\(|=> connect\(/.test(block))
+      .filter((block) => /\bask(?:ToOpen)?\(|confirmSites\(.*, styles\)|=> connect\(/.test(block))
       .map((block) => block.slice(0, block.indexOf("'")))
   )
 );

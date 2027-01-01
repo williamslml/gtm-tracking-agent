@@ -13,7 +13,7 @@ import { recordAgentEntity } from '../src/gtm/attribution.js';
 import { addEvent, ALIAS, customEvent } from './helpers/release.js';
 
 let container: FakeContainer;
-let ask: ReturnType<typeof vi.fn<(question: { message: string; confirm: string }) => Promise<unknown>>>;
+let ask: ReturnType<typeof vi.fn<(question: { message: string; confirm?: string }) => Promise<unknown>>>;
 const publish = (id: string) => publishVersions([{ propertyAlias: ALIAS, containerVersionId: id }], { ask });
 const head = (container: FakeContainer, id: string) => `sitio.test · ${container.publicId} · versión ${id}`;
 const published = () => fakeGtm.callsTo('gtm_version_write.publish');

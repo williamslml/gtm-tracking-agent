@@ -71,7 +71,6 @@ function publishSdk(): void {
 const refusals: Array<[string, ElicitResult | undefined]> = [
   ['el cliente no admite diálogos', undefined],
   ['la persona cancela', { action: 'cancel' }],
-  ['la persona no marca la casilla', { action: 'accept', content: { confirmo: false } }],
 ];
 
 describe('estilos de etiquetado', () => {
@@ -84,6 +83,18 @@ describe('estilos de etiquetado', () => {
         .error
     ).toBe(true);
     expect(await getProperty('sitio')).toEqual(before);
+  });
+
+  it('la dirección nueva y los estilos se confirman en un solo diálogo', async () => {
+    await setContainerRole('sitio', { roles: ['builder'] }, EMAIL);
+    const { call, questions } = await connect(accept);
+    const { error } = await call('gtm_update_property', {
+      propertyAlias: 'sitio',
+      baseUrl: 'https://otro-sitio.test/',
+      taggingStyles: ['native'],
+    });
+    expect(questions).toEqual([expect.stringMatching(/otro-sitio\.test[\s\S]*Estilos nuevos: tags nativos/)]);
+    expect(error).toBe(false);
   });
 
   it('la persona ve los estilos de hoy y los nuevos, y el resultado avisa del SDK que sigue publicado', async () => {

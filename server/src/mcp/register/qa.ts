@@ -215,7 +215,6 @@ export function registerQaTools(tool: Registrar): void {
             ? 'Apruébala solo si la comprobaste con la vista previa de GTM.'
             : 'Aprueba solo si comprobaste cada una con la vista previa de GTM. La nota vale para todas.',
         ].join('\n\n'),
-        confirm: isOne ? 'La probé y funciona' : 'Las probé todas y funcionan',
         note: 'Cómo lo comprobaste',
       });
       const result = await approveBlockedItems(propertyAlias, ready, note, by);

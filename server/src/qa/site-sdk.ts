@@ -74,13 +74,14 @@ export async function installTrackingSdkWithConsent(
       : 'No se encontró este SDK en la página de inicio del sitio.';
   await ask({
     message: [
+      '¿Instalar el SDK del plugin en esta propiedad?',
+      '',
       `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})`,
       `Se agregará un tag que carga el SDK del plugin, versión ${sdkRelease().version}, desde jsDelivr.`,
       found,
       '',
       'Es opcional: si ya tienes un SDK propio o prefieres tags nativos, no lo confirmes. El sitio no cambia hasta que publiques.',
     ].join('\n'),
-    confirm: 'Instalar el SDK del plugin en esta propiedad',
   });
   return installTrackingSdk(propertyAlias, workspaceId);
 }

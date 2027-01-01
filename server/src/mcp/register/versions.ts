@@ -88,7 +88,7 @@ export function registerVersionTools(tool: Registrar): void {
     run: async ({ versions }, context) => {
       const result = await publishVersions(versions, {
         ask: (question) => context.ask(question),
-        allowWrites: context.allowWrites,
+        firstWrites: context.firstWrites,
         operation: context.operation,
       });
       // Anotar en el catálogo va después: si falla, la publicación ya está hecha y solo se avisa.
@@ -211,7 +211,7 @@ export function registerVersionTools(tool: Registrar): void {
           '\n\n'
         );
       }
-      await ask({ message, confirm: 'Aplicar este cambio' });
+      await ask({ message: `¿Aplicar este cambio?\n\n${message}` });
       return withProcessLock('container-roles', () => setTagPlacementPolicy(input, by), { signal });
     },
   });

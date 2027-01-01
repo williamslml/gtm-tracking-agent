@@ -102,7 +102,7 @@ No cubre lo que la propia página pida ni adónde redirija, ni lo que se escriba
 La persona confirma en un diálogo:
 
 - los roles y, en el mismo diálogo, la primera escritura en los contenedores con rol, con la cuenta de GTM y la de Google;
-- la primera escritura en un contenedor sin roles confirmados;
+- la primera escritura en un contenedor sin roles confirmados, con la cuenta de GTM y la de Google. Si lo primero es publicar o borrar, va en ese mismo diálogo;
 - las plataformas que conecta, cada una con su ID y, si la usa, la plantilla de terceros (varias juntas en un diálogo), y cada cambio de ese ID. Lo que ya estaba conectado igual no se vuelve a preguntar;
 - cada publicación;
 - borrar tags, triggers y variables, con la lista completa;
@@ -114,7 +114,9 @@ La persona confirma en un diálogo:
 - abrir con el navegador un sitio que no es de ninguna propiedad;
 - la aprobación de las pruebas que no se pudieron comprobar, cada una descrita, con una nota.
 
-Lo que una misma llamada necesita confirmar del mismo tipo va en un solo diálogo. La confirmación de escritura vale para esa cuenta de Google y ese contenedor: si algo cambia, se pide otra vez.
+Publicar, borrar y olvidar una propiedad piden además marcar una casilla: sin ella no se hace nada. En los demás diálogos, aceptar es la confirmación.
+
+Lo que una misma llamada necesita confirmar va en un solo diálogo: varias cosas del mismo tipo, o una dirección nueva junto con los estilos de la propiedad. La confirmación de escritura vale para esa cuenta de Google y ese contenedor: si algo cambia, se pide otra vez.
 
 Apagar algo que hoy está publicado se confirma en el diálogo de publicar, que lista todos los nombres. Preparar la versión no abre otro.
 

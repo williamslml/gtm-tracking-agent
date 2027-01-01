@@ -79,8 +79,6 @@ describe('primera escritura', () => {
   it.each<[string, Answer | undefined]>([
     ['la persona cancela', () => ({ action: 'cancel' })],
     ['la persona rechaza', () => ({ action: 'decline' })],
-    ['acepta sin marcar la confirmación', () => ({ action: 'accept', content: { confirmo: false } })],
-    ['responde sin contenido', () => ({ action: 'accept' })],
     ['el cliente no admite diálogos', undefined],
   ])('no escribe si %s', async (_case, answer) => {
     const container = await registerTestProperty();
@@ -88,6 +86,14 @@ describe('primera escritura', () => {
     expect((await call('gtm_create_variable', variable('plan'))).error).toBe(true);
     expect(container.workspace().variable).toEqual([]);
   });
+});
+
+it('fuera de publicar y borrar, aceptar el diálogo basta: no lleva casilla', async () => {
+  const container = await registerTestProperty();
+  const { call, questions } = await connect(() => ({ action: 'accept', content: {} }));
+  expect((await call('gtm_create_variable', variable('plan'))).error).toBe(false);
+  expect(questions).toEqual([expect.stringMatching(/^¿Permitir que el plugin modifique el workspace\?/)]);
+  expect(container.workspace().variable).toHaveLength(1);
 });
 
 describe('diálogos que no se reemplazan con un parámetro', () => {
@@ -220,14 +226,18 @@ describe('respuestas', () => {
 
   it('un resultado enorme se guarda completo en un archivo', async () => {
     const container = await registerTestProperty();
-    for (let index = 0; index < 900; index++)
-      container.addVariable({ name: `variable ${index} ${'x'.repeat(80)}`, type: 'v' });
+    for (let index = 0; index < 200; index++)
+      container.addVariable({ name: `variable ${index} ${'x'.repeat(400)}`, type: 'v' });
     const { call } = await connect();
-    const { text, data } = await call('gtm_list_workspace_elements', { propertyAlias: 'sitio', workspaceId: '1' });
+    const { text, data } = await call('gtm_list_workspace_elements', {
+      propertyAlias: 'sitio',
+      workspaceId: '1',
+      limit: 200,
+    });
     expect(text.length).toBeLessThan(60_001);
     expect(data.tooLong).toBe(true);
     expect(existsSync(data.file)).toBe(true);
-    expect(readFileSync(data.file, 'utf8')).toContain('variable 899');
+    expect(readFileSync(data.file, 'utf8')).toContain('variable 199');
   });
 
   it('cancelar mientras se espera a la persona no escribe', async () => {
@@ -281,10 +291,6 @@ describe('respuestas', () => {
   it.each([
     [{ action: 'cancel' }, /cerró la pregunta sin responder.*no se hizo nada/],
     [{ action: 'decline' }, /no lo confirmó, así que no se hizo nada/],
-    [
-      { action: 'accept', content: { confirmo: false } },
-      /sin marcar la casilla «Es el contenedor correcto.*no se hizo nada/,
-    ],
   ] as Array<[ElicitResult, RegExp]>)('dice por qué no siguió: %j', async (answer, reason) => {
     await registerTestProperty();
     const { call } = await connect(() => answer);

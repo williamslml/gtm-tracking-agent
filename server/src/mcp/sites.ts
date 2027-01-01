@@ -77,39 +77,50 @@ function siteLines(unknown: ReadonlyMap<string, readonly string[]>): string[] {
   ];
 }
 
-export async function confirmSites({ server, ask, signal }: ToolContext, urls: readonly string[]): Promise<void> {
-  /** Sitios que faltan confirmar, con sus direcciones. */
-  const pending = async () => {
-    const own = await ownHosts();
-    const session = confirmed.get(server) ?? new Set<string>();
-    const unknown = new Map<string, string[]>();
-    for (const url of urls) {
-      // Lo que no es una dirección lo rechaza después el navegador.
-      const parsed = URL.parse(url);
-      if (parsed?.username || parsed?.password)
-        throw new AppError('VALIDATION_ERROR', 'Una dirección con usuario o contraseña no se abre.');
-      const host = normalizeHost(parsed?.hostname);
-      if (!parsed || !host || session.has(host) || own.some((known) => covers(known, host))) continue;
-      const known = unknown.get(host) ?? [];
-      if (!known.includes(parsed.href)) unknown.set(host, [...known, parsed.href]);
+/** Sitios que faltan confirmar, con sus direcciones. */
+async function unknownSites(server: McpServer, urls: readonly string[]): Promise<Map<string, string[]>> {
+  const own = await ownHosts();
+  const session = confirmed.get(server) ?? new Set<string>();
+  const unknown = new Map<string, string[]>();
+  for (const url of urls) {
+    // Lo que no es una dirección lo rechaza después el navegador.
+    const parsed = URL.parse(url);
+    if (parsed?.username || parsed?.password)
+      throw new AppError('VALIDATION_ERROR', 'Una dirección con usuario o contraseña no se abre.');
+    const host = normalizeHost(parsed?.hostname);
+    if (!parsed || !host || session.has(host) || own.some((known) => covers(known, host))) continue;
+    const known = unknown.get(host) ?? [];
+    if (!known.includes(parsed.href)) unknown.set(host, [...known, parsed.href]);
+  }
+  return unknown;
+}
+
+/** Abre un solo diálogo con los sitios que faltan y, si la misma llamada cambia algo más que confirmar, con eso (`also`). */
+export async function confirmSites(
+  { server, ask, signal }: ToolContext,
+  urls: readonly string[],
+  also?: string
+): Promise<void> {
+  const needed = await unknownSites(server, urls);
+  if (needed.size === 0) {
+    if (also) await ask({ message: also });
+    return;
+  }
+  await askInTurn(server, `sites:${JSON.stringify([...needed, also])}`, signal, async () => {
+    const unknown = await unknownSites(server, urls);
+    if (unknown.size === 0) {
+      if (also) await ask({ message: also });
+      return;
     }
-    return unknown;
-  };
-  const needed = await pending();
-  if (needed.size === 0) return;
-  await askInTurn(server, `sites:${JSON.stringify([...needed])}`, signal, async () => {
-    const unknown = await pending();
-    if (unknown.size === 0) return;
-    const isOne = unknown.size === 1;
     await ask({
       message: [
-        isOne
+        unknown.size === 1
           ? '¿Abrir un sitio que no es de tus propiedades?'
           : `¿Abrir ${unknown.size} sitios que no son de tus propiedades?`,
         siteLines(unknown).join('\n'),
         'El navegador del plugin lo abrirá, y lo que va en la dirección le llega a ese sitio.',
+        ...(also ? [also] : []),
       ].join('\n\n'),
-      confirm: isOne ? 'Conozco la dirección y quiero abrirla' : 'Conozco las direcciones y quiero abrirlas',
     });
     confirmed.set(server, new Set([...(confirmed.get(server) ?? []), ...unknown.keys()]));
   });

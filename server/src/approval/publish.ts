@@ -15,7 +15,7 @@ import { AppError } from '../lib/errors.js';
 import type { Operation } from '../lib/operation.js';
 import { withPropertyLocks } from '../lib/process-lock.js';
 import type { Question } from '../mcp/ask.js';
-import { assertConnected } from '../mcp/tool.js';
+import { assertConnected, type FirstWrites } from '../mcp/tool.js';
 import { callStape, UnansweredError } from '../stape/gateway.js';
 import { propertyState, updatePropertyState } from '../store/state.js';
 import { ALL_KINDS, listChanges } from './changes.js';
@@ -287,11 +287,11 @@ export async function publishVersions(
   versions: readonly VersionRef[],
   {
     ask,
-    allowWrites,
+    firstWrites,
     operation = {},
   }: {
     ask: (question: Question) => Promise<unknown>;
-    allowWrites?: (...aliases: string[]) => Promise<void>;
+    firstWrites?: (...aliases: string[]) => Promise<FirstWrites | null>;
     operation?: Operation;
   }
 ): Promise<PublishResult> {
@@ -303,7 +303,6 @@ export async function publishVersions(
   const requested = versions;
   versions = requested.filter((_item, index) => connected[index]!.status === 'fulfilled');
   if (versions.length === 0 && unavailable.length === 1) throw unavailable[0]!.error;
-  await allowWrites?.(...versions.map((item) => item.propertyAlias));
   return withPropertyLocks(
     versions.map((item) => item.propertyAlias),
     async () => {
@@ -373,6 +372,8 @@ export async function publishVersions(
         ready.length > 1
           ? `¿Publicar ${ready.length} versiones?`
           : `¿${isRollback ? 'Volver a' : 'Publicar'} la versión ${first!.containerVersionId} en ${where(first!.property)}?`;
+      // Si además es lo primero que el plugin cambia ahí, se confirma en el mismo diálogo.
+      const permission = await firstWrites?.(...ready.map((item) => item.property.alias));
       await ask({
         message: [
           question,
@@ -387,9 +388,11 @@ export async function publishVersions(
               (item) =>
                 `No se publica ${dialogText(item.propertyAlias, 80)}, versión ${item.containerVersionId}: ${dialogText(item.reason, 200)}`
             ),
+          ...(permission ? [permission.text] : []),
         ].join('\n\n'),
         confirm: isRollback ? 'Sí, volver' : ready.length > 1 ? 'Sí, publicar todo' : 'Sí, publicar',
       });
+      permission?.save();
       operation.signal?.throwIfAborted();
 
       const published: PublishedVersion[] = [];

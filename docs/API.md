@@ -6,7 +6,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 
 - **Permisos.** Cada herramienta es de lectura (`L`), de datos del plugin (`P`), de escritura en el workspace de GTM (`G`) o de borrado (`B`). Las anotaciones MCP salen de esa letra; una `P` que borra o reemplaza lo guardado se anota además como destructiva.
 - **Primera escritura.** Antes de la primera `G` o `B` en un contenedor, la persona confirma la cuenta y el contenedor en un diálogo. Los contenedores de una misma llamada van juntos en uno. Al confirmar los roles se confirma en el mismo diálogo, así que después no se pide. Se vuelve a pedir si cambia la cuenta de Google o el contenedor.
-- **Diálogos (`D`).** Los responde la persona. No hay un parámetro que los reemplace. Si el cliente no admite diálogos, o la persona cancela, no se hace nada. El error dice si cerró la pregunta, no confirmó, dejó la casilla sin marcar o pasaron 10 minutos. Varias llamadas a la vez que necesitan el mismo permiso comparten una sola pregunta.
+- **Diálogos (`D`).** Los responde la persona. No hay un parámetro que los reemplace. Publicar y borrar piden además marcar una casilla; en los demás, aceptar basta. Si el cliente no admite diálogos, o la persona cancela, no se hace nada. El error dice si cerró la pregunta, no confirmó, dejó la casilla sin marcar o pasaron 10 minutos. Varias llamadas a la vez que necesitan el mismo permiso comparten una sola pregunta.
 - **Publicar y revertir.** Solo con `gtm_publish_version`, que la persona confirma en un diálogo cada vez, uno para todas las versiones de la llamada. Revertir es publicar una versión anterior, de una en una.
 - **Entradas.** Todo objeto es estricto en cualquier nivel: una clave desconocida se rechaza, con un mensaje en español. Son libres las claves de `eventConfig`, `params`, `parameterDescriptions`, `parameterValues`, `parametersSchema` y `containerConfigs`. Los números de versión y de workspace van sin ceros delante. El código de un tag o de una variable va una sola vez, en `html` o `javascript`.
 - **Turnos.** Las escrituras toman el turno de la propiedad, así dos sesiones no se pisan.
@@ -31,7 +31,7 @@ Contrato de las herramientas del servidor `gtm`. Los nombres y los parámetros s
 | --- | --- | --- |
 | `gtm_list_properties()` | L | Propiedades registradas, con sus roles, estilos, vínculos y la cuenta de Google de su cliente (`googleAccount`). |
 | `gtm_register_property(client, properties)` | P | Registra de 1 a 10 contenedores web de un cliente. Comprueba que la conexión llegue a ellos. |
-| `gtm_update_property(propertyAlias, baseUrl?, description?, taggingStyles?)` | P D | Cambia los datos de una propiedad. Con los roles confirmados, la persona confirma el cambio de estilos. |
+| `gtm_update_property(propertyAlias, baseUrl?, description?, taggingStyles?)` | P D | Cambia los datos de una propiedad. Con los roles confirmados, la persona confirma el cambio de estilos, en el mismo diálogo que una dirección nueva. |
 | `gtm_rename_property(propertyAlias, newAlias)` | P | Cambia el nombre en el plugin, no en GTM. |
 | `gtm_remove_property(propertyAlias, forget?)` | P D | La quita del plugin. Con `forget`, la persona confirma que se borren también su ficha y sus pruebas. El contenedor no cambia. |
 | `gtm_get_container_roles(client?)` | L | Roles, alcance y relaciones de los contenedores, con sus conflictos. |

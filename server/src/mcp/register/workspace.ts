@@ -236,7 +236,7 @@ export function registerWorkspaceTools(tool: Registrar): void {
     run: ({ elements }, context) =>
       gtm.deleteElements(elements, {
         ask: (question) => context.ask(question),
-        allowWrites: context.allowWrites,
+        firstWrites: context.firstWrites,
         operation: context.operation,
       }),
   });
