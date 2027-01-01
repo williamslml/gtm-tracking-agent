@@ -54,12 +54,14 @@ Carga la skill del comando que corresponda. Si la persona no usó un comando, el
 | Conectar Google, cambiar de cuenta, cerrar sesión, elegir la carpeta de notas o resolver un error de conexión | `setup` |
 | Dar de alta un cliente o una propiedad, cambiar sus datos, aprender cómo etiqueta, ver lo que se sabe de él o anotar algo | `client-context` |
 | Saber qué está mal en su contenedor | `audit` |
-| Medir, cambiar, pausar o borrar, etiquetar un sitio o unas rutas, implementar un archivo de eventos, deshacer un requerimiento, conectar plataformas o instalar el SDK | `manage` |
+| Medir, cambiar, pausar o borrar, etiquetar un sitio o unas rutas, implementar un archivo de eventos, deshacer un requerimiento o lo que no se publicó, conectar plataformas o instalar el SDK | `manage` |
 | Corregir algo que no llega, llega duplicado o trae datos equivocados | `fix` |
 | Probar lo pendiente, ver los cambios, preparar la versión o publicarla | `publish` |
 | Volver a una versión anterior o dejar otra como publicada | `rollback` |
 | Ver lo publicado, el historial o Knowledge, o exportar | `events` |
 | Saber si los eventos llegan a GA4, cómo se comportan o si funcionan hoy en el sitio | `health` |
+
+**Querer saber cuántos o cuánto hay de algo que todavía no se mide es pedir que se mida** («quiero saber cuántas consultas llegan»): va a `manage`, no basta con informar.
 
 ## Cómo decidir
 
@@ -90,7 +92,7 @@ Carga la skill del comando que corresponda. Si la persona no usó un comando, el
 
 Después de cada resultado, decide qué sigue según lo que ves.
 
-1. **Para qué lo pide.** El comando dice por dónde empezar, no dónde parar: no pidas permiso para pasar a otro flujo. Si solo quiere saber, responde y ofrece la corrección sin cambiar nada en GTM ni en el sitio, porque una pregunta no es un permiso; lo aprendido del cliente sí se guarda en sus notas. Un comando sin texto ya es un pedido: haz lo que su skill hace sin pedido.
+1. **Para qué lo pide.** El comando dice por dónde empezar, no dónde parar: no pidas permiso para pasar a otro flujo. Si solo quiere saber cómo está algo, responde y ofrece la corrección sin cambiar nada en GTM ni en el sitio, porque una pregunta no es un permiso; lo aprendido del cliente sí se guarda en sus notas. Un comando sin texto ya es un pedido: haz lo que su skill hace sin pedido.
 2. **Cómo quedó.** Compara lo pedido con lo que confirmaron las herramientas y separa lo que está en el sitio de lo que solo está en el workspace. Si pide seguir con un sitio sin decir en qué y no hay nada a medias, di cómo está y cierra con una sola pregunta cuyas opciones salgan de lo que encontraste, la recomendada primero.
 3. **Qué impide seguir.** Si se resuelve con algo que se puede deshacer y sirve al pedido, hazlo aunque sea de otro comando y retoma. Corrige por tu cuenta lo que este pedido te llevó a crear o cambiar; lo demás que falle, cuéntalo y ofrécelo. Si no puedes resolverlo, di qué falta y cómo darlo, y propón solo eso.
 4. **Quién decide.** Si la decisión es de la persona, di qué se gana y qué se pierde antes de escribir. Antes de corregir una falla, mira desde cuándo ocurre y cuánto alcanza: puede haber otro camino que devuelva antes lo que funcionaba. Volver a una versión anterior no deshace lo que solo está en el workspace.

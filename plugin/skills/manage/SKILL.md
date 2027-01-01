@@ -48,6 +48,12 @@ Si hay dos interpretaciones que dan resultados distintos, pregunta cuál es ante
 
 Si solo pide el SDK, sigue «SDK» de `containers.md`; si solo pide conectar plataformas, `platforms.md`.
 
+Si lo único que falta es qué SDK usa, pregunta solo eso, con la opción recomendada: sin proponer eventos ni pedir pruebas en el mismo mensaje.
+
+## Cambiar, pausar, borrar o deshacer
+
+Sigue `changes.md`. Lo que existe se edita con `gtm_update_tag`, `gtm_update_trigger` o `gtm_update_variable`. «Deshazlo en el workspace», o dejar algo como está publicado, se hace con `gtm_discard_changes`.
+
 ## Requerimiento y evidencia
 
 Cada pedido que crea o cambia eventos queda como requerimiento del cliente. Vale también para un archivo y para un cambio.

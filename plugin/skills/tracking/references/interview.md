@@ -1,6 +1,6 @@
 # Entrevista
 
-Amplía «Cuándo preguntar» y «Cómo decidir» de la skill, con las mismas condiciones. No es un paso: si no falta nada, no hay entrevista. Qué puede preguntar cada comando está en `interview-<comando>.md`.
+Amplía «Cuándo preguntar» y «Cómo decidir» de la skill, con las mismas condiciones. No es un paso: si no falta nada, no hay entrevista. Qué puede preguntar cada comando está en `interview-<comando>.md`, incluidos [interview-audit.md](interview-audit.md), [interview-events.md](interview-events.md) e [interview-health.md](interview-health.md).
 
 ## Cuándo
 
