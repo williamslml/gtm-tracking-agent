@@ -256,7 +256,11 @@ export async function prepareRelease(
           'La versión también cambia plantillas, zonas, variables integradas o la configuración de Google: revísalas en el resumen.'
         );
       // Lo que borra el plugin deja de estar en su registro: de lo que falta no se puede decir quién lo quitó.
-      if (changes.some((item) => item.change !== 'removed' && !item.managed && !isContainerPiece(item)))
+      if (
+        changes.some(
+          (item) => item.change !== 'removed' && !item.managed && !item.isFolderOnly && !isContainerPiece(item)
+        )
+      )
         warnings.push('La versión incluye cambios hechos fuera del plugin, que no pasaron por su QA.');
       if (
         changes.some(

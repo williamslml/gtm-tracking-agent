@@ -287,6 +287,24 @@ export function registerWorkspaceTools(tool: Registrar): void {
       }),
   });
 
+  tool('gtm_organize_folder', {
+    title: 'Ordenar en una carpeta',
+    description:
+      'Mueve tags, triggers y variables a una carpeta del workspace y la crea si falta (hasta 100 por llamada). No cambia lo que miden ni pide otra prueba. La carpeta del plugin solo admite lo que el plugin ya gestiona.',
+    input: {
+      ...inWorkspace,
+      folderName: z.string().trim().min(1).max(100),
+      elements: z
+        .array(z.strictObject({ type: entityTypeSchema, id: idParam }))
+        .min(1)
+        .max(100),
+    },
+    access: 'write',
+    idempotent: true,
+    run: ({ propertyAlias, workspaceId, folderName, elements }) =>
+      gtm.organizeFolder(propertyAlias, workspaceId, folderName, elements),
+  });
+
   tool('gtm_adopt_entity', {
     title: 'Poner bajo gestión',
     description:

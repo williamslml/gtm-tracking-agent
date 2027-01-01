@@ -94,6 +94,7 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 | `gtm_unpause_tag(propertyAlias, workspaceId, tagId)` | G | Reactiva un tag. |
 | `gtm_delete_elements(elements)` | B D | Borra del workspace tags, triggers y variables. La persona confirma en un solo diálogo la lista completa, con sus nombres. |
 | `gtm_discard_changes(propertyAlias, workspaceId, elements)` | B D | Deja tags, triggers y variables como en la última versión. La persona confirma en un solo diálogo, sin casilla. |
+| `gtm_organize_folder(propertyAlias, workspaceId, folderName, elements)` | G | Mueve elementos a una carpeta y la crea si falta. |
 | `gtm_adopt_entity(propertyAlias, workspaceId, entityType, entityId)` | G | Pone bajo gestión algo que ya existía. Solo si la persona lo pide. |
 | `gtm_validate_custom_html(html)` | L | Revisa la sintaxis, que el JavaScript sea ES5 estricto y los patrones peligrosos. |
 
@@ -109,6 +110,13 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 - Recupera lo borrado y deshace lo editado. Lo recuperado no queda como gestionado por el plugin. De cada tag revertido descarta sus pendientes de prueba y su motivo de pausa.
 - Quedan fuera, con su motivo: lo nuevo que nunca estuvo en una versión (se borra con `gtm_delete_elements`), lo que no tiene cambios y lo editado que el plugin no gestiona. Si no queda nada, no abre el diálogo.
 - Devuelve `discarded`, `excluded` y `failed`. Sin diálogo, o si la persona cancela, no cambia nada. Si es el primer cambio en el contenedor, se confirma en el mismo diálogo.
+
+`gtm_organize_folder`:
+
+- `folderName` lleva de 1 a 100 caracteres, sin contar los espacios de los extremos. Si ya hay una carpeta con ese nombre, sin distinguir mayúsculas, se usa.
+- `elements` son de 1 a 100 `{ type, id }`. Si alguno no existe, no mueve ninguno.
+- La carpeta del plugin solo admite lo que ya gestiona. Sacar algo de ella no lo vuelve ajeno, y mover no invalida ninguna prueba.
+- Devuelve `folder` (`folderId`, `name`), `created` y `moved`.
 
 ### Triggers
 

@@ -40,6 +40,7 @@ export {
 } from './gtm-delete.tools.js';
 export { discardChanges } from './gtm-discard.tools.js';
 export { deleteWorkspace } from './gtm-workspace-delete.tools.js';
+export { organizeFolder } from './gtm-folder.tools.js';
 export {
   gtm_list_templates,
   gtm_ensure_template_installed,
