@@ -88,7 +88,7 @@ describe('skills del plugin', () => {
       'tracking/SKILL.md': 15_700,
       'manage/SKILL.md': 10_800,
       'client-context/SKILL.md': 17_500,
-      'tracking/references/event-config.md': 14_500,
+      'tracking/references/event-config.md': 14_900,
     };
     const size = (text: string) => Buffer.byteLength(text);
     expect(

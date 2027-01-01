@@ -154,10 +154,9 @@ Es la versión publicada. La consola dice cuál carga el sitio en `[tracking-sdk
 - **`page-view`.** No espera el contenido si el dato sale de `attribute`, `selectedText`, `checked`, `count`, `labelValue` o de una alternativa.
 - **`element-visible`.** Registrado en el `<head>`, no ve lo que la página ya trae.
 - **Esperas.** Con `delayMs` o `waitFor`, un evento de red o de mensajes puede leer la respuesta de otro.
-- **Flujos y secuencias.** Un flujo que termina en `page-view` puede salir sin los datos que la página dibuja. Una secuencia que empieza en `page-view` puede no salir si lo siguiente ya se vio mientras la página cargaba.
-- **Cambios seguidos.** Dos `change` del mismo campo en menos de medio segundo cuentan como uno, con el primer valor.
-- **Elementos dibujados de nuevo.** `text-change` no ve el cambio si el sitio reemplaza el elemento. `element-removed` cuenta uno solo si sale un contenedor con varios.
-- **Datos guardados.** Un JSON sin `capturedValue` se envía entero. Indica siempre el camino.
-- **Errores de red del sitio.** Con un evento de red, el sitio deja de recibir `unhandledrejection` de sus `fetch`.
+- **Flujos y secuencias.** Un flujo que termina en `page-view` puede salir sin los datos de la página. Una secuencia que empieza en `page-view` pierde lo que se vio al cargar.
+- **Cambios.** Dos `change` seguidos del mismo campo cuentan como uno. `text-change` no ve un elemento reemplazado. `element-removed` cuenta uno solo si sale un contenedor con varios.
+- **Datos guardados.** Un JSON sin `capturedValue` se envía entero.
+- **Errores de red.** Con un evento de red, el sitio no recibe `unhandledrejection` de sus `fetch`.
 
 **Pendiente de publicar.** La 2.4.1 corrige los límites de esta lista: la red y los mensajes que no son JSON dan vacío (un formulario se lee por el nombre del campo) y las fechas, horas y rangos llegan como texto. Hasta que se publique, no cuentes con eso.
