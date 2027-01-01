@@ -1,3 +1,3 @@
 import{createRequire as _cr}from'node:module';import{fileURLToPath as _fu}from'node:url';import{dirname as _dn}from'node:path';const require=_cr(import.meta.url),__filename=_fu(import.meta.url),__dirname=_dn(__filename);
 import{nodeProblem}from"./chunks/chunk-QU7OMEBY.mjs";import"./chunks/chunk-PVEHKKGR.mjs";var problem=nodeProblem(process.versions.node);problem&&(process.stderr.write(`${problem}
-`),process.exit(1));var[{startServer},{log}]=await Promise.all([import("./chunks/server-BTQRVLWQ.mjs"),import("./chunks/tool-YKDJQY5R.mjs")]);startServer().catch(error=>{log.fatal({err:error},"no se pudo iniciar el servidor"),process.exit(1)});
+`),process.exit(1));var[{startServer},{log}]=await Promise.all([import("./chunks/server-H4P67QBN.mjs"),import("./chunks/tool-M3LMRCS4.mjs")]);startServer().catch(error=>{log.fatal({err:error},"no se pudo iniciar el servidor"),process.exit(1)});
