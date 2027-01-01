@@ -229,7 +229,7 @@ export function registerQaTools(tool: Registrar): void {
   tool('gtm_reject_pending_items', {
     title: 'Rechazar pendientes',
     description:
-      'Marca pendientes como rechazados, con el motivo que dio la persona. No entran en la próxima versión hasta que se corrijan. Sin itemIds rechaza todos los del workspace.',
+      'Marca pendientes como rechazados, con el motivo que dio la persona. No entran en la próxima versión hasta que se corrijan. Usa itemIds con los que la persona nombró; all, solo si pidió descartar todo lo que está por publicarse.',
     input: {
       propertyAlias: aliasParam,
       note: z.string().trim().min(3).max(500),
@@ -238,13 +238,19 @@ export function registerQaTools(tool: Registrar): void {
     },
     access: 'local',
     destructive: true,
-    run: async ({ propertyAlias, note, workspaceId, itemIds }, { email }) => {
+    run: async ({ propertyAlias, note, workspaceId, itemIds, all }, { email }) => {
+      if (Boolean(itemIds) === Boolean(all))
+        throw new AppError(
+          'VALIDATION_ERROR',
+          'Indica en itemIds los pendientes que la persona descartó, o all si pidió descartar todo lo que está por publicarse.'
+        );
+      all: z.literal(true).optional().describe('Rechaza todo lo que está por publicarse.'),
       const workspace = await resolveWorkspaceId(propertyAlias, workspaceId);
       const known = new Set((await listPendingItemsForWorkspace(propertyAlias, workspace)).map((item) => item.id));
       if (itemIds?.some((id) => !known.has(id)))
         throw new AppError('VALIDATION_ERROR', 'Algún pendiente ya no está en esa lista. Vuelve a consultarla.');
       const rejectedBy = await email();
-      await markPendingItemsRejected({ propertyAlias, workspaceId: workspace, itemIds, note });
+      await markPendingItemsRejected({ propertyAlias, workspaceId: workspace, itemIds: itemIds ?? 'all', note });
       await recordRejection({ propertyAlias, workspaceId: workspace, rejectedBy, note });
       return {
         items: (await listPendingItemsForWorkspace(propertyAlias, workspace))

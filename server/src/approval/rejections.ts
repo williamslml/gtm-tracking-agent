@@ -46,17 +46,17 @@ async function changedEntityKeys(propertyAlias: string, workspaceId: string): Pr
 
 /**
  * Marca como rechazados los items marcados por la persona, aunque ya hayan
- * pasado el QA. Sin selección se rechaza lo que está por publicarse: lo ya
+ * pasado el QA. Con `'all'` se rechaza lo que está por publicarse: lo ya
  * publicado sin cambios no se toca, porque un rechazo lo pausaría.
  */
 export async function markPendingItemsRejected(input: {
   propertyAlias: string;
   workspaceId: string;
-  itemIds?: string[];
+  itemIds: readonly string[] | 'all';
   note?: string;
 }): Promise<void> {
-  let ids = input.itemIds ?? [];
-  if (ids.length === 0) {
+  let ids = input.itemIds === 'all' ? [] : input.itemIds;
+  if (input.itemIds === 'all') {
     const rows = readState().pendingItems.filter(
       (row) => row.propertyAlias === input.propertyAlias && row.workspaceId === input.workspaceId
     );

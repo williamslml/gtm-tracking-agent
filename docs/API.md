@@ -162,7 +162,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `gtm_get_pending_item(itemId)` | L | Detalle, evidencia y último resultado. |
 | `gtm_run_qa(propertyAlias, workspaceId?, itemIds?)` | G | QA completo. Sin `itemIds`, todos los pendientes sin aprobar. |
 | `gtm_approve_blocked_qa(propertyAlias, itemIds)` | P D | La persona aprueba con una nota, en un solo diálogo, lo que no se pudo comprobar. |
-| `gtm_reject_pending_items(propertyAlias, note, workspaceId?, itemIds?)` | P | Rechaza pendientes con un motivo. |
+| `gtm_reject_pending_items(propertyAlias, note, workspaceId?, itemIds?, all?)` | P | Rechaza con un motivo los pendientes de `itemIds` o, con `all`, todo lo que está por publicarse. Pide uno de los dos. |
 | `gtm_quick_preview_check(propertyAlias, workspaceId)` | L | Comprueba que el workspace compile. GTM no compila lo que no usa ningún tag con trigger: `notChecked` nombra los tags HTML (`tags`) y las variables de JavaScript (`variables`) que quedaron sin comprobar, o es `null` si no se pudo leer. |
 | `gtm_bind_qa_environment(propertyAlias, containerVersionId)` | L | Prepara el environment `latest` en solo lectura. |
 | `browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent, simulate?)` | L | Prueba un evento del SDK en el sitio sin tocar GTM. |

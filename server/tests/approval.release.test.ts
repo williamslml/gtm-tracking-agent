@@ -348,12 +348,12 @@ describe('comparación con lo publicado', () => {
 });
 
 describe('rechazos', () => {
-  it('sin selección rechaza lo que está por publicarse y no lo ya publicado sin cambios', async () => {
+  it('pedir rechazar todo alcanza lo que está por publicarse y no lo ya publicado sin cambios', async () => {
     const live = await addEvent(container, 'compra', { qa: true });
     container.publishWorkspace();
     const fresh = await addEvent(container, 'registro', { qa: true });
     const workspaceId = container.workspace().workspaceId;
-    await markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId, note: 'Falta el precio' });
+    await markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId, itemIds: 'all', note: 'Falta el precio' });
     expect((await getPendingItem(live.itemId)).rejectedAt).toBeNull();
     expect(await getPendingItem(fresh.itemId)).toMatchObject({
       rejectedAt: expect.any(String),
@@ -372,7 +372,7 @@ describe('rechazos', () => {
       (item) => item.triggerId === byTrigger.triggerId
     )!.customEventFilter![0]!.parameter![1]!.value = 'otro';
     workspace.variable.find((item) => item.variableId === limit.variableId)!.parameter![0]!.value = '2';
-    await markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: workspace.workspaceId });
+    await markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: workspace.workspaceId, itemIds: 'all' });
     expect((await getPendingItem(byTrigger.itemId)).rejectedAt).toEqual(expect.any(String));
     expect((await getPendingItem(byVariable.itemId)).rejectedAt).toEqual(expect.any(String));
     expect((await getPendingItem(untouched.itemId)).rejectedAt).toBeNull();
@@ -390,7 +390,7 @@ describe('rechazos', () => {
     const { itemId } = await addEvent(container, 'compra', { qa: true });
     fakeGtm.fail('gtm_version_read.live', '500', 5);
     await expect(
-      markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: container.workspace().workspaceId })
+      markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: container.workspace().workspaceId, itemIds: 'all' })
     ).rejects.toThrow(/no se marcó ningún rechazo/);
     expect((await getPendingItem(itemId)).rejectedAt).toBeNull();
   });
