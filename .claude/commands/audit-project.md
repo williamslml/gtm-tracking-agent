@@ -12,7 +12,7 @@ Revisa en este orden:
 4. **QA y versiones.** Que un fallo no se presente como aprobado y que lo no comprobado se diga.
 5. **Plugin.** Skills, hooks y manifiesto: que las herramientas que nombran existan y que haya nueve comandos.
 6. **Código sin uso.** Funciones, dependencias, variables de entorno y textos que ya nada usa.
-7. **Documentación.** Que `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/`, `.claude/` y `.agents/` coincidan con el código y que sus enlaces existan.
+7. **Documentación.** Que `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/`, `sdk/*.md`, `.claude/` y `.agents/` coincidan con el código y que sus enlaces existan.
 
 Por cada hallazgo, cita archivo y línea, di cómo se produce y corrígelo con una prueba. Si el arreglo es estructural, pregunta antes.
 

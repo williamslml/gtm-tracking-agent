@@ -7,7 +7,7 @@ Es un solo archivo, sin dependencias y con licencia MIT. Funciona solo: el plugi
 | Guía | Qué trae |
 | --- | --- |
 | Esta página | Instalar, crear el primer evento, probarlo, actualizar |
-| [Configuración](CONFIGURATION.md) | Todos los campos, activadores, fuentes de datos y bloques de lógica |
+| [Configuración](CONFIGURATION.md) | Todos los campos, triggers, fuentes de datos y bloques de lógica |
 | [Ejemplos](EXAMPLES.md) | Eventos completos para copiar: clic, formulario, compra, servidor, iframe, flujos |
 | [Novedades](changelog.json) | Qué cambia en cada versión |
 
@@ -59,7 +59,7 @@ Copia este código completo. Ya trae la última versión publicada, con su direc
 
 Ponlo en uno de estos dos lugares, nunca en los dos:
 
-- **En GTM.** Una etiqueta HTML personalizada con el activador **Initialization - All Pages**.
+- **En GTM.** Un tag de HTML personalizado con el trigger **Initialization - All Pages**.
 - **En el código del sitio.** En el `<head>`, antes del código de GTM. Es la forma de no perder los clics que ocurren antes de que cargue GTM.
 
 No reemplaces la dirección por una rama ni por `latest`: la huella dejaría de coincidir y el sitio dejaría de medir. Si el sitio tiene una política de contenido, agrega `https://cdn.jsdelivr.net` a `script-src`.
@@ -92,7 +92,7 @@ window.tracker.registerEvent({
 </script>
 ```
 
-En GTM va en una etiqueta HTML personalizada con el activador **Page View**. En Initialization podría ejecutarse antes que la etiqueta del SDK, cuando `window.tracker` todavía no existe.
+En GTM va en un tag de HTML personalizado con el trigger **Page View**. En Initialization podría ejecutarse antes que el tag del SDK, cuando `window.tracker` todavía no existe.
 
 Cada evento necesita un `id` único en el sitio. Lo demás está en [Configuración](CONFIGURATION.md).
 
@@ -108,8 +108,8 @@ El SDK escribe en la capa de datos con una de estas dos formas:
 Para enviarlo a GA4 o a otra plataforma:
 
 1. Crea una variable de capa de datos para `event_name` y otra por cada dato, como `event_data.section`.
-2. Crea un activador de evento personalizado con `custom.track` y la condición **`event_name` es igual a `cta_click`**. Sin esa condición se activa con cualquier evento del SDK.
-3. Crea la etiqueta de la plataforma con ese activador.
+2. Crea un trigger de evento personalizado con `custom.track` y la condición **`event_name` es igual a `cta_click`**. Sin esa condición se activa con cualquier evento del SDK.
+3. Crea el tag de la plataforma con ese trigger.
 
 ## Probar
 
