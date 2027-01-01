@@ -35,7 +35,11 @@ Dentro de `server/src`:
 | `requirements/`, `diagnosis/` | Carpeta de cada pedido y revisión del equipo. |
 | `security/`, `lib/`, `store/`, `config/` | Validador de HTML, utilidades, archivos y versiones del plugin y del SDK. |
 
+**Por qué sin base de datos.** Lo publicado se lee de GTM y las métricas de GA4, así no hay una copia que quede vieja. Lo que el equipo comparte son notas de texto que una persona puede leer y corregir; lo de cada persona queda en su equipo.
+
 El contrato de las herramientas está en [API.md](API.md) y lo que se guarda, en [DATA.md](DATA.md).
+
+`index.ts` arranca el servidor.
 
 ## 2. Cómo se ejecuta una herramienta
 
@@ -43,7 +47,17 @@ Todas pasan por `mcp/tool.ts`, que resuelve lo común: anotaciones según el tip
 
 Los diálogos (`mcp/ask.ts`) los responde la persona. Si el cliente no los admite, no se hace nada.
 
-El plugin trabaja de corrido: el pedido autoriza lo que se puede deshacer (leer, probar, crear, editar, pausar en el workspace y preparar versiones). Se pregunta solo si cambia el sitio, si no se puede deshacer, si algo dejaría de medir, si una prueba tendría efectos reales o si falta un dato. Las confirmaciones del mismo tipo se juntan cuando la herramienta recibe una lista: publicar, borrar, confirmar roles, aprobar pruebas bloqueadas y conectar plataformas.
+El plugin trabaja de corrido: la persona pide una vez y recibe el resultado. Su pedido autoriza lo que se puede deshacer (leer, probar, crear, editar, pausar en el workspace y preparar versiones), porque nada llega al sitio sin publicar. Cuándo se pregunta lo dice [la skill común](../plugin/skills/tracking/SKILL.md#cuándo-preguntar), y qué abre un diálogo, [SECURITY.md](SECURITY.md#confirmaciones). Las confirmaciones del mismo tipo se juntan cuando la herramienta recibe una lista: publicar, borrar, confirmar roles, aprobar pruebas bloqueadas y conectar plataformas.
+
+Son nueve comandos. Probar no es uno: lo hacen `manage`, `fix` y `publish` con lo pendiente, y `health` con lo publicado. Así quien pide un cambio lo recibe ya probado.
+
+| Decisión | Porqué |
+| --- | --- |
+| A la web de GTM solo hace falta entrar para administrar: permisos, invitaciones, cuentas, contenedores y environments. | La idea del plugin es pedir con palabras y no manejar GTM. Lo de administrar decide quién entra y qué versión recibe cada sitio, y queda en manos de una persona. |
+| Solo se pregunta lo que no se puede deducir del mensaje, del sitio, de GTM o de lo guardado, en un solo mensaje, y lo respondido se guarda. | Cada pregunta de más detiene un trabajo que debía salir de corrido. |
+| No se quita una herramienta, comando, guía o función sin mostrar antes la lista y tener el sí de la persona. | Algo que parece sin uso puede ser parte de cómo trabaja. |
+| Toda herramienta está nombrada en alguna skill, con cuándo usarla. | Una herramienta que ninguna skill nombra no se usa y solo ocupa contexto. |
+| Al medir sin decir rutas ni elemento se pregunta una vez: las rutas o «descubre tú». | Sin alcance se puede recorrer mucho más de lo que hacía falta, y con esa respuesta ya no hay que volver a preguntar. |
 
 ## 3. Conexión
 
@@ -58,6 +72,17 @@ Cada llamada pasa por `stape/gateway.ts`, que aplica la lista permitida de `stap
 Crear una versión consume el workspace y GTM deja otro por defecto. El plugin sigue en el nuevo y mueve ahí los pendientes.
 
 Antes de preparar una versión se sincroniza. Un conflicto detiene el proceso: `workspace` conserva el cambio propio y `latest` toma el publicado.
+
+**Editar y deshacer sin entrar a GTM.** Cuatro herramientas cubren lo que antes pedía la web:
+
+| Herramienta | Qué hace | Confirmación |
+| --- | --- | --- |
+| `gtm_update_variable` | Edita una variable, conserva lo que no se manda y devuelve quién la usa (`usedBy`). | La del primer cambio en el contenedor. |
+| `gtm_discard_changes` | Deja hasta 50 tags, triggers o variables como están publicados. Lo nuevo que nunca se publicó no entra: se borra con `gtm_delete_elements`. | Un diálogo con la lista, sin casilla. |
+| `gtm_delete_workspace` | Borra un workspace. Nunca el predeterminado de GTM. | Un diálogo con casilla que lista los cambios que se pierden. |
+| `gtm_organize_folder` | Mueve hasta 100 elementos a una carpeta y la crea si falta. | La del primer cambio en el contenedor. |
+
+Descartar y borrar un workspace piden diálogo porque lo que estaba sin publicar no se recupera.
 
 Lo que crea el plugin se reconoce por su ID y por la carpeta «GTM Tracking Agent» del contenedor, no por el nombre. Lo ajeno no se modifica salvo que la persona pida adoptarlo.
 
@@ -94,6 +119,8 @@ Los eventos del SDK llegan siempre como `custom.track` o `ecommerce.track`, con 
 | Otro SDK que envía eventos a la capa de datos | Estilo `native`: un trigger `CUSTOM_EVENT` con el nombre que ya envía |
 | Ninguno | El SDK del plugin o tags nativos, según elija |
 
+Cuál usa la persona se pregunta en el alta, o cuando un evento lo necesita y no está anotado.
+
 El plugin no escribe un tag que cargue un SDK ajeno ni modifica el código del sitio. Por eso la regla de jsDelivr y SRI vale solo para el SDK que instala él.
 
 El tag del SDK va en el workspace normal y pasa por la misma revisión que cualquier cambio. Antes de publicarse, `gtm_check_tracking_sdk` comprueba en el sitio que cargue con la versión y la integridad esperadas, una sola vez.
@@ -125,13 +152,15 @@ Por qué así:
 - **`assertEntityPresentInVersion`.** Si la versión no contiene el cambio, la capa de datos sale vacía y parece un fallo del tag. Se comprueba por ID antes de abrir el navegador.
 - **Nunca se elige un environment por su nombre.** Es solo un texto y puede no coincidir con el workspace que sirve.
 - **La vista previa va en la petición de `gtm.js`**, no en la dirección de la página, porque una SPA puede perder esos parámetros. Solo la recibe el contenedor que se prueba. Si la página no lo carga desde `www.googletagmanager.com`, corrió lo publicado: la prueba no pasa y queda para revisión manual.
-- **Que una versión compile no prueba nada.** GTM no revisa el código de lo que ningún tag con trigger usa; `gtm_review_changes` lo nombra en `notCompiled`.
+- **Que una versión compile no prueba nada.** GTM no revisa el código de lo que ningún tag con trigger usa; `gtm_review_changes` lo nombra en `notCompiled`. `approval/not-compiled.ts` lo calcula: cuentan los tags con trigger y los de su secuencia, los miembros de un grupo de triggers y las variables que todo eso usa, directa o indirectamente. Nombra los tags HTML y las variables de JavaScript que quedan fuera.
 
 Un evento nativo se prueba por el envío a la plataforma, con su nombre y sus parámetros. No basta con ver tráfico de la plataforma, porque la base sola ya lo genera. Con un constructor y un distribuidor, la prueba cruzada comprueba que el evento pase de uno a otro. Sin un acuerdo registrado entre los dos pendientes, un evento nuevo que el constructor no publicó no está en el sitio: la prueba del distribuidor carga también la versión de prueba del constructor si su evento está aprobado, y si no, dice que se pruebe primero.
 
 Hay hasta 3 intentos por tag, y uno solo si la prueba hizo un envío real al sitio. Si el sitio bloquea la prueba, no se insiste: queda para que una persona la compruebe y la apruebe con una nota.
 
 **La aprobación vale para una configuración.** Se guarda una huella del tag, sus triggers y sus variables. Si algo cambia, hay que probar de nuevo. La huella incluye los tags de la secuencia, también los que esos tags llaman, y la programación de las variables. No incluye el tag base ni el SDK: un cambio en ellos no invalida la prueba de cada evento.
+
+Una llamada prueba hasta 200 cambios.
 
 Se conservan las dos últimas versiones de prueba. Las publicadas y las preparadas nunca se borran.
 
@@ -176,6 +205,8 @@ Una corrección abierta se indica aparte (`correcting`), sin cambiar el estado. 
 ## 11. Auditoría
 
 Tiene dos alcances: los eventos elegidos en `monitoring.md` o todo el contenedor. Las reglas siempre leen el contenedor completo y el alcance filtra los hallazgos (`audit/scope.ts`): así se ve también un duplicado entre un evento elegido y otro que no lo está.
+
+La skill `audit` además recorre las rutas del sitio y las cruza con GTM y GA4: qué se mide bien, qué falla o se duplica, qué falta y qué ya no existe. Ese informe por ruta queda en las notas del cliente (`gtm_save_site_audit`).
 
 Reglas puras sobre lo publicado (`audit/rules.ts`), más comprobaciones opcionales en el sitio y en GA4. Los cambios sin publicar se informan aparte. Cada hallazgo indica su gravedad y si está comprobado o por revisar. Lo que no se pudo revisar aparece en `notReviewed`: nunca se da por bueno.
 
@@ -247,7 +278,9 @@ El SDK arranca sin costo: interceptar la red, vigilar el DOM, el historial o el 
 
 La vista previa se reconoce con las mismas señales que usa `gtm.js`. Fuera de ella no se hace ningún pedido.
 
-**Por qué el SDK está en este repositorio.** Se puede usar sin el plugin y tiene su propia guía en `sdk/`, pero los dos cambian juntos: el plugin arma y prueba lo que el SDK entiende. Plausible, Umami y Matomo lo hacen igual. Se separaría si el plugin pasa a ser privado o si el SDK tiene otro equipo a cargo; aun así, este repositorio tendría que seguir público para los sitios que ya lo cargan desde aquí.
+**Por qué el SDK está en este repositorio.** Se puede usar sin el plugin y tiene su propia guía en `sdk/`, pero los dos cambian juntos: el plugin arma y prueba lo que el SDK entiende. La guía de `sdk/` es además la fuente de la referencia `event-config.md` de las skills, así no hay dos explicaciones que se separen. Plausible, Umami y Matomo lo hacen igual. Se separaría si el plugin pasa a ser privado o si el SDK tiene otro equipo a cargo; aun así, este repositorio tendría que seguir público para los sitios que ya lo cargan desde aquí.
+
+**Por qué solo por jsDelivr, con commit y huella.** Sirve los archivos de este repositorio sin un servidor propio ni cuentas adicionales. El commit completo fija el archivo, porque una rama o una etiqueta se pueden mover, y la huella SRI hace que el navegador rechace cualquier otro contenido. Cada versión pasa por la misma revisión que cualquier cambio ([SDK_RELEASE.md](SDK_RELEASE.md)).
 
 El tag de instalación no pide prioridad alta de descarga. Competiría con el contenido del sitio, y los clics anteriores a la carga ya se guardan.
 
