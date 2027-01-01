@@ -23,6 +23,8 @@ import { recordEventContract } from '../src/gtm/contracts.js';
 import { getProperty } from '../src/gtm/client.js';
 import { getPendingItem, registerPendingItem, updatePendingItemQaResult } from '../src/gtm/pending-items.js';
 import { MAX_RETRIES_PER_ITEM } from '../src/qa/failure-classifier.js';
+import { AppError } from '../src/lib/errors.js';
+import { updateState } from '../src/store/state.js';
 import { approveBlockedItems, describeBlockedItem, runQa, setRetryDelayForTests } from '../src/qa/service.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
 
@@ -93,6 +95,53 @@ describe('lote', () => {
     const report = await runQa('sitio');
     expect(report.items.map((item) => item.itemId)).toEqual([changed.itemId]);
     expect(report.items.map((item) => item.itemId)).not.toContain(same.itemId);
+  });
+
+  it('un rechazado no vuelve a entrar solo; pedido por su ID se prueba y deja de estar rechazado', async () => {
+    const { itemId } = await addEvent('sitio', container, 'Uno');
+    updateState((state) => {
+      state.pendingItems.find((item) => item.id === itemId)!.rejectedAt = '2026-01-01T00:00:00.000Z';
+    });
+    expect((await runQa('sitio')).items).toEqual([]);
+    expect((await getPendingItem(itemId)).rejectedAt).not.toBeNull();
+    expect((await runQa('sitio', { itemIds: [itemId] })).items).toMatchObject([{ status: 'approved' }]);
+    expect((await getPendingItem(itemId)).rejectedAt).toBeNull();
+  });
+
+  it('un error a mitad de la corrida conserva lo ya probado y dice qué quedó sin probar', async () => {
+    const first = await addEvent('sitio', container, 'Uno');
+    const second = await addEvent('sitio', container, 'Dos');
+    const third = await addEvent('sitio', container, 'Tres');
+    let call = 0;
+    suite.mockImplementation(async (config) => {
+      if (++call === 2) throw new AppError('GTM_API_ERROR', 'GTM no respondió.');
+      return config.items.map((item) => result(item.itemId));
+    });
+    const report = await runQa('sitio', { itemIds: [first, second, third].map((item) => item.itemId) });
+    expect(report.items.map((item) => item.itemId)).toEqual([first.itemId, third.itemId]);
+    expect(report.notTested).toEqual([{ itemId: second.itemId, entityName: 'Dos', reason: 'GTM no respondió.' }]);
+  });
+
+  it('sin cuota no insiste con los demás', async () => {
+    const ids = [];
+    for (const name of ['Uno', 'Dos', 'Tres']) ids.push((await addEvent('sitio', container, name)).itemId);
+    suite.mockImplementationOnce(async (config) => config.items.map((item) => result(item.itemId)));
+    suite.mockRejectedValueOnce(new AppError('GTM_QUOTA_EXCEEDED', 'Google limitó las consultas.'));
+    const report = await runQa('sitio', { itemIds: ids });
+    expect(suite).toHaveBeenCalledTimes(2);
+    expect(report.items).toHaveLength(1);
+    expect(report.notTested?.map((item) => item.itemId)).toEqual(ids.slice(1));
+  });
+
+  it('si la prueba nueva se corta, conserva la aprobación y la evidencia que había', async () => {
+    const { itemId } = await addEvent('sitio', container, 'Uno');
+    await runQa('sitio');
+    const before = await getPendingItem(itemId);
+    suite.mockRejectedValueOnce(new AppError('GTM_API_ERROR', 'GTM no respondió.'));
+    await expect(runQa('sitio', { itemIds: [itemId] })).rejects.toThrow('GTM no respondió.');
+    const after = await getPendingItem(itemId);
+    expect(after).toMatchObject({ qaStatus: 'approved', approvedFingerprint: before.approvedFingerprint });
+    expect(after.evidence).toEqual(before.evidence);
   });
 
   it('prueba lo que no está aprobado contra una sola versión y nunca publica', async () => {

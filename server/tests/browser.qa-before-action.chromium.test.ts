@@ -66,6 +66,7 @@ it.each<[string, Partial<QaSuiteItem>]>([
   ['platformExpectations', { platformExpectations: [lead] }],
   ['junto a la vista de página', { platformExpectations: [view, lead] }],
   ['networkMatchAll', { networkMatchAll: ['/g/collect', 'en=generate_lead'] }],
+  ['sin nombrar el evento', { isBase: false, platformExpectations: [{ platform: 'ga4', accountId: 'G-PRUEBA0001' }] }],
 ])('no aprueba un tag que solo dispara al cargar: %s', async (_name, item) => {
   const result = await check('/mal', item);
   expect(result).toMatchObject({ passed: false, error: expect.stringContaining(SENT_BEFORE_ACTION) });

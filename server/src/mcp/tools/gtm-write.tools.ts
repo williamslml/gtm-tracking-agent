@@ -15,7 +15,12 @@ import {
 import { registerPendingItem, getMostRecentPendingItemForEntity } from '../../gtm/pending-items.js';
 import { isSdkInstallTag } from '../../gtm/tagging-style.js';
 import { platformOfTemplate } from '../../gtm/platform-suggestions.js';
-import { assertSpecProvesTag, firesOnPageLoad, resolveQaSpecTaggingStyle } from '../../gtm/tagging-style-qa.js';
+import {
+  assertSpecProvesTag,
+  firesOnPageLoad,
+  isBaseTag,
+  resolveQaSpecTaggingStyle,
+} from '../../gtm/tagging-style-qa.js';
 import { plain, sdkEventKeys } from '../../gtm/sdk-action.js';
 import { resolveDiscoveryScreenshot } from '../../gtm/discovery-screenshot.js';
 import { resolveContextHeadIds } from '../../gtm/tag-context.js';
@@ -25,7 +30,13 @@ import {
   type PlatformId,
   type PlatformSpec,
 } from '../../gtm/platform-catalog.js';
-import { assertManaged, ensureAgentFolder, recordAgentEntity, setPauseReason } from '../../gtm/attribution.js';
+import {
+  assertManaged,
+  ensureAgentFolder,
+  getPauseReasons,
+  recordAgentEntity,
+  setPauseReason,
+} from '../../gtm/attribution.js';
 import {
   gtmTagToEntity,
   gtmTriggerToEntity,
@@ -47,6 +58,7 @@ import type {
   VariableConfig,
 } from '../../gtm/types.js';
 import { AppError } from '../../lib/errors.js';
+import type { PendingItem } from '../../store/state.js';
 import { childLogger } from '../../lib/logger.js';
 import {
   assertCustomHtmlIsSafe,
@@ -374,7 +386,7 @@ export async function gtm_register_pending_item(
   qaSpec: QASpec,
   parameterDescriptions?: Record<string, string>,
   discoverySessionId?: string,
-  requirement?: Parameters<typeof registerPendingItem>[6]
+  requirement?: Pick<PendingItem, 'requirementId' | 'parameterValues'>
 ): Promise<{ registered: number }> {
   // Valida que la propiedad exista y que la spec corresponda al estilo del
   // evento (un evento nativo se valida por el hit de red, ver tagging-style-qa.ts).
@@ -398,7 +410,7 @@ export async function gtm_register_pending_item(
 
   const client = getGtmClient();
   const triggers = await client.listTriggers(property, workspaceId);
-  const registrations: Array<{ head: EntityRef; spec: QASpec }> = [];
+  const registrations: Array<{ head: EntityRef; spec: QASpec; isBase: boolean }> = [];
   for (const head of heads) {
     // Reutiliza el qaSpec del tag si ya tiene un item previo (mismo spec
     // del evento que el modelo configuró originalmente). Si no tiene
@@ -412,20 +424,16 @@ export async function gtm_register_pending_item(
       ? platformOfTemplate(tag.type, await client.listTemplates(property, workspaceId))
       : null;
     const templatePlatform = template === 'bing' ? 'bing_uet' : template;
-    assertSpecProvesTag(spec, tag, { onPageLoad: firesOnPageLoad(tag, triggers), templatePlatform });
-    registrations.push({ head, spec });
+    const onPageLoad = firesOnPageLoad(tag, triggers);
+    assertSpecProvesTag(spec, tag, { onPageLoad, templatePlatform });
+    registrations.push({ head, spec, isBase: isBaseTag(tag, { onPageLoad, isKnown: templatePlatform !== null }) });
   }
   // Se registran juntos: una prueba que no sirve no deja la lista a medias.
-  for (const { head, spec } of registrations) {
-    await registerPendingItem(
-      propertyAlias,
-      workspaceId,
-      head,
-      spec,
-      parameterDescriptions,
-      discoveryScreenshot,
-      ...(requirement ? [requirement] : [])
-    );
+  for (const { head, spec, isBase } of registrations) {
+    await registerPendingItem(propertyAlias, workspaceId, head, spec, parameterDescriptions, discoveryScreenshot, {
+      ...requirement,
+      isBase,
+    });
   }
   return { registered: heads.length };
 }
@@ -505,8 +513,20 @@ export async function gtm_pause_tag(
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
   const current = await client.getTag(property, workspaceId, tagId);
-  await client.updateTag(property, workspaceId, tagId, { ...current, paused: true });
+  // El motivo va antes: un tag pausado sin motivo parece pausado por una persona y no se reactiva solo.
+  const previous = (await getPauseReasons(propertyAlias, [tagId]))[tagId] ?? null;
   await setPauseReason(propertyAlias, tagId, reason);
+  try {
+    await client.updateTag(property, workspaceId, tagId, { ...current, paused: true });
+  } catch (error) {
+    // Un corte puede llegar después del cambio: se quita solo si el tag no quedó en pausa por esta llamada.
+    const isPaused = await client.getTag(property, workspaceId, tagId).then(
+      (tag) => tag.paused === true,
+      () => null
+    );
+    if (isPaused === false || current.paused === true) await setPauseReason(propertyAlias, tagId, previous);
+    throw error;
+  }
 }
 
 export async function gtm_unpause_tag(propertyAlias: string, workspaceId: string, tagId: string): Promise<void> {

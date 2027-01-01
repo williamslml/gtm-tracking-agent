@@ -7,7 +7,13 @@ import type { tagmanager_v2 } from 'googleapis';
 import { testedFingerprint, type ContainerContent } from '../catalog/config-fingerprint.js';
 import { readLiveVersion } from '../catalog/published.js';
 import { sdkRelease } from '../config/sdk-release.js';
-import { getPauseReasons, listAgentManagedEntities, stripAgentPrefix } from '../gtm/attribution.js';
+import {
+  AGENT_FOLDER_NAME,
+  getPauseReasons,
+  listAgentManagedEntities,
+  recordAgentEntity,
+  stripAgentPrefix,
+} from '../gtm/attribution.js';
 import { getGtmClient, getProperty } from '../gtm/client.js';
 import { listMostRecentPendingItemsForEntities } from '../gtm/pending-items.js';
 import { extractSdkEventName, isSdkInstallTag } from '../gtm/tagging-style.js';
@@ -146,6 +152,8 @@ export interface PublishSplit {
   untestedLive: PublishSplitEntry[];
   /** Con selección: tags activos que cambiaron y el plugin no gestiona. No se pueden dejar fuera. */
   unselectable: PublishSplitEntry[];
+  /** Están en la carpeta del plugin y su registro se perdió: se tratan como propios y se anotan al preparar la versión. */
+  unregistered: string[];
 }
 
 export async function computePublishSplit(
@@ -168,9 +176,25 @@ export async function computePublishSplit(
     customTemplate: workspace.templates,
   };
   const managedIds = new Set(managedTags.map((tag) => tag.gtmEntityId));
+  const liveById = new Map((live?.tag ?? []).filter((tag) => tag.paused !== true).map((tag) => [tag.tagId!, tag]));
+  // Sin registro viajarían activos sin pasar por el QA. Los que siguen igual que en lo publicado no cambian nada.
+  const loose = workspace.tags.filter(
+    (tag) =>
+      tag.tagId &&
+      tag.parentFolderId &&
+      tag.paused !== true &&
+      !managedIds.has(tag.tagId) &&
+      !(liveById.has(tag.tagId) && testedFingerprint(live!, tag.tagId) === testedFingerprint(content, tag.tagId))
+  );
+  const folderId =
+    loose.length > 0
+      ? (await getGtmClient().listFolders(property, workspaceId)).find((folder) => folder.name === AGENT_FOLDER_NAME)
+          ?.folderId
+      : undefined;
+  const unregistered = loose.filter((tag) => folderId && tag.parentFolderId === folderId).map((tag) => tag.tagId!);
+  for (const tagId of unregistered) managedIds.add(tagId);
   const pending = await listMostRecentPendingItemsForEntities(propertyAlias, [...managedIds]);
   const { sdkCheck } = propertyState(propertyAlias);
-  const liveById = new Map((live?.tag ?? []).filter((tag) => tag.paused !== true).map((tag) => [tag.tagId!, tag]));
 
   const pauseReasons = await getPauseReasons(
     propertyAlias,
@@ -194,6 +218,7 @@ export async function computePublishSplit(
     removedLive: [],
     untestedLive: [],
     unselectable: [],
+    unregistered,
   };
   const present = new Set(workspace.tags.map((tag) => tag.tagId));
   for (const [tagId, tag] of liveById)
@@ -251,6 +276,16 @@ export async function computePublishSplit(
   return split;
 }
 
+/** El mismo error, con lo que quedó a medias en el workspace. */
+export function withNote(error: unknown, note: string): unknown {
+  if (!note) return error;
+  const reason =
+    error instanceof AppError
+      ? error
+      : new AppError('GTM_API_ERROR', 'GTM no completó el cambio.', { cause: error, retryable: true });
+  return new AppError(reason.code, `${reason.message}${note}`, { retryable: reason.retryable, cause: error });
+}
+
 const quoted = (entries: PublishSplitEntry[]) =>
   entries
     .slice(0, 5)
@@ -280,27 +315,46 @@ export function assertSplitIsSafe(split: PublishSplit, options: { allowPausingLi
   }
 }
 
-/** Deja activo lo aprobado y en pausa el resto. No deshace una pausa puesta por una persona. */
+/** Devuelve al estado en que estaban los tags que pausó una versión que no se creó, y nombra los que no se pudo. */
+export async function revertPauses(
+  propertyAlias: string,
+  workspaceId: string,
+  paused: readonly PublishSplitEntry[]
+): Promise<string> {
+  const settled = await Promise.allSettled(
+    paused.map((entry) => gtm_unpause_tag(propertyAlias, workspaceId, entry.tagId))
+  );
+  const left = paused.filter((_entry, index) => settled[index]!.status === 'rejected');
+  return left.length > 0
+    ? ` Quedaron en pausa en el workspace ${left.map((entry) => `«${entry.entityName}»`).join(', ')}: se reactivan solos cuando una versión los incluya.`
+    : '';
+}
+
+/** Deja activo lo aprobado y en pausa el resto. No deshace una pausa puesta por una persona. Devuelve lo que pausó. */
 export async function applyPublishSplit(
   propertyAlias: string,
   workspaceId: string,
   split: PublishSplit
-): Promise<void> {
+): Promise<PublishSplitEntry[]> {
+  for (const tagId of split.unregistered) await recordAgentEntity(propertyAlias, 'tag', tagId);
   const paused = new Set(split.pausedTagIds);
   const reasons = await getPauseReasons(propertyAlias, split.pausedTagIds);
+  const toPause = split.toPause.filter((entry) => !paused.has(entry.tagId));
   const settled = await Promise.allSettled([
-    ...split.toPause
-      .filter((entry) => !paused.has(entry.tagId))
-      .map((entry) => gtm_pause_tag(propertyAlias, workspaceId, entry.tagId, AUTO_PAUSE_REASON)),
+    ...toPause.map((entry) => gtm_pause_tag(propertyAlias, workspaceId, entry.tagId, AUTO_PAUSE_REASON)),
     ...split.toPublish
       .filter((entry) => paused.has(entry.tagId) && reasons[entry.tagId] === AUTO_PAUSE_REASON)
       .map((entry) => gtm_unpause_tag(propertyAlias, workspaceId, entry.tagId)),
   ]);
   const failed = settled.find((result) => result.status === 'rejected');
-  if (failed) throw failed.reason;
+  if (failed) {
+    const done = toPause.filter((_entry, index) => settled[index]!.status === 'fulfilled');
+    throw withNote(failed.reason, await revertPauses(propertyAlias, workspaceId, done));
+  }
   if (split.toPause.length > 0)
     log.info(
       { propertyAlias, workspaceId, paused: split.toPause.length },
       'tags sin aprobar en pausa antes de versionar'
     );
+  return toPause;
 }

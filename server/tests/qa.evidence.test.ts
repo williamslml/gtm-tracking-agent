@@ -6,7 +6,6 @@ import {
   currentEvidence,
   getPendingItem,
   registerPendingItem,
-  reopenPendingItem,
   updatePendingItemQaResult,
 } from '../src/gtm/pending-items.js';
 import type { TrackingHit } from '../src/tracking/types.js';
@@ -109,14 +108,16 @@ describe('buildEvidence', () => {
 });
 
 describe('pendientes', () => {
-  it('la evidencia deja de valer si cambia la huella y se borra al volver a probar', async () => {
+  it('la evidencia deja de valer si cambia la huella y la reemplaza el resultado siguiente', async () => {
     const { id } = await registerPendingItem('demo', 'ws', { entityType: 'tag', entityId: '1', entityName: 'A' }, spec);
     const evidence = buildEvidence(result(), spec, 'passed', 'h1');
     await updatePendingItemQaResult(id, 'approved', null, 'h1', evidence);
     const item = await getPendingItem(id);
     expect(currentEvidence(item, 'h1')).toEqual(evidence);
     expect(currentEvidence(item, 'h2')).toEqual([]);
-    await reopenPendingItem(id);
+    await updatePendingItemQaResult(id, 'pending', null);
+    expect((await getPendingItem(id)).evidence).toEqual(evidence);
+    await updatePendingItemQaResult(id, 'in_review', null);
     expect((await getPendingItem(id)).evidence).toBeUndefined();
   });
 });

@@ -276,7 +276,8 @@ describe('gtm_register_pending_item por estilo', () => {
       expect.objectContaining({ entityId: 't1' }),
       expect.objectContaining({ taggingStyle: 'native', platformExpectations: nativeSpec.platformExpectations }),
       undefined,
-      null
+      null,
+      { isBase: false }
     );
   });
 

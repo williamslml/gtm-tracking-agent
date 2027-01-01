@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
 
+import { eventNamesOf } from '../src/audit/rules.js';
 import { affectedTags, checkImpact, dependentsOf } from '../src/audit/impact.js';
 import { changeWatchlist } from '../src/ga4/watchlist.js';
 import { getProperty } from '../src/gtm/client.js';
@@ -221,6 +222,16 @@ describe('un HTML que crea eventos', () => {
     };
     expect(uses(version, 'tag', '1')).toEqual(['tag 2: escucha su evento', 'tag 3: escucha su evento']);
   });
+});
+
+it('un tag del SDK mide todos los eventos que registra', () => {
+  const code =
+    "window.tracker.registerEvent({ name: 'abrir' }); window.tracker.registerEvent({ name: 'enviar', otherwise: { name: 'abandonar' } });";
+  expect(eventNamesOf({ type: 'html', parameter: [t('html', `<script>${code}</script>`)] })).toEqual([
+    'abrir',
+    'enviar',
+    'abandonar',
+  ]);
 });
 
 describe('en el contenedor', () => {

@@ -118,6 +118,8 @@ export interface QaSuiteItem {
    * disponibles para casos raros.
    */
   platformExpectations?: PlatformExpectation[];
+  /** El tag es la base de una plataforma: su envío nace al cargar, no con la acción. Falta si no se sabe. */
+  isBase?: boolean;
   /**
    * Cuántos hits se esperan (URL/cuerpo del request, o entradas del dataLayer).
    * Sirve para detectar DUPLICADOS: un tag que dispara dos veces es un bug tan

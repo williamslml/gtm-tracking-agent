@@ -1,5 +1,6 @@
 /** Comprobaciones sobre lo observado: cuántos envíos salieron y con qué datos. */
 import { describe, expect, it } from 'vitest';
+import type { QaSuiteItem } from '../src/browser/types.js';
 import {
   countHits,
   describePayloadProblem,
@@ -48,6 +49,41 @@ it('un parámetro vacío en cualquiera de los envíos del evento es un problema'
   };
   expect(describePayloadProblem([entry('a'), entry('')], item)?.problem).toMatch(/sin valor .*plan/);
   expect(describePayloadProblem([entry('a'), entry(0)], item)).toEqual({ problem: '', warnings: ['extra'] });
+});
+
+it.each<[string, Partial<QaSuiteItem>, [number, number]]>([
+  ['la etiqueta de una conversión', { networkMatchAll: ['label=abc', 'cat=pedido'] }, [0, 2]],
+  [
+    'solo datos, sin nombrar el evento',
+    { platformExpectations: [{ platform: 'google_ads', params: { label: 'x' } }] },
+    [1, 0],
+  ],
+  ['la base de una plataforma', { networkMatchAll: ['google-analytics.com', 'tid=G-1'] }, [0, 0]],
+  [
+    'solo la cuenta, sin saber si es una base',
+    { platformExpectations: [{ platform: 'meta', accountId: '1' }] },
+    [0, 0],
+  ],
+  [
+    'solo la cuenta, en un tag que no es una base',
+    { isBase: false, platformExpectations: [{ platform: 'google_ads', accountId: '1' }] },
+    [1, 0],
+  ],
+  ['datos de una base', { isBase: true, platformExpectations: [{ platform: 'clarity', params: { a: 'b' } }] }, [0, 0]],
+  ['la vista de página', { isBase: false, networkMatchAll: ['tid=G-1', 'en=page_view'] }, [0, 0]],
+  [
+    'un evento del sitio que provoca el clic',
+    { expectedEvent: 'lead', platformExpectations: [{ platform: 'ga4', event: 'lead' }] },
+    [1, 0],
+  ],
+])('con un clic, %s', (_name, item, [expectations, fragments]) => {
+  const found = expectedFromAction({
+    itemId: 'a',
+    interactions: [{ type: 'click', selector: '#a' }],
+    expectedEvent: '',
+    ...item,
+  });
+  expect([found.expectations.length, found.fragments.length]).toEqual([expectations, fragments]);
 });
 
 it.each([

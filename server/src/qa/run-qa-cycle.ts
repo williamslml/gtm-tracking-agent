@@ -15,7 +15,12 @@ import { findConfirmedContractForItem } from '../gtm/contracts.js';
 import { getPendingItem, updatePendingItemQaResult } from '../gtm/pending-items.js';
 import { buildEvidence } from './evidence.js';
 import type { TestEvidence } from './evidence-types.js';
-import { classifyFailure, type FailureCategory, type FailureClassification } from './failure-classifier.js';
+import {
+  classifyFailure,
+  type FailureCategory,
+  type FailureClassification,
+  type QaAction,
+} from './failure-classifier.js';
 import { testedFingerprint } from '../catalog/config-fingerprint.js';
 import { AppError } from '../lib/errors.js';
 import { cleanResult, cleanValue } from './clean-value.js';
@@ -50,6 +55,8 @@ export interface QaCycleInput {
 export interface QaCycleOutcome {
   classification: FailureClassification;
   result: QASuiteResult;
+  /** Qué hacer con el otro lado de un evento cruzado. */
+  partnerAction?: QaAction;
 }
 
 /**
@@ -232,18 +239,18 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
     ),
   });
 
-  // Se guardan los dos lados siempre: el item pareja tiene su propio estado. La escritura es
-  // compare-and-set, así que no puede pisar un `approved` ya resuelto por otra corrida.
+  // Se guardan los dos lados siempre: el item pareja tiene su propio estado.
   input.signal?.throwIfAborted();
   await assertStillServed(input.propertyAlias, ownVersionId);
   await assertStillServed(input.pairedItem.propertyAlias, partnerVersionId);
   const otherResult = input.pendingItemId === emitterItem.id ? receiverResult : emitterResult;
   const fingerprintOf = (itemId: string) => (itemId === emitterItem.id ? emitterFingerprint : receiverFingerprint);
   const other = input.pendingItemId === emitterItem.id ? receiverItem : emitterItem;
-  await persistAndClassify(other, otherResult, input.attempt, fingerprintOf(other.id));
+  const partner = await persistAndClassify(other, otherResult, input.attempt, fingerprintOf(other.id));
 
   const primaryResult = input.pendingItemId === emitterItem.id ? emitterResult : receiverResult;
-  return persistAndClassify(item, primaryResult, input.attempt, fingerprintOf(input.pendingItemId));
+  const own = await persistAndClassify(item, primaryResult, input.attempt, fingerprintOf(input.pendingItemId));
+  return { ...own, partnerAction: partner.classification.action };
 }
 
 /** El environment del constructor, con la misma comprobación de contenido que el del pendiente. */
@@ -294,6 +301,7 @@ function suiteItem(item: PendingItem, eventConfig = item.qaSpec!.eventConfig): Q
     runs: spec.runs,
     validatePayload: spec.validatePayload,
     platformExpectations: spec.platformExpectations,
+    isBase: item.isBase,
     viewport: spec.viewport,
     simulate: spec.simulate,
   };

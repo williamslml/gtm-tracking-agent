@@ -13,17 +13,17 @@ import { readLiveVersion } from '../catalog/published.js';
 import { toSnakeCase } from '../browser/datalayer.js';
 import {
   approveManually,
+  clearRejection,
   currentEvidence,
   getPendingItem,
   listLatestTagItems,
   listPendingItemsForWorkspace,
-  reopenPendingItem,
   type PendingItemRecord,
 } from '../gtm/pending-items.js';
 import { QA_VERSION_PREFIX } from '../gtm/versions.js';
 import { resolveWorkspaceId } from '../gtm/workspace-resolution.js';
 import { dialogText, nameList } from '../lib/dialog.js';
-import { AppError } from '../lib/errors.js';
+import { AppError, type AppErrorCode } from '../lib/errors.js';
 import { pause, type Operation } from '../lib/operation.js';
 import { withPropertyLock } from '../lib/process-lock.js';
 import { readWorkspace } from '../approval/workspace-snapshot.js';
@@ -52,7 +52,17 @@ export interface QaRunItem {
 export interface QaRunReport {
   containerVersionId: string | null;
   items: QaRunItem[];
+  /** Los que no se llegaron a probar: conservan el estado que tenían. */
+  notTested?: Array<{ itemId: string; entityName: string; reason: string }>;
 }
+
+/** Un fallo de estos se repetiría con cada pendiente. */
+const STOPS_THE_RUN: ReadonlySet<AppErrorCode> = new Set([
+  'GTM_QUOTA_EXCEEDED',
+  'GTM_PERMISSION_DENIED',
+  'CREDENTIALS_UNREADABLE',
+  'CONFIG_ERROR',
+]);
 
 function requireOwn(item: PendingItem, propertyAlias: string): PendingItem {
   if (item.propertyAlias !== propertyAlias)
@@ -146,11 +156,14 @@ export async function runQa(
       );
     }
   }
-  // Pedido por su nombre se repite siempre; sin elegir, lo que todavía no está aprobado o dejó de estarlo.
-  const outdatedIds = requested ? new Set<string>() : await withOutdatedEvidence(propertyAlias, latest);
+  // Pedido por su ID se repite siempre; sin elegir, lo que todavía no está aprobado o dejó de estarlo. Lo rechazado espera a que lo pidan.
+  const candidates = latest.filter((item) => item.rejectedAt === null);
+  const outdatedIds = requested ? new Set<string>() : await withOutdatedEvidence(propertyAlias, candidates);
   const items =
     requested ??
-    latest.filter((item) => outdatedIds.has(item.id) || (item.qaStatus !== 'approved' && item.qaStatus !== 'paused'));
+    candidates.filter(
+      (item) => outdatedIds.has(item.id) || (item.qaStatus !== 'approved' && item.qaStatus !== 'paused')
+    );
   if (items.length === 0) return { containerVersionId: null, items: [] };
 
   const contracts = new Map(
@@ -195,9 +208,7 @@ export async function runQa(
         if (testedFingerprint(version, creator.entityId) !== creator.approvedFingerprint) return undefined;
         return { propertyAlias: alias, pendingItemId: creator.id, containerVersionId };
       };
-      for (const [index, item] of items.entries()) {
-        if (covered.has(item.id)) continue;
-        operation.signal?.throwIfAborted();
+      const testItem = async (item: PendingItem, index: number): Promise<void> => {
         let pairedItem: QaCycleInput['pairedItem'];
         const contract = contracts.get(item.id);
         if (contract) {
@@ -216,15 +227,12 @@ export async function runQa(
         const source = found ? await readySource(found) : undefined;
         const waitingFor = found && !source ? found.propertyAlias : undefined;
         for (let attempt = 1; ; attempt++) {
-          // Cada intento prueba los dos lados: el resultado de ambos sale siempre de la misma pasada.
-          await reopenPendingItem(item.id);
-          if (pairedItem) await reopenPendingItem(pairedItem.pendingItemId);
           operation.progress?.(
             index,
             items.length,
             `Probando ${item.entityName}${attempt > 1 ? ` (intento ${attempt} de ${MAX_RETRIES_PER_ITEM})` : ''}`
           );
-          const { classification, result } = await withCancellableBrowser('qa', operation.signal, () =>
+          const { classification, result, partnerAction } = await withCancellableBrowser('qa', operation.signal, () =>
             runQaCycleForItem({
               propertyAlias,
               pendingItemId: item.id,
@@ -236,15 +244,14 @@ export async function runQa(
               signal: operation.signal,
             })
           );
-          const partner = pairedItem ? await getPendingItem(pairedItem.pendingItemId) : null;
-          if (
-            classification.action === 'retry' ||
-            (partner?.qaStatus === 'pending' && attempt < MAX_RETRIES_PER_ITEM)
-          ) {
+          // Cada intento prueba los dos lados: el resultado de ambos sale siempre de la misma pasada.
+          if (classification.action === 'retry' || partnerAction === 'retry') {
             await closeQaSession(result.sessionId);
             await pause(retryDelayMs, operation.signal);
             continue;
           }
+          const partner = pairedItem ? await getPendingItem(pairedItem.pendingItemId) : null;
+          if (requested) await clearRejection(item.id);
           const saved = await getPendingItem(item.id);
           for (const tested of partner ? [saved, partner] : [saved]) {
             const { reason } = tested.lastQaResult as { reason: string };
@@ -258,11 +265,44 @@ export async function runQa(
               ...(tested.evidence ? { evidence: tested.evidence } : {}),
             });
           }
-          break;
+          return;
         }
+      };
+      const failed = new Map<string, { item: PendingItem; error: unknown }>();
+      let stop: unknown;
+      for (const [index, item] of items.entries()) {
+        if (covered.has(item.id)) continue;
+        operation.signal?.throwIfAborted();
+        if (stop === undefined) {
+          try {
+            await testItem(item, index);
+            continue;
+          } catch (error) {
+            operation.signal?.throwIfAborted();
+            if (error instanceof AppError && STOPS_THE_RUN.has(error.code)) stop = error;
+            failed.set(item.id, { item, error });
+            continue;
+          }
+        }
+        failed.set(item.id, { item, error: stop });
       }
+      // Sin ningún resultado no hay nada que conservar: se dice el error.
+      const [first] = failed.values();
+      if (first && report.size === 0) throw first.error;
       operation.progress?.(items.length, items.length, 'QA terminado');
-      return { containerVersionId, items: [...report.values()] };
+      return {
+        containerVersionId,
+        items: [...report.values()],
+        ...(failed.size > 0
+          ? {
+              notTested: [...failed.values()].map(({ item, error }) => ({
+                itemId: item.id,
+                entityName: item.entityName,
+                reason: error instanceof AppError ? error.message : 'La prueba se cortó por un error inesperado.',
+              })),
+            }
+          : {}),
+      };
     },
     operation.signal
   );

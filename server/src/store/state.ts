@@ -34,6 +34,8 @@ export interface PendingItem {
   manualApprovedBy: string | null;
   manualApprovedAt: string | null;
   discoveryScreenshot: DiscoveryScreenshot | null;
+  /** Si el tag es la base de una plataforma. Falta en lo registrado antes de que se anotara. */
+  isBase?: boolean;
   /** Requerimiento al que pertenece el cambio. */
   requirementId?: string;
   parameterValues?: Record<string, ParameterValues>;

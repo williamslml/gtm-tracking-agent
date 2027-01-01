@@ -8,9 +8,9 @@ import { gtm_create_tag, gtm_delete_tag, gtm_pause_tag } from '../src/mcp/tools/
 import { getProperty } from '../src/gtm/client.js';
 import { getPendingItem } from '../src/gtm/pending-items.js';
 import { gtm_delete_version } from '../src/mcp/tools/gtm-versions.tools.js';
-import { propertyState } from '../src/store/state.js';
+import { propertyState, updateState } from '../src/store/state.js';
 import { fakeGtm, registerTestProperty, type FakeContainer, type Version } from './helpers/fake-gtm.js';
-import { addEvent, ALIAS, constant, customEvent } from './helpers/release.js';
+import { addEvent, ALIAS, constant, customEvent, ga4Event } from './helpers/release.js';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
 
@@ -145,6 +145,48 @@ describe('preparar una versión', () => {
     container.compilerError = true;
     await expect(prepare()).rejects.toThrow(/errores al compilar/);
     expect(propertyState(ALIAS).preparedVersions).toEqual([]);
+  });
+
+  it('si no se crea la versión, reactiva lo que había pausado para prepararla', async () => {
+    await addEvent(container, 'compra', { qa: true });
+    const held = await addEvent(container, 'registro');
+    container.compilerError = true;
+    await expect(prepare()).rejects.toThrow(/errores al compilar/);
+    expect(tag(held.tagId).paused).toBeFalsy();
+  });
+
+  it('si no se crea la versión y no puede reactivarlos, nombra los que quedaron en pausa', async () => {
+    await addEvent(container, 'compra', { qa: true });
+    const held = await addEvent(container, 'registro');
+    vi.spyOn(container, 'createVersion').mockImplementation(() => {
+      fakeGtm.fail('gtm_tag_write.update', '403 Forbidden', 5);
+      throw new Error('400 no se pudo');
+    });
+    await expect(prepare()).rejects.toThrow(/«Eventos de compra».*Quedaron en pausa en el workspace «GA4 registro»/);
+    expect(tag(held.tagId).paused).toBe(true);
+  });
+
+  it('un tag de la carpeta del plugin cuyo registro se perdió no viaja activo sin QA', async () => {
+    await addEvent(container, 'compra', { qa: true });
+    const { entityId } = await gtm_create_tag(ALIAS, container.workspace().workspaceId, {
+      ...ga4Event('registro'),
+      firingTriggerId: ['2147479553'],
+    } as never);
+    updateState((state) => {
+      state.managedEntities = state.managedEntities.filter((item) => item.gtmEntityId !== entityId);
+    });
+    const release = await prepare();
+    const version = container.version(release.containerVersionId)!;
+    expect(activeIn(version)).not.toContain(entityId);
+    expect(release.onHold).toMatchObject([{ tagId: entityId, reason: expect.stringMatching(/prueba registrada/) }]);
+  });
+
+  it('un tag nuevo de otra persona, fuera de esa carpeta, sigue viajando con su aviso', async () => {
+    await addEvent(container, 'compra', { qa: true });
+    const foreign = container.addTag({ ...ga4Event('ajeno'), firingTriggerId: ['2147479553'] });
+    const release = await prepare();
+    expect(activeIn(container.version(release.containerVersionId)!)).toContain(foreign.tagId);
+    expect(release.warnings.join(' ')).toContain('fuera del plugin');
   });
 
   it.each(['', '   ', 'agent-qa-1', '  agent-qa-x'])('no acepta el nombre %j', async (name) => {
@@ -348,12 +390,12 @@ describe('comparación con lo publicado', () => {
 });
 
 describe('rechazos', () => {
-  it('sin selección rechaza lo que está por publicarse y no lo ya publicado sin cambios', async () => {
+  it('pedir rechazar todo alcanza lo que está por publicarse y no lo ya publicado sin cambios', async () => {
     const live = await addEvent(container, 'compra', { qa: true });
     container.publishWorkspace();
     const fresh = await addEvent(container, 'registro', { qa: true });
     const workspaceId = container.workspace().workspaceId;
-    await markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId, note: 'Falta el precio' });
+    await markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId, itemIds: 'all', note: 'Falta el precio' });
     expect((await getPendingItem(live.itemId)).rejectedAt).toBeNull();
     expect(await getPendingItem(fresh.itemId)).toMatchObject({
       rejectedAt: expect.any(String),
@@ -372,7 +414,7 @@ describe('rechazos', () => {
       (item) => item.triggerId === byTrigger.triggerId
     )!.customEventFilter![0]!.parameter![1]!.value = 'otro';
     workspace.variable.find((item) => item.variableId === limit.variableId)!.parameter![0]!.value = '2';
-    await markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: workspace.workspaceId });
+    await markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: workspace.workspaceId, itemIds: 'all' });
     expect((await getPendingItem(byTrigger.itemId)).rejectedAt).toEqual(expect.any(String));
     expect((await getPendingItem(byVariable.itemId)).rejectedAt).toEqual(expect.any(String));
     expect((await getPendingItem(untouched.itemId)).rejectedAt).toBeNull();
@@ -390,7 +432,7 @@ describe('rechazos', () => {
     const { itemId } = await addEvent(container, 'compra', { qa: true });
     fakeGtm.fail('gtm_version_read.live', '500', 5);
     await expect(
-      markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: container.workspace().workspaceId })
+      markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: container.workspace().workspaceId, itemIds: 'all' })
     ).rejects.toThrow(/no se marcó ningún rechazo/);
     expect((await getPendingItem(itemId)).rejectedAt).toBeNull();
   });

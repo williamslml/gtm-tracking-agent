@@ -68,8 +68,17 @@ const sendToStape: Transport = async (server, tool, args) => {
   } catch (error) {
     // El SDK pide autorizar de nuevo cuando ni renovando consigue acceso.
     // Si el acceso cambió mientras tanto, otro lo renovó: la conexión sigue viva.
-    const renewedElsewhere = (await readRecord())[server]?.tokens?.access_token !== credentials!.tokens!.access_token;
+    const stored = (await readRecord())[server]?.tokens;
+    const renewedElsewhere = stored !== undefined && stored.access_token !== credentials!.tokens!.access_token;
     if ((error instanceof UnauthorizedError || provider.authorizationUrl) && !renewedElsewhere) {
+      // El SDK borra la llave de renovación cuando se la rechazan. Si sigue ahí, renovar falló por otra causa.
+      if (stored?.refresh_token) {
+        throw new AppError(
+          'EXTERNAL_SERVICE_ERROR',
+          'No se pudo renovar la conexión con Google mediante Stape, así que no se hizo nada. Inténtalo en unos minutos; si sigue igual, conecta otra vez con /gtm-tracking:setup.',
+          { retryable: true, cause: error }
+        );
+      }
       await updateRecord((record) => {
         record[server] = { ...record[server], needsReconnect: true };
       });

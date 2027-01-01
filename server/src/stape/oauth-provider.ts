@@ -68,6 +68,8 @@ export class StoredOAuthProvider implements OAuthClientProvider {
 
   async saveTokens(tokens: OAuthTokens): Promise<void> {
     await this.write((credentials) => {
+      // Se desconectó mientras se renovaba: guardarlo devolvería un acceso que la persona ya quitó.
+      if (this.usedRefreshToken && !credentials.tokens) return;
       credentials.tokens = tokens;
       credentials.obtainedAt = Date.now();
       credentials.needsReconnect = false;

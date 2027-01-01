@@ -156,12 +156,15 @@ export async function auditProperty(
       const inScope = within(publishedPart, scope === 'all' ? version : partOf(version, watched));
       const after = runRules({ version, knowledge }).filter(inScope);
       // Mismo alcance en los dos lados: un cambio puede sumar a un evento elegido algo que ya existía.
-      const before = new Set(all.filter(inScope).map(findingKey));
-      const now = new Set(after.map(findingKey));
+      const before = all.filter(inScope);
+      const known = new Set(before.map(findingKey));
+      // El mismo problema puede cambiar de texto, por ejemplo al sumar otro tag: eso no lo resuelve.
+      const problem = ({ rule, entity }: Finding) => JSON.stringify([rule, entity.kind, entity.id ?? entity.name]);
+      const now = new Set(after.map(problem));
       return {
         workspaceId: activeWorkspaceId,
-        newFindings: after.filter((item) => !before.has(findingKey(item))),
-        resolved: [...before].filter((key) => !now.has(key)).length,
+        newFindings: after.filter((item) => !known.has(findingKey(item))),
+        resolved: [...new Set(before.map(problem))].filter((key) => !now.has(key)).length,
       };
     });
   }
@@ -229,7 +232,8 @@ export async function auditProperty(
     const isPartial = report !== null && missingRowsNotes(report).length > 0;
     for (const event of report?.events ?? []) {
       const neverArrived = event.count === 0 && event.lastSeen === null;
-      const stoppedLongAgo = event.count === 0 && event.ga4Health === 'degraded';
+      const stoppedLongAgo =
+        event.count === 0 && event.lastSeen !== null && (event.ga4Health === 'degraded' || event.previousCount === 0);
       if (!neverArrived && !stoppedLongAgo && event.ga4Health !== 'failed') continue;
       findings.push({
         rule: 'evento-no-llega-a-ga4',

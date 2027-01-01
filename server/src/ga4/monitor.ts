@@ -203,13 +203,19 @@ function healthOf(
     };
   });
   const worst = HEALTH_ORDER.find((health) => resolved.some((item) => item.health === health)) ?? 'no_data';
-  // Llega, aunque falte historial para saber si es lo habitual.
-  const health = worst === 'no_data' && evaluated.count > 0 ? 'ok' : worst;
+  const isFalseAlarm = resolved.some((item) => item.possibleFalseAlarm);
+  // Llega, aunque falte historial para saber si es lo habitual. Si no llegó ninguna, pasar la prueba no lo hace correcto.
+  const health =
+    worst === 'no_data' && evaluated.count > 0
+      ? 'ok'
+      : worst === 'ok' && evaluated.count === 0 && !isFalseAlarm
+        ? 'no_data'
+        : worst;
   return {
     health,
     healthText: EVENT_HEALTH_LABEL[health],
     ga4Health: evaluated.health,
-    possibleFalseAlarm: health === 'ok' && resolved.some((item) => item.possibleFalseAlarm),
+    possibleFalseAlarm: health === 'ok' && isFalseAlarm,
     correcting: resolved.some((item) => item.correcting),
   };
 }

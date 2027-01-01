@@ -49,7 +49,10 @@ export async function waitForPageQuiet(page: Page): Promise<void> {
 export const isUserAction = ({ type }: Interaction): boolean => type === 'click' || type === 'fill';
 
 const PAGE_LOAD_EVENT = /^(page_?view|page_?load|session_start|first_visit)$/i;
-const NAMED_EVENT = /(?:^|[?&])(?:en|ev|event|event_name|ea)=([^&]+)/i;
+/** `en=compra` o `"event":"Lead"`: un dato del envío con su valor. */
+const FRAGMENT_VALUE = /(?:^|[?&"])([\w.]+)"?\s*[=:]\s*"?([^&"]+)/;
+/** Con estos viaja el ID de la cuenta, que también lleva la base. */
+const ACCOUNT_KEY = /^(v|tid|id|ti|sdkid|sdk_id|pid|src|cid)$/i;
 const ACTION_TRIGGERS = new Set(['click', 'pointerdown', 'submit', 'form-submit', 'change', 'input']);
 
 /** Si el evento del SDK solo puede salir después de que la persona haga algo. */
@@ -63,22 +66,34 @@ function startsWithAction(config: Record<string, unknown> | undefined): boolean 
   return isAction(config);
 }
 
+/** Si lo escrito distingue un envío propio de la acción, aunque no nombre el evento: una etiqueta, una categoría, un dato. */
+function isOwnHit(values: ReadonlyArray<readonly [key: string, value: string]>, isBase: boolean | undefined): boolean {
+  if (values.some(([, value]) => PAGE_LOAD_EVENT.test(value))) return false;
+  // Registradas antes de que se anotara si el tag es una base, solo con la cuenta no se sabe.
+  return isBase === false || (isBase !== true && values.some(([key]) => !ACCOUNT_KEY.test(key)));
+}
+
 /**
  * Lo que la prueba espera como efecto de su acción. Un tag que dispara en todas las páginas ya envió al cargar, y
  * contar ese envío lo aprobaría sin que la acción lo provoque. Queda fuera lo que sí nace al cargar: una base, la
- * vista de página y un evento del dataLayer que no viene de una acción.
+ * vista de página y un evento del SDK que no viene de una acción.
  */
 export function expectedFromAction(item: QaSuiteItem): {
   expectations: NonNullable<QaSuiteItem['platformExpectations']>;
   fragments: string[];
 } {
-  const isFromAction = item.expectedEvent ? startsWithAction(item.eventConfig) : item.interactions.some(isUserAction);
+  const isFromAction = item.eventConfig ? startsWithAction(item.eventConfig) : item.interactions.some(isUserAction);
   if (!isFromAction) return { expectations: [], fragments: [] };
   const fragments = item.networkMatchAll ?? [];
-  const event = fragments.map((fragment) => NAMED_EVENT.exec(fragment)?.[1]).find(Boolean);
+  const values = fragments.flatMap((fragment) => {
+    const [, key, value] = FRAGMENT_VALUE.exec(fragment) ?? [];
+    return key && value ? [[key, value] as const] : [];
+  });
   return {
-    expectations: (item.platformExpectations ?? []).filter(({ event: name }) => name && !PAGE_LOAD_EVENT.test(name)),
-    fragments: event && !PAGE_LOAD_EVENT.test(event) ? fragments : [],
+    expectations: (item.platformExpectations ?? []).filter(({ event, params = {} }) =>
+      event ? !PAGE_LOAD_EVENT.test(event) : isOwnHit(Object.entries(params), item.isBase)
+    ),
+    fragments: fragments.length > 0 && isOwnHit(values, item.isBase) ? fragments : [],
   };
 }
 

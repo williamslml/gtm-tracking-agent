@@ -22,7 +22,7 @@ export async function registerPendingItem(
   qaSpec: QASpec,
   parameterDescriptions?: Record<string, string>,
   discoveryScreenshot?: DiscoveryScreenshot | null,
-  requirement: Pick<PendingItem, 'requirementId' | 'parameterValues'> = {}
+  extra: Pick<PendingItem, 'requirementId' | 'parameterValues' | 'isBase'> = {}
 ): Promise<{ id: string }> {
   const id = randomUUID();
   updateState((state) => {
@@ -39,8 +39,8 @@ export async function registerPendingItem(
     );
     // Probar de nuevo lo mismo no lo saca de su requerimiento.
     const previous = state.pendingItems.find((item) => replaced.has(item.id) && item.requirementId);
-    const requirementId = requirement.requirementId ?? previous?.requirementId;
-    const parameterValues = requirement.parameterValues ?? previous?.parameterValues;
+    const requirementId = extra.requirementId ?? previous?.requirementId;
+    const parameterValues = extra.parameterValues ?? previous?.parameterValues;
     for (const contract of state.contracts) {
       if (contract.emitterItemId && replaced.has(contract.emitterItemId)) contract.emitterItemId = id;
       if (contract.receiverItemId && replaced.has(contract.receiverItemId)) contract.receiverItemId = id;
@@ -80,6 +80,7 @@ export async function registerPendingItem(
       manualApprovedBy: null,
       manualApprovedAt: null,
       discoveryScreenshot: discoveryScreenshot ?? null,
+      ...(extra.isBase !== undefined ? { isBase: extra.isBase } : {}),
       ...(requirementId ? { requirementId } : {}),
       ...(parameterValues ? { parameterValues } : {}),
     });
@@ -93,7 +94,10 @@ export async function getPendingItem(id: string): Promise<PendingItemRecord> {
   return item;
 }
 
-/** Un pendiente aprobado no vuelve atrás por un QA que terminó tarde. */
+/**
+ * Guarda el resultado de una prueba, que reemplaza a la aprobación y la evidencia anteriores. Un intento que se va a
+ * repetir (`pending`) todavía no es un resultado: no toca lo que ya estaba resuelto.
+ */
 export async function updatePendingItemQaResult(
   id: string,
   qaStatus: PendingItemQaStatus,
@@ -103,35 +107,28 @@ export async function updatePendingItemQaResult(
 ): Promise<void> {
   updateState((state) => {
     const item = state.pendingItems.find((candidate) => candidate.id === id);
-    if (!item || item.qaStatus === 'approved') return;
-    item.qaStatus = qaStatus;
-    item.lastQaResult = lastQaResult;
-    item.testedFingerprint = testedFingerprint;
-    if (evidence) item.evidence = evidence;
-    if (qaStatus === 'approved') {
-      item.reviewedAt = new Date().toISOString();
-      item.approvedFingerprint = testedFingerprint;
-    }
-  });
-}
-
-/** Vuelve a poner en espera un pendiente para probarlo otra vez. */
-export async function reopenPendingItem(id: string): Promise<void> {
-  updateState((state) => {
-    const item = state.pendingItems.find((candidate) => candidate.id === id);
-    if (!item) return;
+    if (!item || (qaStatus === 'pending' && item.qaStatus !== 'pending')) return;
+    const isApproved = qaStatus === 'approved';
     Object.assign(item, {
-      qaStatus: 'pending',
-      rejectedAt: null,
-      rejectedNote: null,
-      reviewedAt: null,
-      approvedFingerprint: null,
-      testedFingerprint: null,
+      qaStatus,
+      lastQaResult,
+      testedFingerprint,
+      approvedFingerprint: isApproved ? testedFingerprint : null,
+      reviewedAt: isApproved ? new Date().toISOString() : null,
       manualApprovalNote: null,
       manualApprovedBy: null,
       manualApprovedAt: null,
     } satisfies Partial<PendingItem>);
-    delete item.evidence;
+    if (evidence) item.evidence = evidence;
+    else delete item.evidence;
+  });
+}
+
+/** Quita el rechazo de un pendiente que la persona pidió probar otra vez. */
+export async function clearRejection(id: string): Promise<void> {
+  updateState((state) => {
+    const item = state.pendingItems.find((candidate) => candidate.id === id);
+    if (item) Object.assign(item, { rejectedAt: null, rejectedNote: null } satisfies Partial<PendingItem>);
   });
 }
 

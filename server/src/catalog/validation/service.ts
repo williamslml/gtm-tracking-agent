@@ -36,9 +36,8 @@ export async function validateCatalogEvents(
   runner?: LiveCheckRunner
 ): Promise<{ results: ValidatedEvent[]; withoutTest: Array<{ tagId: string; eventName: string }> }> {
   const { rows } = await readPropertyCatalog(await getProperty(propertyAlias));
-  // Sin elegir eventos, solo los que tienen una prueba que repetir.
   const selected = select(rows, tagIds);
-  const events = selected.filter((row) => tagIds || row.qaItemId);
+  const events = selected.filter((row) => row.qaItemId);
   const withoutTest = selected.filter((row) => !row.qaItemId).map(({ tagId, eventName }) => ({ tagId, eventName }));
   const results: ValidatedEvent[] = [];
   for (const [index, row] of events.entries()) {
