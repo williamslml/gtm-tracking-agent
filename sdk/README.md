@@ -178,7 +178,7 @@ Los eventos no se tocan: la configuración de una versión sigue valiendo en las
 - **SPA.** Con `pageFilter.spa: true` cuentan `pushState`, `replaceState` y `popstate`. Un sitio que usa `replaceState` para sus filtros generará una vista por cada cambio. Escribir de nuevo la misma dirección no cuenta.
 - **Volver con «Atrás».** Si el navegador muestra la página guardada sin recargarla, cuenta como otra vista.
 - **Páginas cargadas por adelantado.** Las vistas, los tiempos y los elementos a la vista esperan a que la persona abra la página. La 2.4.1, todavía sin publicar, hará lo mismo con la red, el almacenamiento y los mensajes.
-- **`element-visible`.** Detecta también elementos que aparecen después.
+- **`element-visible`.** Detecta también elementos que aparecen después. Si dos pasos o dos triggers en secuencia aparecen a la vez, con la 2.4.0 el evento puede no salir. La 2.4.1, todavía sin publicar, los cuenta en el orden configurado.
 - **Almacenamiento bloqueado.** El evento se envía igual; los parámetros que salían de ahí quedan vacíos. Con la 2.4.1, todavía sin publicar, `frequency` y `steps` seguirán funcionando mientras no se recargue la página.
 
 ## Construcción y publicación
