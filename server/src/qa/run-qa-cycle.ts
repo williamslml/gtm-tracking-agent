@@ -4,7 +4,7 @@
  *
  * QA cruzado entre 2 contenedores: con `input.pairedItem` (el item es la mitad de un contrato de eventos)
  * se liga el environment de AMBAS propiedades y se corre `runPairedQaSuite`, con una sola sesión de
- * navegador, en vez de `browser_run_qa_suite`. Así cada lado recibe su propio preview.
+ * navegador, en vez de correr cada lado por separado. Así cada lado recibe su propio preview.
  */
 import { gtm_bind_qa_environment } from '../mcp/tools/gtm.tools.js';
 import { browser_run_qa_suite } from '../mcp/tools/browser.tools.js';

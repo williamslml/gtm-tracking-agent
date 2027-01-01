@@ -1,6 +1,6 @@
 /**
  * Orquesta las sesiones de Playwright para el QA suite.
- * Cada item de `browser_run_qa_suite` corre en su propia sesión (browser +
+ * Cada item del QA de navegador corre en su propia sesión (browser +
  * contexto + página) identificada por un sessionId — así `browser_get_datalayer`,
  * `browser_get_network_calls` y `browser_screenshot` pueden inspeccionar
  * después el resultado de un item puntual, sin depender de que los demás

@@ -1,5 +1,5 @@
 /**
- * Environments de la API de GTM, el mecanismo del QA de navegador. `gtm_bind_qa_environment` usa el
+ * Environments de la API de GTM, el mecanismo del QA de navegador. El QA usa el
  * environment estándar `latest` en solo lectura.
  *
  * No se crea uno propio porque crearlo o reautorizarlo exige permiso Publish, que el plugin no usa para environments (ver

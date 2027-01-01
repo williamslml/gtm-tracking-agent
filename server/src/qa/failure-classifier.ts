@@ -2,7 +2,7 @@
  * Clasificación de fallos de QA: qué se puede reintentar (selectores, triggers mal configurados) y qué pasa
  * a 'in_review' de inmediato. Máximo 3 intentos POR ITEM, nunca por workspace completo.
  *
- * El resultado de browser_run_qa_suite solo trae un mensaje de error de Playwright, no una categoría: es
+ * El resultado del QA de navegador solo trae un mensaje de error de Playwright, no una categoría: es
  * una heurística por texto, no infalible. Cuando el mensaje no encaja en ningún patrón o se agotan los
  * intentos, pasa a 'in_review' en vez de reintentar a ciegas.
  */

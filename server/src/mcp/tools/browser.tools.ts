@@ -1,6 +1,6 @@
 /**
  * Herramientas browser_* de docs/API.md, con la firma exacta documentada ahí. El QA corre con Playwright
- * sobre el environment que arma gtm_bind_qa_environment (gtm.tools.ts).
+ * sobre el environment que arma `gtm_bind_qa_environment` (gtm.tools.ts), una función interna.
  */
 import type { NetworkCallView } from '../../browser/network-view.js';
 import type { SimulationRule } from '../../browser/simulation-types.js';
