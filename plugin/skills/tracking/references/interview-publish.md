@@ -8,3 +8,7 @@ Aquí está solo lo que puede hacer falta preguntar. Lo demás se averigua o se 
 | Lo que vio en la vista previa | La respuesta de la persona | Si la prueba no se pudo comprobar | Los pasos, todos juntos; después, un diálogo | Queda en espera |
 | Cuál versión de un conflicto conservar | El conflicto | Si hay conflictos | Las dos opciones de cada uno en palabras, todos juntos | No se prepara esa versión |
 | Permiso para apagar al solo preparar | El pedido | Si no pidió publicar ni apagar; al publicar lo lista el diálogo | Qué dejaría de medirse | Se prepara sin apagarlo, o no se prepara |
+
+No se pregunta:
+
+- **Propiedades y cambios a incluir** (armar la versión). Salen del pedido y los pendientes: lo del requerimiento en curso o, si no hay o pide todo, todo lo que pasó la prueba. Si no llega nada más, se prepara lo aprobado.
