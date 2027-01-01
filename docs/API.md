@@ -93,7 +93,7 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 | `gtm_pause_tag(propertyAlias, workspaceId, tagId, reason)` | G | Pausa un tag y guarda el motivo. |
 | `gtm_unpause_tag(propertyAlias, workspaceId, tagId)` | G | Reactiva un tag. |
 | `gtm_delete_elements(elements)` | B D | Borra del workspace tags, triggers y variables. La persona confirma en un solo diálogo la lista completa, con sus nombres. |
-| `gtm_discard_changes(propertyAlias, workspaceId, elements)` | B D | Deja tags, triggers y variables como en la última versión. La persona confirma en un solo diálogo, sin casilla. |
+| `gtm_discard_changes(propertyAlias, workspaceId, elements)` | B D | Deja tags, triggers y variables como están publicados. La persona confirma en un solo diálogo, sin casilla. |
 | `gtm_organize_folder(propertyAlias, workspaceId, folderName, elements)` | G | Mueve elementos a una carpeta y la crea si falta. |
 | `gtm_adopt_entity(propertyAlias, workspaceId, entityType, entityId)` | G | Pone bajo gestión algo que ya existía. Solo si la persona lo pide. |
 | `gtm_validate_custom_html(html)` | L | Revisa la sintaxis, que el JavaScript sea ES5 estricto y los patrones peligrosos. |
@@ -106,9 +106,9 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 
 `gtm_discard_changes` recibe de 1 a 50 elementos `{ type, id }` de un workspace.
 
-- «Como en la última versión» es la publicada, salvo que haya una preparada sin publicar: lo que ya entró en una versión deja de ser un cambio pendiente.
+- Compara con lo publicado, así que sirve también después de una prueba o de preparar una versión, cuando GTM ya no muestra el cambio como pendiente. La carpeta del elemento se conserva.
 - Recupera lo borrado y deshace lo editado. Lo recuperado no queda como gestionado por el plugin. De cada tag revertido descarta sus pendientes de prueba y su motivo de pausa.
-- Quedan fuera, con su motivo: lo nuevo que nunca estuvo en una versión (se borra con `gtm_delete_elements`), lo que no tiene cambios y lo editado que el plugin no gestiona. Si no queda nada, no abre el diálogo.
+- Quedan fuera, con su motivo: lo que nunca se publicó (se borra con `gtm_delete_elements`), lo que ya está como lo publicado, lo editado que el plugin no gestiona, lo borrado que una versión posterior ya no tiene y el código que no pasa el validador. Si no queda nada, no abre el diálogo.
 - Devuelve `discarded`, `excluded` y `failed`. Sin diálogo, o si la persona cancela, no cambia nada. Si es el primer cambio en el contenedor, se confirma en el mismo diálogo.
 
 `gtm_organize_folder`:

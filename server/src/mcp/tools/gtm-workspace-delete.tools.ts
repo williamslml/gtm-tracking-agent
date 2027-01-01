@@ -100,7 +100,7 @@ export async function deleteWorkspace(
       `¿Borrar el workspace «${dialogText(name, 80)}»? No se puede deshacer.`,
       `${dialogText(propertyAlias)} (${containerLabel(property)})`,
       lines.length === 0
-        ? 'No tiene cambios sin publicar.'
+        ? 'No tiene cambios pendientes: lo que se hizo en él ya está en una versión.'
         : [
             `Se ${lines.length === 1 ? 'pierde 1 cambio' : `pierden ${lines.length} cambios`} sin publicar:`,
             ...lines.slice(0, LISTED),

@@ -1,4 +1,4 @@
-/** gtm_discard_changes: un diálogo, deja como en la última versión y deja fuera lo que no corresponde. */
+/** gtm_discard_changes: un diálogo, deja como está publicado y deja fuera lo que no corresponde. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm.js')).gatewayMock());
@@ -65,6 +65,41 @@ describe('gtm_discard_changes', () => {
     expect(await getMostRecentPendingItemForEntity('sitio', tagId)).toBeNull();
   });
 
+  it('después de una prueba, que ya guardó el cambio en una versión, vuelve igual a lo publicado', async () => {
+    const { container, variableId, tagId, edit, args } = await setup();
+    edit(variableId);
+    container.workspace().tag.find((item) => item.tagId === tagId)!.parentFolderId = '9';
+    container.createVersion(container.workspace().workspaceId, 'agent-qa-1');
+    container.workspace().base = structuredClone({
+      tag: container.workspace().tag,
+      trigger: container.workspace().trigger,
+      variable: container.workspace().variable,
+    }) as never;
+    const { call } = await connect();
+    const { data, text } = await call('gtm_discard_changes', {
+      ...args([
+        ['variable', variableId],
+        ['tag', tagId],
+      ]),
+      workspaceId: container.workspace().workspaceId,
+    });
+    expect(data, text).toMatchObject({ discarded: [{ id: variableId }], failed: [] });
+    expect(data.excluded).toMatchObject([{ id: tagId, reason: expect.stringContaining('como lo publicado') }]);
+    const restored = container.workspace().variable.find((item) => item.variableId === variableId);
+    expect(restored?.parameter?.[0]?.value).toBe('PEN');
+  });
+
+  it('lo borrado que una versión posterior ya no tiene queda fuera, con la salida', async () => {
+    const { container, workspace, tagId, args } = await setup();
+    workspace.tag.splice(0, 1);
+    workspace.base.tag = [];
+    const { call, questions } = await connect();
+    const { data } = await call('gtm_discard_changes', args([['tag', tagId]]));
+    expect(data.excluded[0].reason).toContain('gtm_explain_rollback');
+    expect(questions).toHaveLength(0);
+    expect(container.findTag('GA4 compra')).toBeUndefined();
+  });
+
   it('deja fuera lo nuevo, lo que no cambió y lo editado que no gestiona', async () => {
     const { container, tagId, variableId, foreignId, edit, args } = await setup();
     const added = container.addVariable(constant('Nueva', '1')).variableId!;
@@ -82,9 +117,9 @@ describe('gtm_discard_changes', () => {
     expect(data.discarded).toEqual([]);
     expect(data.excluded.map((item: { reason: string }) => item.reason)).toEqual([
       expect.stringContaining('gtm_delete_elements'),
-      expect.stringContaining('No tiene cambios'),
+      expect.stringContaining('como lo publicado'),
       expect.stringContaining('gtm_adopt_entity'),
-      expect.stringContaining('No tiene cambios'),
+      expect.stringContaining('como lo publicado'),
     ]);
     expect(questions).toHaveLength(0);
     expect(fakeGtm.writes()).toEqual([]);
@@ -103,7 +138,7 @@ describe('gtm_discard_changes', () => {
   it('cuenta lo que GTM no pudo revertir y admite hasta 50', async () => {
     const { variableId, edit, args } = await setup();
     edit(variableId);
-    fakeGtm.fail('gtm_variable_write.revert', '403 Forbidden');
+    fakeGtm.fail('gtm_variable_write.update', '403 Forbidden');
     const { call } = await connect(accept);
     const { data } = await call('gtm_discard_changes', args([['variable', variableId]]));
     expect(data).toMatchObject({ discarded: [], failed: [{ id: variableId }] });

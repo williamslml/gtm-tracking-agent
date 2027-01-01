@@ -254,7 +254,7 @@ export function registerWorkspaceTools(tool: Registrar): void {
   tool('gtm_discard_changes', {
     title: 'Descartar cambios',
     description:
-      'Deja tags, triggers y variables del workspace como en la última versión (la publicada, si no hay una preparada sin publicar): deshace lo editado y recupera lo borrado. Manda toda la lista en una llamada (hasta 50): la persona la confirma en un diálogo. Lo nuevo que nunca se publicó no entra: se borra con gtm_delete_elements. Lo editado que el plugin no gestiona tampoco. El sitio no cambia.',
+      'Deja tags, triggers y variables del workspace como están publicados, también si ya se probaron: deshace lo editado y recupera lo borrado que no entró en otra versión. Manda toda la lista en una llamada (hasta 50): la persona la confirma en un diálogo. Lo nuevo que nunca se publicó no entra: se borra con gtm_delete_elements. Lo editado que el plugin no gestiona tampoco. El sitio no cambia.',
     input: {
       ...inWorkspace,
       elements: z
