@@ -148,4 +148,33 @@ describe('gtm_discard_changes', () => {
     );
     expect(many.error).toBe(true);
   });
+
+  it('no le devuelve el nombre a una variable que ya leen con el nuevo, salvo que también se descarte quien la lee', async () => {
+    const { container, tagId, tag, variableId, variable, args } = await setup();
+    variable(variableId).name = 'Divisa';
+    variable(variableId).fingerprint = 'renombrada';
+    const reader = container.addTag({
+      name: 'Nuevo',
+      type: 'html',
+      parameter: [{ type: 'template', key: 'html', value: '{{Divisa}}' }],
+    });
+    const { call, questions } = await connect();
+    const { data } = await call('gtm_discard_changes', args([['variable', variableId]]));
+    expect(data).toMatchObject({ discarded: [], excluded: [{ reason: expect.stringMatching(/«Moneda».*«Nuevo»/) }] });
+    expect(questions).toEqual([]);
+    expect(variable(variableId).name).toBe('Divisa');
+
+    container.workspace().tag.splice(container.workspace().tag.indexOf(reader), 1);
+    tag()!.parameter!.push({ type: 'template', key: 'eventValue', value: '{{Divisa}}' });
+    tag()!.fingerprint = 'editado';
+    const both = await call(
+      'gtm_discard_changes',
+      args([
+        ['variable', variableId],
+        ['tag', tagId],
+      ])
+    );
+    expect(both.data, both.text).toMatchObject({ excluded: [], failed: [] });
+    expect(variable(variableId).name).toBe('Moneda');
+  });
 });

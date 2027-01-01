@@ -170,6 +170,16 @@ describe('lote', () => {
     expect(after.evidence).toEqual(before.evidence);
   });
 
+  it('al cancelar a mitad devuelve lo ya probado y dice qué faltó', async () => {
+    for (const name of ['Uno', 'Dos']) await addEvent('sitio', container, name);
+    const controller = new AbortController();
+    const progress = (done: number) => void (done === 1 && controller.abort());
+    const report = await runQa('sitio', {}, { signal: controller.signal, progress });
+    expect(report.items).toMatchObject([{ status: 'approved' }]);
+    expect(report.notTested).toMatchObject([{ reason: expect.stringMatching(/canceló/) }]);
+    expect([report.items[0]!.entityName, report.notTested![0]!.entityName].sort()).toEqual(['Dos', 'Uno']);
+  });
+
   it('prueba lo que no está aprobado contra una sola versión y nunca publica', async () => {
     const first = await addEvent('sitio', container, 'Uno');
     const second = await addEvent('sitio', container, 'Dos');

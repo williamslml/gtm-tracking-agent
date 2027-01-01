@@ -86,7 +86,7 @@ Cada uno lleva `key`, `source` y, según la fuente, `value`.
 | `index` | La posición entre sus hermanos, desde 0 |  |
 | `parent`, `grandparent` | El texto del contenedor directo o del siguiente |  |
 | `ancestor` | El texto de un contenedor más arriba, según `parentLevel` |  |
-| `localStorage`, `sessionStorage`, `cookie` | Un dato guardado | La clave. Si es JSON, `capturedValue` es el camino, como `items[0].price`; si no lo es, se envía el texto entero |
+| `localStorage`, `sessionStorage`, `cookie` | Un dato guardado | La clave. Si es JSON, `capturedValue` es el camino, como `items[0].price`, y hay que indicarlo; si no lo es, se envía el texto entero |
 | `pageUrl`, `pagePath`, `pageHostname` | La dirección, la ruta o el dominio |  |
 | `urlParam` | Un parámetro de la dirección, como `?plan=pro` | El nombre del parámetro |
 | `pathSegment` | Una parte de la ruta | La posición desde 0. Con un número negativo cuenta desde el final: `-1` es la última |
@@ -208,5 +208,9 @@ Es la versión publicada. La consola dice cuál carga el sitio en `[tracking-sdk
 - **`page-view`.** No espera el contenido si el dato sale de `attribute`, `selectedText`, `checked`, `count`, `labelValue` o de una alternativa.
 - **`element-visible`.** Registrado en el `<head>`, no ve lo que la página ya trae.
 - **Esperas.** Con `delayMs` o `waitFor`, un evento de red o de mensajes puede leer la respuesta de otro.
+- **Flujos y secuencias.** Un flujo que termina en `page-view` puede salir sin los datos de la página. Una secuencia que empieza en `page-view` pierde lo que se vio al cargar.
+- **Cambios.** Dos `change` seguidos del mismo campo cuentan como uno. `text-change` no ve un elemento reemplazado. `element-removed` cuenta uno solo si sale un contenedor con varios.
+- **Datos guardados.** Un JSON sin `capturedValue` se envía entero.
+- **Errores de red.** Con un evento de red, el sitio no recibe `unhandledrejection` de sus `fetch`.
 
 **Pendiente de publicar.** La 2.4.1 corrige los límites de esta lista: la red y los mensajes que no son JSON dan vacío (un formulario se lee por el nombre del campo) y las fechas, horas y rangos llegan como texto. Hasta que se publique, no cuentes con eso.

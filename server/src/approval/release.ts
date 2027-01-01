@@ -186,7 +186,10 @@ export async function prepareRelease(
       const untested = split.untestedLive.map((entry) => entry.entityName);
       const paused = await applyPublishSplit(propertyAlias, workspaceId, split);
 
-      operation.signal?.throwIfAborted();
+      if (operation.signal?.aborted) {
+        await revertPauses(propertyAlias, workspaceId, paused);
+        operation.signal.throwIfAborted();
+      }
       operation.progress?.(2, 4, 'Creando la versión');
       const { containerVersionId } = await gtm_create_version(propertyAlias, workspaceId, name).catch(
         async (error: unknown) => {

@@ -898,9 +898,12 @@
 
   /** ¿La vista de página necesita que el contenido ya esté dibujado para leer sus datos? */
   function readsContent(config, sources) {
-    return someSource([config.parameters, config.when, config.waitFor, config.remember], function (param) {
-      return includes(sources || CONTENT_SOURCES, param.source);
-    });
+    return someSource(
+      [config.parameters, config.when, config.waitFor, config.remember, config._reads],
+      function (param) {
+        return includes(sources || CONTENT_SOURCES, param.source);
+      }
+    );
   }
 
   /** El sitio puede pedir `/api/x` y el filtro traer la dirección completa. */
@@ -914,10 +917,7 @@
   }
 
   function includes(arr, value) {
-    for (var i = 0; i < arr.length; i++) {
-      if (arr[i] === value) return true;
-    }
-    return false;
+    return arr.indexOf(value) !== -1;
   }
 
   /**
@@ -1136,7 +1136,12 @@
        * sitio («Pro») se lee entero, y uno que puede traer más datos también da vacío.
        */
       _extractPathFromValue: function (rawValue, path, strict) {
-        if (!path) return strict && (typeof rawValue === 'object' || /[@{[=<]|[^]{100}/.test(rawValue)) ? '' : rawValue;
+        if (!path)
+          return (
+            strict ? typeof rawValue === 'object' || /[@{[=<]|[^]{100}/.test(rawValue) : /^\s*[[{]/.test(rawValue)
+          )
+            ? ''
+            : rawValue;
         try {
           var data = rawValue;
           if (typeof rawValue === 'string') {
@@ -1343,14 +1348,23 @@
         var kind = config.trigger;
         var ac = config.attributeChangeConfig || {};
         var lastText = [];
-        var matching = function (node) {
-          if (!node || node.nodeType !== 1) return null;
+        // El elemento que cambió, o con `inside` todos los que entraron o salieron con `node`.
+        var matching = function (node, inside) {
           try {
-            if (node.matches(config.selector)) return node;
-            return kind === 'element-removed' ? node.querySelector(config.selector) : node.closest(config.selector);
+            return !inside
+              ? node.closest(config.selector)
+              : node.matches(config.selector)
+                ? [node]
+                : [].slice.call(node.querySelectorAll(config.selector));
           } catch (err) {
-            return null;
+            return inside ? [] : null;
           }
+        };
+        var compare = function (el, entry) {
+          var text = el.textContent || '';
+          if (entry.value === text) return;
+          entry.value = text;
+          self._handleEvent(config, {}, el);
         };
         var start = function () {
           if (kind === 'text-change') {
@@ -1363,11 +1377,12 @@
             for (var i = 0; i < mutations.length; i++) {
               var mutation = mutations[i];
               if (kind === 'element-removed') {
-                for (var j = 0; j < mutation.removedNodes.length; j++) {
-                  var gone = matching(mutation.removedNodes[j]);
-                  // Un elemento que solo cambió de lugar sigue en la página.
-                  if (gone && !document.documentElement.contains(gone)) self._handleEvent(config, {}, gone);
-                }
+                mutation.removedNodes.forEach(function (node) {
+                  matching(node, true).forEach(function (gone) {
+                    // Un elemento que solo cambió de lugar sigue en la página.
+                    if (!document.documentElement.contains(gone)) self._handleEvent(config, {}, gone);
+                  });
+                });
               } else if (kind === 'attribute-change') {
                 var changed = mutation.type === 'attributes' ? matching(mutation.target) : null;
                 if (changed !== mutation.target) continue;
@@ -1376,12 +1391,19 @@
                 self._handleEvent(config, {}, changed);
               } else {
                 var owner = matching(mutation.target.nodeType === 1 ? mutation.target : mutation.target.parentElement);
-                if (!owner) continue;
-                var text = owner.textContent || '';
-                var entry = entryFor(lastText, owner, null);
-                if (entry.value === text) continue;
-                entry.value = text;
-                self._handleEvent(config, {}, owner);
+                if (owner) compare(owner, entryFor(lastText, owner, null));
+                // El sitio lo dibujó de nuevo: se compara con el que salió de la página.
+                mutation.addedNodes.forEach(function (node) {
+                  matching(node, true).forEach(function (el) {
+                    lastText.some(function (entry) {
+                      if (entry.el === el) return true;
+                      if (entry.el.isConnected) return false;
+                      entry.el = el;
+                      compare(el, entry);
+                      return true;
+                    });
+                  });
+                });
               }
             }
           }).observe(
@@ -1608,7 +1630,12 @@
           whenActivated(handlePageView);
         };
 
-        this._whenDrawn(readsContent(config), fireInitialOnce);
+        // En una secuencia los datos se leen con el último: un paso anterior que espere llega tarde.
+        this._whenDrawn(
+          (config._multiTriggerMode !== 'sequence' || config._multiTriggerIndex === config._triggerCount - 1) &&
+            readsContent(config),
+          fireInitialOnce
+        );
 
         if (isSPA) {
           self._patchHistoryPushState(handlePageView, config.id + '_' + config._multiTriggerIndex);
@@ -1809,7 +1836,9 @@
         var href = this._normalize(this._getHref(el));
         // En una combinación, cada activador cuenta aparte: pulsar y soltar son dos señales del mismo clic.
         var part = config._isMultiTrigger ? config._multiTriggerIndex : '';
-        var key = ['tracker_click', config.id, part, config.selector || '', text, href].join('\x00');
+        // Otra opción elegida enseguida es otro cambio.
+        var state = config.trigger === 'change' ? el.value + el.checked : '';
+        var key = ['tracker_click', config.id, part, config.selector || '', text, href, state].join('\x00');
         var now = Date.now();
 
         // El mismo elemento, o uno igual que reemplazó al que el sitio acaba de redibujar. Dos campos o
@@ -2364,8 +2393,9 @@
             } catch (e) {}
 
             var promise = originalFetch.apply(this, arguments);
-            promise.then(
-              function (res) {
+            // Se devuelve la que sigue: así un pedido sin `catch` le sigue avisando al sitio.
+            return promise.then(function (res) {
+              try {
                 var httpData = {
                   url: url,
                   method: method,
@@ -2399,11 +2429,9 @@
                 // Sin nada que esperar se registra ya, antes de que el sitio procese la respuesta y cambie la página.
                 if (body) body.then(finish);
                 else finish();
-              },
-              function () {}
-            );
-
-            return promise;
+              } catch (e) {}
+              return res;
+            });
           };
 
         var originalXHROpen = global.XMLHttpRequest.prototype.open;
@@ -2633,13 +2661,17 @@
               ? '_lastStorageChange'
               : '_noSignal';
         var signal = this[name];
+        var path = replayPath;
         return function (work) {
           var latest = self[name];
+          var latestPath = replayPath;
           self[name] = signal;
+          replayPath = path;
           try {
             return work();
           } finally {
             self[name] = latest;
+            replayPath = latestPath;
           }
         };
       },
@@ -2935,6 +2967,8 @@
             waitFor: step.waitFor,
             _flowOf: config.id,
             _flowStep: i,
+            // El último paso envía los datos del flujo.
+            _reads: [step, i === config.steps.length - 1 && [config.parameters, config.when, config.remember]],
           };
           self._registerSingleTrigger(copySignalConfigs(own, step));
         });
@@ -3679,12 +3713,9 @@
   }
 
   function filterByTiming(deleteStorageConfigs, timing) {
-    var result = [];
-    if (!deleteStorageConfigs) return result;
-    for (var i = 0; i < deleteStorageConfigs.length; i++) {
-      if (deleteStorageConfigs[i].timing === timing) result.push(deleteStorageConfigs[i]);
-    }
-    return result;
+    return (deleteStorageConfigs || []).filter(function (item) {
+      return item.timing === timing;
+    });
   }
 
   function isEmptyObject(obj) {

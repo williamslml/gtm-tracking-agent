@@ -25,9 +25,10 @@ beforeAll(async () => {
       const send = (name) => fetch('http://www.google-analytics.com/g/collect?v=2&tid=G-PRUEBA0001&en=' + name, { method: 'POST', mode: 'no-cors' }).catch(() => {});
       send('page_view');
       if (location.pathname === '/tarde') setTimeout(send, 150, 'generate_lead');
+      else if (location.pathname === '/retrasado') addEventListener('load', () => setTimeout(send, 2000, 'generate_lead'));
       else if (location.pathname !== '/bien') send('generate_lead');
       document.querySelector('button').onclick = () => {
-        if (location.pathname !== '/mal' && location.pathname !== '/tarde') setTimeout(send, 700, 'generate_lead');
+        if (!['/mal', '/tarde', '/retrasado'].includes(location.pathname)) setTimeout(send, 700, 'generate_lead');
       };
     </script>`);
   });
@@ -80,8 +81,8 @@ it.each<[string, Partial<QaSuiteItem>]>([
   });
 });
 
-it('no aprueba un envío de la carga que sale un momento después de cargar', async () => {
-  const result = await check('/tarde', { platformExpectations: [lead] });
+it.each(['/tarde', '/retrasado'])('no aprueba un envío de la carga que sale después de cargar: %s', async (path) => {
+  const result = await check(path, { platformExpectations: [lead] });
   expect(result).toMatchObject({ passed: false, error: expect.stringContaining(SENT_BEFORE_ACTION) });
 });
 

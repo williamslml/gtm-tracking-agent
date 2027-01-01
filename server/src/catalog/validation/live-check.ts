@@ -35,6 +35,7 @@ import { findConfirmedContractForItem } from '../../gtm/contracts.js';
 import { getPendingItem, type PendingItemRecord } from '../../gtm/pending-items.js';
 import type { QASpec } from '../../gtm/types.js';
 import type { CatalogValidation } from '../../store/state.js';
+import { visitedUrls } from '../../mcp/sites.js';
 import type { CatalogRow } from '../query.js';
 import { SEND_NOT_SEEN } from '../../tracking/expectations.js';
 
@@ -128,6 +129,12 @@ async function loadSpec(row: CatalogRow): Promise<{ spec: QASpec; item: PendingI
   return { spec: { ...item.qaSpec, interactions: emitter.qaSpec.interactions }, item };
 }
 
+/** Las direcciones que abre la prueba guardada de un evento. */
+export async function urlsOf(row: CatalogRow): Promise<string[]> {
+  const loaded = await loadSpec(row);
+  return loaded ? visitedUrls(loaded.spec.baseUrl, loaded.spec.interactions) : [];
+}
+
 export function toSuiteItem(itemId: string, spec: QASpec, isBase?: boolean): QaSuiteItem & QaItemSetup {
   return {
     itemId,
@@ -211,6 +218,13 @@ export function explainLiveFailure(result: QASuiteResult): { outcome: Validation
       reason: 'El envío sale al cargar la página y no con la acción del evento. Revisa el trigger del tag.',
     };
   }
+  // Antes que el contrato por plataforma: ese texto también cuenta envíos de más.
+  const [, expected, sent] = /se esperaban (\d+) env[ií]o\(s\) y salieron (\d+)/i.exec(message) ?? [];
+  if (expected && Number(sent) > 0)
+    return {
+      outcome: 'failed',
+      reason: `El envío salió ${sent} veces y se esperaban ${expected}.${Number(sent) > Number(expected) ? ' Puede estar duplicado.' : ''}`,
+    };
   if (/contrato por plataforma/i.test(message)) {
     return {
       outcome: 'failed',

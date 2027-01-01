@@ -189,6 +189,21 @@ describe('direcciones que abre el navegador', () => {
     expect(questions[1]).toContain('abrirá sin preguntar: mala.test');
   });
 
+  it('una prueba guardada con un sitio ajeno vuelve a pedir permiso en otra sesión', async () => {
+    const { registerPendingItem } = await import('../src/gtm/pending-items.js');
+    const { specFor } = await import('./helpers/release.js');
+    const { id } = await registerPendingItem(
+      'sitio',
+      '1',
+      { entityType: 'tag', entityId: '9', entityName: 'GA4 x' },
+      { ...specFor('x'), baseUrl: 'https://ajeno.test/' }
+    );
+    const { call, questions } = await connect({ action: 'decline' });
+    expect(await call('gtm_run_qa', { propertyAlias: 'sitio', itemIds: [id] })).toBe(true);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toContain('ajeno.test');
+  });
+
   it('un nombre que solo termina igual no cuenta, y sin diálogo no se abre', async () => {
     const { observe } = await connect(null);
     expect((await observe('https://notienda.test/')).error).toBe(true);

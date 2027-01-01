@@ -28,7 +28,7 @@ Elige sin preguntar.
 
 1. Llama a `gtm_audit_container`. También abre el sitio para comparar lo que carga; usa `checkSite: false` solo si la persona no quiere que se visite. Si hay más hallazgos que los de la primera página, sigue con `offset` hasta tenerlos todos.
 2. **Recorre el sitio** con `browser_inventory_routes`: `routes` cuando las hay, `restart: true` en la primera llamada para no leer un recorrido viejo y después `nextOffset` hasta que no quede. Lo que devuelva en `skipped`, `needsSession`, `notReviewed` y `notPressed` no se revisó.
-3. **Mira de cerca** lo que el inventario no alcanza a decir, con `browser_observe_page` y `browser_find_element`: repite la acción en computadora y teléfono (`viewport`) y, si hay aviso de cookies, aceptando y rechazando (`consent`). Para volver a mirar los envíos de esa sesión sin repetir la acción, usa `browser_get_network_calls`.
+3. **Mira de cerca** lo que el inventario no alcanza a decir, con `browser_observe_page` y `browser_find_element`: repite la acción en computadora y teléfono (`viewport`) y, si hay aviso de cookies, aceptando y rechazando (`consent`). Para ver los envíos que salen al cargar una página, usa `browser_get_network_calls` con el `sessionId` que da `browser_find_element`.
 4. **Lee lo que ya se mide:** `gtm_query_catalog` para lo publicado y su salud, `gtm_get_knowledge` para los nombres del cliente y con GA4 vinculado `gtm_get_event_trend` para lo que llega. Si un hallazgo depende de una plantilla de la galería (cuál usa un tag, si hay dos iguales), `gtm_list_templates` con el `workspace.workspaceId` que devuelve la auditoría; si no trae workspace, no crees uno.
 5. **Cruza** sitio, GTM y GA4. Cada acción o evento queda en una sola situación:
 

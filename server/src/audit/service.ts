@@ -244,7 +244,9 @@ export async function auditProperty(
           ? `Está publicado y no llegó a GA4 en las últimas semanas (hasta el ${report!.dataUntil}).`
           : stoppedLongAgo
             ? `Está publicado y la última vez que llegó a GA4 fue el ${event.lastSeen}.`
-            : `Cayó: ${event.count} frente a ${event.previousCount} en el período anterior.`,
+            : event.since && event.count > 0 && event.lastSeen !== null && event.lastSeen < event.since
+              ? `Dejó de llegar a GA4 desde el ${event.since}.`
+              : `Cayó: ${event.count} frente a ${event.previousCount} en el período anterior.`,
         impact: 'Faltan datos en los informes.',
         fix: 'Pruébalo en el sitio con el QA para saber si falla el tag o si nadie hizo esa acción.',
       });

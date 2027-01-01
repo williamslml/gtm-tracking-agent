@@ -9,8 +9,10 @@ Si dos indicaciones chocan, manda primero lo que pidió la persona, después las
 1. Qué quiere saber la persona y qué hecho lo responde.
 2. Qué existe ya: tags, triggers, variables, capa de datos, código del sitio y la utilidad o el SDK en uso.
 3. Recorre la acción como un usuario. No basta con el DOM de una sola ruta. Cómo mirar por dentro: [signals.md](signals.md).
+4. Elige la señal, de dónde sale cada dato y en qué páginas corre.
+5. Arma, prueba lo que debe contar y lo que no, y di lo que no se pudo comprobar.
 
-Antes de escribir un script o una variable de JavaScript, sigue [code.md](code.md). 4. Elige la señal, de dónde sale cada dato y en qué páginas corre. 5. Arma, prueba lo que debe contar y lo que no, y di lo que no se pudo comprobar.
+Antes de escribir un script o una variable de JavaScript, sigue [code.md](code.md).
 
 ## Qué averiguar
 

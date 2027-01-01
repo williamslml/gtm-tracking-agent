@@ -204,11 +204,19 @@ export async function listMostRecentPendingItemsForEntities(
   return latest;
 }
 
-export async function discardPendingItemsForEntity(propertyAlias: string, entityId: string): Promise<number> {
+/** Con `workspaceId`, solo los de ese workspace: en otro, el elemento sigue igual. */
+export async function discardPendingItemsForEntity(
+  propertyAlias: string,
+  entityId: string,
+  workspaceId?: string
+): Promise<number> {
   return updateState((state) => {
     const before = state.pendingItems.length;
     state.pendingItems = state.pendingItems.filter(
-      (item) => item.propertyAlias !== propertyAlias || item.entityId !== entityId
+      (item) =>
+        item.propertyAlias !== propertyAlias ||
+        item.entityId !== entityId ||
+        (workspaceId !== undefined && item.workspaceId !== workspaceId)
     );
     return before - state.pendingItems.length;
   });

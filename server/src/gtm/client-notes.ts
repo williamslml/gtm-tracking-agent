@@ -200,9 +200,13 @@ const RETAGGED = ['limitations', 'decisions', 'scripts', 'map', 'catalog', 'para
 
 /** Lanza si alguna de las notas que se van a reescribir tiene una copia en conflicto. Se llama antes de cambiar nada. */
 export function assertRetaggable(client: string): void {
-  conventionsFile(client);
-  for (const note of RETAGGED) clientNotePath(client, note);
-  for (const id of listRequirementIds(client)) requirementNotePath(client, id);
+  // Leerlas también cuenta: una que no se puede leer falla aquí y no a mitad del cambio.
+  for (const file of [
+    conventionsFile(client),
+    ...RETAGGED.map((note) => clientNotePath(client, note)),
+    ...listRequirementIds(client).map((id) => requirementNotePath(client, id)),
+  ])
+    readNote(file);
 }
 
 function retagRequirements(client: string, from: string, to: string): void {

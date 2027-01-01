@@ -30,7 +30,12 @@ export const defaultLauncher: BrowserLauncher = async () => {
       return await chromium.launch({
         channel,
         headless: process.env.PLAYWRIGHT_HEADLESS !== 'false',
-        args: [`--user-agent=${CHROME_USER_AGENT}`, '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
+        args: [
+          `--user-agent=${CHROME_USER_AGENT}`,
+          // WebRTC envía por UDP sin pasar por el proxy que frena lo interno. El nombre cambió entre versiones.
+          '--webrtc-ip-handling-policy=disable_non_proxied_udp',
+          '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+        ],
       });
     } catch (error) {
       if (!isMissing(error)) throw error;

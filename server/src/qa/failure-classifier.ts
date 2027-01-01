@@ -110,13 +110,27 @@ export function classifyFailure(result: QASuiteResult, attempt: number): Failure
   };
 }
 
+/** Google informa en `gcs` qué se aceptó: `G1`, publicidad y analítica. */
+function sentWithoutConsent(result: QASuiteResult): boolean {
+  return (result.tracking?.hits ?? []).some(({ platform, request }) => {
+    const gcs = URL.parse(request.url)?.searchParams.get('gcs') ?? '';
+    return platform === 'ga4' ? /^G1.0/.test(gcs) : /^G10/.test(gcs);
+  });
+}
+
 function classify(result: QASuiteResult, attempt: number): FailureClassification {
   const tries = result.sentToSite ? '' : ` después de ${MAX_RETRIES_PER_ITEM} intentos`;
   if (result.passed) {
     const reason = result.expectedEvent
       ? 'El evento esperado llegó al dataLayer.'
       : 'El tag generó el envío esperado a la plataforma.';
-    return { action: 'approved', category: null, reason };
+    return {
+      action: 'approved',
+      category: null,
+      reason: sentWithoutConsent(result)
+        ? `${reason} Salió sin el consentimiento de cookies: la prueba no responde el aviso del sitio.`
+        : reason,
+    };
   }
 
   const message = result.error ?? '';
@@ -218,7 +232,7 @@ function classify(result: QASuiteResult, attempt: number): FailureClassification
       attempt,
       'misconfigured_trigger_or_dynamic_render',
       'El evento esperado todavía no llegó. Se vuelve a intentar.',
-      `El evento esperado no llegó${tries}. Revisa el trigger, corrígelo y vuelve a probar.`
+      `El evento esperado no llegó${tries}. Revisa el trigger y si el sitio espera que se acepte el aviso de cookies, que la prueba no responde. Corrígelo y vuelve a probar.`
     );
   }
 

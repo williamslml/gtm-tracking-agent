@@ -2,6 +2,7 @@
  * Comprobaciones sobre lo observado en una prueba: red, errores de la página y forma del evento.
  */
 import type { Page } from 'playwright';
+import { isPlatformLibrary } from './live-traffic-guard.js';
 import { buildDataLayerMatcher, toSnakeCase } from './datalayer.js';
 import type { DataLayerEvent, Interaction, NetworkCall, QaSuiteItem } from './types.js';
 
@@ -43,6 +44,15 @@ export async function waitForPageQuiet(page: Page): Promise<void> {
   } catch {
     // Se sigue: la prueba no depende de que el sitio deje de pedir.
   }
+  // Muchos sitios retrasan sus tags con un temporizador, que no cuenta como actividad de red.
+  const settleMs = Number(process.env.QA_LOAD_SETTLE_MS ?? 3_000);
+  const sinceLoad = await page
+    .evaluate(() => {
+      const { loadEventEnd } = performance.getEntriesByType('navigation')[0] as unknown as { loadEventEnd: number };
+      return loadEventEnd > 0 ? performance.now() - loadEventEnd : 0;
+    })
+    .catch(() => settleMs);
+  if (sinceLoad < settleMs) await page.waitForTimeout(settleMs - sinceLoad).catch(() => {});
 }
 
 /** Una persona hace estas acciones; esperar o abrir otra página no provoca un evento de clic. */
@@ -105,6 +115,7 @@ export function countHits(
 ): number {
   if (fragments.length === 0) return 0;
   return networkCalls
+    .filter((call) => !isPlatformLibrary(call.url, call.resourceType))
     .flatMap(hitTexts)
     .filter((texts) => fragments[mode]((fragment) => texts.some((text) => text.includes(fragment)))).length;
 }

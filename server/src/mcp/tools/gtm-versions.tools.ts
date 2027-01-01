@@ -1,7 +1,7 @@
 /** Creación y limpieza de versiones. Ninguna función de este módulo publica. */
 import { protectedVersionIds } from '../../catalog/published.js';
 import { pickDefaultWorkspaceId } from '../../gtm/api/workspaces.js';
-import { clearActiveWorkspaceIfMatches, getGtmClient, getProperty, setActiveWorkspace } from '../../gtm/client.js';
+import { getGtmClient, getProperty, setActiveWorkspace } from '../../gtm/client.js';
 import { reassignPendingItemsWorkspace } from '../../gtm/pending-items.js';
 import { pruneQaVersions, QA_VERSION_PREFIX } from '../../gtm/versions.js';
 import { AppError } from '../../lib/errors.js';
@@ -27,14 +27,13 @@ export async function gtm_create_version(
   if (!containerVersion?.containerVersionId)
     throw new AppError('GTM_API_ERROR', `GTM no confirmó la creación de la versión "${name}".`);
 
-  // GTM reemplaza el workspace al crear una versión: se sigue trabajando en el nuevo.
+  // GTM reemplaza el workspace al crear una versión: se sigue trabajando en el nuevo. Si ahora no se puede
+  // leer cuál es, queda el anterior: gtm_get_or_create_active_workspace ve que ya no existe y mueve sus pendientes.
   const rotated = await client.listWorkspaces(property).then(pickDefaultWorkspaceId, () => undefined);
   if (rotated && rotated !== workspaceId) {
     await setActiveWorkspace(propertyAlias, rotated);
     const movedItems = await reassignPendingItemsWorkspace(propertyAlias, workspaceId, rotated);
     log.info({ propertyAlias, workspaceId, rotated, movedItems }, 'GTM cambió el workspace al crear la versión');
-  } else if (!rotated) {
-    await clearActiveWorkspaceIfMatches(propertyAlias, workspaceId);
   }
   await pruneQaVersions(propertyAlias).catch((error: unknown) => {
     log.warn({ err: error, propertyAlias }, 'no se pudieron limpiar las versiones de QA');

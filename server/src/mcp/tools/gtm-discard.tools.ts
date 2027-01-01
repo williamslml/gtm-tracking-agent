@@ -4,6 +4,7 @@
  * ya no informa esos cambios como pendientes ni los revierte a lo publicado.
  */
 import type { tagmanager_v2 } from 'googleapis';
+import { dependentsOf, usedByText } from '../../audit/impact.js';
 import { sameConfiguration } from '../../approval/entity-compare.js';
 import { readLiveVersion } from '../../catalog/published.js';
 import { assertManaged, setPauseReason, stripAgentPrefix } from '../../gtm/attribution.js';
@@ -99,6 +100,19 @@ async function restore(
   else await client.updateVariable(property, workspaceId, id, body);
 }
 
+const isPlanned = (planned: readonly Planned[], { type, id }: { type: string; id: string }) =>
+  planned.some((item) => item.type === type && item.id === id);
+
+/** Una variable que volvería a su nombre anterior mientras algo que no se descarta la lee con el de ahora. */
+const renamedInUse = (content: tagmanager_v2.Schema$ContainerVersion, planned: readonly Planned[]) =>
+  planned.find(
+    (item) =>
+      item.type === 'variable' &&
+      item.current &&
+      stripAgentPrefix(item.current.name ?? '') !== stripAgentPrefix(item.published.name ?? '') &&
+      dependentsOf(content, item).some((user) => !isPlanned(planned, user))
+  );
+
 export async function discardChanges(
   propertyAlias: string,
   workspaceId: string,
@@ -152,6 +166,18 @@ export async function discardChanges(
     } catch (error) {
       excluded.push({ ...named, reason: reasonOf(error) });
     }
+  }
+  const content = { tag, trigger, variable };
+  // De a una: la que queda fuera puede leer a otra de la lista.
+  for (let item = renamedInUse(content, planned); item; item = renamedInUse(content, planned)) {
+    const users = usedByText(dependentsOf(content, item).filter((user) => !isPlanned(planned, user)));
+    planned.splice(planned.indexOf(item), 1);
+    excluded.push({
+      type: item.type,
+      id: item.id,
+      name: item.name,
+      reason: `Volvería a llamarse «${stripAgentPrefix(item.published.name ?? '')}» y esto la lee con el nombre de ahora: ${users}.`,
+    });
   }
   // Sin nada que descartar no hay qué confirmar.
   if (planned.length === 0) return { discarded: [], excluded, failed: [] };
@@ -209,7 +235,7 @@ export async function discardChanges(
     discarded.push(item);
     // Los pendientes son de tags, y GTM repite los números entre tipos.
     if (item.type === 'tag') {
-      await discardPendingItemsForEntity(propertyAlias, item.id);
+      await discardPendingItemsForEntity(propertyAlias, item.id, workspaceId);
       // Si lo publicado está en pausa, el motivo sigue valiendo.
       if (plan.published.paused !== true) await setPauseReason(propertyAlias, item.id, null);
     }

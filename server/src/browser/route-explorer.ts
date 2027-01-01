@@ -21,6 +21,7 @@ const SETTLE_ROUNDS = 8;
 const AFTER_CLICK_MS = 400;
 /** Lo que una página envía al cerrarse se ve un momento después. */
 const AFTER_CLOSE_MS = 200;
+const LEAVE_TIMEOUT_MS = 5_000;
 export const MAX_ELEMENTS = 80;
 const MAX_PRESSES = 15;
 const MAX_NOT_PRESSED = 40;
@@ -279,6 +280,7 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
     const page = await context.newPage();
     try {
       isPressing = false;
+      isAnswering = false;
       attempts = [];
       page.on('popup', (popup) => void popup.close().catch(() => {}));
       const endpoints = recordEndpoints(page, () => ({}));
@@ -428,11 +430,12 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
       return { skipped: hasStopped(page) ? 'dejó de responder' : 'no se pudo leer la página' };
     } finally {
       // Al salir, la página todavía puede enviar lo que dejó pendiente una acción.
+      // Se vacía antes de cerrarla: lo que envía una página ya cerrada puede pasar sin que nadie lo frene.
+      // El freno se suelta en la visita siguiente.
       isPressing = true;
-      await page.close().catch(() => {});
+      await page.goto('about:blank', { timeout: LEAVE_TIMEOUT_MS }).catch(() => {});
       await new Promise((resolve) => setTimeout(resolve, AFTER_CLOSE_MS));
-      isPressing = false;
-      isAnswering = false;
+      await page.close().catch(() => {});
     }
   }
 

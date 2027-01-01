@@ -22,5 +22,5 @@ export async function connect(answer: ElicitResult = accept) {
     const text = (result.content as Array<{ text: string }>)[0]!.text;
     return { error: result.isError === true, text, data: result.isError ? null : JSON.parse(text) };
   };
-  return { call, questions };
+  return { call, questions, client };
 }

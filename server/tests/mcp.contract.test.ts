@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createServer, INSTRUCTIONS } from '../src/mcp/server.js';
+import { connect } from './helpers/client.js';
 
 const api = readFileSync(new URL('../../docs/API.md', import.meta.url), 'utf8');
 const LETTER = { read: 'L', local: 'P', write: 'G', delete: 'B' } as const;
@@ -41,6 +42,16 @@ describe('contrato de las herramientas', () => {
       dialog: withDialog.has(name),
     }));
     expect(byName(documented)).toEqual(byName(real));
+  });
+
+  it('lo que escribe o quita algo guardado no se anuncia como lectura inofensiva', async () => {
+    const { client } = await connect();
+    const listed = new Map((await client.listTools()).tools.map((tool) => [tool.name, tool.annotations]));
+    for (const name of ['gtm_set_monitored_events', 'gtm_sync_agent_folder'])
+      expect(listed.get(name), name).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(listed.get('gtm_audit_container')).toMatchObject({ readOnlyHint: false });
+    for (const { name, access, parameters } of tools)
+      if (parameters.some((item) => item.name === 'saveReport')) expect(access, name).not.toBe('read');
   });
 
   it('publicar tiene una sola herramienta, con diálogo, y no hay otra para revertir', () => {

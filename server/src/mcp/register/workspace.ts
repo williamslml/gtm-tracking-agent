@@ -63,6 +63,7 @@ export function registerWorkspaceTools(tool: Registrar): void {
       'Muestra lo que alguien movió a mano a la carpeta del agente en GTM (se incorpora con gtm_adopt_entity) y olvida lo que ya se borró allí.',
     input: inWorkspace,
     access: 'local',
+    destructive: true,
     idempotent: true,
     run: async ({ propertyAlias, workspaceId }) => ({
       forgotten: await cleanupDeletedManagedEntities(propertyAlias, workspaceId),

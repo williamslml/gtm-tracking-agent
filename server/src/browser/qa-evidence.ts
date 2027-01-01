@@ -87,21 +87,20 @@ function targetOf(item: QaSuiteItem): { index: number; selector: string | null }
 /** Se llama antes de navegar: aplica la simulación y observa la corrida. El equipo lo pone el contexto. */
 export async function watchQaEvidence(page: Page, item: QaSuiteItem & QaItemSetup, baseUrl: string, capture: boolean) {
   const viewport = item.viewport ?? 'desktop';
-  const simulated = (item.simulate?.length ?? 0) > 0;
-  if (simulated) await applyResponseSimulation(page, item.simulate!);
+  const simulation = item.simulate?.length ? await applyResponseSimulation(page, item.simulate) : null;
 
   const target = targetOf(item);
   let route = pathOf(baseUrl);
   let before: Buffer | null = null;
   let isActing = false;
   /** Pedidos que la acción hizo y cuya respuesta pudo decidir el evento. */
-  const asked: string[] = [];
+  const asked: Request[] = [];
   if (capture) {
     page.on('request', (request: Request) => {
       if (!isActing) return;
       const type = request.resourceType?.();
       if (type === 'fetch' || type === 'xhr' || (type === 'document' && request.method() !== 'GET'))
-        asked.push(request.url());
+        asked.push(request);
     });
   }
 
@@ -120,7 +119,12 @@ export async function watchQaEvidence(page: Page, item: QaSuiteItem & QaItemSetu
       const context: QaRunContext = {
         route,
         viewport,
-        response: simulated ? 'simulated' : asked.some((url) => !platforms.has(url)) ? 'real' : 'none',
+        // Una regla que no coincidió con ningún pedido no simuló nada.
+        response: asked.some((request) => simulation?.outcomeOf(request))
+          ? 'simulated'
+          : asked.some((request) => !platforms.has(request.url()))
+            ? 'real'
+            : 'none',
       };
       if (!result.passed) return { ...result, context };
       try {

@@ -84,7 +84,8 @@ export function registerMonitoringTools(tool: Registrar): void {
       saveReport: z.boolean().optional(),
       ...pageParams,
     },
-    access: 'read',
+    // Con saveReport escribe el informe en la carpeta de notas.
+    access: 'local',
     run: async ({ propertyAlias, scope, checkSite, saveReport, ...page }, { operation }) => {
       const report = await auditProperty(propertyAlias, { scope, checkSite }, operation);
       return {
@@ -201,6 +202,7 @@ export function registerMonitoringTools(tool: Registrar): void {
       remove: z.array(eventParam).max(50).default([]),
     },
     access: 'local',
+    destructive: true,
     idempotent: true,
     run: async ({ propertyAlias, add, remove }) => {
       const property = await getProperty(propertyAlias);

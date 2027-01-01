@@ -32,6 +32,16 @@ describe('cuántos envíos salieron', () => {
     expect(countHits([call('https://www.facebook.com/tr/', form)], ['facebook.com/tr'])).toBe(1);
   });
 
+  it('la librería de una plataforma no es un envío; el script de otra herramienta sí cuenta', () => {
+    const script = (url: string) => ({ ...call(url), resourceType: 'script' });
+    const library = script('https://connect.facebook.net/en_US/fbevents.js');
+    expect(countHits([library], ['connect.facebook.net'])).toBe(0);
+    expect(
+      countHits([script('https://bat.bing.com/bat.js'), call('https://bat.bing.com/action/0?ti=1')], ['bat.bing.com'])
+    ).toBe(1);
+    expect(countHits([script('https://herramienta.test/base.js')], ['herramienta.test'])).toBe(1);
+  });
+
   it('esperar y contar usan la misma regla', async () => {
     const calls = [call(GA4, 'en=lead&ep.plan=plan%20b')];
     await expect(waitForNetworkMatch(calls, [], 50, ['tid=G-1', 'ep.plan=plan c'])).rejects.toThrow();

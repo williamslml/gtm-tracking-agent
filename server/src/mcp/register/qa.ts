@@ -8,7 +8,7 @@ import { containerLabel, dialogText } from '../../lib/dialog.js';
 import { AppError } from '../../lib/errors.js';
 import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
 import { QA_STATUS_TEXT } from '../../qa/status-text.js';
-import { approveBlockedItems, describeBlockedItems, qaPartners, runQa } from '../../qa/service.js';
+import { approveBlockedItems, describeBlockedItems, qaReach, runQa } from '../../qa/service.js';
 import { gtm_get_requirement, gtm_open_requirement, onQaApproved } from '../../requirements/index.js';
 import type { PendingItem } from '../../store/state.js';
 import { confirmSites, visitedUrls } from '../sites.js';
@@ -162,7 +162,10 @@ export function registerQaTools(tool: Registrar): void {
         (await listPendingItemsForWorkspace(propertyAlias, workspace))
           .filter((item) => item.rejectedAt === null)
           .map((item) => item.id);
-      await context.allowWrites(propertyAlias, ...(await qaPartners(propertyAlias, items)));
+      const { partners, urls } = await qaReach(propertyAlias, items);
+      // La dirección se guardó con el pendiente: pudo confirmarse en otra sesión o dejar de ser de la propiedad.
+      await confirmSites(context, urls);
+      await context.allowWrites(propertyAlias, ...partners);
       const report = await runQa(propertyAlias, { workspaceId: workspace, itemIds }, context.operation);
       const approved = report.items.filter((item) => item.status === 'approved').map((item) => item.itemId);
       return approved.length > 0 ? { ...report, notes: await onQaApproved(approved) } : report;
