@@ -177,6 +177,16 @@ export function registerWorkspaceTools(tool: Registrar): void {
     run: ({ propertyAlias, workspaceId, config }) => gtm.gtm_create_variable(propertyAlias, workspaceId, config),
   });
 
+  tool('gtm_update_variable', {
+    title: 'Editar una variable',
+    description:
+      'Cambia solo lo que mandas en patch (name, type, parameter) y conserva lo demás. Si cambias el tipo, se descartan los parámetros del anterior. Devuelve la variable y usedBy, quién la lee. No renombra una variable en uso, porque GTM no actualiza las referencias {{nombre}}. Lo que la lee vuelve a necesitar QA.',
+    input: { ...inWorkspace, variableId: idParam, patch: variableConfigSchema.partial() },
+    access: 'write',
+    run: ({ propertyAlias, workspaceId, variableId, patch }) =>
+      gtm.gtm_update_variable(propertyAlias, workspaceId, variableId, patch),
+  });
+
   tool('gtm_create_tag', {
     title: 'Crear un tag',
     description:

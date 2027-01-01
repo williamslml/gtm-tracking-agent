@@ -28,6 +28,7 @@ import {
   listVariables,
   updateTag,
   updateTrigger,
+  updateVariable,
 } from './api/entities.js';
 import {
   createFolder,
@@ -185,6 +186,15 @@ export class GtmClient {
     requestBody: tagmanager_v2.Schema$Variable
   ): Promise<tagmanager_v2.Schema$Variable> {
     return createVariable(this.api, property, workspaceId, requestBody);
+  }
+
+  async updateVariable(
+    property: GtmPropertyRecord,
+    workspaceId: string,
+    variableId: string,
+    requestBody: tagmanager_v2.Schema$Variable
+  ): Promise<tagmanager_v2.Schema$Variable> {
+    return updateVariable(this.api, property, workspaceId, variableId, requestBody);
   }
 
   /**

@@ -2,6 +2,7 @@
  * Herramientas gtm_* de creación y edición de tags, triggers y variables, más el registro del item pendiente.
  */
 import type { tagmanager_v2 } from 'googleapis';
+import { dependentsOf, readWorkspaceContent, usedByText, type Dependent } from '../../audit/impact.js';
 import { getGtmClient, getProperty, type GtmClient, type GtmPropertyRecord } from '../../gtm/client.js';
 import {
   BUILT_IN_VARIABLES,
@@ -210,6 +211,47 @@ export async function gtm_create_variable(
   await ensureAgentFolder(client, property, workspaceId, { variableId: [created.variableId] });
   await recordAgentEntity(propertyAlias, 'variable', created.variableId);
   return gtmVariableToEntity(created);
+}
+
+/**
+ * Edita una variable: lo que no llega se conserva. Si cambia el tipo, se descartan los parámetros del anterior.
+ * GTM no actualiza las referencias `{{nombre}}`, así que una variable en uso no se renombra.
+ */
+export async function gtm_update_variable(
+  propertyAlias: string,
+  workspaceId: string,
+  variableId: string,
+  patch: Partial<VariableConfig>
+): Promise<{ variable: Variable; usedBy: Dependent[] }> {
+  assertManaged(propertyAlias, 'variable', variableId);
+  const client = getGtmClient();
+  const property = await getProperty(propertyAlias);
+  const current = await client.getVariable(property, workspaceId, variableId);
+  const content = await readWorkspaceContent(property, workspaceId);
+  const usedBy = dependentsOf(content, { type: 'variable', id: variableId });
+  if (patch.name !== undefined && patch.name !== current.name) {
+    if (usedBy.length > 0)
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `No se cambió nada: GTM no actualiza las referencias {{${current.name}}} al renombrar, y la usa ${usedByText(usedBy)}. Edítala sin cambiar el nombre, o crea otra con el nombre nuevo y cambia esas referencias.`
+      );
+    if (content.zonesUnread)
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'No se cambió nada: no se pudo comprobar si alguna zona del contenedor usa esta variable, así que no se renombra. Inténtalo de nuevo o edítala sin cambiar el nombre.'
+      );
+  }
+  const base: tagmanager_v2.Schema$Variable = { ...current };
+  if (patch.type !== undefined && patch.type !== current.type) delete base.parameter;
+  const payload: tagmanager_v2.Schema$Variable = {
+    ...base,
+    ...(patch.name !== undefined ? { name: patch.name } : {}),
+    ...(patch.type !== undefined ? { type: patch.type } : {}),
+    ...(patch.parameter !== undefined ? { parameter: patch.parameter } : {}),
+  };
+  assertCustomJavaScriptIsSafe(payload);
+  const updated = await client.updateVariable(property, workspaceId, variableId, payload);
+  return { variable: gtmVariableToEntity(updated), usedBy };
 }
 
 /** Tags nativos que dicen por sí solos de qué plataforma son. */

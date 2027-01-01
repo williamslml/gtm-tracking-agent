@@ -79,6 +79,7 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 | `gtm_update_trigger(propertyAlias, workspaceId, triggerId, patch)` | G | Edita un trigger. Lo que no se manda se conserva. Esperar a los tags o a la validación solo se acepta en enlaces y formularios; si falta «Habilitar cuando», se completa con todas las páginas. |
 | `gtm_enable_built_in_variables(propertyAlias, workspaceId, types)` | G | Habilita variables integradas. |
 | `gtm_create_variable(propertyAlias, workspaceId, config)` | G | Crea una variable. |
+| `gtm_update_variable(propertyAlias, workspaceId, variableId, patch)` | G | Edita una variable. Lo que no se manda se conserva. Devuelve `variable` y `usedBy`. |
 | `gtm_create_tag(propertyAlias, workspaceId, config)` | G | Crea un tag. Con Ads o Floodlight agrega «Vinculación de conversiones» si falta y lo dice en `alsoCreated`. Si otro tag activo ya registra el mismo evento del SDK sobre lo mismo, lo crea y lo dice en `warnings`. |
 | `gtm_update_tag(propertyAlias, workspaceId, tagId, patch)` | G | Edita un tag. |
 | `gtm_pause_tag(propertyAlias, workspaceId, tagId, reason)` | G | Pausa un tag y guarda el motivo. |
@@ -102,6 +103,9 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 
 ### Variables y tags
 
+- Si un parche de `gtm_update_variable` cambia el tipo, se descartan los parámetros del tipo anterior. El JavaScript personalizado pasa por el validador, como al crear.
+- GTM no actualiza las referencias `{{nombre}}`: una variable en uso no se renombra, y el error nombra quién la usa.
+- Un tag aprobado que lee una variable editada vuelve a necesitar prueba.
 - Un dato del evento se lee con una variable de capa de datos: `type: 'v'`, `name: 'event_data.<parámetro>'`, `dataLayerVersion: '2'`, y se usa como `{{DataLayer - <parámetro>}}`.
 - `parameter` acepta listas y mapas anidados.
 - El JavaScript que GTM compila (los `<script>` de un `html` sin `type` o con `type` de JavaScript, y la variable `jsm`) es ES5 con las reglas del modo estricto, sin agregar `"use strict"` a lo guardado. No se exige a lo que se carga con `src` ni a `<script>` de otro tipo. El código de un `<script type="module">` se rechaza. Si no lo es, no se escribe y el error dice qué sobra, en qué línea y cómo escribirlo. `gtm_update_tag` lo revisa solo cuando cambia el código.

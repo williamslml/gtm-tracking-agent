@@ -22,6 +22,7 @@ export {
   gtm_update_trigger,
   gtm_enable_built_in_variables,
   gtm_create_variable,
+  gtm_update_variable,
   missingExtraBases,
   ensurePlatformExtraBases,
   gtm_create_tag,
