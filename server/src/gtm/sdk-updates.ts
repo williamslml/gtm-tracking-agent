@@ -3,7 +3,8 @@ import { readLiveVersion } from '../catalog/published.js';
 import { latestSdkVersion, newsBetween, type SdkNews } from '../config/sdk-changelog.js';
 import { compareVersions, sdkRelease } from '../config/sdk-release.js';
 import { AppError } from '../lib/errors.js';
-import type { Operation } from '../lib/operation.js';
+import { inParallel, type Operation } from '../lib/operation.js';
+import { concurrencyFromEnv } from '../stape/scheduler.js';
 import { propertyState, updatePropertyState } from '../store/state.js';
 import { getGtmClient, getProperty, listProperties } from './client.js';
 import { getSdkRoleBlockReason, TRACKING_SDK_ROLE_MESSAGES } from './tracking-sdk-hub.js';
@@ -59,9 +60,10 @@ export async function listSdkUpdates(propertyAlias: string | undefined, operatio
     notChecked: [],
   };
 
-  for (const [index, alias] of aliases.entries()) {
+  let done = 0;
+  await inParallel(aliases, concurrencyFromEnv(), async (alias) => {
     operation.signal?.throwIfAborted();
-    operation.progress?.(index, aliases.length, `Revisando ${alias}`);
+    operation.progress?.(done++, aliases.length, `Revisando ${alias}`);
     try {
       const tags = (await readLiveVersion(alias))?.tag ?? [];
       const { state, version } = readSdkInstallation(tags);
@@ -103,7 +105,13 @@ export async function listSdkUpdates(propertyAlias: string | undefined, operatio
         reason: error instanceof AppError ? error.message : 'Ocurrió un error inesperado.',
       });
     }
-  }
+  });
+  // Las lecturas terminan en cualquier orden; la lista se entrega en el de las propiedades.
+  const inOrder = (a: string, b: string) => aliases.indexOf(a) - aliases.indexOf(b);
+  result.upToDate.sort(inOrder);
+  result.notUsed.sort(inOrder);
+  for (const list of [result.updates, result.notChecked])
+    list.sort((a, b) => inOrder(a.propertyAlias, b.propertyAlias));
 
   const newest = await latest;
   result.pluginOutdated = newest === null ? null : compareVersions(newest, available) > 0;

@@ -17,6 +17,7 @@ import {
 import { setContainerRole } from '../src/gtm/container-roles.js';
 import { forgetProperty, renameProperty } from '../src/gtm/property-registry.js';
 import { AppError } from '../src/lib/errors.js';
+import { inParallel } from '../src/lib/operation.js';
 import { googleSync } from '../src/stape/sync.js';
 import { clientPath } from '../src/store/notes.js';
 import { fakeGtm, registerTestProperty, type FakeContainer } from './helpers/fake-gtm.js';
@@ -54,6 +55,7 @@ beforeEach(() => {
 afterEach(() => {
   setGa4ApiForTests(null);
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 /** Lo que alcanza la cuenta conectada: los contenedores simulados y, si se pide, otros que no existen aquí. */
@@ -456,6 +458,7 @@ describe('fallos parciales', () => {
   });
 
   it('con la cuota agotada a la mitad no insiste con lo que falta', async () => {
+    vi.stubEnv('GTM_AGENT_STAPE_CONCURRENCY', '1');
     await site('uno', 'uno.com', { a_b: {} }, { ga4: '300000001' });
     await site('dos', 'dos.com', { c_d: {} }, { ga4: '300000002' });
     await site('tres', 'tres.com', { e_f: {} });
@@ -464,6 +467,24 @@ describe('fallos parciales', () => {
     const analysis = await analyzeConventions('Cliente');
     expect(analysis.notReviewed.filter((line) => line.includes('no se leyó'))).toHaveLength(3);
     expect(reports).toEqual(['300000001']);
+  });
+
+  it('lee varios contenedores a la vez, sin pasar del límite, y los devuelve en su orden', async () => {
+    vi.stubEnv('GTM_AGENT_STAPE_CONCURRENCY', '2');
+    const names = ['uno', 'dos', 'tres', 'cuatro', 'cinco'];
+    let active = 0;
+    let peak = 0;
+    const order = await inParallel(names, 2, async (name, index) => {
+      peak = Math.max(peak, ++active);
+      await new Promise((resolve) => setTimeout(resolve, 20 - index * 4));
+      active--;
+      return name;
+    });
+    expect(order).toEqual(names);
+    expect(peak).toBe(2);
+    for (const name of names) await site(name, `${name}.com`, { a_b: {} });
+    const analysis = await analyzeConventions('Cliente');
+    expect(analysis.properties.map((property) => property.propertyAlias)).toEqual(names);
   });
 
   it('un contenedor sin publicar y una propiedad sin GA4 se dicen', async () => {
