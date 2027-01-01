@@ -10,7 +10,7 @@ Revisa en este orden:
 2. **Contrato.** Compara `docs/API.md` con `server/src/mcp/register/`: nombres, parámetros, tipo de acceso y diálogos. Las anotaciones deben decir la verdad.
 3. **Fallos parciales.** Cancelación, dos sesiones a la vez, red caída, cuota agotada, archivo dañado, carpeta de notas ausente, conflicto en GTM. Nada debe quedar aprobado o publicado a medias sin aviso.
 4. **QA y versiones.** Que un fallo no se presente como aprobado y que lo no comprobado se diga.
-5. **Plugin.** Skills, hooks y manifiesto: que las herramientas que nombran existan y que haya nueve comandos.
+5. **Plugin.** Skills, hooks y manifiesto: que las herramientas que nombran existan, que toda herramienta del servidor esté nombrada en alguna skill con cuándo usarla y que haya nueve comandos. Lo que sobre se lista a la persona; no se quita sin su sí.
 6. **Código sin uso.** Funciones, dependencias, variables de entorno y textos que ya nada usa.
 7. **Documentación.** Que `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/`, `sdk/*.md`, `.claude/` y `.agents/` coincidan con el código y que sus enlaces existan.
 

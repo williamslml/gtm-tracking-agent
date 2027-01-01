@@ -33,14 +33,12 @@ description: Se activa al agregar o modificar una herramienta gtm_* o browser_* 
 
 5. **Datos.** Si guarda algo nuevo, va en `server/src/store/` y en `docs/DATA.md`.
 6. **Pruebas.** En `server/tests/`, un archivo por módulo, sin red: el caso normal, el error y el límite que justifica la herramienta.
-7. **Skills.** Si cambia cómo se usa, actualiza `plugin/skills/`.
+7. **Skills.** Toda herramienta se nombra en alguna skill de `plugin/skills/`, con cuándo usarla. Si cambia cómo se usa, actualízala. Quitar una herramienta se muestra antes a la persona y necesita su sí.
 8. **Cierre.**
 
    ```bash
-   npm run typecheck --workspace=server
-   npm run lint
-   npm run test --workspace=server
-   node scripts/build-plugin.mjs
+   npm run build
+   npm run check
    ```
 
 ## No hacer
@@ -48,4 +46,4 @@ description: Se activa al agregar o modificar una herramienta gtm_* o browser_* 
 - Agregar parámetros que no están en `docs/API.md`.
 - Escribir en la salida estándar: solo lleva el protocolo MCP.
 - Devolver secretos o respuestas completas de GTM cuando alcanza un resumen.
-- Dejar una herramienta a medias.
+- Dejar una herramienta a medias o sin ninguna skill que la use.
