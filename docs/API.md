@@ -160,7 +160,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `gtm_get_requirement(client, requirementId?)` | L | Sin id, los requerimientos. Con id, sus eventos, qué creó, qué cambió y cómo revertirlo. |
 | `gtm_list_pending_items(propertyAlias, workspaceId?, offset?, limit?)` | L | Pendientes y su estado. |
 | `gtm_get_pending_item(itemId)` | L | Detalle, evidencia y último resultado. |
-| `gtm_run_qa(propertyAlias, workspaceId?, itemIds?)` | G | QA completo. Sin `itemIds`, todos los pendientes sin aprobar ni rechazar. `notTested` son los que un error dejó sin probar: conservan su estado. |
+| `gtm_run_qa(propertyAlias, workspaceId?, itemIds?)` | G | QA completo. Antes trae lo publicado al workspace: solo lo detiene un cambio propio que choca con lo publicado. Sin `itemIds`, todos los pendientes sin aprobar ni rechazar. `notTested` son los que un error dejó sin probar: conservan su estado. |
 | `gtm_approve_blocked_qa(propertyAlias, itemIds)` | P D | La persona aprueba con una nota, en un solo diálogo, lo que no se pudo comprobar. |
 | `gtm_reject_pending_items(propertyAlias, note, workspaceId?, itemIds?, all?)` | P | Rechaza con un motivo los pendientes de `itemIds` o, con `all`, todo lo que está por publicarse. Pide uno de los dos. |
 | `gtm_quick_preview_check(propertyAlias, workspaceId)` | L | Comprueba que el workspace compile. GTM no compila lo que no usa ningún tag con trigger: `notChecked` nombra los tags HTML (`tags`) y las variables de JavaScript (`variables`) que quedaron sin comprobar, o es `null` si no se pudo leer. |

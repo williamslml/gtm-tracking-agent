@@ -12,7 +12,7 @@ import { AppError } from '../lib/errors.js';
 import type { Operation } from '../lib/operation.js';
 import { withPropertyLock } from '../lib/process-lock.js';
 import { gtm_create_version } from '../mcp/tools/gtm-versions.tools.js';
-import { gtm_get_workspace_status, gtm_sync_workspace } from '../mcp/tools/gtm-workspace-sync.tools.js';
+import { gtm_get_workspace_status, syncBeforeVersion } from '../mcp/tools/gtm-workspace-sync.tools.js';
 import { propertyState, updatePropertyState, type Publication } from '../store/state.js';
 import { ALL_KINDS, isContainerPiece, listChanges, type EntityChange } from './changes.js';
 import {
@@ -163,14 +163,7 @@ export async function prepareRelease(
       const workspaceId = await resolveWorkspaceId(propertyAlias, options.workspaceId);
       operation.progress?.(0, 4, 'Sincronizando el workspace');
       await syncPublished(propertyAlias);
-      const { remainingConflicts } = await gtm_sync_workspace(propertyAlias, workspaceId);
-      if (remainingConflicts.length > 0) {
-        const names = remainingConflicts.map((item) => `«${item.entityName}»`).join(', ');
-        throw new AppError(
-          'GTM_CONFLICT',
-          `No se creó ninguna versión: hay cambios que chocan con lo publicado en ${names}. Decide en cada uno si se queda tu cambio o lo publicado (gtm_resolve_conflict).`
-        );
-      }
+      await syncBeforeVersion(propertyAlias, workspaceId);
 
       operation.signal?.throwIfAborted();
       operation.progress?.(1, 4, 'Revisando las pruebas');
