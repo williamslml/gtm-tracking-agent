@@ -106,6 +106,39 @@ describe('gtm_pause_tag / gtm_unpause_tag', () => {
     expect(reasons[tagId]).toBe('el evento no llegó al dataLayer tras 3 intentos');
   });
 
+  it('guarda el motivo antes de pausar, y lo quita si GTM rechaza el cambio', async () => {
+    const tagId = `t-${Math.random()}`;
+    await recordAgentEntity('demo', 'tag', tagId);
+    let atUpdate: string | undefined;
+    const client = {
+      getTag: vi.fn().mockResolvedValue({ tagId, type: 'gaawe', paused: false }),
+      updateTag: vi.fn(async () => {
+        atUpdate = (await getPauseReasons('demo', [tagId]))[tagId];
+        throw new Error('403');
+      }),
+    };
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+    await expect(gtm_pause_tag('demo', 'ws1', tagId, 'motivo')).rejects.toThrow('403');
+    expect(atUpdate).toBe('motivo');
+    expect(await getPauseReasons('demo', [tagId])).toEqual({});
+  });
+
+  it('conserva el motivo si GTM pausó y la respuesta se cortó', async () => {
+    const tagId = `t-${Math.random()}`;
+    await recordAgentEntity('demo', 'tag', tagId);
+    let paused = false;
+    const client = {
+      getTag: vi.fn(async () => ({ tagId, type: 'gaawe', paused })),
+      updateTag: vi.fn(async () => {
+        paused = true;
+        throw new Error('red');
+      }),
+    };
+    vi.mocked(getGtmClient).mockReturnValue(client as never);
+    await expect(gtm_pause_tag('demo', 'ws1', tagId, 'motivo')).rejects.toThrow('red');
+    expect(await getPauseReasons('demo', [tagId])).toEqual({ [tagId]: 'motivo' });
+  });
+
   it('gtm_unpause_tag pone paused en false y borra el motivo guardado', async () => {
     const tagId = `t-${Math.random()}`;
     await recordAgentEntity('demo', 'tag', tagId);

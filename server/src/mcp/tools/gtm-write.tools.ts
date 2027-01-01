@@ -30,7 +30,13 @@ import {
   type PlatformId,
   type PlatformSpec,
 } from '../../gtm/platform-catalog.js';
-import { assertManaged, ensureAgentFolder, recordAgentEntity, setPauseReason } from '../../gtm/attribution.js';
+import {
+  assertManaged,
+  ensureAgentFolder,
+  getPauseReasons,
+  recordAgentEntity,
+  setPauseReason,
+} from '../../gtm/attribution.js';
 import {
   gtmTagToEntity,
   gtmTriggerToEntity,
@@ -52,13 +58,13 @@ import type {
   VariableConfig,
 } from '../../gtm/types.js';
 import { AppError } from '../../lib/errors.js';
+import type { PendingItem } from '../../store/state.js';
 import { childLogger } from '../../lib/logger.js';
 import {
   assertCustomHtmlIsSafe,
   assertCustomJavaScriptIsSafe,
   assertEventNameFilters,
   assertNoFixedPersonalData,
-import type { PendingItem } from '../../store/state.js';
   assertTagAllowedForTaggingStyles,
   assertVariableReferencesExist,
   resolveTagTypeForWrite,
@@ -507,8 +513,20 @@ export async function gtm_pause_tag(
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
   const current = await client.getTag(property, workspaceId, tagId);
-  await client.updateTag(property, workspaceId, tagId, { ...current, paused: true });
+  // El motivo va antes: un tag pausado sin motivo parece pausado por una persona y no se reactiva solo.
+  const previous = (await getPauseReasons(propertyAlias, [tagId]))[tagId] ?? null;
   await setPauseReason(propertyAlias, tagId, reason);
+  try {
+    await client.updateTag(property, workspaceId, tagId, { ...current, paused: true });
+  } catch (error) {
+    // Un corte puede llegar después del cambio: se quita solo si el tag no quedó en pausa por esta llamada.
+    const isPaused = await client.getTag(property, workspaceId, tagId).then(
+      (tag) => tag.paused === true,
+      () => null
+    );
+    if (isPaused === false || current.paused === true) await setPauseReason(propertyAlias, tagId, previous);
+    throw error;
+  }
 }
 
 export async function gtm_unpause_tag(propertyAlias: string, workspaceId: string, tagId: string): Promise<void> {
