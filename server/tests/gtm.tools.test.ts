@@ -19,6 +19,7 @@ import {
   gtm_delete_variable,
   gtm_adopt_entity,
   gtm_create_version,
+  gtm_get_or_create_active_workspace,
 } from '../src/mcp/tools/gtm.tools.js';
 
 const property = {
@@ -623,7 +624,7 @@ describe('gtm_create_version — reapunta el workspace que GTM borra', () => {
     expect(propertyState(alias).activeWorkspaceId).toBe('ws-rotada');
   });
 
-  it('si no se puede resolver la default nueva, limpia el activo en vez de dejarlo apuntando a la nada', async () => {
+  it('si no se puede leer la default nueva, conserva el activo y el siguiente uso pasa a la nueva', async () => {
     const alias = `create-version-sin-default-${Math.random()}`;
     await setActiveWorkspace(alias, 'ws1');
     vi.mocked(getProperty).mockResolvedValue({ ...property, alias, activeWorkspaceId: 'ws1' } as never);
@@ -634,6 +635,9 @@ describe('gtm_create_version — reapunta el workspace que GTM borra', () => {
 
     await gtm_create_version(alias, 'ws1', 'v-nueva');
 
-    expect(propertyState(alias).activeWorkspaceId).toBeNull();
+    // Olvidarlo dejaría sus pendientes sin dueño: así se sabe de dónde moverlos.
+    expect(propertyState(alias).activeWorkspaceId).toBe('ws1');
+    vi.mocked(getGtmClient).mockReturnValue(fakeClient() as never);
+    expect(await gtm_get_or_create_active_workspace(alias)).toEqual({ workspaceId: 'ws-rotada' });
   });
 });
