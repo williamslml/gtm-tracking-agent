@@ -11,6 +11,7 @@ import { fixedPersonalData, isPersonalName } from '../gtm/personal-data.js';
 import { isBaseTag } from '../gtm/tagging-style-qa.js';
 import { mapGtmParameters } from '../gtm/parameter-mapper.js';
 import {
+  readSdkEvents,
   canonicalTriggerType,
   extractSdkEventName,
   extractTagEventName,
@@ -77,6 +78,19 @@ const tagEntity = (tag: Tag): Finding['entity'] => ({
 });
 const idsOf = (tags: Tag[]) => [...new Set(tags.flatMap((tag) => tag.tagId ?? []))];
 export const eventOf = (tag: Tag) => extractTagEventName(tag) ?? extractSdkEventName(tag);
+
+/** Los eventos que registra un tag en el SDK, con el que envía cada uno si vence. */
+export const sdkEventNames = (tag: Tag): string[] =>
+  readSdkEvents(tag).flatMap(({ name, config }) => {
+    const otherwise = (config?.otherwise as { name?: unknown } | undefined)?.name;
+    return typeof otherwise === 'string' ? [name, otherwise] : [name];
+  });
+
+/** Todos los eventos que dejaría de medir un tag al faltar, no solo el principal. */
+export const eventNamesOf = (tag: Tag): string[] => {
+  const main = eventOf(tag);
+  return [...new Set([...(main ? [main] : []), ...sdkEventNames(tag)])];
+};
 
 function flatten(parameters: Parameter[] | undefined): Parameter[] {
   return (parameters ?? []).flatMap((item) => [item, ...flatten(item.list), ...flatten(item.map)]);

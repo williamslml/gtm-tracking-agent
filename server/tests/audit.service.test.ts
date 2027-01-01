@@ -129,6 +129,7 @@ describe('lo que no se pudo revisar', () => {
         },
         { eventName: 'caido', count: 1, previousCount: 90, lastSeen: '2026-09-01', ga4Health: 'failed', tags: [] },
         { eventName: 'callado', count: 0, previousCount: 0, lastSeen: '2026-08-20', ga4Health: 'degraded', tags: [] },
+        { eventName: 'mudo', count: 0, previousCount: 0, lastSeen: '2026-08-20', ga4Health: 'failed', tags: [] },
         { eventName: 'bien', count: 5, previousCount: 5, lastSeen: '2026-09-13', ga4Health: 'ok', tags: [] },
       ],
     } as never);
@@ -148,7 +149,9 @@ describe('lo que no se pudo revisar', () => {
       ['caido', 'comprobado'],
       ['compra', 'por revisar'],
       ['callado', 'por revisar'],
+      ['mudo', 'por revisar'],
     ]);
+    expect(report.published!.findings.map((item) => item.evidence).join()).not.toMatch(/Cayó: 0 frente a 0/);
     expect(monitor.mock.calls[0]![2]).toEqual({});
     expect(report.published!.findings.some((item) => item.rule === 'sitio')).toBe(false);
   });
@@ -195,7 +198,46 @@ describe('lo que no se pudo revisar', () => {
   });
 });
 
+it('un evento elegido que registra el SDK en segundo lugar trae su tag', () => {
+  const tag = {
+    tagId: '1',
+    name: 'SDK formulario',
+    type: 'html',
+    parameter: [
+      {
+        type: 'template',
+        key: 'html',
+        value:
+          "<script>window.tracker.registerEvent({ name: 'abrir' }); window.tracker.registerEvent({ name: 'enviar', otherwise: { name: 'abandonar' } });</script>",
+      },
+    ],
+  };
+  for (const name of ['abrir', 'enviar', 'abandonar'])
+    expect(partOf({ tag: [tag] }, new Set([name])).tag).toHaveLength(1);
+  expect(partOf({ tag: [tag] }, new Set(['otro'])).tag).toHaveLength(0);
+});
+
 describe('alcance', () => {
+  it('un problema que solo cambia de texto no cuenta como resuelto', async () => {
+    await addEvent(container, 'compra', { qa: true });
+    container.addTag({
+      ...ga4Event('compra'),
+      name: 'Copia',
+      firingTriggerId: container.workspace().tag[0]!.firingTriggerId,
+    });
+    container.publishWorkspace();
+    updatePropertyState(ALIAS, (state) => void (state.activeWorkspaceId = container.workspace().workspaceId));
+    container.addTag({
+      ...ga4Event('compra'),
+      name: 'Otra',
+      firingTriggerId: container.workspace().tag[0]!.firingTriggerId,
+    });
+    const { published, workspace } = await auditProperty(ALIAS);
+    expect(published!.findings.map((item) => item.rule)).toContain('evento-duplicado');
+    expect(workspace!.newFindings.map((item) => item.rule)).toContain('evento-duplicado');
+    expect(workspace!.resolved).toBe(0);
+  });
+
   it('separa lo publicado de lo que agregaría el workspace, y no escribe en GTM', async () => {
     await addEvent(container, 'compra', { qa: true });
     container.addVariable(constant('Sobrante', '1'));

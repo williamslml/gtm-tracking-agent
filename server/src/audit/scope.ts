@@ -2,7 +2,7 @@
 import type { tagmanager_v2 } from 'googleapis';
 import { groupedTriggerIds, references } from '../catalog/config-fingerprint.js';
 import { stripAgentPrefix } from '../gtm/attribution.js';
-import { basesFor, eventOf, type Finding } from './rules.js';
+import { basesFor, eventNamesOf, type Finding } from './rules.js';
 
 type Version = tagmanager_v2.Schema$ContainerVersion;
 export type AuditScope = 'monitored' | 'all';
@@ -10,7 +10,12 @@ export type AuditScope = 'monitored' | 'all';
 /** Los tags de esos eventos, los que los acompañan, sus triggers y sus variables. */
 export function partOf(version: Version, eventNames: ReadonlySet<string>): Version {
   const tags = new Set(
-    (version.tag ?? []).filter((tag) => eventNames.has(eventOf(tag) ?? stripAgentPrefix(tag.name ?? '')))
+    (version.tag ?? []).filter((tag) => {
+      const events = eventNamesOf(tag);
+      return events.length > 0
+        ? events.some((name) => eventNames.has(name))
+        : eventNames.has(stripAgentPrefix(tag.name ?? ''));
+    })
   );
   for (const tag of basesFor(version, [...tags])) tags.add(tag);
   // Los conjuntos crecen mientras se recorren: un tag puede llamar a otro, y un grupo, a otros triggers.

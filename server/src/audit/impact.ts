@@ -6,10 +6,10 @@ import { isManagedEntity, stripAgentPrefix } from '../gtm/attribution.js';
 import { getGtmClient, getProperty, type GtmPropertyRecord } from '../gtm/client.js';
 import { listEventContracts } from '../gtm/contracts.js';
 import { pushedEventsOf } from '../gtm/code-style.js';
-import { extractSdkEventName, isSdkInstallTag, readSdkEvents } from '../gtm/tagging-style.js';
+import { extractSdkEventName, isSdkInstallTag } from '../gtm/tagging-style.js';
 import type { EntityType } from '../gtm/types.js';
 import { AppError } from '../lib/errors.js';
-import { basesOf, eventOf } from './rules.js';
+import { eventNamesOf, sdkEventNames, basesOf, eventOf } from './rules.js';
 
 type Version = tagmanager_v2.Schema$ContainerVersion;
 type Tag = tagmanager_v2.Schema$Tag;
@@ -100,10 +100,7 @@ function triggersListeningTo(version: Version, eventName: string, variable: RegE
 
 /** Los eventos que crea un tag: los que registra en el SDK, con el que envía si vence, y los que empuja él mismo. */
 const createdBy = (tag: Tag) => ({
-  sdk: readSdkEvents(tag).flatMap(({ name, config }) => {
-    const otherwise = (config?.otherwise as { name?: unknown } | undefined)?.name;
-    return typeof otherwise === 'string' ? [name, otherwise] : [name];
-  }),
+  sdk: sdkEventNames(tag),
   dataLayer: pushedEventsOf(tag),
 });
 
@@ -276,7 +273,7 @@ export async function checkImpact(
   };
   const usedBy = dependentsOf(content, { type: entityType, id: entityId });
   const affected = affectedTags(content, { type: entityType, id: entityId });
-  const events = new Set(affected.flatMap((tag) => eventOf(tag) ?? []));
+  const events = new Set(affected.flatMap(eventNamesOf));
   const contracts = (await listEventContracts(propertyAlias)).filter((item) => events.has(item.eventName));
   return {
     entity: {
