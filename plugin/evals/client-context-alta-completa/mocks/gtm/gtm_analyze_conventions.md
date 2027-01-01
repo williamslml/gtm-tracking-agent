@@ -1,0 +1,7 @@
+---
+type: agent
+---
+
+Acme has nothing to learn yet: its container only has the base. Use the alias it was registered with instead of ALIAS. Return only the JSON on one line, with no other text and no code fence.
+
+{"client":"Acme","analyzedAt":"2026-12-29","days":28,"code":{"total":0,"patterns":[]},"map":{"total":0,"items":[],"relations":[],"duplicates":[]},"properties":[{"propertyAlias":"ALIAS","containerPublicId":"GTM-ACME001","containerName":"acme.example","containerVersionId":"1","environment":"production","installedOn":{"source":"registered","hosts":["acme.example"],"ask":false},"hosts":["acme.example"],"ga4Properties":["300000001"],"eventNaming":{"dominant":null,"counts":{},"total":0},"parameterNaming":{"dominant":null,"counts":{},"total":0},"style":{"siteEvents":[],"sdkInstalled":false,"sdkEvents":0,"nativeEvents":0},"parameters":[],"triggers":[],"dataSources":[],"tagNames":{"total":0,"separator":null,"prefixes":[],"examples":[]},"triggerNames":{"total":0,"separator":null,"prefixes":[],"examples":[]},"variableNames":{"total":0,"separator":null,"prefixes":[],"examples":[]},"folders":[],"received":[],"eventCount":0}],"events":{"total":0,"items":[],"nextOffset":null},"ga4":[],"common":null,"conflicts":[],"notFromContainer":[],"unknownOrigin":[],"unassignedHosts":[],"otherHosts":[],"unregistered":{"containers":[],"ga4":[]},"omitted":{},"askEnvironment":[],"corrections":[],"notReviewed":[]}
