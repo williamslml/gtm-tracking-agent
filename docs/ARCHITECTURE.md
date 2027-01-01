@@ -125,7 +125,7 @@ Por qué así:
 - **`assertEntityPresentInVersion`.** Si la versión no contiene el cambio, la capa de datos sale vacía y parece un fallo del tag. Se comprueba por ID antes de abrir el navegador.
 - **Nunca se elige un environment por su nombre.** Es solo un texto y puede no coincidir con el workspace que sirve.
 - **La vista previa va en la petición de `gtm.js`**, no en la dirección de la página, porque una SPA puede perder esos parámetros. Solo la recibe el contenedor que se prueba. Si la página no lo carga desde `www.googletagmanager.com`, corrió lo publicado: la prueba no pasa y queda para revisión manual.
-- **`quick_preview` solo comprueba que compile.** No reemplaza la prueba en el navegador.
+- **Que una versión compile no prueba nada.** GTM no revisa el código de lo que ningún tag con trigger usa; `gtm_review_changes` lo nombra en `notCompiled`.
 
 Un evento nativo se prueba por el envío a la plataforma, con su nombre y sus parámetros. No basta con ver tráfico de la plataforma, porque la base sola ya lo genera. Con un constructor y un distribuidor, la prueba cruzada comprueba que el evento pase de uno a otro. Sin un acuerdo registrado entre los dos pendientes, un evento nuevo que el constructor no publicó no está en el sitio: la prueba del distribuidor carga también la versión de prueba del constructor si su evento está aprobado, y si no, dice que se pruebe primero.
 

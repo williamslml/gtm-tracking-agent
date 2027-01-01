@@ -11,7 +11,6 @@
  * (qa/run-qa-cycle.ts), para evitar un falso "dataLayer vacío".
  */
 import type { GtmClient, GtmPropertyRecord } from './client.js';
-import { setQaEnvironment } from './client.js';
 import { AppError } from '../lib/errors.js';
 
 export interface QaEnvironmentBinding {
@@ -32,12 +31,6 @@ export async function bindQaEnvironment(
       'GTM_API_ERROR',
       `"${property.alias}" no expone el environment "latest", así que no se pudo probar la versión ${containerVersionId}. Comprueba los permisos de la cuenta conectada en ese contenedor y repite la prueba.`
     );
-  }
-
-  // Solo queda como registro: el environment lo resuelve siempre esta
-  // función en vivo, nunca `property.qaEnvironmentId`.
-  if (property.qaEnvironmentId !== latest.environmentId) {
-    await setQaEnvironment(property.alias, latest.environmentId);
   }
 
   return { environmentId: latest.environmentId, authorizationCode: latest.authorizationCode };

@@ -46,10 +46,9 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 
 `taggingStyles` admite `sdk`, `native` o los dos. `scope` es `{ type: 'domain' \| 'subdomain' \| 'routes', host?, routes? }`; gana el más específico.
 
-- `gtm_update_property`, `gtm_confirm_container_roles` y `gtm_set_tag_placement_policy` devuelven `warnings`: avisa si lo publicado sigue cargando el SDK en un contenedor que ya no debería, o si no se pudo leer. No bloquea el cambio.
+- `gtm_update_property` y `gtm_confirm_container_roles` devuelven `warnings`: avisa si lo publicado sigue cargando el SDK en un contenedor que ya no debería, o si no se pudo leer. No bloquea el cambio.
 - Con `forget` se conserva, por contenedor, qué elementos creó el plugin. Al registrarlo otra vez, un tag sin QA sigue en espera.
 - `gtm_detect_container_roles` informa su progreso y se puede cancelar. Si no se pudo leer un contenedor, no sugiere su rol. El alcance sugerido puede ser un subdominio.
-- `gtm_set_tag_placement_policy` rechaza los pares que dejen dos constructores en la misma ruta; un choque ya guardado solo se avisa en `warnings`.
 
 ## Lectura del contenedor
 
@@ -164,12 +163,10 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 | `gtm_approve_blocked_qa(propertyAlias, itemIds)` | P D | La persona aprueba con una nota, en un solo diálogo, lo que no se pudo comprobar. |
 | `gtm_reject_pending_items(propertyAlias, note, workspaceId?, itemIds?, all?)` | P | Rechaza con un motivo los pendientes de `itemIds` o, con `all`, todo lo que está por publicarse. Pide uno de los dos. |
 | `gtm_quick_preview_check(propertyAlias, workspaceId)` | L | Comprueba que el workspace compile. GTM no compila lo que no usa ningún tag con trigger: `notChecked` nombra los tags HTML (`tags`) y las variables de JavaScript (`variables`) que quedaron sin comprobar, o es `null` si no se pudo leer. |
-| `gtm_bind_qa_environment(propertyAlias, containerVersionId)` | L | Prepara el environment `latest` en solo lectura. |
 | `browser_preview_event_config(baseUrl, eventConfig, interactions, expectedEvent, simulate?)` | L | Prueba un evento del SDK en el sitio sin tocar GTM. |
 | `browser_inventory_routes(propertyAlias, routes?, offset?, limit?, restart?)` | L | Rutas de una propiedad registrada y qué hay para medir en cada una, por partes. |
 | `browser_find_element(baseUrl, description, mode?)` | L | Busca un botón, enlace, campo, lista, casilla o formulario, o un componente repetido con `mode: 'pattern'`. |
 | `browser_observe_page(baseUrl, interactions?, viewport?, consent?, simulate?)` | L | Mira qué guarda la página, qué pide a su servidor, qué mensajes recibe y qué cambia al repetir una acción. Al repetirlas, las escrituras al sitio se frenan y salen con `blocked`. |
-| `browser_run_qa_suite(baseUrl, authorizationCode, environmentId, items, containerConfigs?)` | L | Corre pruebas sueltas contra un environment. |
 | `browser_get_datalayer(sessionId)` | L | Capa de datos de una sesión, con los datos personales ocultos. |
 | `browser_get_network_calls(sessionId, filter)` | L | Pedidos de una sesión: los envíos a plataformas limpios; del sitio, ruta y forma, sin valores. `filter` se aplica sobre lo que se muestra. |
 | `browser_screenshot(sessionId)` | L | Captura de una sesión. |
@@ -180,7 +177,7 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 - Si la página deja de responder, la prueba la cierra a los 45 segundos y lo dice. Quedan consultables las últimas 8 sesiones de prueba, hasta unos 10 minutos sin usarlas; las demás se cierran.
 - Cancelar detiene las pruebas que faltan y cierra los navegadores. Lo que ya salió hacia el sitio no se deshace.
 - `gtm_approve_blocked_qa` recibe de 1 a 20 pendientes de una propiedad. El diálogo describe cada prueba y pide una nota para todas. Lo que no está en `manual_required`, es de otra propiedad o cambió queda en `excluded` con su motivo; si no queda ninguno, no hay diálogo. Vuelve a comprobar cada uno después de la respuesta y devuelve `approved`, `excluded` y la nota.
-- Toda herramienta que abre una dirección (`browser_preview_event_config`, `browser_find_element`, `browser_observe_page`, `browser_run_qa_suite`, `gtm_register_pending_item` y `gtm_detect_container_roles`) abre sin preguntar solo los sitios de las propiedades registradas; para otro, incluido el de un `goto`, muestra un diálogo (ver [SECURITY](SECURITY.md#direcciones-que-abre-el-navegador)). El mismo diálogo sale al cambiar una propiedad a un sitio que no es de ninguna, con `gtm_update_property` o al registrarla otra vez.
+- Toda herramienta que abre una dirección (`browser_preview_event_config`, `browser_find_element`, `browser_observe_page`, `gtm_register_pending_item` y `gtm_detect_container_roles`) abre sin preguntar solo los sitios de las propiedades registradas; para otro, incluido el de un `goto`, muestra un diálogo (ver [SECURITY](SECURITY.md#direcciones-que-abre-el-navegador)). El mismo diálogo sale al cambiar una propiedad a un sitio que no es de ninguna, con `gtm_update_property` o al registrarla otra vez.
 - `browser_inventory_routes` solo abre lo que muestra contenido y nombra en `notPressed` lo demás, también lo que por su nombre compra, envía, borra o cierra la sesión; topes de 150 rutas y 25 por llamada. Devuelve `groups`, `common`, `skipped`, `needsSession`, `notReviewed`, `inventoriedAt`, `total` y `nextOffset`. Si el sitio tiene más de 150 rutas, `notReviewed` dice cuántas quedaron fuera. `inventoriedAt` es la fecha del recorrido; `restart` lo repite. `offset`, `limit`, `total` y `nextOffset` cuentan rutas, no entradas.
   - Cada entrada de `groups` reúne las rutas de la llamada con la misma plantilla, la misma forma y los mismos controles (los enlaces y los números no cuentan): `template`, `paths` (las distintas), `count`, `elements`, `endpoints`, `dataLayerEvents`, `storageKeys`, `viewports`, `consent` y `notPressed`. Lo que no está en todas sus rutas lleva `onlyIn`.
   - `common` (`elements`, `endpoints` y `notPressed`) es lo que está en el 80 % o más de las rutas de la llamada y en al menos la mitad de las entradas, como la cabecera y el pie, si la llamada trae tres rutas o más; no se repite en `groups`. Las rutas que no lo tienen van en `missingIn`.
@@ -188,9 +185,8 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 - De cada pedido, `browser_observe_page` y el inventario devuelven ruta, método, estado y la forma de lo enviado y recibido (clave y tipo); el valor, solo de los campos que dicen el resultado.
 - `browser_observe_page` nunca devuelve valores guardados: solo las claves, los caminos dentro de un JSON (`user.balance`) y su tipo. De un cambio dice si es nuevo, se quitó, cambió, subió o bajó. Los pedidos y `endUrl` van sin parámetros de la dirección, y los textos, selectores, claves y rutas, con correos, teléfonos y documentos ocultos.
 - `interactions` admite `goto`, `click`, `fill`, `wait` y `advance`, que adelanta el reloj del SDK en esa página para probar un vencimiento. Cuando una prueba previa falla, `sdkTrace` trae las últimas decisiones del SDK: qué paso se cumplió y qué frenó el evento. En la prueba previa solo cuenta lo que produce la configuración probada: se registra con un id y un nombre temporales, que no aparecen en ningún resultado, así que un evento igual que el sitio ya envíe no la aprueba ni figura en `observedDataLayer` o `sdkTrace`.
-- En `browser_run_qa_suite`, `gtm_run_qa` y la validación de lo publicado, que el evento esté en la capa de datos no basta: con `eventConfig`, el SDK tiene que haber registrado esa configuración y anotado que la envió (`getTrace`). Si la envió otro, falla. Si no se puede saber (SDK sin `getTrace`, o la página registra con ese `id` algo distinto en nombre, trigger, selector, filtros, pasos o condiciones), tampoco aprueba: el error lo dice y el pendiente queda en `manual_required`. Sin `eventConfig` (eventos nativos o del código del sitio) se prueba como siempre.
+- En `gtm_run_qa` y la validación de lo publicado, que el evento esté en la capa de datos no basta: con `eventConfig`, el SDK tiene que haber registrado esa configuración y anotado que la envió (`getTrace`). Si la envió otro, falla. Si no se puede saber (SDK sin `getTrace`, o la página registra con ese `id` algo distinto en nombre, trigger, selector, filtros, pasos o condiciones), tampoco aprueba: el error lo dice y el pendiente queda en `manual_required`. Sin `eventConfig` (eventos nativos o del código del sitio) se prueba como siempre.
 - Cada prueba deja evidencia (`qa/evidence-types.ts`): una captura (del elemento o, si no se puede, de la página) solo si pasó, lo enviado con los datos personales ocultos, si fue en escritorio o teléfono y si la respuesta fue real o simulada. Si la configuración cambia, deja de valer y `gtm_run_qa` sin `itemIds` la repite. `qaSpec` admite `viewport` (`mobile` emula un teléfono como el inventario: pantalla, táctil y agente de usuario; la validación de lo publicado lo repite igual) y hasta 10 reglas `simulate`.
-- `gtm_bind_qa_environment` devuelve en `authorizationCode` una referencia que solo sirve dentro de este servidor. El código real no se muestra.
 - `latest` sirve la última versión creada, no la publicada. Por eso el QA crea una versión `agent-qa-…` justo antes y comprueba que contenga el tag.
 - `qaSpec` nativo: sin `eventConfig` y con `platformExpectations` (evento y parámetros clave) o `networkMatchAll`. Un `networkMatch` suelto no alcanza, porque lo cumple la base. Si la prueba pulsa o escribe, el envío tiene que salir después de esa acción: uno que el tag ya hizo al cargar no aprueba. La vista de página y las bases no cuentan. Para un evento que nace al cargar, registra la prueba sin acciones.
 - En una prueba cruzada, el reporte trae los dos lados, cada uno con su propiedad, y se reintenta si falla cualquiera.
@@ -199,20 +195,18 @@ Plataformas: `ga4`, `google_ads`, `floodlight`, `meta`, `tiktok`, `bing`, `clari
 - No hay tráfico real a las plataformas: los envíos se leen y se detienen.
 - En la evidencia, `blocked` indica que no se pudo comprobar: el sitio impidió la prueba, el envío no se vio o no se sabe qué lo envió. Si lo impidió el sitio, no se reintenta.
 
-## Contratos y ubicación de tags
+## Contratos
 
 | Herramienta | Tipo | Qué hace |
 | --- | --- | --- |
 | `gtm_record_event_contract(eventName, emitterProperty, receiverProperty, mechanism, parametersSchema, emitterItemId?, receiverItemId?)` | P | Declara qué evento pasa de un contenedor a otro. Si ya existe para el mismo evento, emisor y receptor, lo actualiza. |
 | `gtm_list_event_contracts(propertyAlias)` | L | Contratos de una propiedad. |
-| `gtm_get_tag_placement_policy()` | L | Si cada contenedor es independiente o se separan por tipo. |
-| `gtm_set_tag_placement_policy(mode, pairs?)` | P D | Cambia esa política. Asigna roles, así que la persona la confirma. |
 
 ## Versiones
 
 | Herramienta | Tipo | Qué hace |
 | --- | --- | --- |
-| `gtm_review_changes(propertyAlias, workspaceId?)` | L | Qué cambió frente a lo publicado, con el antes y el después, qué está listo y qué queda en espera. |
+| `gtm_review_changes(propertyAlias, workspaceId?)` | L | Qué cambió frente a lo publicado, con el antes y el después, qué está listo, qué queda en espera y qué choca con lo publicado. `notCompiled` nombra los tags HTML (`tags`) y las variables de JavaScript (`variables`) que ningún tag con trigger usa: GTM no revisa su código al compilar. |
 | `gtm_prepare_version(propertyAlias, name, workspaceId?, itemIds?, allowPausingLive?)` | G | Crea la versión que se va a publicar, con los pasos. No la publica. |
 | `gtm_publish_version(versions)` | G D | Publica versiones que ya existen: las preparadas, o una anterior para volver atrás. La persona lo confirma en un solo diálogo. |
 | `gtm_sync_published(propertyAlias)` | P | Detecta publicaciones y reversiones hechas en GTM. |

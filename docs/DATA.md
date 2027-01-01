@@ -39,8 +39,6 @@ Se escribe completo y de una vez, con turno entre procesos.
 | `managedEntities` | IDs de lo que creó o adoptó el plugin en GTM y, si está en pausa, el motivo. |
 | `consents` | Plataformas conectadas y quién aceptó su plantilla. |
 | `contracts` | Eventos que pasan de un contenedor a otro. |
-| `rejections` | Rechazos con su motivo. |
-| `tagPlacement` | Si cada contenedor es independiente o se separan por tipo. |
 | `notedParameters` | Parámetros que el plugin escribió en cada evento de un requerimiento. Los demás son de la persona y no se quitan. |
 
 Si `containers.md` pasa una propiedad a otro contenedor, al confirmar la primera escritura en él se quita lo que solo valía en el anterior: workspace activo, pendientes, consentimientos, rechazos y el resto de su estado. La confirmación de roles se conserva y lo que creó el plugin queda recordado por contenedor.

@@ -14,7 +14,7 @@ import { gtmTagToEntity, gtmTriggerToEntity, gtmVariableToEntity } from '../../g
 import type { Entity, EntityType } from '../../gtm/types.js';
 import { reassignPendingItemsWorkspace } from '../../gtm/pending-items.js';
 import { childLogger } from '../../lib/logger.js';
-import { groupedTriggerIds, references } from '../../catalog/config-fingerprint.js';
+import { notCompiled, type NotCompiled } from '../../approval/not-compiled.js';
 import { detectTaggingStyle, type TaggingStyleDetection } from '../../gtm/tagging-style-detection.js';
 import { isSimilarName } from '../../lib/similarity.js';
 export {
@@ -241,42 +241,6 @@ export async function gtm_create_isolated_workspace(
 
 // --- QA ---
 
-interface NotCompiled {
-  tags: string[];
-  variables: string[];
-}
-
-/** GTM solo compila lo que usa un tag con trigger: el código de lo demás pasa la revisión aunque no sea válido. */
-async function notCompiled(client: GtmClient, property: GtmPropertyRecord, workspaceId: string): Promise<NotCompiled> {
-  const [tags, triggers, variables] = await Promise.all([
-    client.listTags(property, workspaceId),
-    client.listTriggers(property, workspaceId),
-    client.listVariables(property, workspaceId),
-  ]);
-  const compiled = new Set(tags.filter((tag) => (tag.firingTriggerId ?? []).length > 0));
-  // Recorrer un Set alcanza también lo que se le agrega durante el recorrido.
-  for (const tag of compiled) {
-    for (const { tagName } of [...(tag.setupTag ?? []), ...(tag.teardownTag ?? [])]) {
-      const other = tags.find((item) => item.name === tagName);
-      if (other) compiled.add(other);
-    }
-  }
-  const used = new Set(
-    [...compiled].flatMap((tag) => [...(tag.firingTriggerId ?? []), ...(tag.blockingTriggerId ?? [])])
-  );
-  for (const id of used)
-    for (const member of groupedTriggerIds(triggers.find((trigger) => trigger.triggerId === id))) used.add(member);
-  const names = new Set(references([[...compiled], triggers.filter((trigger) => used.has(trigger.triggerId ?? ''))]));
-  for (const name of names)
-    for (const other of references(variables.find((variable) => variable.name === name))) names.add(other);
-  return {
-    tags: tags.filter((tag) => tag.type === 'html' && !compiled.has(tag)).map((tag) => tag.name ?? ''),
-    variables: variables
-      .filter((variable) => variable.type === 'jsm' && !names.has(variable.name ?? ''))
-      .map((variable) => variable.name ?? ''),
-  };
-}
-
 /**
  * Pre-chequeo gratuito antes de gastar una versión real de GTM (Etapa 0 del
  * flujo de dos etapas). No crea versión ni consume el workspace.
@@ -298,10 +262,16 @@ export async function gtm_quick_preview_check(
       mergeConflict: result.syncStatus?.mergeConflict ?? false,
       syncError: result.syncStatus?.syncError ?? false,
     },
-    notChecked: await notCompiled(client, property, workspaceId).catch((error: unknown) => {
-      log.warn({ propertyAlias, error }, 'no se pudo leer qué quedó sin compilar');
-      return null;
-    }),
+    notChecked: await Promise.all([
+      client.listTags(property, workspaceId),
+      client.listTriggers(property, workspaceId),
+      client.listVariables(property, workspaceId),
+    ])
+      .then(([tags, triggers, variables]) => notCompiled({ tags, triggers, variables }))
+      .catch((error: unknown) => {
+        log.warn({ propertyAlias, error }, 'no se pudo leer qué quedó sin compilar');
+        return null;
+      }),
   };
 }
 

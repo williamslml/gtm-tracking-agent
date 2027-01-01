@@ -153,11 +153,7 @@ export async function runQa(
   // Pedido por su ID se repite siempre; sin elegir, lo que todavía no está aprobado o dejó de estarlo. Lo rechazado espera a que lo pidan.
   const candidates = latest.filter((item) => item.rejectedAt === null);
   const outdatedIds = requested ? new Set<string>() : await withOutdatedEvidence(propertyAlias, candidates);
-  const items =
-    requested ??
-    candidates.filter(
-      (item) => outdatedIds.has(item.id) || (item.qaStatus !== 'approved' && item.qaStatus !== 'paused')
-    );
+  const items = requested ?? candidates.filter((item) => outdatedIds.has(item.id) || item.qaStatus !== 'approved');
   if (items.length === 0) return { containerVersionId: null, items: [] };
 
   const contracts = new Map(

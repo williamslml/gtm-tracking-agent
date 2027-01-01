@@ -27,9 +27,8 @@ import { getContainerRole, setContainerRole } from '../src/gtm/container-roles.j
 import { recordEventContract } from '../src/gtm/contracts.js';
 import { registerPendingItem } from '../src/gtm/pending-items.js';
 import { getActivePlatformConsent, grantPlatformConsent } from '../src/gtm/platform-consents.js';
-import { setTagPlacementPolicy } from '../src/gtm/tag-placement-policy.js';
 import { clientPath } from '../src/store/notes.js';
-import { readState, updateState } from '../src/store/state.js';
+import { readState } from '../src/store/state.js';
 import { fakeGtm, registerTestProperty } from './helpers/fake-gtm.js';
 
 const EMAIL = 'persona@ejemplo.com';
@@ -50,10 +49,8 @@ beforeEach(() => fakeGtm.reset());
 async function fill(alias: string): Promise<void> {
   await register(alias, '201');
   await register('otra', '202');
-  await setTagPlacementPolicy(
-    { mode: 'split_by_type', pairs: [{ customHtmlProperty: alias, listenerProperty: 'otra' }] },
-    EMAIL
-  );
+  await setContainerRole(alias, { roles: ['builder'] }, EMAIL);
+  await setContainerRole('otra', { roles: ['tracking'], receivesFrom: [alias] }, EMAIL);
   await setGa4Link(alias, { ga4PropertyId: '555', measurementId: 'G-TEST', timezone: 'America/Lima' });
   await setActiveWorkspace(alias, '7');
   confirmWrites(await getProperty(alias), EMAIL);
@@ -74,16 +71,7 @@ async function fill(alias: string): Promise<void> {
     parametersSchema: {},
     mechanism: 'dataLayer',
   });
-  updateState((state) => {
-    for (const propertyAlias of [alias, 'otra'])
-      state.rejections.push({
-        propertyAlias,
-        workspaceId: '7',
-        rejectedBy: EMAIL,
-        rejectedAt: '2026-01-01T00:00:00.000Z',
-        note: null,
-      });
-  });
+
   fakeGtm.calls = [];
 }
 
@@ -201,11 +189,10 @@ describe('renameProperty', () => {
     expect(isWriteConfirmed(renamed, EMAIL)).toBe(true);
 
     const state = readState();
-    for (const rows of [state.pendingItems, state.managedEntities, state.consents, state.rejections]) {
+    for (const rows of [state.pendingItems, state.managedEntities, state.consents]) {
       expect(rows.map((row) => row.propertyAlias).sort()).toEqual(['otra', 'tienda-pe']);
     }
     expect(state.contracts[0]).toMatchObject({ emitterProperty: 'tienda-pe', receiverProperty: 'otra' });
-    expect(state.tagPlacement.pairs).toEqual([{ customHtmlProperty: 'tienda-pe', listenerProperty: 'otra' }]);
     expect(Object.keys(state.properties)).not.toContain('tienda');
     expect(fakeGtm.calls).toEqual([]);
   });
@@ -295,13 +282,12 @@ describe('forgetProperty', () => {
 
     await expect(getProperty('tienda')).rejects.toMatchObject({ code: 'CONFIG_ERROR' });
     const state = readState();
-    for (const rows of [state.pendingItems, state.consents, state.rejections]) {
+    for (const rows of [state.pendingItems, state.consents]) {
       expect(rows.map((row) => row.propertyAlias)).toEqual(['otra']);
     }
     // Lo que creó el plugin se recuerda por contenedor, sin el nombre de la propiedad.
     expect(state.managedEntities.map((row) => row.propertyAlias)).toEqual(['container:201', 'otra']);
     expect(state.contracts).toEqual([]);
-    expect(state.tagPlacement).toEqual({ mode: 'independent', pairs: [] });
     expect(Object.keys(state.properties)).not.toContain('tienda');
     expect(await getProperty('otra')).toMatchObject({ containerId: '202' });
     expect(fakeGtm.calls).toEqual([]);
@@ -311,25 +297,6 @@ describe('forgetProperty', () => {
     await fill('tienda');
     await forgetProperty('tienda');
     expect(await getContainerRole('otra')).toMatchObject({ roles: ['tracking'], confirmed: true, receivesFrom: [] });
-  });
-
-  it('con varios pares quita solo el que la usaba', async () => {
-    for (const [index, alias] of ['a', 'b', 'c', 'd'].entries()) await register(alias, String(301 + index));
-    await setTagPlacementPolicy(
-      {
-        mode: 'split_by_type',
-        pairs: [
-          { customHtmlProperty: 'a', listenerProperty: 'b' },
-          { customHtmlProperty: 'c', listenerProperty: 'd' },
-        ],
-      },
-      EMAIL
-    );
-    await forgetProperty('b');
-    expect(readState().tagPlacement).toEqual({
-      mode: 'split_by_type',
-      pairs: [{ customHtmlProperty: 'c', listenerProperty: 'd' }],
-    });
   });
 
   it('quien reutiliza el nombre no hereda conexiones ni la confirmación de escritura', async () => {

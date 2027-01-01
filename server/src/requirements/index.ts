@@ -191,7 +191,6 @@ const PENDING_STATUS = {
   pending: 'Sin probar',
   in_review: 'No pasó la prueba',
   manual_required: 'Prueba bloqueada',
-  paused: 'En pausa',
   approved: 'Probado',
 } as const;
 

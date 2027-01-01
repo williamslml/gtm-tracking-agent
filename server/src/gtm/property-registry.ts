@@ -48,8 +48,6 @@ function toRecord(note: PropertyNote, state = readState()): GtmPropertyRecord {
       return /^\d+$/.test(propertyId) ? [{ propertyId, measurementId: measurementId ?? null }] : [];
     }),
     activeWorkspaceId: local.activeWorkspaceId,
-    qaEnvironmentId: local.qaEnvironmentId,
-    trackingSdkTagId: local.trackingSdkTagId,
   };
 }
 
@@ -181,16 +179,12 @@ export async function renameProperty(oldAlias: string, requested: string): Promi
       state.properties[newAlias] = state.properties[oldAlias]!;
       delete state.properties[oldAlias];
     }
-    for (const list of [state.pendingItems, state.managedEntities, state.consents, state.rejections]) {
+    for (const list of [state.pendingItems, state.managedEntities, state.consents]) {
       for (const row of list) row.propertyAlias = renamed(row.propertyAlias);
     }
     for (const contract of state.contracts) {
       contract.emitterProperty = renamed(contract.emitterProperty);
       contract.receiverProperty = renamed(contract.receiverProperty);
-    }
-    for (const pair of state.tagPlacement.pairs) {
-      pair.customHtmlProperty = renamed(pair.customHtmlProperty);
-      pair.listenerProperty = renamed(pair.listenerProperty);
     }
     // La clave termina en `/<propiedad> · <evento>`.
     state.notedParameters = Object.fromEntries(
@@ -227,7 +221,6 @@ function forgetContainer(state: LocalState, alias: string, containerId: string):
   for (const entity of state.managedEntities)
     if (entity.propertyAlias === alias) entity.propertyAlias = containerKey(containerId);
   state.consents = state.consents.filter((item) => item.propertyAlias !== alias);
-  state.rejections = state.rejections.filter((item) => item.propertyAlias !== alias);
 }
 
 /**
@@ -244,10 +237,6 @@ export async function forgetProperty(alias: string): Promise<void> {
     state.contracts = state.contracts.filter(
       (item) => item.emitterProperty !== alias && item.receiverProperty !== alias
     );
-    state.tagPlacement.pairs = state.tagPlacement.pairs.filter(
-      (pair) => pair.customHtmlProperty !== alias && pair.listenerProperty !== alias
-    );
-    if (state.tagPlacement.pairs.length === 0) state.tagPlacement.mode = 'independent';
   });
   for (const other of listPropertyNotes()) {
     if (other.alias !== alias && other.receivesFrom.includes(alias)) {
@@ -286,18 +275,6 @@ export async function setActiveWorkspace(alias: string, workspaceId: string): Pr
 export async function clearActiveWorkspaceIfMatches(alias: string, workspaceId: string): Promise<void> {
   updatePropertyState(alias, (property) => {
     if (property.activeWorkspaceId === workspaceId) property.activeWorkspaceId = null;
-  });
-}
-
-export async function setTrackingSdkTagId(alias: string, tagId: string | null): Promise<void> {
-  updatePropertyState(alias, (property) => {
-    property.trackingSdkTagId = tagId;
-  });
-}
-
-export async function setQaEnvironment(alias: string, environmentId: string): Promise<void> {
-  updatePropertyState(alias, (property) => {
-    property.qaEnvironmentId = environmentId;
   });
 }
 

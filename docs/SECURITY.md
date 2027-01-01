@@ -74,9 +74,8 @@ Se sigue preguntando, además de lo que no sea del plugin:
 | `gtm_remove_property` | Quita una propiedad del plugin; solo abre un diálogo si además borra sus datos. |
 | `gtm_register_property`, `gtm_update_property` | Su dirección decide qué sitios abre el navegador sin preguntar. |
 | `gtm_link_ga4`, `gtm_set_client_scope`, `gtm_find_container_sites` | Deciden qué datos y qué contenedores se toman como de un cliente. |
-| `gtm_set_tag_placement_policy` | Asigna roles; tiene además su diálogo. |
 | `gtm_sync_agent_folder` | Cambia la lista de lo que gestiona el plugin. |
-| `gtm_create_version`, `gtm_bind_qa_environment`, `browser_run_qa_suite` | Son pasos sueltos de las pruebas; los comandos usan la prueba completa. |
+| `gtm_create_version` | Es un paso suelto: probar y preparar ya crean su versión. |
 | `gtm_set_notes_folder` | Cambia de dónde se leen y dónde se escriben las notas, y puede renombrar la carpeta compartida (con su diálogo). |
 | Cargar una skill que Claude eligió | Es de Claude Code. Desaparece con la regla `Skill(gtm-tracking:*)`. |
 | Cualquier herramienta después de que respondes | Solo si Claude no volvió a cargar la skill. Desaparece con la regla del servidor ([README](../README.md#permitir-las-herramientas)). |

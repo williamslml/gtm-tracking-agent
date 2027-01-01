@@ -52,13 +52,10 @@ export interface GtmPropertyRecord {
   accountId: string;
   containerId: string;
   activeWorkspaceId: string | null;
-  qaEnvironmentId: string | null;
   /** `publicId` del contenedor (`GTM-XXXXXXX`). */
   containerPublicId: string | null;
   baseUrl: string | null;
   description: string | null;
-  /** Tag del SDK de tracking en el contenedor, si el plugin lo instaló o lo reconoció. */
-  trackingSdkTagId: string | null;
   /** Estilos de etiquetado que admite (`sdk`, `native` o los dos). */
   taggingStyles: TaggingStyle[];
   disconnected: boolean;

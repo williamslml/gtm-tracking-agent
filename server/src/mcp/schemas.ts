@@ -14,8 +14,6 @@ export const interactionSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('advance'), ms: z.number().min(0).max(31_536_000_000) }),
 ]);
 
-export const containerQaConfigSchema = z.strictObject({ authorizationCode: z.string(), environmentId: z.string() });
-
 export const simulateSchema = z
   .array(
     z.strictObject({
@@ -34,18 +32,6 @@ const testFields = {
   viewport: z.enum(['desktop', 'mobile']).optional(),
   simulate: simulateSchema,
 };
-
-export const qaSuiteItemSchema = z.strictObject({
-  ...testFields,
-  itemId: z.string(),
-  taggingStyle: z.enum(['sdk', 'native']).optional(),
-  interactions: z.array(interactionSchema),
-  expectedEvent: z.string(),
-  // Opcional: con el EventConfig, el matcher del dataLayer sale del propio SDK (tipo genérico y event_name de
-  // su `name`) en vez de buscar `expectedEvent` solo por su nombre (ver buildDataLayerMatcher en
-  // browser/datalayer.ts).
-  eventConfig: z.record(z.string(), z.unknown()).optional(),
-});
 
 /**
  * `EventConfig` es opaco acá a propósito — se pasa tal cual a

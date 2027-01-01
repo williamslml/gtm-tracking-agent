@@ -174,9 +174,7 @@ describe('lote', () => {
     const first = await addEvent('sitio', container, 'Uno');
     const second = await addEvent('sitio', container, 'Dos');
     const approved = await addEvent('sitio', container, 'Aprobado');
-    const paused = await addEvent('sitio', container, 'Pausado');
     await updatePendingItemQaResult(approved.itemId, 'approved', null, 'huella');
-    await updatePendingItemQaResult(paused.itemId, 'paused', null);
     answer(undefined, 'Un parámetro llegó sin valor');
     const progress = vi.fn();
 
@@ -208,7 +206,6 @@ describe('lote', () => {
       qaStatus: 'approved',
       approvedFingerprint: 'huella',
     });
-    expect((await getPendingItem(paused.itemId)).qaStatus).toBe('paused');
     expect(progress).toHaveBeenNthCalledWith(1, 0, 2, 'Creando la versión de prueba');
     expect(progress).toHaveBeenLastCalledWith(2, 2, 'QA terminado');
   });

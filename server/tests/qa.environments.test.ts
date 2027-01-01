@@ -12,20 +12,13 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { bindQaEnvironment } from '../src/gtm/environments.js';
-import { setQaEnvironment } from '../src/gtm/client.js';
 import type { GtmClient, GtmPropertyRecord } from '../src/gtm/client.js';
-
-vi.mock('../src/gtm/client.js', async () => {
-  const actual = await vi.importActual<typeof import('../src/gtm/client.js')>('../src/gtm/client.js');
-  return { ...actual, setQaEnvironment: vi.fn() };
-});
 
 const property: GtmPropertyRecord = {
   alias: 'demo',
   accountId: 'acc1',
   containerId: 'cont1',
   activeWorkspaceId: 'ws1',
-  qaEnvironmentId: null,
   client: 'Cliente',
   disconnected: false,
   ga4PropertyId: null,
@@ -35,7 +28,6 @@ const property: GtmPropertyRecord = {
   containerPublicId: null,
   baseUrl: null,
   description: null,
-  trackingSdkTagId: null,
   taggingStyles: ['sdk'],
 };
 
@@ -80,17 +72,6 @@ describe('bindQaEnvironment (QA)', () => {
     const result = await bindQaEnvironment(client, property, 'version-1');
 
     expect(result).toEqual({ environmentId: '2', authorizationCode: 'auth-latest' });
-  });
-
-  it('persiste el environment de QA solo cuando cambia respecto de la propiedad', async () => {
-    const client = fakeClient();
-
-    await bindQaEnvironment(client, property, 'version-1');
-    expect(setQaEnvironment).toHaveBeenCalledWith('demo', '2');
-
-    vi.mocked(setQaEnvironment).mockClear();
-    await bindQaEnvironment(client, { ...property, qaEnvironmentId: '2' }, 'version-2');
-    expect(setQaEnvironment).not.toHaveBeenCalled();
   });
 
   it('falla con GTM_API_ERROR si el contenedor no expone un environment `latest` con authorizationCode', async () => {

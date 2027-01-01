@@ -20,7 +20,6 @@ const property = {
   accountId: 'acc1',
   containerId: 'cont1',
   activeWorkspaceId: 'ws1',
-  qaEnvironmentId: null,
 };
 
 beforeEach(() => {

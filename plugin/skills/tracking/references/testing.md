@@ -50,7 +50,6 @@ Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada u
 | `approved`        | Está listo para una versión                                                 |
 | `in_review`       | Falló. Lee el motivo, corrige la causa y vuelve a correr                    |
 | `manual_required` | No se pudo comprobar: el sitio la bloqueó o no se vio el envío. Sigue abajo |
-| `paused`          | No se prueba mientras el tag esté pausado                                   |
 
 - Corrige según el motivo. Repetir sin cambiar nada no lo resuelve.
 - Si el selector ya no aparece, búscalo otra vez en el sitio. Si falta un dato, revisa su fuente. Si el evento llega y la plataforma no lo recibe, revisa el trigger, las variables y la base.

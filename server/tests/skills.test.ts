@@ -551,7 +551,7 @@ describe('estados y salud', () => {
   it('las palabras son las del servidor', () => {
     expect(list('Eventos')).toEqual(Object.values(EVENT_STATE_LABEL));
     expect(list('Salud')).toEqual(Object.values(EVENT_HEALTH_LABEL));
-    expect(list('Pruebas')).toContain(EVENT_STATE_LABEL.paused);
+    expect(list('Pruebas')).not.toContain(EVENT_STATE_LABEL.paused);
   });
 
   it('la referencia de salud explica cada valor', () => {

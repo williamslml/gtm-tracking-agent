@@ -50,7 +50,7 @@ No las reabras sin que se pida. El porqué está en `docs/ARCHITECTURE.md`. Si e
 - **El pedido es el permiso para lo que se puede deshacer.** La skill pregunta solo si cambia el sitio real, no se puede deshacer, algo dejaría de medir, la prueba haría un envío, un registro o una compra, o falta un dato que no se puede deducir. Borrar tiene un solo diálogo por pedido, con la lista completa.
 - **Sin base de datos.** Lo publicado se lee de GTM y las métricas de GA4. Propiedades, roles, Knowledge, catálogo, eventos vigilados e informes son notas `.md`: en esa carpeta no va otro formato, salvo las capturas en `img/` de cada requerimiento. Pendientes, QA y consentimientos van en `state.json`, en el equipo.
 - **GTM y GA4 mediante Stape**, con una sola cuenta de Google. El límite es `server/src/stape/policy.ts`.
-- **QA con el environment `latest`, en solo lectura.** Se crea una versión justo antes y `assertEntityPresentInVersion` comprueba que contenga el tag. `quick_preview` solo revisa que compile.
+- **QA con el environment `latest`, en solo lectura.** Se crea una versión justo antes y `assertEntityPresentInVersion` comprueba que contenga el tag.
 - **Workspace acumulado.** El aislado, solo si la persona lo pide.
 - **Roles** constructor y distribuidor, con alcance por dominio, subdominio o rutas. Los confirma la persona.
 - **Estilos** `sdk`, `native` o los dos, elegidos por evento. El SDK va solo en constructores confirmados que admiten `sdk`.

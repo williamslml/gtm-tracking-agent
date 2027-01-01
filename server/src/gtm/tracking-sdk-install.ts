@@ -12,7 +12,7 @@ import { AppError } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
 import { validateCustomHTML } from '../security/validator.js';
 import { ensureAgentFolder, recordAgentEntity } from './attribution.js';
-import { getGtmClient, getProperty, setTrackingSdkTagId } from './client.js';
+import { getGtmClient, getProperty } from './client.js';
 import { mergeTagPatch, tagConfigToPayload } from './mappers.js';
 import { isSdkInstallTag } from './tagging-style.js';
 import { getSdkRoleBlockReason, TRACKING_SDK_ROLE_MESSAGES } from './tracking-sdk-hub.js';
@@ -111,10 +111,7 @@ export async function installTrackingSdk(propertyAlias: string, workspaceId: str
   const tags = await client.listTags(property, workspaceId);
   const current = readSdkInstallation(tags);
   if (current.state === 'duplicated') throw new AppError('VALIDATION_ERROR', DUPLICATED);
-  if (current.state !== 'missing') {
-    await setTrackingSdkTagId(propertyAlias, current.tagId);
-    return { ...current, changed: false };
-  }
+  if (current.state !== 'missing') return { ...current, changed: false };
   if (tags.some(isSdkInstallTag)) {
     throw new AppError(
       'VALIDATION_ERROR',
@@ -145,7 +142,6 @@ export async function installTrackingSdk(propertyAlias: string, workspaceId: str
   );
   if (!created.tagId) throw new AppError('GTM_API_ERROR', 'GTM no confirmó el tag del SDK.');
   await recordAgentEntity(propertyAlias, 'tag', created.tagId);
-  await setTrackingSdkTagId(propertyAlias, created.tagId);
   await ensureAgentFolder(client, property, workspaceId, { tagId: [created.tagId] });
   log.info({ propertyAlias, workspaceId, tagId: created.tagId }, 'SDK de tracking agregado al workspace');
   return { ...readSdkSourceOf(html), tagId: created.tagId, changed: true };
@@ -199,7 +195,6 @@ export async function replaceTrackingSdk(
     mergeTagPatch(tag, { parameter: [{ type: 'template', key: 'html', value: html }] })
   );
   await recordAgentEntity(propertyAlias, 'tag', current.tagId!);
-  await setTrackingSdkTagId(propertyAlias, current.tagId);
   log.info(
     { propertyAlias, workspaceId, tagId: current.tagId, action, version: sdkRelease().version },
     'tag del SDK actualizado en el workspace'
