@@ -78,14 +78,12 @@ describe('validación a pedido', () => {
     container.publishWorkspace();
     expect((await validate()).map((item) => item.tagId)).toEqual([withTest.tagId]);
     expect(propertyState(ALIAS).validations[without.tagId]).toBeUndefined();
-    expect((await validateCatalogEvents(ALIAS, undefined, {}, runner)).withoutTest).toEqual([
-      { tagId: without.tagId, eventName: 'registro' },
-    ]);
-    const [asked] = await validate([without.tagId]);
-    expect(asked).toMatchObject({
-      outcome: 'unavailable',
-      reason: expect.stringMatching(/no tiene una prueba guardada/),
-    });
+    // Pedido por su tag o no, sale una sola vez.
+    for (const tagIds of [undefined, [without.tagId, withTest.tagId]]) {
+      const report = await validateCatalogEvents(ALIAS, tagIds, {}, runner);
+      expect(report.results.map((item) => item.tagId)).toEqual([withTest.tagId]);
+      expect(report.withoutTest).toEqual([{ tagId: without.tagId, eventName: 'registro' }]);
+    }
   });
 
   it('no prueba lo pausado ni lo que todavía no se publicó', async () => {
