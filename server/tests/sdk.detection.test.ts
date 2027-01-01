@@ -898,6 +898,28 @@ describe('SDK - detección', () => {
     await site.close();
   });
 
+  it('los elementos que aparecen a la vez cuentan en el orden configurado, no en el del navegador', async () => {
+    const pairs = Array.from({ length: 12 }, (_, i) => i);
+    const seen = (id: string) => ({ trigger: 'element-visible', selector: `#${id}` });
+    const custom = { eventType: 'custom' };
+    const site = await open({
+      pages: { '*': pairs.map((i) => `<i id="a${i}">a</i><i id="b${i}">b</i>`).join('') },
+      events: pairs.flatMap((i) => [
+        { ...custom, id: `f${i}`, name: `flujo_${i}`, steps: [seen(`a${i}`), seen(`b${i}`)] },
+        {
+          ...custom,
+          id: `s${i}`,
+          name: `secuencia_${i}`,
+          multiTriggerMode: 'sequence',
+          triggers: [seen(`b${i}`), seen(`a${i}`)],
+        },
+      ]),
+    });
+    const expected = pairs.flatMap((i) => [`flujo_${i}`, `secuencia_${i}`]).sort();
+    await expect.poll(async () => (await site.names(0)).sort(), { timeout: 20_000 }).toEqual(expected);
+    await site.close();
+  });
+
   it('un solo clic o una sola vista no cumple dos pasos seguidos, y dos elementos a la vista juntos sí', async () => {
     const go = { trigger: 'click', selector: '#go' };
     const custom = { eventType: 'custom' };
