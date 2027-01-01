@@ -19,6 +19,10 @@ Base, plantilla, datos y nombres de cada plataforma. Todas las bases se activan 
 
 El `platform` `custom` es solo la convención para una plataforma que no está en la lista: no se conecta con `gtm_connect_platform` y su tag es de tipo `html`.
 
+## Índice
+
+- Detalle
+
 ## Detalle
 
 ### Google Analytics 4 (`ga4`)

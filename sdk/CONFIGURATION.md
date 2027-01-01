@@ -30,7 +30,7 @@ Es el objeto que recibe `window.tracker.registerEvent(...)`.
 | `filters` | En qué páginas y secciones vale |
 | `parameters` | Datos que acompañan al evento |
 | `duplicateConfig` | Evita repetir el evento durante un tiempo |
-| `steps`, `when`, `remember`, `cleanup`, `delayMs`, `waitFor`, `frequency`, `emit` | Los bloques de lógica, más abajo |
+| `steps`, `when`, `remember`, `cleanup`, `delayMs`, `waitFor`, `frequency`, `emit` | Los bloques de lógica |
 
 ## Triggers
 
@@ -45,11 +45,8 @@ Es el objeto que recibe `window.tracker.registerEvent(...)`.
 | `http-request` | Termina un pedido de red, de cualquier tipo | `xhrConfig` |
 | `postmessage` | Llega un mensaje de otra ventana o de un iframe | `postMessageConfig` |
 | `storage-change` | Cambia un dato guardado por el sitio. En la misma pestaña detecta lo que escribe, no lo que borra | `storageChangeConfig` |
-| `focusin`, `focusout` | El elemento recibe o pierde el foco | `selector` |
-| `input` | Escriben en un campo | `selector` |
+| `focusin`, `focusout`, `input`, `mouseover`, `copy`, `paste` | El elemento recibe o pierde el foco, o escriben, pasan el puntero, copian o pegan en él | `selector` |
 | `keydown` | Presionan una tecla en el elemento | `selector` y, para una tecla, `keyConfig` |
-| `mouseover` | Pasan el puntero por encima | `selector` |
-| `copy`, `paste` | Copian o pegan en el elemento | `selector` |
 | `element-removed` | El elemento sale de la página | `selector` |
 | `attribute-change` | Cambia un atributo del elemento | `selector` y `attributeChangeConfig` |
 | `text-change` | Cambia el texto del elemento | `selector` |
@@ -89,7 +86,7 @@ Cada uno lleva `key`, `source` y, según la fuente, `value`.
 | `index` | La posición entre sus hermanos, desde 0 |  |
 | `parent`, `grandparent` | El texto del contenedor directo o del siguiente |  |
 | `ancestor` | El texto de un contenedor más arriba, según `parentLevel` |  |
-| `localStorage`, `sessionStorage`, `cookie` | Un dato guardado | La clave. Si es JSON, `capturedValue` es el camino, como `items[0].price`; un texto corto y simple se envía entero |
+| `localStorage`, `sessionStorage`, `cookie` | Un dato guardado | La clave. Si es JSON, `capturedValue` es el camino, como `items[0].price`; si no lo es, se envía el texto entero |
 | `pageUrl`, `pagePath`, `pageHostname` | La dirección, la ruta o el dominio |  |
 | `urlParam` | Un parámetro de la dirección, como `?plan=pro` | El nombre del parámetro |
 | `pathSegment` | Una parte de la ruta | La posición desde 0. Con un número negativo cuenta desde el final: `-1` es la última |
@@ -196,18 +193,20 @@ El SDK ya ignora un clic repetido en medio segundo y un evento idéntico en 2 se
 
 `storageConfigs: [{ storageType, key, parameterIds }]` guarda los parámetros con esas `key` para leerlos en otra página. `deleteStorageConfigs: [{ storageType, key, timing }]` los borra: `'init'` antes de leer los datos y `'after'` con la siguiente interacción. No guardes datos personales.
 
-## Diferencias entre versiones
+## Límites de la 2.4.0
 
-La consola dice la versión en `[tracking-sdk] activado`. Lo anterior vale desde la 2.4.1. Con una anterior:
+Es la versión publicada. La consola dice cuál carga el sitio en `[tracking-sdk] activado`.
 
-- **Textos que no son JSON.** `httpRequestPayload`, `httpResponseData`, `postMessageData` y `capturedValue` envían el texto completo si no leen el camino pedido, hasta una contraseña. Úsalos solo con JSON. Desde la 2.4.1 la red y los mensajes dan vacío (un formulario se lee por el nombre del campo).
-- **`user_id`.** No se cifra dentro de una clave que contiene «id», como `identity` o `video`. Ponlo en el primer nivel.
+- **Textos que no son JSON.** `httpRequestPayload`, `httpResponseData`, `postMessageData` y `capturedValue` envían el texto completo si no leen el camino pedido, hasta una contraseña. Úsalos solo con JSON.
+- **`user_id`.** Ponlo en el primer nivel: dentro de una clave que contiene «id», como `identity` o `video`, no se cifra.
 - **Textos.** Un texto sin cifras con saltos de línea o espacios dobles se descarta; con cifras, sus palabras se pegan. Agrega `transform: [{ trim: true }]`.
 - **Montos.** En cuentas, comparaciones y `number`, «S/. 20» o «Bs. 100», con punto después de la moneda, se leen mal. Quita antes la moneda con `replace`.
-- **Fechas, horas y rangos.** «2026-12-30» o «10:30» llegan como un número sin sentido. Desde la 2.4.1, como texto.
+- **Fechas, horas y rangos.** «2026-12-30» o «10:30» llegan como un número sin sentido.
 - **Respuestas de red.** Una respuesta vacía o de texto puede no medirse si el evento lee la respuesta. `httpResponseData` solo funciona en `parameters`, no en `fallbacks`, `when` ni `steps`, y un `httpUrlFilter` sin coincidencias lee el último pedido.
-- **Varios triggers.** Si la señal no cumple un filtro o `when`, el evento ya no sale en esa página. Una secuencia vencida no vuelve a empezar hasta recargar. Dos activadores en el mismo elemento no se cumplen con un solo clic.
+- **Varios triggers.** Si la señal no cumple un filtro o `when`, el evento ya no sale en esa página. Una secuencia vencida no vuelve a empezar hasta recargar. Dos triggers en el mismo elemento no se cumplen con un solo clic.
 - **Almacenamiento.** Con un `storage-change`, el sitio recibe sus propios cambios como si vinieran de otra pestaña. No lo uses si escucha el evento `storage`.
 - **`page-view`.** No espera el contenido si el dato sale de `attribute`, `selectedText`, `checked`, `count`, `labelValue` o de una alternativa.
 - **`element-visible`.** Registrado en el `<head>`, no ve lo que la página ya trae.
 - **Esperas.** Con `delayMs` o `waitFor`, un evento de red o de mensajes puede leer la respuesta de otro.
+
+**Pendiente de publicar.** La 2.4.1 corrige los límites de esta lista: la red y los mensajes que no son JSON dan vacío (un formulario se lee por el nombre del campo) y las fechas, horas y rangos llegan como texto. Hasta que se publique, no cuentes con eso.
