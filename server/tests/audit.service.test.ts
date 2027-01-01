@@ -128,6 +128,15 @@ describe('lo que no se pudo revisar', () => {
           tags: [{ tagId: '1' }],
         },
         { eventName: 'caido', count: 1, previousCount: 90, lastSeen: '2026-09-01', ga4Health: 'failed', tags: [] },
+        {
+          eventName: 'cortado',
+          count: 600,
+          previousCount: 700,
+          lastSeen: '2026-09-12',
+          since: '2026-09-13',
+          ga4Health: 'failed',
+          tags: [],
+        },
         { eventName: 'callado', count: 0, previousCount: 0, lastSeen: '2026-08-20', ga4Health: 'degraded', tags: [] },
         { eventName: 'mudo', count: 0, previousCount: 0, lastSeen: '2026-08-20', ga4Health: 'failed', tags: [] },
         { eventName: 'bien', count: 5, previousCount: 5, lastSeen: '2026-09-13', ga4Health: 'ok', tags: [] },
@@ -147,11 +156,16 @@ describe('lo que no se pudo revisar', () => {
         .map((item) => [item.entity.name, item.confidence])
     ).toEqual([
       ['caido', 'comprobado'],
+      ['cortado', 'comprobado'],
       ['compra', 'por revisar'],
       ['callado', 'por revisar'],
       ['mudo', 'por revisar'],
     ]);
-    expect(report.published!.findings.map((item) => item.evidence).join()).not.toMatch(/Cayó: 0 frente a 0/);
+    const evidence = report.published!.findings.map((item) => item.evidence).join();
+    expect(evidence).not.toMatch(/Cayó: 0 frente a 0/);
+    expect(evidence).toContain('Cayó: 1 frente a 90');
+    // Seis días normales y el último en cero no es «600 frente a 700».
+    expect(evidence).toContain('Dejó de llegar a GA4 desde el 2026-09-13.');
     expect(monitor.mock.calls[0]![2]).toEqual({});
     expect(report.published!.findings.some((item) => item.rule === 'sitio')).toBe(false);
   });
