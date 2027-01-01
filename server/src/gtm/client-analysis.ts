@@ -8,7 +8,8 @@ import { eventsInVersion } from '../catalog/query.js';
 import { readLiveVersion } from '../catalog/published.js';
 import { ga4LinkOf, readCustomDefinitions, runFullReport } from '../ga4/report.js';
 import { AppError } from '../lib/errors.js';
-import type { Operation } from '../lib/operation.js';
+import { inParallel, type Operation } from '../lib/operation.js';
+import { concurrencyFromEnv } from '../stape/scheduler.js';
 import { googleSync } from '../stape/sync.js';
 import type { GoogleSnapshot } from '../stape/store.js';
 import { AGENT_FOLDER_NAME, AGENT_NAME_PREFIX, isManagedEntity } from './attribution.js';
@@ -230,7 +231,7 @@ export async function clientProperties(client: string): Promise<GtmPropertyRecor
   return properties;
 }
 
-/** Las lecturas, en serie para cuidar la cuota. Sin cuota, lo que falta se anota y no se intenta. */
+/** Las lecturas, con el mismo límite que las llamadas a Stape. Sin cuota, lo que falta se anota y no se intenta. */
 export async function collect(client: string, operation: Operation = {}): Promise<Collected> {
   const all = await clientProperties(client);
   const properties = all.slice(0, MAX_PROPERTIES);
@@ -263,59 +264,54 @@ export async function collect(client: string, operation: Operation = {}): Promis
 
   const versions = new Map<string, tagmanager_v2.Schema$ContainerVersion | null>();
   let gtmBlocked: string | null = null;
-  for (const property of properties) {
+  const limit = concurrencyFromEnv();
+  const containerNotes = await inParallel(properties, limit, async (property): Promise<string[]> => {
     step(`Leyendo ${property.alias}`);
-    if (gtmBlocked) {
-      notReviewed.push(`${property.alias}: no se leyó. ${gtmBlocked}`);
-      continue;
-    }
+    if (gtmBlocked) return [`${property.alias}: no se leyó. ${gtmBlocked}`];
     try {
       const live = await readLiveVersion(property.alias);
       versions.set(property.alias, live);
-      if (!live)
-        notReviewed.push(
-          `${property.alias}: el contenedor todavía no tiene una versión publicada, o tu cuenta ya no tiene acceso a él.`
-        );
+      return live
+        ? []
+        : [
+            `${property.alias}: el contenedor todavía no tiene una versión publicada, o tu cuenta ya no tiene acceso a él.`,
+          ];
     } catch (error) {
       operation.signal?.throwIfAborted();
-      notReviewed.push(`${property.alias}: ${reasonOf(error)}`);
       if (isQuota(error)) gtmBlocked = 'Se agotó el límite de consultas de Tag Manager.';
+      return [`${property.alias}: ${reasonOf(error)}`];
     }
-  }
+  });
+  notReviewed.push(...containerNotes.flat());
 
-  const ga4: Ga4Data[] = [];
   let ga4Blocked = false;
-  for (const propertyId of ga4Ids) {
+  const ga4Reads = await inParallel(ga4Ids, limit, async (propertyId): Promise<{ data?: Ga4Data; notes: string[] }> => {
     step('Leyendo GA4');
-    if (ga4Blocked) {
-      notReviewed.push(`GA4 ${propertyId}: no se leyó porque se agotó el límite de consultas.`);
-      continue;
-    }
+    if (ga4Blocked) return { notes: [`GA4 ${propertyId}: no se leyó porque se agotó el límite de consultas.`] };
+    const notes: string[] = [];
     try {
       const dimensions = byRoutes ? ['hostName', 'pagePath', 'eventName'] : ['hostName', 'eventName'];
       const report = await runFullReport(
         { propertyId, dateRanges: [{ ...PERIOD }], dimensions, metrics: ['eventCount', 'keyEvents'] },
         MAX_ROWS
       );
-      if (report.sampled) notReviewed.push(`GA4 ${propertyId}: Google estimó una parte con una muestra.`);
+      if (report.sampled) notes.push(`GA4 ${propertyId}: Google estimó una parte con una muestra.`);
       if (report.grouped)
-        notReviewed.push(
-          `GA4 ${propertyId}: Google agrupó valores en «(other)», así que puede faltar algún evento o host.`
-        );
+        notes.push(`GA4 ${propertyId}: Google agrupó valores en «(other)», así que puede faltar algún evento o host.`);
       if (report.truncated)
-        notReviewed.push(`GA4 ${propertyId}: se leyeron las primeras ${MAX_ROWS} filas y quedaron otras.`);
+        notes.push(`GA4 ${propertyId}: se leyeron las primeras ${MAX_ROWS} filas y quedaron otras.`);
       const owner = properties.find((property) => property.ga4PropertyId === propertyId);
       const link = owner && ga4LinkOf(owner);
       let dimensionsRead = true;
       const customDimensions = await readCustomDefinitions(
         link ?? { propertyAlias: '', ga4PropertyId: propertyId, timezone: 'UTC' }
       ).catch((error: unknown) => {
-        notReviewed.push(`GA4 ${propertyId}: no se pudieron leer las dimensiones personalizadas.`);
+        notes.push(`GA4 ${propertyId}: no se pudieron leer las dimensiones personalizadas.`);
         ga4Blocked ||= isQuota(error);
         dimensionsRead = false;
         return [];
       });
-      ga4.push({
+      const data: Ga4Data = {
         propertyId,
         rows: report.rows.map(({ dimensions: values, metrics }) => ({
           host: (values[0] ?? '').toLowerCase(),
@@ -326,13 +322,16 @@ export async function collect(client: string, operation: Operation = {}): Promis
         })),
         customDimensions,
         dimensionsRead,
-      });
+      };
+      return { data, notes };
     } catch (error) {
       operation.signal?.throwIfAborted();
-      notReviewed.push(`GA4 ${propertyId}: ${reasonOf(error)}`);
       ga4Blocked ||= isQuota(error);
+      return { notes: [...notes, `GA4 ${propertyId}: ${reasonOf(error)}`] };
     }
-  }
+  });
+  const ga4 = ga4Reads.flatMap(({ data }) => data ?? []);
+  notReviewed.push(...ga4Reads.flatMap(({ notes }) => notes));
   operation.signal?.throwIfAborted();
   const everyone = await listProperties({ includeDisconnected: true });
   const taken = {

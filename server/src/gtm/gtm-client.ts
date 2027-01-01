@@ -5,6 +5,7 @@ import type { tagmanager_v2 } from 'googleapis';
 import type { TaggingStyle } from './tagging-style.js';
 import {
   createWorkspace,
+  deleteWorkspace,
   getOrCreateDefaultWorkspace,
   getWorkspaceStatus,
   listWorkspaces,
@@ -18,6 +19,7 @@ import {
   deleteTag,
   deleteTrigger,
   deleteVariable,
+  revertEntity,
   getTag,
   getTrigger,
   getVariable,
@@ -28,6 +30,7 @@ import {
   listVariables,
   updateTag,
   updateTrigger,
+  updateVariable,
 } from './api/entities.js';
 import {
   createFolder,
@@ -52,13 +55,10 @@ export interface GtmPropertyRecord {
   accountId: string;
   containerId: string;
   activeWorkspaceId: string | null;
-  qaEnvironmentId: string | null;
   /** `publicId` del contenedor (`GTM-XXXXXXX`). */
   containerPublicId: string | null;
   baseUrl: string | null;
   description: string | null;
-  /** Tag del SDK de tracking en el contenedor, si el plugin lo instaló o lo reconoció. */
-  trackingSdkTagId: string | null;
   /** Estilos de etiquetado que admite (`sdk`, `native` o los dos). */
   taggingStyles: TaggingStyle[];
   disconnected: boolean;
@@ -85,6 +85,10 @@ export class GtmClient {
    */
   async createWorkspace(property: GtmPropertyRecord, name: string): Promise<string> {
     return createWorkspace(this.api, property, name);
+  }
+
+  async deleteWorkspace(property: GtmPropertyRecord, workspaceId: string): Promise<void> {
+    return deleteWorkspace(this.api, property, workspaceId);
   }
 
   // --- Concurrencia entre workspaces ---
@@ -188,6 +192,26 @@ export class GtmClient {
     requestBody: tagmanager_v2.Schema$Variable
   ): Promise<tagmanager_v2.Schema$Variable> {
     return createVariable(this.api, property, workspaceId, requestBody);
+  }
+
+  async updateVariable(
+    property: GtmPropertyRecord,
+    workspaceId: string,
+    variableId: string,
+    requestBody: tagmanager_v2.Schema$Variable
+  ): Promise<tagmanager_v2.Schema$Variable> {
+    return updateVariable(this.api, property, workspaceId, variableId, requestBody);
+  }
+
+  /** Deja un tag, trigger o variable como en la última versión. */
+  async revertEntity(
+    property: GtmPropertyRecord,
+    workspaceId: string,
+    type: 'tag' | 'trigger' | 'variable',
+    id: string,
+    fingerprint: string | undefined
+  ): Promise<void> {
+    return revertEntity(this.api, property, workspaceId, type, id, fingerprint);
   }
 
   /**

@@ -2,7 +2,7 @@
 
 Eventos completos para copiar y adaptar. Cambia los selectores, las rutas y los nombres por los de tu sitio. Cada campo está explicado en [Configuración](CONFIGURATION.md).
 
-Todos van después del [código de instalación](README.md#instalar). En GTM, en una etiqueta HTML personalizada con el activador **Page View** y dentro de `<script>`.
+Todos van después del [código de instalación](README.md#instalar). En GTM, en un tag de HTML personalizado con el trigger **Page View** y dentro de `<script>`.
 
 ## Clic en un botón
 

@@ -254,6 +254,23 @@ describe('evals: herramientas simuladas', () => {
     expect(repeated.map(label)).toEqual([]);
   });
 
+  // Una respuesta «agent» solo conoce las llamadas a otras «agent»: con una escritura fija, leería lo de antes.
+  it('lo que depende de una llamada anterior la puede ver', () => {
+    const blind = ['.', ...cases].flatMap((place) => {
+      const used = new Map([...suite, ...mocksIn(place)].map((mock) => [mock.tool, mock]));
+      return [...used.values()]
+        .filter((mock) => mock.isAgent && /\bearlier\b|\banswered\b/.test(mock.body))
+        .flatMap((mock) =>
+          [...new Set(mock.body.match(/\b(?:gtm|browser)_\w+/g))]
+            .filter((tool) => !/^(gtm|browser)_(list|get|find)_/.test(tool))
+            .map((tool) => used.get(tool))
+            .filter((source) => source && source !== mock && !source.isAgent && !source.isError)
+            .map((source) => `${place}: ${mock.tool} no ve ${source!.tool}`)
+        );
+    });
+    expect(blind).toEqual([]);
+  });
+
   it('Knowledge trae la convención por defecto del plugin', () => {
     for (const mock of mocks.filter(({ tool, isError }) => tool === 'gtm_get_knowledge' && !isError))
       expect((JSON.parse(mock.body) as { defaults: unknown }).defaults, label(mock)).toEqual(

@@ -9,7 +9,7 @@ import { AppError } from '../lib/errors.js';
 import type { EntityRef, QASpec, DiscoveryScreenshot, EntityType } from '../gtm/types.js';
 import { readTextIfExists, withFileTurn, writeTextAtomic } from './atomic-file.js';
 
-export type QaStatus = 'pending' | 'approved' | 'in_review' | 'paused' | 'manual_required';
+export type QaStatus = 'pending' | 'approved' | 'in_review' | 'manual_required';
 
 export interface PendingItem {
   id: string;
@@ -119,8 +119,6 @@ export interface Publication {
 
 export interface PropertyState {
   activeWorkspaceId: string | null;
-  qaEnvironmentId: string | null;
-  trackingSdkTagId: string | null;
   sdkCheck: SdkCheck | null;
   /** Última versión opcional del SDK de la que ya se avisó. */
   sdkNotice: string | null;
@@ -142,11 +140,6 @@ export interface PropertyState {
   corrections: Record<string, CatalogCorrection>;
 }
 
-export interface TagPlacement {
-  mode: 'independent' | 'split_by_type';
-  pairs: Array<{ customHtmlProperty: string; listenerProperty: string }>;
-}
-
 export interface LocalState {
   version: 1;
   /** Carpeta raíz de las notas; null mientras no se elija. */
@@ -158,14 +151,6 @@ export interface LocalState {
   managedEntities: ManagedEntity[];
   consents: StoredConsent[];
   contracts: EventContract[];
-  rejections: Array<{
-    propertyAlias: string;
-    workspaceId: string;
-    rejectedBy: string;
-    rejectedAt: string;
-    note: string | null;
-  }>;
-  tagPlacement: TagPlacement;
   /** Parámetros que el plugin escribió en cada evento de un requerimiento: los demás son de la persona. */
   notedParameters: Record<string, string[]>;
 }
@@ -179,15 +164,11 @@ const emptyState = (): LocalState => ({
   managedEntities: [],
   consents: [],
   contracts: [],
-  rejections: [],
-  tagPlacement: { mode: 'independent', pairs: [] },
   notedParameters: {},
 });
 
 const emptyProperty = (): PropertyState => ({
   activeWorkspaceId: null,
-  qaEnvironmentId: null,
-  trackingSdkTagId: null,
   sdkCheck: null,
   sdkNotice: null,
   writeConfirmed: null,

@@ -2,6 +2,18 @@
 
 Un evento bien hecho no siempre nace de un clic. Cada sitio y cada pedido son distintos: no apliques una receta. Arma el evento con las piezas que ese caso necesite.
 
+## Índice
+
+- Las piezas de un evento
+- Investigar antes de armar
+- Qué señal usar
+- Cómo se combinan
+- Confirmar con la respuesta
+- Selectores que resisten
+- Mostrar y probar la lógica
+- Lo que la configuración no hace
+- Cuidado con lo guardado
+
 ## Las piezas de un evento
 
 Antes de configurar nada, responde estas preguntas. Cada una se resuelve con un bloque de [event-config.md](event-config.md).
@@ -130,15 +142,6 @@ Si el resultado lo decide el servidor, el evento sale cuando su respuesta lo con
 - Prueba el éxito y el error con `simulate`, en la prueba previa y en `qaSpec`: el éxito cuenta una vez; un error, un rechazo con HTTP correcto y una caída no cuentan como éxito.
 - Un reintento de la misma acción no es otra: cuenta el resultado, no cada pedido.
 - La prueba simulada evita el efecto solo si sabes qué pedidos envía la acción y todos quedan simulados. Si no, necesita el permiso de una prueba con efectos.
-
-## El navegador de la persona
-
-Solo si el del plugin no alcanza, como una página que pide una sesión que la persona ya tiene abierta, y solo en los sitios de las propiedades del cliente. No sirve para saltar un bloqueo ni un CAPTCHA del sitio, ni para correr la prueba.
-
-- Trabaja en segundo plano, en pestañas propias, y ciérralas al terminar.
-- Solo mira. Todo lo que pulse, escriba o envíe pide permiso: junta los permisos en un solo mensaje, con todo lo que haría falta.
-- No escribas contraseñas, no cambies de cuenta y no leas cookies, tokens ni datos personales.
-- No tiene los bloqueos del plugin: lo que hagas llega al sitio y a sus plataformas. No repitas acciones y di qué quedó medido.
 
 ## Selectores que resisten
 

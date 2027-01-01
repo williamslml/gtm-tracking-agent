@@ -11,7 +11,7 @@ La persona describe lo que ve («el botón Comprar»), no el elemento técnico. 
 5. Di qué tipo de elemento es si no es un botón o un enlace: «campo de correo», «lista de país», «formulario de contacto». Sin eso, los campos y formularios no se buscan.
 6. Si la sección dice que está dentro de un componente web, el selector toma el componente entero y el evento saldría con cualquier clic en él. Avísalo y pide un atributo o un evento propio al equipo del sitio.
 7. Si no hay un resultado claro, no elijas. Muestra la captura o pide un detalle que la persona pueda ver.
-8. Si devuelve `blocked`, no lo repitas en ese sitio. Sigue [testing.md](testing.md).
+8. Si devuelve `blocked`, no lo repitas en ese sitio. Sigue [blocked.md](blocked.md).
 
 ## Elegir el selector
 

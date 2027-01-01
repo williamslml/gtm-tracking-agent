@@ -121,6 +121,22 @@ describe('escritura atómica', () => {
     expect(readdirSync(dataPath('locks'))).toEqual([]);
   });
 
+  it('lee un archivo de una versión anterior, con los campos que ya no se usan', () => {
+    mkdirSync(dataDir(), { recursive: true });
+    writeFileSync(
+      dataPath('state.json'),
+      JSON.stringify({
+        version: 1,
+        properties: { sitio: { activeWorkspaceId: '7', qaEnvironmentId: '2', trackingSdkTagId: '9' } },
+        rejections: [{ propertyAlias: 'sitio', workspaceId: '7', rejectedBy: 'x', rejectedAt: 'x', note: null }],
+        tagPlacement: { mode: 'split_by_type', pairs: [{ customHtmlProperty: 'a', listenerProperty: 'b' }] },
+      })
+    );
+    updateState((state) => void (state.notesFolder = 'carpeta'));
+    expect(readState()).toMatchObject({ notesFolder: 'carpeta', pendingItems: [] });
+    expect(propertyState('sitio')).toMatchObject({ activeWorkspaceId: '7', publications: [] });
+  });
+
   it('dos procesos que cambian el estado a la vez no pierden ningún cambio', async () => {
     const script = dataPath('escritor.mjs');
     mkdirSync(dataDir(), { recursive: true });
@@ -134,13 +150,13 @@ describe('escritura atómica', () => {
     writeFileSync(
       script,
       `import { updateState } from ${JSON.stringify(pathToFileURL(dataPath('state.mjs')).href)};
-       for (let i = 0; i < 25; i++) updateState((state) => { state.rejections.push({ propertyAlias: process.argv[2], workspaceId: String(i), rejectedBy: 'x', rejectedAt: 'x', note: null }); });`
+       for (let i = 0; i < 25; i++) updateState((state) => { state.consents.push({ propertyAlias: process.argv[2], id: String(i) }); });`
     );
     await Promise.all(['a', 'b', 'c'].map((name) => run(process.execPath, [script, name], { env: process.env })));
-    const { rejections } = readState();
-    expect(rejections).toHaveLength(75);
+    const { consents } = readState();
+    expect(consents).toHaveLength(75);
     for (const name of ['a', 'b', 'c'])
-      expect(rejections.filter((item) => item.propertyAlias === name).map((item) => Number(item.workspaceId))).toEqual(
+      expect(consents.filter((item) => item.propertyAlias === name).map((item) => Number(item.id))).toEqual(
         Array.from({ length: 25 }, (_, i) => i)
       );
   });

@@ -29,6 +29,8 @@ export interface EntityChange {
   details: FieldChange[];
   /** Un trigger o una variable que cambió sin que cambie ningún tag que lo use. */
   travelsAlone?: boolean;
+  /** Solo cambió de carpeta: no altera lo que se mide. */
+  isFolderOnly?: boolean;
 }
 
 type Kind = EntityChange['type'];
@@ -139,6 +141,7 @@ export function listChanges(
       const previous = old.get(id);
       const current = now.get(id);
       if (previous && current && sameConfiguration(previous, current)) continue;
+      const isFolderOnly = Boolean(previous && current && sameConfiguration(previous, current, ['parentFolderId']));
       changes.push({
         type,
         id,
@@ -146,6 +149,7 @@ export function listChanges(
         change: !previous ? 'added' : !current ? 'removed' : 'changed',
         managed: managed.has(`${type}:${id}`),
         details: current ? compareFields(previous, current) : [],
+        ...(isFolderOnly ? { isFolderOnly } : {}),
       });
     }
   }
@@ -156,7 +160,8 @@ export function listChanges(
     touchedTags.flatMap((tag) => [...(tag.firingTriggerId ?? []), ...(tag.blockingTriggerId ?? [])])
   );
   for (const item of changes) {
-    if ((item.type !== 'trigger' && item.type !== 'variable') || item.change === 'removed') continue;
+    if ((item.type !== 'trigger' && item.type !== 'variable') || item.change === 'removed' || item.isFolderOnly)
+      continue;
     const raw = ((after[item.type] ?? []) as AnyEntity[]).find(
       (entity) => String(entity[ID_KEYS[item.type]]) === item.id
     );

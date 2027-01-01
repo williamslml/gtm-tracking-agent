@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { listProperties } from '../gtm/client.js';
 import { AppError } from '../lib/errors.js';
 import { cleanForReport } from '../lib/redact.js';
+import { QA_STATUS_TEXT } from '../qa/status-text.js';
 import { cleanRoute } from '../catalog/wording.js';
 import { writeTextAtomic } from '../store/atomic-file.js';
 import { inertText } from '../store/markdown.js';
@@ -187,13 +188,8 @@ function revertOf(events: readonly EventSection[]): string[] {
   });
 }
 
-const PENDING_STATUS = {
-  pending: 'Sin probar',
-  in_review: 'No pasó la prueba',
-  manual_required: 'Prueba bloqueada',
-  paused: 'En pausa',
-  approved: 'Probado',
-} as const;
+/** En un requerimiento, lo aprobado lleva el estado que se anota en su nota. */
+const PENDING_STATUS = { ...QA_STATUS_TEXT, approved: 'Probado' };
 
 export async function gtm_get_requirement(client: string, requirementId?: string): Promise<RequirementView> {
   const name = await assertKnownClient(client);

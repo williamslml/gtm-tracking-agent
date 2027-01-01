@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { checkImpact } from '../../audit/impact.js';
 import { cleanupDeletedManagedEntities, findUnmanagedAgentEntities } from '../../gtm/folder-sync.js';
 import { entityTypeSchema, tagConfigSchema, triggerConfigSchema, variableConfigSchema } from '../schemas.js';
-import { aliasParam, idParam, workspaceParam, type Registrar } from '../tool.js';
+import { AppError } from '../../lib/errors.js';
+import { aliasParam, idParam, pageParams, paginate, workspaceParam, type Registrar } from '../tool.js';
 import * as gtm from '../tools/gtm.tools.js';
 
 const inWorkspace = { propertyAlias: aliasParam, workspaceId: workspaceParam };
@@ -10,10 +11,23 @@ const inWorkspace = { propertyAlias: aliasParam, workspaceId: workspaceParam };
 export function registerWorkspaceTools(tool: Registrar): void {
   tool('gtm_list_workspace_elements', {
     title: 'Ver el workspace',
-    description: 'Lista los tags, triggers y variables del workspace.',
-    input: inWorkspace,
+    description:
+      'Lista los tags, triggers y variables del workspace, en resumen y por páginas. Filtra con type y search (palabras del nombre o del tipo). Con id y type devuelve uno solo, con toda su configuración.',
+    input: {
+      ...inWorkspace,
+      type: entityTypeSchema.optional(),
+      search: z.string().trim().min(1).max(200).optional(),
+      id: idParam.optional(),
+      ...pageParams,
+    },
     access: 'read',
-    run: ({ propertyAlias, workspaceId }) => gtm.gtm_list_workspace_elements(propertyAlias, workspaceId),
+    run: async ({ propertyAlias, workspaceId, type, search, id, ...page }) => {
+      if (id === undefined)
+        return paginate(await gtm.gtm_list_workspace_elements(propertyAlias, workspaceId, { type, search }), page);
+      // GTM repite el mismo número en un tag, un trigger y una variable.
+      if (!type) throw new AppError('VALIDATION_ERROR', 'Con id indica también type: tag, trigger o variable.');
+      return gtm.readWorkspaceElement(propertyAlias, workspaceId, type, id);
+    },
   });
 
   tool('gtm_scan_existing_container', {
@@ -60,10 +74,19 @@ export function registerWorkspaceTools(tool: Registrar): void {
     title: 'Ver qué se afecta',
     description:
       'Dice qué se afecta al borrar, pausar o editar un tag, un trigger o una variable: qué lo usa, qué tags y eventos alcanza, cuáles están publicados, cuáles se vigilan y qué otra propiedad los usa. Llámala antes de mostrar el plan. No cambia nada.',
-    input: { ...inWorkspace, entityType: entityTypeSchema, entityId: idParam },
+    input: {
+      ...inWorkspace,
+      entityType: entityTypeSchema,
+      entityId: idParam,
+      deletingWith: z
+        .array(z.strictObject({ entityType: entityTypeSchema, entityId: idParam }))
+        .max(200)
+        .optional()
+        .describe('Lo demás que se borra en el mismo pedido: no cuenta como algo que todavía lo usa.'),
+    },
     access: 'read',
-    run: ({ propertyAlias, workspaceId, entityType, entityId }) =>
-      checkImpact(propertyAlias, workspaceId, entityType, entityId),
+    run: ({ propertyAlias, workspaceId, entityType, entityId, deletingWith }) =>
+      checkImpact(propertyAlias, workspaceId, entityType, entityId, deletingWith),
   });
 
   tool('gtm_get_or_create_active_workspace', {
@@ -154,6 +177,16 @@ export function registerWorkspaceTools(tool: Registrar): void {
     run: ({ propertyAlias, workspaceId, config }) => gtm.gtm_create_variable(propertyAlias, workspaceId, config),
   });
 
+  tool('gtm_update_variable', {
+    title: 'Editar una variable',
+    description:
+      'Cambia solo lo que mandas en patch (name, type, parameter) y conserva lo demás. Si cambias el tipo, se descartan los parámetros del anterior. Devuelve la variable y usedBy, quién la lee. No renombra una variable en uso, porque GTM no actualiza las referencias {{nombre}}. Lo que la lee vuelve a necesitar QA.',
+    input: { ...inWorkspace, variableId: idParam, patch: variableConfigSchema.partial() },
+    access: 'write',
+    run: ({ propertyAlias, workspaceId, variableId, patch }) =>
+      gtm.gtm_update_variable(propertyAlias, workspaceId, variableId, patch),
+  });
+
   tool('gtm_create_tag', {
     title: 'Crear un tag',
     description:
@@ -194,7 +227,7 @@ export function registerWorkspaceTools(tool: Registrar): void {
   tool('gtm_delete_elements', {
     title: 'Borrar elementos',
     description:
-      'Borra del workspace tags, triggers y variables. Manda en una sola llamada todo lo que se va a borrar, también de varias propiedades: la persona confirma la lista completa en un diálogo. Lo que todavía se usa fuera de la lista queda sin borrar. El sitio no cambia hasta que se publique una versión.',
+      'Borra del workspace tags, triggers y variables. Manda en una sola llamada todo lo que se va a borrar, también de varias propiedades (hasta 50; si son más, por partes): la persona confirma la lista completa en un diálogo. Lo que todavía se usa fuera de la lista queda sin borrar. El sitio no cambia hasta que se publique una versión.',
     input: {
       elements: z
         .array(
@@ -213,9 +246,63 @@ export function registerWorkspaceTools(tool: Registrar): void {
     run: ({ elements }, context) =>
       gtm.deleteElements(elements, {
         ask: (question) => context.ask(question),
-        allowWrites: context.allowWrites,
+        firstWrites: context.firstWrites,
         operation: context.operation,
       }),
+  });
+
+  tool('gtm_discard_changes', {
+    title: 'Descartar cambios',
+    description:
+      'Deja tags, triggers y variables del workspace como están publicados, también si ya se probaron: deshace lo editado y recupera lo borrado que no entró en otra versión. Manda toda la lista en una llamada (hasta 50): la persona la confirma en un diálogo. Lo nuevo que nunca se publicó no entra: se borra con gtm_delete_elements. Lo editado que el plugin no gestiona tampoco. El sitio no cambia.',
+    input: {
+      ...inWorkspace,
+      elements: z
+        .array(z.strictObject({ type: entityTypeSchema, id: idParam }))
+        .min(1)
+        .max(50),
+    },
+    access: 'delete',
+    ownConfirmation: true,
+    run: ({ propertyAlias, workspaceId, elements }, context) =>
+      gtm.discardChanges(propertyAlias, workspaceId, elements, {
+        ask: (question) => context.ask(question),
+        firstWrites: context.firstWrites,
+        operation: context.operation,
+      }),
+  });
+
+  tool('gtm_delete_workspace', {
+    title: 'Borrar un workspace',
+    description:
+      'Borra un workspace con sus cambios sin publicar, que se pierden. La persona lo confirma en un diálogo que los lista. Nunca borra el predeterminado de GTM ni el único que hay. El sitio no cambia.',
+    input: inWorkspace,
+    access: 'delete',
+    ownConfirmation: true,
+    run: ({ propertyAlias, workspaceId }, context) =>
+      gtm.deleteWorkspace(propertyAlias, workspaceId, {
+        ask: (question) => context.ask(question),
+        firstWrites: context.firstWrites,
+        signal: context.signal,
+      }),
+  });
+
+  tool('gtm_organize_folder', {
+    title: 'Ordenar en una carpeta',
+    description:
+      'Mueve tags, triggers y variables a una carpeta del workspace y la crea si falta (hasta 100 por llamada). No cambia lo que miden ni pide otra prueba. La carpeta del plugin solo admite lo que el plugin ya gestiona.',
+    input: {
+      ...inWorkspace,
+      folderName: z.string().trim().min(1).max(100),
+      elements: z
+        .array(z.strictObject({ type: entityTypeSchema, id: idParam }))
+        .min(1)
+        .max(100),
+    },
+    access: 'write',
+    idempotent: true,
+    run: ({ propertyAlias, workspaceId, folderName, elements }) =>
+      gtm.organizeFolder(propertyAlias, workspaceId, folderName, elements),
   });
 
   tool('gtm_adopt_entity', {

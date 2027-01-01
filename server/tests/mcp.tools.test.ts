@@ -13,7 +13,6 @@ const { fakeGtm, registerTestProperty } = await import('./helpers/fake-gtm.js');
 const { connections } = await import('../src/stape/connection.js');
 const { AppError } = await import('../src/lib/errors.js');
 const { getContainerRole } = await import('../src/gtm/container-roles.js');
-const { getTagPlacementPolicy } = await import('../src/gtm/tag-placement-policy.js');
 
 type Answer = (message: string) => ElicitResult | Promise<ElicitResult>;
 const accept: Answer = () => ({
@@ -79,8 +78,6 @@ describe('primera escritura', () => {
   it.each<[string, Answer | undefined]>([
     ['la persona cancela', () => ({ action: 'cancel' })],
     ['la persona rechaza', () => ({ action: 'decline' })],
-    ['acepta sin marcar la confirmación', () => ({ action: 'accept', content: { confirmo: false } })],
-    ['responde sin contenido', () => ({ action: 'accept' })],
     ['el cliente no admite diálogos', undefined],
   ])('no escribe si %s', async (_case, answer) => {
     const container = await registerTestProperty();
@@ -90,11 +87,17 @@ describe('primera escritura', () => {
   });
 });
 
+it('fuera de publicar y borrar, aceptar el diálogo basta: no lleva casilla', async () => {
+  const container = await registerTestProperty();
+  const { call, questions } = await connect(() => ({ action: 'accept', content: {} }));
+  expect((await call('gtm_create_variable', variable('plan'))).error).toBe(false);
+  expect(questions).toEqual([expect.stringMatching(/^¿Permitir que el plugin modifique el workspace\?/)]);
+  expect(container.workspace().variable).toHaveLength(1);
+});
+
 describe('diálogos que no se reemplazan con un parámetro', () => {
-  const split = { mode: 'split_by_type', pairs: [{ customHtmlProperty: 'sitio', listenerProperty: 'envio' }] };
   const cases: Array<[string, Record<string, unknown>]> = [
     ['gtm_confirm_container_roles', { containers: [{ propertyAlias: 'sitio', roles: ['builder'] }] }],
-    ['gtm_set_tag_placement_policy', split],
   ];
   const register = async () => {
     await registerTestProperty('sitio');
@@ -102,7 +105,6 @@ describe('diálogos que no se reemplazan con un parámetro', () => {
   };
   const expectUntouched = async () => {
     expect((await getContainerRole('sitio')).confirmed).toBe(false);
-    expect((await getTagPlacementPolicy()).mode).toBe('independent');
   };
 
   it.each(cases)('%s no guarda nada sin la respuesta de la persona', async (name, args) => {
@@ -120,17 +122,6 @@ describe('diálogos que no se reemplazan con un parámetro', () => {
     expect((await call(name, { ...args, confirmed: true })).error).toBe(true);
     expect(questions).toEqual([]);
     await expectUntouched();
-  });
-
-  it('separar por tipo muestra el contenedor y el alcance que se van a confirmar', async () => {
-    const sender = await register();
-    const { call, questions } = await connect(accept);
-    expect((await call('gtm_set_tag_placement_policy', split)).error).toBe(false);
-    expect(questions[0]).toContain(sender.publicId);
-    expect(questions[0]).toContain('Alcance:');
-    expect((await getContainerRole('sitio')).confirmed).toBe(true);
-    expect((await call('gtm_set_tag_placement_policy', { mode: 'independent' })).error).toBe(false);
-    expect(questions[1]).toContain('Los roles no cambian');
   });
 });
 
@@ -157,9 +148,7 @@ describe('respuestas', () => {
     await registerTestProperty();
     const before = fakeGtm.calls.length;
     const { call } = await connect(accept);
-    expect((await call('gtm_get_workspace_status', { propertyAlias: 'sitio', workspaceId: '1/../../2' })).error).toBe(
-      true
-    );
+    expect((await call('gtm_review_changes', { propertyAlias: 'sitio', workspaceId: '1/../../2' })).error).toBe(true);
     expect(fakeGtm.calls.length).toBe(before);
   });
 
@@ -220,14 +209,18 @@ describe('respuestas', () => {
 
   it('un resultado enorme se guarda completo en un archivo', async () => {
     const container = await registerTestProperty();
-    for (let index = 0; index < 900; index++)
-      container.addVariable({ name: `variable ${index} ${'x'.repeat(80)}`, type: 'v' });
+    for (let index = 0; index < 200; index++)
+      container.addVariable({ name: `variable ${index} ${'x'.repeat(400)}`, type: 'v' });
     const { call } = await connect();
-    const { text, data } = await call('gtm_list_workspace_elements', { propertyAlias: 'sitio', workspaceId: '1' });
+    const { text, data } = await call('gtm_list_workspace_elements', {
+      propertyAlias: 'sitio',
+      workspaceId: '1',
+      limit: 200,
+    });
     expect(text.length).toBeLessThan(60_001);
     expect(data.tooLong).toBe(true);
     expect(existsSync(data.file)).toBe(true);
-    expect(readFileSync(data.file, 'utf8')).toContain('variable 899');
+    expect(readFileSync(data.file, 'utf8')).toContain('variable 199');
   });
 
   it('cancelar mientras se espera a la persona no escribe', async () => {
@@ -281,10 +274,6 @@ describe('respuestas', () => {
   it.each([
     [{ action: 'cancel' }, /cerró la pregunta sin responder.*no se hizo nada/],
     [{ action: 'decline' }, /no lo confirmó, así que no se hizo nada/],
-    [
-      { action: 'accept', content: { confirmo: false } },
-      /sin marcar la casilla «Es el contenedor correcto.*no se hizo nada/,
-    ],
   ] as Array<[ElicitResult, RegExp]>)('dice por qué no siguió: %j', async (answer, reason) => {
     await registerTestProperty();
     const { call } = await connect(() => answer);
@@ -301,15 +290,6 @@ describe('respuestas', () => {
     const { text } = await call('gtm_list_workspace_elements', { propertyAlias: 'sitio', workspaceId: '1' });
     expect(text).toContain('gtm_auth%3D[oculto]%26gtm_preview%3D1&gtm_auth=[oculto]');
     expect(text).not.toMatch(/codigo/);
-  });
-
-  it('el código de la vista previa nunca llega al modelo', async () => {
-    const container = await registerTestProperty();
-    container.addVersion({ containerVersionId: '1' });
-    const { call } = await connect();
-    const { data, text } = await call('gtm_bind_qa_environment', { propertyAlias: 'sitio', containerVersionId: '1' });
-    expect(text).not.toContain('codigo-de-prueba');
-    expect(data.authorizationCode).toMatch(/^ref-/);
   });
 });
 

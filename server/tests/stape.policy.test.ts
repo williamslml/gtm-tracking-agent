@@ -85,11 +85,11 @@ const ALLOWED_WRITES = [
   'gtm_folder_write.create',
   'gtm_folder_write.moveEntitiesToFolder',
   ...['gtm_tag_write', 'gtm_trigger_write', 'gtm_variable_write'].flatMap((tool) =>
-    ['create', 'remove', 'update'].map((action) => `${tool}.${action}`)
+    ['create', 'remove', 'revert', 'update'].map((action) => `${tool}.${action}`)
   ),
   'gtm_template_write.importFromGallery',
   'gtm_version_write.remove',
-  ...['create', 'createVersion', 'resolveConflict', 'sync'].map((action) => `gtm_workspace_write.${action}`),
+  ...['create', 'createVersion', 'remove', 'resolveConflict', 'sync'].map((action) => `gtm_workspace_write.${action}`),
 ].sort();
 const READS = new Set(['get', 'list', 'live', 'latest', 'lookup', 'snippet', 'getStatus', 'quickPreview']);
 
@@ -131,6 +131,29 @@ describe('lista permitida', () => {
           expect(isAllowed(path, 'gtm', tool, { action }), `${path} ${tool}.${action}`).toBe(false);
         }
       }
+    }
+  });
+
+  it('revertir entidades y borrar un workspace no abren nada más', () => {
+    for (const tool of [
+      'environment',
+      'version',
+      'version_header',
+      'built_in_variable',
+      'folder',
+      'template',
+      'zone',
+    ]) {
+      for (const action of ['update', 'revert', 'delete']) {
+        expect(isAllowed('agent', 'gtm', `gtm_${tool}_write`, { action }), `${tool}.${action}`).toBe(false);
+      }
+    }
+    for (const action of ['update', 'revert', 'delete']) {
+      expect(isAllowed('agent', 'gtm', 'gtm_workspace_write', { action })).toBe(false);
+    }
+    for (const path of ['sync', 'publish'] as const) {
+      expect(isAllowed(path, 'gtm', 'gtm_tag_write', { action: 'revert' })).toBe(false);
+      expect(isAllowed(path, 'gtm', 'gtm_workspace_write', { action: 'remove' })).toBe(false);
     }
   });
 

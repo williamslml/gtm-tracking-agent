@@ -373,7 +373,7 @@ export async function createExplorer(browser: Browser, viewport: Viewport, conse
         const before = attempts.length;
         isPressing = true;
         try {
-          await page.click(`[data-gtm-agent-trigger="${trigger.id}"]`, { timeout: 1_500 });
+          await page.click(`[data-gtm-agent-trigger="${trigger.id}"]`, { timeout: 3_000 });
           await page.waitForTimeout(AFTER_CLICK_MS);
         } catch {
           note(trigger.label, 'no se pudo pulsar');

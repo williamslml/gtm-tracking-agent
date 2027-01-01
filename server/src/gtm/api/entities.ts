@@ -275,6 +275,44 @@ export async function createVariable(
   }
 }
 
+export async function updateVariable(
+  api: Api,
+  property: GtmPropertyRecord,
+  workspaceId: string,
+  variableId: string,
+  requestBody: tagmanager_v2.Schema$Variable
+): Promise<tagmanager_v2.Schema$Variable> {
+  try {
+    const { data } = await api.accounts.containers.workspaces.variables.update({
+      path: `${workspacePath(property, workspaceId)}/variables/${variableId}`,
+      requestBody,
+    });
+    return data;
+  } catch (error) {
+    throw wrapGtmError(error, `updateVariable(${property.alias})`);
+  }
+}
+
+/** Deja la entidad como en la última versión. Si estaba borrada, la recupera; `fingerprint` es la que informa GTM. */
+export async function revertEntity(
+  api: Api,
+  property: GtmPropertyRecord,
+  workspaceId: string,
+  type: 'tag' | 'trigger' | 'variable',
+  id: string,
+  fingerprint: string | undefined
+): Promise<void> {
+  const workspaces = api.accounts.containers.workspaces;
+  const request = { path: `${workspacePath(property, workspaceId)}/${type}s/${id}`, fingerprint };
+  try {
+    if (type === 'tag') await workspaces.tags.revert(request);
+    else if (type === 'trigger') await workspaces.triggers.revert(request);
+    else await workspaces.variables.revert(request);
+  } catch (error) {
+    throw wrapGtmError(error, `revertEntity(${property.alias})`);
+  }
+}
+
 export async function deleteVariable(
   api: Api,
   property: GtmPropertyRecord,

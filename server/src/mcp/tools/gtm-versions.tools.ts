@@ -6,7 +6,7 @@ import { reassignPendingItemsWorkspace } from '../../gtm/pending-items.js';
 import { pruneQaVersions, QA_VERSION_PREFIX } from '../../gtm/versions.js';
 import { AppError } from '../../lib/errors.js';
 import { childLogger } from '../../lib/logger.js';
-import { toConflictEntities } from './gtm-workspace-sync.tools.js';
+import { syncBeforeVersion } from './gtm-workspace-sync.tools.js';
 
 const log = childLogger('mcp.gtm.versions');
 
@@ -17,13 +17,7 @@ export async function gtm_create_version(
 ): Promise<{ containerVersionId: string }> {
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
-  const conflicts = toConflictEntities((await client.getWorkspaceStatus(property, workspaceId)).mergeConflict);
-  if (conflicts.length > 0) {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      `El workspace tiene ${conflicts.length} conflicto(s) sin resolver. Usa gtm_sync_workspace y gtm_resolve_conflict antes de crear una versión.`
-    );
-  }
+  await syncBeforeVersion(propertyAlias, workspaceId);
   const { containerVersion, compilerError } = await client.createVersion(property, workspaceId, name);
   if (compilerError)
     throw new AppError(

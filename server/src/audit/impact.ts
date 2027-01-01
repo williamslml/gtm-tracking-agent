@@ -240,7 +240,8 @@ export async function checkImpact(
   propertyAlias: string,
   workspaceId: string,
   entityType: EntityType,
-  entityId: string
+  entityId: string,
+  deletingWith: ReadonlyArray<{ entityType: EntityType; entityId: string }> = []
 ): Promise<Impact> {
   const property = await getProperty(propertyAlias);
   let neverPublished = false;
@@ -272,6 +273,9 @@ export async function checkImpact(
     variable: (id: string) => isLive(published?.variable as Record<string, unknown>[] | undefined, 'variableId', id),
   };
   const usedBy = dependentsOf(content, { type: entityType, id: entityId });
+  // Lo que se borra junto con él no lo frena.
+  const isLeaving = (item: Dependent) =>
+    deletingWith.some((other) => other.entityType === item.type && other.entityId === item.id);
   const affected = affectedTags(content, { type: entityType, id: entityId });
   const events = new Set(affected.flatMap(eventNamesOf));
   const contracts = (await listEventContracts(propertyAlias)).filter((item) => events.has(item.eventName));
@@ -298,7 +302,7 @@ export async function checkImpact(
       eventName: item.eventName,
       propertyAlias: item.emitterProperty === propertyAlias ? item.receiverProperty : item.emitterProperty,
     })),
-    canDelete: usedBy.length === 0,
+    canDelete: usedBy.every(isLeaving),
     notReviewed: [
       ...(neverPublished
         ? ['Lo publicado: este contenedor todavía no publicó ninguna versión.']

@@ -7,10 +7,8 @@ import type { tagmanager_v2 } from 'googleapis';
 
 // --- Concurrencia entre workspaces ---
 //
-// Flujo obligatorio antes de cualquier gtm_create_version:
-//   gtm_get_workspace_status → si inSync, continuar.
-//   Si no: gtm_sync_workspace → si sin conflictos, continuar.
-//   Si con conflictos: gtm_resolve_conflict() por cada uno, con el lado que elija la persona.
+// Crear una versión sincroniza antes. Solo un conflicto real la detiene: cada uno se resuelve con
+// gtm_resolve_conflict, del lado que elija la persona.
 //
 // La API de GTM no expone un flag "inSync": aquí significa "sin conflictos pendientes" (mergeConflict
 // vacío), la única condición que bloquea crear una versión.
@@ -48,6 +46,17 @@ export async function gtm_sync_workspace(
   if (result.syncStatus?.syncError && remainingConflicts.length === 0)
     throw new AppError('GTM_API_ERROR', 'GTM no pudo sincronizar el workspace. Inténtalo nuevamente en un momento.');
   return { synced: remainingConflicts.length === 0, remainingConflicts };
+}
+
+/** Trae lo publicado al workspace. Solo se detiene si un cambio propio choca con lo publicado: eso lo decide la persona. */
+export async function syncBeforeVersion(propertyAlias: string, workspaceId: string): Promise<void> {
+  const { remainingConflicts } = await gtm_sync_workspace(propertyAlias, workspaceId);
+  if (remainingConflicts.length === 0) return;
+  const names = remainingConflicts.map((item) => `«${item.entityName}»`).join(', ');
+  throw new AppError(
+    'GTM_CONFLICT',
+    `No se creó ninguna versión: hay cambios que chocan con lo publicado en ${names}. Decide en cada uno si se queda tu cambio o lo publicado (gtm_resolve_conflict).`
+  );
 }
 
 /**

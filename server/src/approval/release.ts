@@ -12,7 +12,7 @@ import { AppError } from '../lib/errors.js';
 import type { Operation } from '../lib/operation.js';
 import { withPropertyLock } from '../lib/process-lock.js';
 import { gtm_create_version } from '../mcp/tools/gtm-versions.tools.js';
-import { gtm_get_workspace_status, gtm_sync_workspace } from '../mcp/tools/gtm-workspace-sync.tools.js';
+import { gtm_get_workspace_status, syncBeforeVersion } from '../mcp/tools/gtm-workspace-sync.tools.js';
 import { propertyState, updatePropertyState, type Publication } from '../store/state.js';
 import { ALL_KINDS, isContainerPiece, listChanges, type EntityChange } from './changes.js';
 import {
@@ -28,6 +28,7 @@ import {
   withNote,
   type PublishSplit,
 } from './publish-split.js';
+import { notCompiled, type NotCompiled } from './not-compiled.js';
 import { readWorkspace } from './workspace-snapshot.js';
 
 const PREPARED_KEPT = 50;
@@ -37,6 +38,8 @@ export interface ReleaseReview {
   workspaceId: string;
   live: { containerVersionId: string; name: string | null } | null;
   conflicts: ConflictEntity[];
+  /** Tags HTML y variables de JavaScript que ningún tag con trigger usa: GTM no revisó su código. */
+  notCompiled: NotCompiled;
   changes: EntityChange[];
   readyToPublish: Array<{ tagId: string; name: string; evidence: string | null }>;
   onHold: Array<{ tagId: string; name: string; reason: string; isLive: boolean }>;
@@ -97,6 +100,7 @@ export async function reviewRelease(propertyAlias: string, workspaceOverride?: s
     workspaceId,
     live: live ? { containerVersionId: live.containerVersionId!, name: live.name ?? null } : null,
     conflicts,
+    notCompiled: notCompiled(workspace),
     changes: listChanges(
       live,
       { tag: workspace.tags, trigger: workspace.triggers, variable: workspace.variables },
@@ -163,14 +167,7 @@ export async function prepareRelease(
       const workspaceId = await resolveWorkspaceId(propertyAlias, options.workspaceId);
       operation.progress?.(0, 4, 'Sincronizando el workspace');
       await syncPublished(propertyAlias);
-      const { remainingConflicts } = await gtm_sync_workspace(propertyAlias, workspaceId);
-      if (remainingConflicts.length > 0) {
-        const names = remainingConflicts.map((item) => `«${item.entityName}»`).join(', ');
-        throw new AppError(
-          'GTM_CONFLICT',
-          `No se creó ninguna versión: hay cambios que chocan con lo publicado en ${names}. Decide en cada uno si se queda tu cambio o lo publicado (gtm_resolve_conflict).`
-        );
-      }
+      await syncBeforeVersion(propertyAlias, workspaceId);
 
       operation.signal?.throwIfAborted();
       operation.progress?.(1, 4, 'Revisando las pruebas');
@@ -259,7 +256,11 @@ export async function prepareRelease(
           'La versión también cambia plantillas, zonas, variables integradas o la configuración de Google: revísalas en el resumen.'
         );
       // Lo que borra el plugin deja de estar en su registro: de lo que falta no se puede decir quién lo quitó.
-      if (changes.some((item) => item.change !== 'removed' && !item.managed && !isContainerPiece(item)))
+      if (
+        changes.some(
+          (item) => item.change !== 'removed' && !item.managed && !item.isFolderOnly && !isContainerPiece(item)
+        )
+      )
         warnings.push('La versión incluye cambios hechos fuera del plugin, que no pasaron por su QA.');
       if (
         changes.some(

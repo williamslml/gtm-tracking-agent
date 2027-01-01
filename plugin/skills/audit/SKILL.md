@@ -1,8 +1,8 @@
 ---
 name: audit
-description: Audita la medición de un sitio y de su contenedor de Google Tag Manager. Entra al sitio, revisa sus rutas y las cruza con GTM y GA4 para decir qué se mide bien, qué falla o se duplica, qué falta medir, qué ya no existe y cómo corregirlo, separando lo publicado de los cambios sin publicar. No cambia nada. Úsala para auditar un sitio o unas rutas, buscar duplicados, tags rotos o datos personales, o antes de tomar un contenedor ajeno.
+description: Audita la medición de un sitio y de su contenedor de Google Tag Manager. Entra al sitio, revisa sus rutas y las cruza con GTM y GA4 para decir qué se mide bien, qué falla o se duplica, qué falta medir, qué ya no existe y cómo corregirlo, separando lo publicado de los cambios sin publicar. No cambia nada. Úsala para auditar un sitio o unas rutas, buscar duplicados, tags rotos o datos personales, o antes de tomar un contenedor ajeno. Si piden medir el sitio, aunque no digan qué, está manage. Para saber si los eventos publicados siguen llegando o por qué cayeron está health.
 argument-hint: "[propiedad, rutas o sección]"
-allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_audit_container, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_check_impact, mcp__plugin_gtm-tracking_gtm__gtm_list_pending_items, mcp__plugin_gtm-tracking_gtm__gtm_review_changes, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_get_event_trend, mcp__plugin_gtm-tracking_gtm__browser_inventory_routes, mcp__plugin_gtm-tracking_gtm__browser_observe_page, mcp__plugin_gtm-tracking_gtm__browser_find_element, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_save_site_audit, mcp__plugin_gtm-tracking_gtm__gtm_list_publications
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_audit_container, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_check_impact, mcp__plugin_gtm-tracking_gtm__gtm_list_pending_items, mcp__plugin_gtm-tracking_gtm__gtm_review_changes, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_get_event_trend, mcp__plugin_gtm-tracking_gtm__browser_inventory_routes, mcp__plugin_gtm-tracking_gtm__browser_observe_page, mcp__plugin_gtm-tracking_gtm__browser_find_element, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_save_site_audit, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_list_templates, mcp__plugin_gtm-tracking_gtm__browser_get_network_calls
 ---
 
 # Auditar
@@ -10,6 +10,8 @@ allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_g
 Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. Lee sus referencias `health.md`, `standard.md` y `events.md` antes de responder: con `standard.md` juzga qué le falta o le sobra a un evento, y con `events.md` qué vale la pena medir y qué es un duplicado.
 
 Pedido de la persona: $ARGUMENTS
+
+Pide una vez y entrega. Sigue «Cuándo preguntar» de la skill común: lo que dicen el mensaje, GTM, el sitio, GA4 o las notas no se pregunta, y lo que falte va en un solo mensaje con la opción recomendada. Para decidir sin preguntar, mira [`interview-audit.md`](../tracking/references/interview-audit.md).
 
 ## Alcance
 
@@ -26,8 +28,8 @@ Elige sin preguntar.
 
 1. Llama a `gtm_audit_container`. También abre el sitio para comparar lo que carga; usa `checkSite: false` solo si la persona no quiere que se visite. Si hay más hallazgos que los de la primera página, sigue con `offset` hasta tenerlos todos.
 2. **Recorre el sitio** con `browser_inventory_routes`: `routes` cuando las hay, `restart: true` en la primera llamada para no leer un recorrido viejo y después `nextOffset` hasta que no quede. Lo que devuelva en `skipped`, `needsSession`, `notReviewed` y `notPressed` no se revisó.
-3. **Mira de cerca** lo que el inventario no alcanza a decir, con `browser_observe_page` y `browser_find_element`: repite la acción en computadora y teléfono (`viewport`) y, si hay aviso de cookies, aceptando y rechazando (`consent`).
-4. **Lee lo que ya se mide:** `gtm_query_catalog` para lo publicado y su salud, `gtm_get_knowledge` para los nombres del cliente y con GA4 vinculado `gtm_get_event_trend` para lo que llega.
+3. **Mira de cerca** lo que el inventario no alcanza a decir, con `browser_observe_page` y `browser_find_element`: repite la acción en computadora y teléfono (`viewport`) y, si hay aviso de cookies, aceptando y rechazando (`consent`). Para volver a mirar los envíos de esa sesión sin repetir la acción, usa `browser_get_network_calls`.
+4. **Lee lo que ya se mide:** `gtm_query_catalog` para lo publicado y su salud, `gtm_get_knowledge` para los nombres del cliente y con GA4 vinculado `gtm_get_event_trend` para lo que llega. Si un hallazgo depende de una plantilla de la galería (cuál usa un tag, si hay dos iguales), `gtm_list_templates` con el `workspace.workspaceId` que devuelve la auditoría; si no trae workspace, no crees uno.
 5. **Cruza** sitio, GTM y GA4. Cada acción o evento queda en una sola situación:
 
    | Situación | `status` | Cuándo |
@@ -57,7 +59,7 @@ En este orden, en pocas líneas y sin repetir el informe:
 - una frase con el alcance, el estado general y cuántos problemas graves hay, y si no se pudo leer GA4;
 - los más importantes, con qué pasa, a quién afecta y cómo se corrige;
 - lo que agregan o resuelven los cambios sin publicar;
-- lo que no se revisó, y por qué: di como no revisado también lo que pide sesión, y nombra ahí las rutas que faltaron, sin recomendar nada. Si la cuenta de Google no llega a GA4, di que le falta permiso de lectura en esa propiedad y que lo da quien la administra;
+- lo que no se revisó, y por qué: di como no revisado todo lo que no se pudo comprobar, sea cual sea la causa, y nombra ahí las rutas que faltaron, sin recomendar nada; por ejemplo, lo que pide sesión. Si falta un acceso, di cuál y quién lo da: por ejemplo, si la cuenta de Google no llega a GA4, le falta permiso de lectura en esa propiedad y lo da quien la administra;
 - dónde quedó el informe.
 
 Cierra con **un solo paso**, el que más pesa, en `manage` para medir lo que falta o en `fix` para lo que falla; en el resto de la respuesta no recomiendes otras acciones. Si la persona acepta, sigue allí con las rutas, los elementos y las señales que ya viste, sin volver a recorrer el sitio.

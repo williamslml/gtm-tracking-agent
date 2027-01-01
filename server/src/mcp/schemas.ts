@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import type { GtmParameter } from '../gtm/types.js';
+import { toTrackingPlatform, TRACKING_PLATFORMS } from '../tracking/types.js';
 
 export const interactionSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('goto'), url: z.string() }),
@@ -13,8 +14,6 @@ export const interactionSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('wait'), ms: z.number() }),
   z.strictObject({ type: z.literal('advance'), ms: z.number().min(0).max(31_536_000_000) }),
 ]);
-
-export const containerQaConfigSchema = z.strictObject({ authorizationCode: z.string(), environmentId: z.string() });
 
 export const simulateSchema = z
   .array(
@@ -34,18 +33,6 @@ const testFields = {
   viewport: z.enum(['desktop', 'mobile']).optional(),
   simulate: simulateSchema,
 };
-
-export const qaSuiteItemSchema = z.strictObject({
-  ...testFields,
-  itemId: z.string(),
-  taggingStyle: z.enum(['sdk', 'native']).optional(),
-  interactions: z.array(interactionSchema),
-  expectedEvent: z.string(),
-  // Opcional: con el EventConfig, el matcher del dataLayer sale del propio SDK (tipo genérico y event_name de
-  // su `name`) en vez de buscar `expectedEvent` solo por su nombre (ver buildDataLayerMatcher en
-  // browser/datalayer.ts).
-  eventConfig: z.record(z.string(), z.unknown()).optional(),
-});
 
 /**
  * `EventConfig` es opaco acá a propósito — se pasa tal cual a
@@ -112,19 +99,8 @@ export const qaSpecSchema = z.strictObject({
     .array(
       z.strictObject({
         platform: z
-          .enum([
-            'ga4',
-            'google_ads',
-            'floodlight',
-            'meta',
-            'tiktok',
-            'bing',
-            'bing_uet',
-            'clarity',
-            'linkedin',
-            'x_ads',
-          ])
-          .transform((platform) => (platform === 'bing' ? 'bing_uet' : platform))
+          .enum(['bing', ...TRACKING_PLATFORMS])
+          .transform(toTrackingPlatform)
           .describe('Plataforma de destino. `bing` y `bing_uet` son la misma.'),
         event: z.string().optional().describe('Nombre del evento esperado en el hit (ej. `button_click_hero`).'),
         accountId: z

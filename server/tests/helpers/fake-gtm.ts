@@ -426,6 +426,9 @@ function workspaceAction(container: FakeContainer, action: string, args: Args): 
   }
   const workspace = container.workspace(String(args.workspaceId));
   switch (action) {
+    case 'remove':
+      container.workspaces.splice(container.workspaces.indexOf(workspace), 1);
+      return { ok: true };
     case 'get':
       return { ...container.ids(), workspaceId: workspace.workspaceId, name: workspace.name };
     case 'getStatus':
@@ -478,6 +481,17 @@ function entityAction(container: FakeContainer, kind: EntityKind, action: string
   if (action === 'list') return page(rows, args);
   if (action === 'create') return container.add(kind, configOf(args) as Tag, workspace.workspaceId);
   const index = rows.findIndex((row) => row[key] === args[key]);
+  if (action === 'revert') {
+    const base = (workspace.base[kind] as Row[]).find((row) => row[key] === args[key]);
+    const known = index >= 0 ? rows[index]! : base;
+    if (!known) throw new Error(`404 ${kind} not found`);
+    // Como Stape: sin huella no revierte.
+    if (args.fingerprint !== known.fingerprint) throw new Error('409 fingerprint mismatch');
+    if (!base) rows.splice(index, 1);
+    else if (index >= 0) rows[index] = structuredClone(base);
+    else rows.push(structuredClone(base));
+    return base ? { [kind]: base } : {};
+  }
   if (index < 0) throw new Error(`404 ${kind} not found`);
   const current = rows[index]!;
   if (action === 'get') return current;

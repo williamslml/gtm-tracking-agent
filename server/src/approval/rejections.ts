@@ -7,17 +7,6 @@ import { readState, updateState } from '../store/state.js';
 import { listChanges } from './changes.js';
 import { readWorkspace } from './workspace-snapshot.js';
 
-export async function recordRejection(input: {
-  propertyAlias: string;
-  workspaceId: string;
-  rejectedBy: string;
-  note?: string;
-}): Promise<void> {
-  updateState((state) => {
-    state.rejections.push({ ...input, rejectedAt: new Date().toISOString(), note: input.note ?? null });
-  });
-}
-
 /** Entidades del workspace con cambios por publicar. La clave lleva el tipo porque GTM repite ids entre tipos. */
 async function changedEntityKeys(propertyAlias: string, workspaceId: string): Promise<Set<string>> {
   const property = await getProperty(propertyAlias);

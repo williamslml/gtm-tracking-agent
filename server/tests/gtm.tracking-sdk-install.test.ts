@@ -6,7 +6,7 @@ vi.mock('../src/stape/gateway.js', async () => (await import('./helpers/fake-gtm
 
 import { setSdkReleaseForTests } from '../src/config/sdk-release.js';
 import { AGENT_FOLDER_NAME, listAgentManagedEntities } from '../src/gtm/attribution.js';
-import { getProperty, updateProperty } from '../src/gtm/client.js';
+import { updateProperty } from '../src/gtm/client.js';
 import { setContainerRole } from '../src/gtm/container-roles.js';
 import { TRACKING_SDK_INSTALL_MARKER } from '../src/gtm/mappers.js';
 import { getSdkRoleBlockReason, publishedSdkWarnings } from '../src/gtm/tracking-sdk-hub.js';
@@ -129,7 +129,6 @@ describe('installTrackingSdk', () => {
     expect(tag.parentFolderId).toBe(
       container.workspace().folder.find((folder) => folder.name === AGENT_FOLDER_NAME)?.folderId
     );
-    expect((await getProperty(ALIAS)).trackingSdkTagId).toBe(tag.tagId);
     expect(await listAgentManagedEntities(ALIAS)).toEqual([{ gtmEntityId: tag.tagId, entityType: 'tag' }]);
   });
 
@@ -195,7 +194,6 @@ describe('installTrackingSdk', () => {
     container.addTrigger({ name: 'Initialization - All Pages', type: 'init' });
     fakeGtm.fail('gtm_tag_write.create', '403 Forbidden');
     await expect(installTrackingSdk(ALIAS, ws)).rejects.toMatchObject({ code: 'GTM_PERMISSION_DENIED' });
-    expect((await getProperty(ALIAS)).trackingSdkTagId).toBeNull();
     expect(await listAgentManagedEntities(ALIAS)).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 ---
 name: events
-description: Consulta los eventos publicados en Google Tag Manager, con sus datos, plataformas, estado e historial, y exporta la documentación. Mantiene Knowledge, el vocabulario de eventos y parámetros. Úsala para saber qué se mide, dónde, desde cuándo o qué significa un parámetro.
+description: Consulta los eventos publicados en Google Tag Manager, con sus datos, plataformas, estado e historial, y exporta la documentación. Mantiene Knowledge, el vocabulario de eventos y parámetros. Úsala para saber qué se mide, dónde, desde cuándo o qué significa un parámetro. Para saber si los eventos llegan a GA4 está health.
 argument-hint: "[propiedad, evento o búsqueda]"
 allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_get_knowledge, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_list_pending_items, mcp__plugin_gtm-tracking_gtm__gtm_update_catalog_description, mcp__plugin_gtm-tracking_gtm__gtm_save_catalog, mcp__plugin_gtm-tracking_gtm__gtm_export_catalog, mcp__plugin_gtm-tracking_gtm__gtm_save_knowledge_event, mcp__plugin_gtm-tracking_gtm__gtm_save_knowledge_parameter, mcp__plugin_gtm-tracking_gtm__gtm_review_changes
 ---
@@ -10,6 +10,8 @@ allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_g
 Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes.
 
 Pedido de la persona: $ARGUMENTS
+
+Pide una vez y entrega. Sigue «Cuándo preguntar» de la skill común: lo que dicen el mensaje, GTM, el sitio, GA4 o las notas no se pregunta, y lo que falte va en un solo mensaje con la opción recomendada. Para decidir sin preguntar, mira [`interview-events.md`](../tracking/references/interview-events.md).
 
 Sin pedido, resume lo publicado: cuántos eventos hay por propiedad y cuáles necesitan atención.
 

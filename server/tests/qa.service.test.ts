@@ -82,6 +82,32 @@ beforeEach(async () => {
 });
 
 describe('lote', () => {
+  it('trae lo publicado antes de probar y solo se detiene si hay un choque', async () => {
+    await addEvent('sitio', container, 'Uno');
+    expect((await runQa('sitio')).items).toMatchObject([{ status: 'approved' }]);
+    expect(fakeGtm.callsTo('gtm_workspace_write.sync')).toHaveLength(1);
+    await addEvent('sitio', container, 'Dos');
+    const mine = container.workspace().tag.at(-1)!;
+    container.workspace().conflicts = [
+      { entityInWorkspace: { tag: mine }, entityInBaseVersion: { tag: { ...mine, name: 'Otro' } } },
+    ];
+    await expect(runQa('sitio')).rejects.toMatchObject({
+      code: 'GTM_CONFLICT',
+      message: expect.stringMatching(/«Dos»[\s\S]*gtm_resolve_conflict/),
+    });
+  });
+
+  it('lee el environment y la versión una vez, y comprueba al final de cada prueba que se sirva la misma', async () => {
+    for (const name of ['Uno', 'Dos', 'Tres']) await addEvent('sitio', container, name);
+    answer(NOT_FOUND, undefined);
+    const before = fakeGtm.callsTo('gtm_version_header_read.list').length;
+    expect((await runQa('sitio')).items).toHaveLength(3);
+    expect(suite).toHaveBeenCalledTimes(4);
+    expect(fakeGtm.callsTo('gtm_environment_read.list')).toHaveLength(1);
+    // Una al crear la versión (limpieza), una al empezar y una después de cada intento.
+    expect(fakeGtm.callsTo('gtm_version_header_read.list').length - before).toBeLessThanOrEqual(6);
+  });
+
   it('si la configuración de un aprobado cambió, su evidencia deja de valer y se prueba de nuevo', async () => {
     const changed = await addEvent('sitio', container, 'Uno');
     const same = await addEvent('sitio', container, 'Dos');
@@ -148,9 +174,7 @@ describe('lote', () => {
     const first = await addEvent('sitio', container, 'Uno');
     const second = await addEvent('sitio', container, 'Dos');
     const approved = await addEvent('sitio', container, 'Aprobado');
-    const paused = await addEvent('sitio', container, 'Pausado');
     await updatePendingItemQaResult(approved.itemId, 'approved', null, 'huella');
-    await updatePendingItemQaResult(paused.itemId, 'paused', null);
     answer(undefined, 'Un parámetro llegó sin valor');
     const progress = vi.fn();
 
@@ -182,7 +206,6 @@ describe('lote', () => {
       qaStatus: 'approved',
       approvedFingerprint: 'huella',
     });
-    expect((await getPendingItem(paused.itemId)).qaStatus).toBe('paused');
     expect(progress).toHaveBeenNthCalledWith(1, 0, 2, 'Creando la versión de prueba');
     expect(progress).toHaveBeenLastCalledWith(2, 2, 'QA terminado');
   });

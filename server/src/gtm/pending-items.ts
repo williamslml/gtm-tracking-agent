@@ -214,6 +214,16 @@ export async function discardPendingItemsForEntity(propertyAlias: string, entity
   });
 }
 
+export async function discardPendingItemsForWorkspace(propertyAlias: string, workspaceId: string): Promise<number> {
+  return updateState((state) => {
+    const before = state.pendingItems.length;
+    state.pendingItems = state.pendingItems.filter(
+      (item) => item.propertyAlias !== propertyAlias || item.workspaceId !== workspaceId
+    );
+    return before - state.pendingItems.length;
+  });
+}
+
 export async function reassignPendingItemsWorkspace(
   propertyAlias: string,
   fromWorkspaceId: string,

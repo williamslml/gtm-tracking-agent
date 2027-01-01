@@ -27,6 +27,13 @@ z.config(es());
 /** `read` no cambia nada, `local` cambia datos del plugin, `write` y `delete` cambian el workspace de GTM. */
 export type Access = 'read' | 'local' | 'write' | 'delete';
 
+export interface FirstWrites {
+  /** Cuenta y contenedor de cada propiedad, para mostrar en el diálogo. */
+  text: string;
+  /** Se llama cuando la persona ya aceptó. */
+  save(): void;
+}
+
 export interface ToolContext {
   operation: Operation;
   signal: AbortSignal;
@@ -36,6 +43,8 @@ export interface ToolContext {
   email(): Promise<string>;
   /** Pide confirmar cuenta y contenedor de las propiedades en las que todavía no se escribió, en un solo diálogo. */
   allowWrites(...propertyAliases: string[]): Promise<void>;
+  /** Lo mismo, para sumarlo a un diálogo que se va a abrir igual. `null` si no falta confirmar nada. */
+  firstWrites(...propertyAliases: string[]): Promise<FirstWrites | null>;
   server: McpServer;
 }
 
@@ -156,35 +165,36 @@ export function createRegistrar(server: McpServer) {
           },
           ask: (question) => askPerson(server, question, signal),
           email: () => connections.requireGtmEmail(),
-          allowWrites: async (...aliases) => {
+          firstWrites: async (...aliases) => {
             const properties: Array<Awaited<ReturnType<typeof assertConnected>>> = [];
             for (const alias of new Set(aliases)) properties.push(await assertConnected(alias));
             const email = await connections.requireGtmEmail();
-            const missing = () => properties.filter((property) => !isWriteConfirmed(property, email));
-            const needed = missing();
-            if (needed.length === 0) return;
-            const key = `writes:${email}:${needed
-              .map((property) => property.alias)
-              .sort()
-              .join('|')}`;
-            await askInTurn(server, key, signal, async () => {
-              const pending = missing();
-              if (pending.length === 0) return;
-              for (const property of pending) await assertNotedContainer(property);
-              const isOne = pending.length === 1;
-              const blocks = pending.map(
-                (property) =>
-                  `Propiedad: ${dialogText(property.alias, 80)}\nContenedor: ${containerLabel(property)}\nCuenta de GTM: ${dialogText(property.accountId)}`
-              );
+            const pending = properties.filter((property) => !isWriteConfirmed(property, email));
+            if (pending.length === 0) return null;
+            for (const property of pending) await assertNotedContainer(property);
+            const blocks = pending.map(
+              (property) =>
+                `Propiedad: ${dialogText(property.alias, 80)}\nContenedor: ${containerLabel(property)}\nCuenta de GTM: ${dialogText(property.accountId)}`
+            );
+            return {
+              text:
+                `Es el primer cambio que se hará en ${pending.length === 1 ? 'este contenedor' : `estos ${pending.length} contenedores`}.\n\n${blocks.join('\n\n')}` +
+                `\nTu cuenta de Google: ${email}`,
+              save: () => {
+                for (const property of pending) confirmWrites(property, email);
+              },
+            };
+          },
+          allowWrites: async (...aliases) => {
+            const needed = await context.firstWrites(...aliases);
+            if (!needed) return;
+            await askInTurn(server, `writes:${needed.text}`, signal, async () => {
+              const pending = await context.firstWrites(...aliases);
+              if (!pending) return;
               await context.ask({
-                message:
-                  `Es el primer cambio que se hará en ${isOne ? 'este contenedor' : `estos ${pending.length} contenedores`}.\n\n${blocks.join('\n\n')}` +
-                  `\nTu cuenta de Google: ${email}\n\nLos cambios quedan en el workspace. Nada se publica sin ti.`,
-                confirm: isOne
-                  ? 'Es el contenedor correcto y puedes modificar su workspace'
-                  : 'Son los contenedores correctos y puedes modificar sus workspaces',
+                message: `¿Permitir que el plugin modifique el workspace?\n\n${pending.text}\n\nLos cambios quedan en el workspace. Nada se publica sin ti.`,
               });
-              for (const property of pending) confirmWrites(property, email);
+              pending.save();
             });
           },
         };

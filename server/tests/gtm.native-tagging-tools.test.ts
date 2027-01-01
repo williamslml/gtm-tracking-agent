@@ -37,11 +37,9 @@ function propertyWith(taggingStyles: TaggingStyle[]) {
     accountId: 'acc1',
     containerId: 'cont1',
     activeWorkspaceId: 'ws1',
-    qaEnvironmentId: null,
     containerPublicId: null,
     baseUrl: 'https://sitio.com',
     description: null,
-    trackingSdkTagId: null,
     taggingStyles,
   };
 }

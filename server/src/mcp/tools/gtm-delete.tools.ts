@@ -19,7 +19,7 @@ import { AppError } from '../../lib/errors.js';
 import { withPropertyLocks } from '../../lib/process-lock.js';
 import type { Operation } from '../../lib/operation.js';
 import type { Question } from '../ask.js';
-import { assertConnected } from '../tool.js';
+import { assertConnected, type FirstWrites } from '../tool.js';
 import type { EntityType } from '../../gtm/types.js';
 import { childLogger } from '../../lib/logger.js';
 
@@ -158,11 +158,11 @@ export async function deleteElements(
   elements: readonly ElementRef[],
   {
     ask,
-    allowWrites,
+    firstWrites,
     operation = {},
   }: {
     ask: (question: Question) => Promise<unknown>;
-    allowWrites: (...aliases: string[]) => Promise<void>;
+    firstWrites: (...aliases: string[]) => Promise<FirstWrites | null>;
     operation?: Operation;
   }
 ): Promise<DeleteResult> {
@@ -184,7 +184,6 @@ export async function deleteElements(
       );
     }
   }
-  await allowWrites(...aliases);
   return withPropertyLocks(
     aliases,
     async () => {
@@ -245,15 +244,19 @@ export async function deleteElements(
         );
       }
       operation.signal?.throwIfAborted();
+      // Si además es lo primero que el plugin cambia ahí, se confirma en el mismo diálogo.
+      const permission = await firstWrites(...new Set(order.map((item) => item.propertyAlias)));
       await ask({
         message: [
-          `¿Borrar ${order.length === 1 ? 'este elemento' : `estos ${order.length} elementos`}? No se puede deshacer desde el plugin.`,
+          `¿Borrar ${order.length === 1 ? 'este elemento' : `estos ${order.length} elementos`}? Solo lo que ya estaba en una versión se puede recuperar después, mientras no crees otra.`,
           ...blocks,
           ...(excluded.length > 0 ? [['No se borran:', ...excluded.map(line)].join('\n')] : []),
+          ...(permission ? [permission.text] : []),
           'El sitio no cambia hasta que publiques.',
         ].join('\n\n'),
         confirm: 'Sí, borrar',
       });
+      permission?.save();
       const deleted: Named[] = [];
       const failed: ElementProblem[] = [];
       for (const [index, item] of order.entries()) {

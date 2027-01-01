@@ -123,7 +123,7 @@ export interface VariableConfig {
 }
 
 /**
- * Prueba de un pendiente: lo que browser_run_qa_suite necesita cuando el workspace tiene una versión y un
+ * Prueba de un pendiente: lo que el QA de navegador necesita cuando el workspace tiene una versión y un
  * environment de QA ligados.
  *
  * `eventConfig` (opcional): el mismo `EventConfig` que recibe `window.tracker.registerEvent` en ese tag.

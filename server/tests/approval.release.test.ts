@@ -1,8 +1,7 @@
 /** Preparar la versión, su historial y cómo volver atrás. Nada de esto publica. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { explainRollback, prepareRelease, releaseHistory, reviewRelease } from '../src/approval/release.js';
-import { markPendingItemsRejected, recordRejection } from '../src/approval/rejections.js';
-import { readState } from '../src/store/state.js';
+import { markPendingItemsRejected } from '../src/approval/rejections.js';
 import { ALL_KINDS, listChanges } from '../src/approval/changes.js';
 import { gtm_create_tag, gtm_delete_tag, gtm_pause_tag } from '../src/mcp/tools/gtm.tools.js';
 import { getProperty } from '../src/gtm/client.js';
@@ -435,12 +434,6 @@ describe('rechazos', () => {
       markPendingItemsRejected({ propertyAlias: ALIAS, workspaceId: container.workspace().workspaceId, itemIds: 'all' })
     ).rejects.toThrow(/no se marcó ningún rechazo/);
     expect((await getPendingItem(itemId)).rejectedAt).toBeNull();
-  });
-
-  it('guarda la bitácora', async () => {
-    for (const note of ['uno', 'dos'])
-      await recordRejection({ propertyAlias: ALIAS, workspaceId: '1', rejectedBy: 'Ana', note });
-    expect(readState().rejections.map((item) => item.note)).toEqual(['uno', 'dos']);
   });
 });
 

@@ -18,7 +18,8 @@ export type StapePath = 'sync' | 'agent' | 'publish';
 type Allowlist = Readonly<Record<string, readonly string[] | null>>;
 
 const ENTITY_READS = ['get', 'list'] as const;
-const ENTITY_WRITES = ['create', 'update', 'remove'] as const;
+/** `revert` deja una entidad como en la última versión: solo cambia el workspace. */
+const ENTITY_WRITES = ['create', 'update', 'remove', 'revert'] as const;
 
 const GTM: Record<StapePath, Allowlist> = {
   sync: {
@@ -30,7 +31,7 @@ const GTM: Record<StapePath, Allowlist> = {
     gtm_account_read: ['list'],
     gtm_container_read: ['list'],
     gtm_workspace_read: ['list', 'getStatus', 'quickPreview'],
-    gtm_workspace_write: ['create', 'sync', 'resolveConflict', 'createVersion'],
+    gtm_workspace_write: ['create', 'sync', 'resolveConflict', 'createVersion', 'remove'],
     gtm_tag_read: ENTITY_READS,
     gtm_tag_write: ENTITY_WRITES,
     gtm_trigger_read: ENTITY_READS,

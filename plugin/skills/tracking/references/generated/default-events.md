@@ -4,6 +4,13 @@
 
 Nombres y parámetros que usa el plugin cuando la persona no da los suyos y ni Knowledge ni las convenciones del cliente tienen uno propio. No se guarda en las notas. `gtm_get_knowledge` la devuelve en `defaults`.
 
+## Índice
+
+- Ecommerce de GA4
+- Estándar de GA4
+- Personalizados
+- Parámetros
+
 ## Ecommerce de GA4
 
 Nombre y parámetros fijos.

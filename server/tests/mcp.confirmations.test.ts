@@ -69,15 +69,17 @@ const setup = async () => {
 };
 
 describe('borrar una lista', () => {
-  it('un diálogo para la primera escritura y uno solo con toda la lista, en orden', async () => {
+  it('un solo diálogo con la lista, en orden, y el permiso de la primera escritura', async () => {
     const { container, tagId, triggerId, element } = await setup();
     const { call, questions } = await connect();
     const { data } = await call('gtm_delete_elements', {
       elements: [element('trigger', triggerId), element('tag', tagId)],
     });
-    expect(questions).toHaveLength(2);
-    expect(questions[1]).toContain('GA4 compra');
-    expect(questions[1]).toContain('Evento compra');
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toContain('GA4 compra');
+    expect(questions[0]).toContain('Evento compra');
+    expect(questions[0]).toMatch(/primer cambio[\s\S]*GTM-[\s\S]*Cuenta de GTM[\s\S]*persona@empresa\.test/);
+    expect(isWriteConfirmed(await getProperty('sitio'), 'persona@empresa.test')).toBe(true);
     expect(data.deleted.map((item: { type: string }) => item.type)).toEqual(['tag', 'trigger']);
     expect(container.workspace().tag).toEqual([]);
     expect(container.workspace().trigger).toEqual([]);
@@ -90,19 +92,22 @@ describe('borrar una lista', () => {
     const { data } = await call('gtm_delete_elements', {
       elements: [element('trigger', triggerId), element('tag', other.tagId)],
     });
-    expect(questions[1]).toMatch(/No se borran:[\s\S]*Evento compra[\s\S]*depende/);
+    expect(questions[0]).toMatch(/No se borran:[\s\S]*Evento compra[\s\S]*depende/);
     expect(data.excluded).toHaveLength(1);
     expect(container.workspace().trigger.map((item) => item.triggerId)).toContain(triggerId);
   });
 
   it.each<[string, ElicitResult | null]>([
     ['cancela', { action: 'cancel' }],
+    ['no marca la casilla', { action: 'accept', content: { confirmo: false } }],
+    ['responde sin contenido', { action: 'accept' }],
     ['no hay diálogo', null],
-  ])('no borra nada si la persona %s', async (_case, answer) => {
+  ])('no borra nada ni guarda el permiso si la persona %s', async (_case, answer) => {
     const { container, tagId, element } = await setup();
     const { call } = await connect(answer);
     expect((await call('gtm_delete_elements', { elements: [element('tag', tagId)] })).error).toBe(true);
     expect(container.workspace().tag).toHaveLength(1);
+    expect(isWriteConfirmed(await getProperty('sitio'), 'persona@empresa.test')).toBe(false);
   });
 });
 
@@ -464,7 +469,7 @@ describe('borrar cuando algo no se puede', () => {
 });
 
 describe('borrar con contratiempos', () => {
-  const deps = { ask: async () => ({ note: '' }), allowWrites: async () => undefined };
+  const deps = { ask: async () => ({ note: '' }), firstWrites: async () => null };
 
   it('cancelar a mitad cuenta lo que ya se borró', async () => {
     const { tagId, triggerId, element } = await setup();
@@ -502,7 +507,7 @@ describe('borrar un trigger o una variable sin poder leer las zonas', () => {
     if (error) vi.spyOn(GtmClient.prototype, 'getLiveVersion').mockRejectedValue(error);
     const ask = vi.fn(async (_question: { message: string }) => ({ note: '' }));
     const target = element(type, { tag: tagId, trigger: triggerId!, variable: variableId! }[type]);
-    await deleteElements([target] as Parameters<typeof deleteElements>[0], { ask, allowWrites: async () => undefined });
+    await deleteElements([target] as Parameters<typeof deleteElements>[0], { ask, firstWrites: async () => null });
     return ask.mock.calls[0]![0].message;
   };
 
@@ -622,9 +627,10 @@ describe('publicar', () => {
     container.addVersion({ name: 'v1', tag: [{ tagId: '9', name: 'Ajeno', type: 'img' }] });
     const { call, questions } = await connect();
     await call('gtm_publish_version', versions('1'));
-    expect(questions).toHaveLength(2);
-    expect(questions.join('\n')).not.toContain('Aprobado');
-    expect(questions[1]).toContain(`sitio.test · ${container.containerId} · versión 1`);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).not.toContain('Aprobado');
+    expect(questions[0]).toMatch(/primer cambio[\s\S]*Cuenta de GTM/);
+    expect(questions[0]).toContain(`sitio.test · ${container.containerId} · versión 1`);
   });
 
   it('si la versión cambia con el diálogo abierto, no se publica', async () => {

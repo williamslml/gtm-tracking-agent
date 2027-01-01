@@ -3,7 +3,7 @@
  * clasificación de fallos y el límite de 3 intentos por item.
  */
 import { describe, it, expect } from 'vitest';
-import { classifyFailure, MAX_RETRIES_PER_ITEM } from '../src/qa/failure-classifier.js';
+import { classifyFailure, MAX_RETRIES_PER_ITEM, retryDelay } from '../src/qa/failure-classifier.js';
 import type { QASuiteResult } from '../src/browser/types.js';
 import { checkPlatformExpectations } from '../src/tracking/expectations.js';
 import type { TrackingHit } from '../src/tracking/types.js';
@@ -18,6 +18,20 @@ function result(overrides: Partial<QASuiteResult>): QASuiteResult {
     ...overrides,
   };
 }
+
+describe('retryDelay', () => {
+  it('espera poco por un elemento de la página y más por la red', () => {
+    expect([1, 2].map((attempt) => retryDelay('selector_not_found', attempt, 0))).toEqual([2_000, 6_000]);
+    expect([1, 2].map((attempt) => retryDelay('page_unreachable', attempt, 0))).toEqual([30_000, 30_000]);
+  });
+
+  it('un tag que no disparó no se da por fallido hasta que GTM tuvo un minuto para servir la versión', () => {
+    const category = 'misconfigured_trigger_or_dynamic_render';
+    expect(retryDelay(category, 1, 4_000)).toBe(5_000);
+    expect(retryDelay(category, 2, 12_000)).toBe(48_000);
+    expect(retryDelay(category, 2, 300_000)).toBe(15_000);
+  });
+});
 
 describe('classifyFailure', () => {
   it('si no se puede atribuir el evento, queda para que lo revise la persona y no se reintenta', () => {

@@ -1,27 +1,18 @@
 import { z } from 'zod';
 import { withCancellableBrowser } from '../../browser/cancellable.js';
-import { markPendingItemsRejected, recordRejection } from '../../approval/rejections.js';
+import { markPendingItemsRejected } from '../../approval/rejections.js';
 import { getProperty } from '../../gtm/client.js';
 import { getPendingItem, listPendingItemsForWorkspace } from '../../gtm/pending-items.js';
 import { resolveWorkspaceId } from '../../gtm/workspace-resolution.js';
 import { containerLabel, dialogText } from '../../lib/dialog.js';
 import { AppError } from '../../lib/errors.js';
 import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
+import { QA_STATUS_TEXT } from '../../qa/status-text.js';
 import { approveBlockedItems, describeBlockedItems, qaPartners, runQa } from '../../qa/service.js';
 import { gtm_get_requirement, gtm_open_requirement, onQaApproved } from '../../requirements/index.js';
 import type { PendingItem } from '../../store/state.js';
-import { hideCode, revealCode } from '../preview-access.js';
-import { cleanResult } from '../../qa/clean-value.js';
 import { confirmSites, visitedUrls } from '../sites.js';
-import {
-  containerQaConfigSchema,
-  entityRefSchema,
-  eventConfigSchema,
-  interactionSchema,
-  qaSpecSchema,
-  qaSuiteItemSchema,
-  simulateSchema,
-} from '../schemas.js';
+import { entityRefSchema, eventConfigSchema, interactionSchema, qaSpecSchema, simulateSchema } from '../schemas.js';
 import { aliasParam, idParam, pageParams, paginate, workspaceParam, type Registrar } from '../tool.js';
 import { observePage } from '../../browser/page-observer.js';
 import { inventoryRoutes } from '../../browser/route-inventory.js';
@@ -29,14 +20,6 @@ import * as browser from '../tools/browser.tools.js';
 import * as gtm from '../tools/gtm.tools.js';
 
 const siteParam = z.string().url().max(2_000);
-
-const STATUS: Record<PendingItem['qaStatus'], string> = {
-  pending: 'Sin probar',
-  approved: 'Aprobado',
-  in_review: 'Con un problema por revisar',
-  paused: 'Pausado',
-  manual_required: 'No se pudo comprobar',
-};
 
 const summary = (item: PendingItem) => ({
   id: item.id,
@@ -47,7 +30,7 @@ const summary = (item: PendingItem) => ({
   requirementId: item.requirementId,
   requestedAt: item.requestedAt,
   qaStatus: item.qaStatus,
-  statusText: item.rejectedAt ? 'Rechazado' : STATUS[item.qaStatus],
+  statusText: item.rejectedAt ? 'Rechazado' : QA_STATUS_TEXT[item.qaStatus],
   reviewedAt: item.reviewedAt,
   note: item.rejectedNote ?? item.manualApprovalNote,
 });
@@ -167,7 +150,7 @@ export function registerQaTools(tool: Registrar): void {
     input: {
       propertyAlias: aliasParam,
       workspaceId: workspaceParam.optional(),
-      itemIds: z.array(idParam).min(1).max(50).optional(),
+      itemIds: z.array(idParam).min(1).max(200).optional(),
     },
     access: 'write',
     ownLock: true,
@@ -215,7 +198,6 @@ export function registerQaTools(tool: Registrar): void {
             ? 'Apruébala solo si la comprobaste con la vista previa de GTM.'
             : 'Aprueba solo si comprobaste cada una con la vista previa de GTM. La nota vale para todas.',
         ].join('\n\n'),
-        confirm: isOne ? 'La probé y funciona' : 'Las probé todas y funcionan',
         note: 'Cómo lo comprobaste',
       });
       const result = await approveBlockedItems(propertyAlias, ready, note, by);
@@ -243,7 +225,7 @@ export function registerQaTools(tool: Registrar): void {
     },
     access: 'local',
     destructive: true,
-    run: async ({ propertyAlias, note, workspaceId, itemIds, all }, { email }) => {
+    run: async ({ propertyAlias, note, workspaceId, itemIds, all }) => {
       if (Boolean(itemIds) === Boolean(all))
         throw new AppError(
           'VALIDATION_ERROR',
@@ -253,9 +235,7 @@ export function registerQaTools(tool: Registrar): void {
       const known = new Set((await listPendingItemsForWorkspace(propertyAlias, workspace)).map((item) => item.id));
       if (itemIds?.some((id) => !known.has(id)))
         throw new AppError('VALIDATION_ERROR', 'Algún pendiente ya no está en esa lista. Vuelve a consultarla.');
-      const rejectedBy = await email();
       await markPendingItemsRejected({ propertyAlias, workspaceId: workspace, itemIds: itemIds ?? 'all', note });
-      await recordRejection({ propertyAlias, workspaceId: workspace, rejectedBy, note });
       return {
         items: (await listPendingItemsForWorkspace(propertyAlias, workspace))
           .filter((item) => item.rejectedAt)
@@ -271,18 +251,6 @@ export function registerQaTools(tool: Registrar): void {
     input: { propertyAlias: aliasParam, workspaceId: workspaceParam },
     access: 'read',
     run: ({ propertyAlias, workspaceId }) => gtm.gtm_quick_preview_check(propertyAlias, workspaceId),
-  });
-
-  tool('gtm_bind_qa_environment', {
-    title: 'Preparar la vista previa',
-    description:
-      'Prepara en solo lectura el environment latest, que sirve la última versión creada. gtm_run_qa ya lo hace solo: úsala únicamente para una prueba suelta con browser_run_qa_suite.',
-    input: { propertyAlias: aliasParam, containerVersionId: workspaceParam },
-    access: 'read',
-    run: async ({ propertyAlias, containerVersionId }) => {
-      const { authorizationCode, ...binding } = await gtm.gtm_bind_qa_environment(propertyAlias, containerVersionId);
-      return { ...binding, authorizationCode: hideCode(authorizationCode) };
-    },
   });
 
   tool('browser_preview_event_config', {
@@ -358,40 +326,6 @@ export function registerQaTools(tool: Registrar): void {
       return withCancellableBrowser('qa', context.signal, () =>
         observePage(baseUrl, interactions, { signal: context.signal, viewport, consent, simulate })
       );
-    },
-  });
-
-  tool('browser_run_qa_suite', {
-    title: 'Correr pruebas sueltas',
-    description:
-      'Corre pruebas contra un environment preparado con gtm_bind_qa_environment. Para probar pendientes usa gtm_run_qa, que guarda el resultado.',
-    input: {
-      baseUrl: siteParam,
-      authorizationCode: z.string().describe('La referencia que devolvió gtm_bind_qa_environment.'),
-      environmentId: idParam,
-      items: z.array(qaSuiteItemSchema).min(1).max(50),
-      containerConfigs: z.record(z.string(), containerQaConfigSchema).optional(),
-    },
-    access: 'read',
-    run: async (config, context) => {
-      await confirmSites(
-        context,
-        visitedUrls(
-          config.baseUrl,
-          config.items.flatMap((item) => item.interactions)
-        )
-      );
-      const containerConfigs =
-        config.containerConfigs &&
-        Object.fromEntries(
-          Object.entries(config.containerConfigs).map(([id, item]) => [
-            id,
-            { ...item, authorizationCode: revealCode(item.authorizationCode) },
-          ])
-        );
-      const real = { ...config, authorizationCode: revealCode(config.authorizationCode), containerConfigs };
-      const results = await withCancellableBrowser('qa', context.signal, () => browser.browser_run_qa_suite(real));
-      return results.map(cleanResult);
     },
   });
 

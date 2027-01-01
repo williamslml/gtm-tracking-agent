@@ -209,7 +209,6 @@ export function registerConnectionTools(tool: Registrar): void {
             `Ahora: ${dialogText(pair.previous, 300)}\nDespués: ${dialogText(target, 300)}`,
             'El contenido no cambia. Si la carpeta es compartida, el nombre cambia para todos: los otros equipos tienen que actualizar el plugin para encontrarla.',
           ].join('\n\n'),
-          confirm: 'Cambiar el nombre de la carpeta',
         });
         renamePreviousNotesFolder(pair.previous, target);
       }

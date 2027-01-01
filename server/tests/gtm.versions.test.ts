@@ -165,7 +165,7 @@ describe('gtm_create_version', () => {
     const workspace = container.workspace();
     workspace.conflicts = [{ entityInWorkspace: { tag: { tagId: '1', name: 'x' } } }];
     await expect(gtm_create_version(ALIAS, workspace.workspaceId, 'v')).rejects.toMatchObject({
-      code: 'VALIDATION_ERROR',
+      code: 'GTM_CONFLICT',
     });
     workspace.conflicts = [];
     container.compilerError = true;

@@ -30,13 +30,35 @@ async function loadServerModules() {
   return import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
 }
 
-/** La guía del SDK es la única fuente: el plugin solo agrega dónde se usa ese objeto en sus herramientas. */
-function eventConfigPage() {
+/** Con más de 100 líneas, la página dice primero qué trae: quien lee solo el principio sabe qué le falta. */
+function withIndex(text) {
+  const titles = [...text.matchAll(/^## (.+)$/gm)].map((match) => `- ${match[1]}`);
+  if (text.split('\n').length <= 100) return text;
+  return text.replace(/\n## /, `\n## Índice\n\n${titles.join('\n')}\n\n## `);
+}
+
+/** Lo que solo hace falta cuando un evento usa pasos, condiciones o memoria: se lee aparte. */
+const LOGIC_SECTIONS = ['Bloques de lógica', 'Datos entre páginas'];
+
+/** La guía del SDK es la única fuente: el plugin la parte en dos y agrega dónde se usa ese objeto en sus herramientas. */
+function sdkGuidePages() {
   const guide = readFileSync(join(root, 'sdk/CONFIGURATION.md'), 'utf8').replace(/\r\n/g, '\n');
   const intro = 'Es el objeto que recibe `window.tracker.registerEvent(...)`.';
-  if (!guide.includes(intro))
-    throw new Error('sdk/CONFIGURATION.md cambió su primera frase. Revisa scripts/generate-references.mjs.');
-  return `<!-- Generado desde sdk/CONFIGURATION.md. No lo edites a mano. -->\n\n${guide.replace(intro, 'Es el objeto que recibe `window.tracker.registerEvent(...)`, y el mismo que se manda en `browser_preview_event_config` y en `qaSpec.eventConfig`.')}`;
+  const [head, ...sections] = guide.trimEnd().split(/\n(?=## )/);
+  const isLogic = (section) => LOGIC_SECTIONS.some((title) => section.startsWith(`## ${title}\n`));
+  if (!head.includes(intro) || sections.filter(isLogic).length !== LOGIC_SECTIONS.length)
+    throw new Error(
+      'sdk/CONFIGURATION.md cambió su primera frase o sus títulos. Revisa scripts/generate-references.mjs.'
+    );
+  const notice = '<!-- Generado desde sdk/CONFIGURATION.md. No lo edites a mano. -->';
+  const where =
+    'Es el objeto que recibe `window.tracker.registerEvent(...)`, y el mismo que se manda en `browser_preview_event_config` y en `qaSpec.eventConfig`. Los bloques de lógica están en [event-logic.md](event-logic.md).';
+  return {
+    'event-config.md': withIndex(
+      `${[notice, '', head.replace(intro, where), ...sections.filter((item) => !isLogic(item))].join('\n').trimEnd()}\n`
+    ),
+    'event-logic.md': `${[notice, '', '# Lógica de un evento del SDK', '', 'Continúa [event-config.md](event-config.md).', '', ...sections.filter(isLogic)].join('\n').trimEnd()}\n`,
+  };
 }
 
 const code = (value) => `\`${value}\``;
@@ -47,7 +69,9 @@ const cell = (value) =>
 const table = (headers, rows) =>
   [headers, headers.map(() => '---'), ...rows].map((row) => `| ${row.map(cell).join(' | ')} |`).join('\n');
 const page = (title, intro, ...blocks) =>
-  `${['<!-- Generado por scripts/generate-references.mjs. No lo edites a mano. -->', `# ${title}`, intro, ...blocks].join('\n\n')}\n`;
+  withIndex(
+    `${['<!-- Generado por scripts/generate-references.mjs. No lo edites a mano. -->', `# ${title}`, intro, ...blocks].join('\n\n')}\n`
+  );
 
 const ID_PREFIX = { measurement: '`G-`', ads: '`AW-`', floodlight: '`DC-`' };
 
@@ -242,8 +266,7 @@ const pages = {
   'default-events.md': knowledgePage(modules),
 };
 
-const eventConfig = eventConfigPage();
-const eventConfigPath = join(target, '..', 'event-config.md');
+const guidePages = sdkGuidePages();
 
 if (process.argv.includes('--check')) {
   const read = (name) => {
@@ -262,7 +285,7 @@ if (process.argv.includes('--check')) {
   const stale = [
     ...Object.keys(pages).filter((name) => read(name) !== pages[name]),
     ...extra,
-    ...(read('../event-config.md') === eventConfig ? [] : ['event-config.md']),
+    ...Object.keys(guidePages).filter((name) => read(`../${name}`) !== guidePages[name]),
   ];
   if (stale.length > 0) {
     console.error(`Referencias desactualizadas: ${stale.join(', ')}. Ejecuta node scripts/generate-references.mjs.`);
@@ -274,6 +297,6 @@ if (process.argv.includes('--check')) {
   // La carpeta es solo generada: lo que ya no sale del código sobra.
   for (const name of readdirSync(target)) if (!(name in pages)) rmSync(join(target, name), { recursive: true });
   for (const [name, content] of Object.entries(pages)) writeFileSync(join(target, name), content);
-  writeFileSync(eventConfigPath, eventConfig);
-  console.log(`Referencias escritas: ${[...Object.keys(pages), 'event-config.md'].join(', ')}.`);
+  for (const [name, content] of Object.entries(guidePages)) writeFileSync(join(target, '..', name), content);
+  console.log(`Referencias escritas: ${[...Object.keys(pages), ...Object.keys(guidePages)].join(', ')}.`);
 }

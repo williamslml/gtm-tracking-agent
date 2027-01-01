@@ -4,7 +4,7 @@
  *
  * QA cruzado entre 2 contenedores: con `input.pairedItem` (el item es la mitad de un contrato de eventos)
  * se liga el environment de AMBAS propiedades y se corre `runPairedQaSuite`, con una sola sesión de
- * navegador, en vez de `browser_run_qa_suite`. Así cada lado recibe su propio preview.
+ * navegador, en vez de correr cada lado por separado. Así cada lado recibe su propio preview.
  */
 import { gtm_bind_qa_environment } from '../mcp/tools/gtm.tools.js';
 import { browser_run_qa_suite } from '../mcp/tools/browser.tools.js';
@@ -15,12 +15,7 @@ import { findConfirmedContractForItem } from '../gtm/contracts.js';
 import { getPendingItem, updatePendingItemQaResult } from '../gtm/pending-items.js';
 import { buildEvidence } from './evidence.js';
 import type { TestEvidence } from './evidence-types.js';
-import {
-  classifyFailure,
-  type FailureCategory,
-  type FailureClassification,
-  type QaAction,
-} from './failure-classifier.js';
+import { classifyFailure, type FailureCategory, type FailureClassification } from './failure-classifier.js';
 import { testedFingerprint } from '../catalog/config-fingerprint.js';
 import { AppError } from '../lib/errors.js';
 import { cleanResult, cleanValue } from './clean-value.js';
@@ -50,13 +45,36 @@ export interface QaCycleInput {
   };
   /** El constructor que crea el evento y no se pudo cargar: no está publicado ni aprobado. */
   waitingFor?: string;
+  /** Lo que ya se leyó de GTM en esta corrida. */
+  reads?: QaReads;
 }
+
+/** Lecturas de GTM que se repetirían en cada pendiente y cada intento. Un fallo no se guarda. */
+export interface QaReads {
+  versions: Map<string, Promise<Awaited<ReturnType<ReturnType<typeof getGtmClient>['getVersion']>>>>;
+  environments: Map<string, ReturnType<typeof gtm_bind_qa_environment>>;
+  /** La última versión de cada propiedad, según la comprobación más reciente. */
+  served: Map<string, string>;
+}
+export const createQaReads = (): QaReads => ({ versions: new Map(), environments: new Map(), served: new Map() });
+
+function once<T>(saved: Map<string, Promise<T>>, key: string, read: () => Promise<T>): Promise<T> {
+  const found = saved.get(key);
+  if (found) return found;
+  const reading = read();
+  saved.set(key, reading);
+  reading.catch(() => saved.delete(key));
+  return reading;
+}
+
+const bindOnce = (reads: QaReads, alias: string, versionId: string) =>
+  once(reads.environments, `${alias}\u0000${versionId}`, () => gtm_bind_qa_environment(alias, versionId));
 
 export interface QaCycleOutcome {
   classification: FailureClassification;
   result: QASuiteResult;
-  /** Qué hacer con el otro lado de un evento cruzado. */
-  partnerAction?: QaAction;
+  /** El resultado del otro lado de un evento cruzado. */
+  partner?: FailureClassification;
 }
 
 /**
@@ -68,15 +86,17 @@ export interface QaCycleOutcome {
  * así que se comprueba que contenga el item antes de abrir el navegador.
  */
 async function assertEntityPresentInVersion(
+  reads: QaReads,
   propertyAlias: string,
   containerVersionId: string,
   entityType: string,
   entityId: string,
   entityName: string
 ): Promise<string | null> {
-  const client = getGtmClient();
-  const property = await getProperty(propertyAlias);
-  const version = await client.getVersion(property, containerVersionId);
+  // Una versión creada no cambia: basta con leerla una vez.
+  const version = await once(reads.versions, `${propertyAlias}\u0000${containerVersionId}`, async () =>
+    getGtmClient().getVersion(await getProperty(propertyAlias), containerVersionId)
+  );
   const entities =
     entityType === 'trigger'
       ? (version.trigger ?? []).map((trigger) => ({ id: trigger.triggerId, name: trigger.name }))
@@ -111,9 +131,20 @@ async function resolveVersionToServe(propertyAlias: string, containerVersionId: 
   );
 }
 
+/** La que se comprobó al terminar la prueba anterior sirve para empezar esta: al terminar se vuelve a comprobar. */
+async function servedVersion(reads: QaReads, propertyAlias: string, containerVersionId: string): Promise<string> {
+  const known = reads.served.get(propertyAlias);
+  if (known && Number(known) >= Number(containerVersionId)) return known;
+  const versionId = await resolveVersionToServe(propertyAlias, containerVersionId);
+  reads.served.set(propertyAlias, versionId);
+  return versionId;
+}
+
 /** Otra persona pudo crear una versión mientras el navegador probaba: el resultado no sería de la que se registró. */
-export async function assertStillServed(propertyAlias: string, versionId: string): Promise<void> {
-  if ((await resolveVersionToServe(propertyAlias, versionId)) !== versionId) {
+export async function assertStillServed(propertyAlias: string, versionId: string, reads?: QaReads): Promise<void> {
+  const now = await resolveVersionToServe(propertyAlias, versionId);
+  reads?.served.set(propertyAlias, now);
+  if (now !== versionId) {
     throw new AppError(
       'GTM_CONFLICT',
       `Se creó otra versión en "${propertyAlias}" durante la prueba, así que el resultado no vale. Corre el QA otra vez.`
@@ -122,6 +153,7 @@ export async function assertStillServed(propertyAlias: string, versionId: string
 }
 
 export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOutcome> {
+  const reads = input.reads ?? createQaReads();
   const item = await getPendingItem(input.pendingItemId);
   if (!item.qaSpec) {
     throw new AppError(
@@ -133,16 +165,17 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
   if (!input.pairedItem) {
     // Se valida y se ejecuta contra la versión que `latest` va a servir (no contra
     // la que se creó, que puede haber quedado vieja): ver `resolveVersionToServe`.
-    const versionAEjecutar = await resolveVersionToServe(input.propertyAlias, input.containerVersionId);
+    const versionAEjecutar = await servedVersion(reads, input.propertyAlias, input.containerVersionId);
     const fingerprint = await assertEntityPresentInVersion(
+      reads,
       input.propertyAlias,
       versionAEjecutar,
       item.entityType,
       item.entityId,
       item.entityName
     );
-    const { environmentId, authorizationCode } = await gtm_bind_qa_environment(input.propertyAlias, versionAEjecutar);
-    const builder = input.source ? await loadSource(input.source) : null;
+    const { environmentId, authorizationCode } = await bindOnce(reads, input.propertyAlias, versionAEjecutar);
+    const builder = input.source ? await loadSource(input.source, reads) : null;
 
     const [result] = await browser_run_qa_suite({
       baseUrl: item.qaSpec.baseUrl,
@@ -157,8 +190,8 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
     });
 
     input.signal?.throwIfAborted();
-    await assertStillServed(input.propertyAlias, versionAEjecutar);
-    if (input.source) await assertStillServed(input.source.propertyAlias, builder!.versionId);
+    await assertStillServed(input.propertyAlias, versionAEjecutar, reads);
+    if (input.source) await assertStillServed(input.source.propertyAlias, builder!.versionId, reads);
     return persistAndClassify(item, result, input.attempt, fingerprint, input);
   }
 
@@ -186,8 +219,8 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
   const isPrimaryEmitter = contract.emitterItemId === input.pendingItemId;
   const emitterProperty = isPrimaryEmitter ? input.propertyAlias : input.pairedItem.propertyAlias;
   const [ownVersionId, partnerVersionId] = await Promise.all([
-    resolveVersionToServe(input.propertyAlias, input.containerVersionId),
-    resolveVersionToServe(input.pairedItem.propertyAlias, input.pairedItem.containerVersionId),
+    servedVersion(reads, input.propertyAlias, input.containerVersionId),
+    servedVersion(reads, input.pairedItem.propertyAlias, input.pairedItem.containerVersionId),
   ]);
   const emitterVersionId = isPrimaryEmitter ? ownVersionId : partnerVersionId;
   const emitterItem = isPrimaryEmitter ? item : pairedItem;
@@ -196,8 +229,8 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
   const receiverItem = isPrimaryEmitter ? pairedItem : item;
 
   const [emitterEnv, receiverEnv, emitterPublicId, receiverPublicId] = await Promise.all([
-    gtm_bind_qa_environment(emitterProperty, emitterVersionId),
-    gtm_bind_qa_environment(receiverProperty, receiverVersionId),
+    bindOnce(reads, emitterProperty, emitterVersionId),
+    bindOnce(reads, receiverProperty, receiverVersionId),
     resolveContainerPublicId(emitterProperty),
     resolveContainerPublicId(receiverProperty),
   ]);
@@ -206,6 +239,7 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
   // tiene que contener la entidad bajo prueba, o el QA cruzado no prueba nada.
   const [emitterFingerprint, receiverFingerprint] = await Promise.all([
     assertEntityPresentInVersion(
+      reads,
       emitterProperty,
       emitterVersionId,
       emitterItem.entityType,
@@ -213,6 +247,7 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
       emitterItem.entityName
     ),
     assertEntityPresentInVersion(
+      reads,
       receiverProperty,
       receiverVersionId,
       receiverItem.entityType,
@@ -241,8 +276,8 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
 
   // Se guardan los dos lados siempre: el item pareja tiene su propio estado.
   input.signal?.throwIfAborted();
-  await assertStillServed(input.propertyAlias, ownVersionId);
-  await assertStillServed(input.pairedItem.propertyAlias, partnerVersionId);
+  await assertStillServed(input.propertyAlias, ownVersionId, reads);
+  await assertStillServed(input.pairedItem.propertyAlias, partnerVersionId, reads);
   const otherResult = input.pendingItemId === emitterItem.id ? receiverResult : emitterResult;
   const fingerprintOf = (itemId: string) => (itemId === emitterItem.id ? emitterFingerprint : receiverFingerprint);
   const other = input.pendingItemId === emitterItem.id ? receiverItem : emitterItem;
@@ -250,15 +285,16 @@ export async function runQaCycleForItem(input: QaCycleInput): Promise<QaCycleOut
 
   const primaryResult = input.pendingItemId === emitterItem.id ? emitterResult : receiverResult;
   const own = await persistAndClassify(item, primaryResult, input.attempt, fingerprintOf(input.pendingItemId));
-  return { ...own, partnerAction: partner.classification.action };
+  return { ...own, partner: partner.classification };
 }
 
 /** El environment del constructor, con la misma comprobación de contenido que el del pendiente. */
-async function loadSource(source: NonNullable<QaCycleInput['source']>) {
+async function loadSource(source: NonNullable<QaCycleInput['source']>, reads: QaReads) {
   const item = await getPendingItem(source.pendingItemId);
-  const versionId = await resolveVersionToServe(source.propertyAlias, source.containerVersionId);
+  const versionId = await servedVersion(reads, source.propertyAlias, source.containerVersionId);
   if (
     (await assertEntityPresentInVersion(
+      reads,
       source.propertyAlias,
       versionId,
       item.entityType,
@@ -271,7 +307,7 @@ async function loadSource(source: NonNullable<QaCycleInput['source']>) {
       `"${item.entityName}" de "${source.propertyAlias}" cambió después de su prueba. Pruébalo otra vez y repite esta.`
     );
   }
-  const environment = await gtm_bind_qa_environment(source.propertyAlias, versionId);
+  const environment = await bindOnce(reads, source.propertyAlias, versionId);
   return { item, versionId, environment, publicId: await resolveContainerPublicId(source.propertyAlias) };
 }
 

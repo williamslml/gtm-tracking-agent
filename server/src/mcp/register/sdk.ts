@@ -91,8 +91,7 @@ export function registerSdkTools(tool: Registrar): void {
       const current = readSdkInstallation(await getGtmClient().listTags(property, workspaceId));
       if (current.state === 'other-origin') {
         await ask({
-          message: `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})\nHoy carga el SDK desde: ${dialogText(current.url ?? 'una dirección desconocida', 300)}\nDespués lo cargará desde jsDelivr, versión ${sdkRelease().version}.\n\nNo apagues ese servidor hasta migrar y revisar todos los sitios que lo usan.`,
-          confirm: 'Migrar el SDK de esta propiedad',
+          message: `¿Migrar el SDK de esta propiedad?\n\nPropiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})\nHoy carga el SDK desde: ${dialogText(current.url ?? 'una dirección desconocida', 300)}\nDespués lo cargará desde jsDelivr, versión ${sdkRelease().version}.\n\nNo apagues ese servidor hasta migrar y revisar todos los sitios que lo usan.`,
         });
       }
       return replaceTrackingSdk(propertyAlias, workspaceId, 'migrate');

@@ -26,7 +26,6 @@ const property = {
   accountId: 'acc1',
   containerId: 'cont1',
   activeWorkspaceId: 'ws1',
-  qaEnvironmentId: null,
 };
 
 const SAFE_HTML = {
@@ -54,7 +53,7 @@ function fakeClient(overrides: Record<string, unknown> = {}) {
     getVariable: vi.fn().mockResolvedValue({ variableId: 'var-1', type: 'c' }),
     updateTrigger: vi.fn().mockResolvedValue({ triggerId: 'trg-1', name: '[Agent] trigger' }),
     createVersion: vi.fn().mockResolvedValue({ containerVersion: { containerVersionId: 'v1' } }),
-    getWorkspaceStatus: vi.fn().mockResolvedValue({ mergeConflict: [] }),
+    syncWorkspace: vi.fn().mockResolvedValue({ mergeConflict: [] }),
     // GTM BORRA la workspace al crear la version y deja una default nueva:
     listWorkspaces: vi.fn().mockResolvedValue([{ workspaceId: 'ws-rotada', name: 'Default Workspace' }]),
     getOrCreateDefaultWorkspace: vi.fn().mockResolvedValue('ws-rotada'),
@@ -589,14 +588,14 @@ describe('gtm_create_version — chequeo de conflictos de workspace', () => {
 
     const result = await gtm_create_version('demo', 'ws1', 'v-nueva');
 
-    expect(client.getWorkspaceStatus).toHaveBeenCalledWith(property, 'ws1');
+    expect(client.syncWorkspace).toHaveBeenCalledWith(property, 'ws1');
     expect(client.createVersion).toHaveBeenCalledWith(property, 'ws1', 'v-nueva');
     expect(result).toEqual({ containerVersionId: 'v1' });
   });
 
   it('rechaza crear la versión si el workspace tiene conflictos de merge sin resolver, sin llamar a createVersion', async () => {
     const client = fakeClient({
-      getWorkspaceStatus: vi.fn().mockResolvedValue({
+      syncWorkspace: vi.fn().mockResolvedValue({
         mergeConflict: [{ entityInWorkspace: { tag: { tagId: 't1', name: 'x' } } }],
       }),
     });
@@ -604,7 +603,7 @@ describe('gtm_create_version — chequeo de conflictos de workspace', () => {
 
     await expect(gtm_create_version('demo', 'ws1', 'v-nueva')).rejects.toMatchObject({
       name: 'AppError',
-      code: 'VALIDATION_ERROR',
+      code: 'GTM_CONFLICT',
     });
     expect(client.createVersion).not.toHaveBeenCalled();
   });

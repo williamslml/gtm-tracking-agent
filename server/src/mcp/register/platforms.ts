@@ -230,11 +230,6 @@ export function registerPlatformTools(tool: Registrar): void {
               ]
             : []),
         ].join('\n\n'),
-        confirm: hasTemplates
-          ? 'Acepto conectar e instalar las plantillas'
-          : isOne
-            ? 'Conectar este destino'
-            : 'Conectar estos destinos',
       });
 
       const connected = [];
@@ -294,11 +289,11 @@ export function registerPlatformTools(tool: Registrar): void {
         const property = await getProperty(current.propertyAlias);
         await ask({
           message: [
+            '¿Cambiar el ID de este destino?',
             `${getPlatformSpec(current.platform as PlatformId)?.label ?? current.platform} en ${dialogText(current.propertyAlias, 80)} (${containerLabel(property)})`,
             `ID de hoy: ${dialogText(current.platformId ?? 'ninguno', 200)}`,
             `ID nuevo: ${dialogText(patch.platformId, 200)}`,
           ].join('\n'),
-          confirm: 'Cambiar el ID de este destino',
         });
       }
       await updatePlatformConsent(connectionId, patch);

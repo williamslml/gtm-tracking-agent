@@ -9,8 +9,8 @@ Si dos indicaciones chocan, manda primero lo que pidió la persona, después las
 1. Qué quiere saber la persona y qué hecho lo responde.
 2. Qué existe ya: tags, triggers, variables, capa de datos, código del sitio y la utilidad o el SDK en uso.
 3. Recorre la acción como un usuario. No basta con el DOM de una sola ruta. Cómo mirar por dentro: [signals.md](signals.md).
-4. Elige la señal, de dónde sale cada dato y en qué páginas corre.
-5. Arma, prueba lo que debe contar y lo que no, y di lo que no se pudo comprobar.
+
+Antes de escribir un script o una variable de JavaScript, sigue [code.md](code.md). 4. Elige la señal, de dónde sale cada dato y en qué páginas corre. 5. Arma, prueba lo que debe contar y lo que no, y di lo que no se pudo comprobar.
 
 ## Qué averiguar
 
@@ -47,33 +47,10 @@ Lo que no se pueda ver, pregúntalo.
 - Da un evento propio a cada caso que la persona quiera pautar u optimizar por separado.
 - Con capa de datos, cada hecho tiene su evento y su trigger.
 - Un tag propio protege su código con `try`, para no romper el sitio, y no deja variables globales de más.
-- **Antes de escribir un script,** averigua qué hace lo que ya hay: el SDK del plugin o uno externo, una utilidad del código fuente, un tag o una plantilla de GTM o un script propio. Usa sus funciones y escribe solo lo que falta; si lo cubre todo, no hay script. Di qué reutilizaste y qué agregaste.
 - Escribe poco: sin bloquear la página, sin consultas periódicas, sin recorrer todo el DOM y sin repetir escuchas. No cambies lo que el sitio llama, ni sus datos ni sus respuestas.
 - Lo que usan varios tags va una sola vez, bajo un mismo espacio de nombres y sin depender del orden en que carguen. Lo de un solo uso se queda en su tag.
 - No reescribas un script del cliente solo para ordenarlo.
 - Antes de cambiar una pieza compartida, prueba todos los eventos que la usan, para saber cómo estaban, y otra vez después.
-
-## Código propio
-
-- **Todo JavaScript para GTM es ES5 estricto,** el de cualquier `<script>` de un HTML personalizado y el de las variables de JavaScript personalizado, o no se puede publicar: `var` y `function`, texto unido con `+`, `for` con índice. Nada de ES2015 o posterior (`const`, `let`, `=>`, comillas invertidas, `class`, `...`, `?.`, `??`, `async`, ni métodos como `includes` u `Object.assign`), sin `<script type="module">` ni otro `type` para esquivar la regla. Vale aunque el código del cliente esté escrito de otra forma. No agregues `"use strict"`.
-- **El script de un tag solo hace la lógica; cuándo se ejecuta lo decide su trigger.** No esperes ni escuches dentro del código lo que un trigger de GTM ya puede detectar, aunque el código del cliente lo haga. Si ninguno puede, como con un mensaje de un iframe, el tag pone solo esa escucha.
-
-## Las notas del cliente
-
-`gtm_get_client_context` trae sus convenciones, limitaciones y decisiones:
-
-- `corrections` es lo que dictó la persona y vale por encima de lo aprendido.
-- Con `conventions.inherited`, la propiedad no tiene eventos propios y sigue lo común del cliente. Con eventos propios gana lo suyo, aunque otra propiedad lo haga distinto. Un `conflicts` se pregunta solo si vas a nombrar algo afectado y la propiedad no tiene su propia forma ni una corrección.
-- Si `stale` trae un motivo, dilo una sola vez, en una línea en **Avisos**, y sigue con el pedido.
-- `learned` resume cómo arma su código y cuántos envíos tiene el mapa. **Antes de escribir un script o una variable de JavaScript,** pide `part: 'code'` y hazlo a su manera: misma organización, misma forma de leer, de cargar y de evitar duplicados, sin copiar lo de `No copiar`. **Antes de crear, cambiar o quitar un envío,** pide `part: 'map'` y mira quién lo genera, quién lo envía y a qué plataformas llega.
-- Lo aprendido no baja la exigencia: el HTML personalizado sigue pasando por el validador y sin datos personales.
-
-Al anotar con `gtm_record_client_note`:
-
-- `limitation` es lo que el sitio impide y va a repetirse: que bloquea la prueba automática, que el menú del teléfono es otro componente o que su política de contenido no deja cargar jsDelivr.
-- `decision` lleva su motivo: que no se mide cierto formulario o que solo se usa el estilo nativo.
-- `correction` lleva `allProperties` si vale para todas sus propiedades.
-- No anotes lo que vale solo para esta conversación. Si una anotación ya no es cierta, dilo: la persona la corrige en `limitations.md`, en `decisions.md` o en `conventions.md`.
 
 ## Limpieza
 

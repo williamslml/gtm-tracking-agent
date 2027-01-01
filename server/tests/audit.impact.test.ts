@@ -267,6 +267,10 @@ describe('en el contenedor', () => {
       otherProperties: [{ eventName: 'compra', propertyAlias: 'otro' }],
       canDelete: false,
     });
+    const together = [{ entityType: 'tag' as const, entityId: tag.tagId! }];
+    expect((await checkImpact(ALIAS, ws, 'trigger', trigger.triggerId!, together)).canDelete).toBe(true);
+    const other = [{ entityType: 'variable' as const, entityId: tag.tagId! }];
+    expect((await checkImpact(ALIAS, ws, 'trigger', trigger.triggerId!, other)).canDelete).toBe(false);
     expect(fakeGtm.writes()).toHaveLength(before);
     await expect(checkImpact(ALIAS, ws, 'tag', '999')).rejects.toThrow(/No existe/);
   });

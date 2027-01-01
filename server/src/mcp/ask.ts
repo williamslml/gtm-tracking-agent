@@ -16,9 +16,9 @@ const WAIT_MS = 10 * 60_000;
 
 export interface Question {
   message: string;
-  /** Texto de la casilla que la persona marca. */
-  confirm: string;
-  /** Pide además una nota obligatoria. */
+  /** Casilla que hay que marcar. Solo al publicar o borrar: en lo demás, aceptar el diálogo ya es la respuesta. */
+  confirm?: string;
+  /** Pide una nota obligatoria. */
   note?: string;
 }
 
@@ -70,20 +70,23 @@ export async function askPerson(
       requestedSchema: {
         type: 'object',
         properties: {
-          confirmo: { type: 'boolean', title: question.confirm, default: false },
+          ...(question.confirm
+            ? { confirmo: { type: 'boolean' as const, title: question.confirm, default: false } }
+            : {}),
           ...(question.note
             ? { nota: { type: 'string' as const, title: question.note, minLength: 5, maxLength: 500 } }
             : {}),
         },
-        required: ['confirmo', ...(question.note ? ['nota'] : [])],
+        required: [...(question.confirm ? ['confirmo'] : []), ...(question.note ? ['nota'] : [])],
       },
     },
     signal
   );
   if (answer.action !== 'accept')
     throw new AppError('VALIDATION_ERROR', answer.action === 'cancel' ? CLOSED : DECLINED);
-  if (answer.content?.confirmo !== true) throw new AppError('VALIDATION_ERROR', unticked(question.confirm));
-  const note = typeof answer.content.nota === 'string' ? answer.content.nota.trim() : '';
+  if (question.confirm && answer.content?.confirmo !== true)
+    throw new AppError('VALIDATION_ERROR', unticked(question.confirm));
+  const note = typeof answer.content?.nota === 'string' ? answer.content.nota.trim() : '';
   if (question.note && note.length < 5)
     throw new AppError(
       'VALIDATION_ERROR',

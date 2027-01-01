@@ -43,43 +43,20 @@ Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada u
 
 ## Correr
 
+Para saber rápido si el workspace compila, sin probar nada, usa `gtm_quick_preview_check`. Para ver qué salió en una sesión del navegador, `browser_get_network_calls`.
+
+`gtm_run_qa` admite 200 por llamada. Si son más, parte en lotes; nunca omitas `itemIds` para esquivar un tope.
+
 `gtm_run_qa` crea una versión de prueba, la abre en un navegador y repite la acción. Reintenta solo si la prueba no envió nada real al sitio. Los envíos a las plataformas se leen y se detienen, así que no ensucian los informes.
 
-| Resultado         | Qué hacer                                                                   |
-| ----------------- | --------------------------------------------------------------------------- |
-| `approved`        | Está listo para una versión                                                 |
-| `in_review`       | Falló. Lee el motivo, corrige la causa y vuelve a correr                    |
-| `manual_required` | No se pudo comprobar: el sitio la bloqueó o no se vio el envío. Sigue abajo |
-| `paused`          | No se prueba mientras el tag esté pausado                                   |
+| Resultado         | Qué hacer                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| `approved`        | Está listo para una versión                                                                    |
+| `in_review`       | Falló. Lee el motivo, corrige la causa y vuelve a correr                                       |
+| `manual_required` | No se pudo comprobar: el sitio la bloqueó o no se vio el envío. Sigue [blocked.md](blocked.md) |
 
 - Corrige según el motivo. Repetir sin cambiar nada no lo resuelve.
 - Si el selector ya no aparece, búscalo otra vez en el sitio. Si falta un dato, revisa su fuente. Si el evento llega y la plataforma no lo recibe, revisa el trigger, las variables y la base.
 - Después de dos correcciones sin éxito, detente. Cuenta qué probaste y qué ves.
 - Cambiar algo aprobado obliga a probarlo de nuevo.
 - Nunca cambies la prueba para que pase. Se cambia solo si estaba mal planteada, y se dice.
-
-## El QA no pudo comprobarlo
-
-Lo más común es que el sitio haya bloqueado la prueba.
-
-También queda en `manual_required` si el sitio carga GTM desde su propio dominio: la vista previa automática no se aplica y se habría probado lo publicado. Comprueba primero que la página tenga ese contenedor.
-
-Si el motivo empieza con «Sin comprobar», la página llamó al píxel, pero no se vio salir el envío. No es un bloqueo ni un fallo confirmado: que la persona lo mire en la vista previa. Si sale, se aprueba a mano; si no sale, revisa el tag y vuelve a probar.
-
-Un error «No se puede confirmar quién envió el evento» también deja `manual_required`, pero no es un bloqueo: revisa el `id` y el `eventConfig` contra el tag, y la versión del SDK del sitio. No lo apruebes a mano sin ver en la vista previa que disparó ese tag.
-
-No insistas, no cambies de navegador ni intentes evitar el bloqueo. Tampoco resuelvas un CAPTCHA.
-
-**Si bloquea al buscar el elemento**, pide una dirección de pruebas sin protección o que la persona copie el HTML del elemento desde su navegador. Un selector sacado de ahí queda sin comprobar, y hay que decirlo.
-
-**Si bloquea el QA**, la persona lo comprueba con la vista previa de GTM. Dale estos pasos con los nombres reales:
-
-1. Abrir el contenedor en Google Tag Manager y entrar a **Versiones**.
-2. Abrir la versión `agent-qa-…` que creó la prueba y elegir **Vista previa** en su menú. No elegir Publicar.
-3. Escribir la dirección de la página y conectar.
-4. Hacer la acción en el sitio.
-5. Volver a Tag Assistant y revisar que el tag figure entre los activados, una sola vez y con sus datos.
-
-La vista previa sí envía datos a las plataformas. Avísalo antes si la acción es una compra o un registro.
-
-Cuando la persona diga que lo vio funcionar, llama a `gtm_approve_blocked_qa` con todos los que comprobó de esa propiedad en `itemIds`. Se abre un solo diálogo, con cada prueba, donde ella escribe qué comprobó. No llames a esa herramienta por tu cuenta ni la uses para una prueba que falló: es solo para lo que no se pudo comprobar.

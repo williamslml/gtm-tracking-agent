@@ -23,7 +23,7 @@ const site = (extra: Partial<SiteSdk> = {}): SiteSdk => ({
   ...extra,
 });
 let container: FakeContainer;
-let ask: ReturnType<typeof vi.fn<(question: { message: string; confirm: string }) => Promise<unknown>>>;
+let ask: ReturnType<typeof vi.fn<(question: { message: string; confirm?: string }) => Promise<unknown>>>;
 
 beforeEach(async () => {
   vi.clearAllMocks();

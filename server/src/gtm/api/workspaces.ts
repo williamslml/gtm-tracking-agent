@@ -67,6 +67,18 @@ export async function createWorkspace(
   }
 }
 
+export async function deleteWorkspace(
+  api: tagmanager_v2.Tagmanager,
+  property: GtmPropertyRecord,
+  workspaceId: string
+): Promise<void> {
+  try {
+    await api.accounts.containers.workspaces.delete({ path: workspacePath(property, workspaceId) });
+  } catch (error) {
+    throw wrapGtmError(error, `deleteWorkspace(${property.alias})`);
+  }
+}
+
 export async function getWorkspaceStatus(
   api: tagmanager_v2.Tagmanager,
   property: GtmPropertyRecord,

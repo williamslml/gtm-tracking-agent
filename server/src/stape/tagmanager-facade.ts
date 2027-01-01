@@ -69,6 +69,7 @@ const WRITES: ReadonlySet<string> = new Set([
   'create',
   'update',
   'remove',
+  'revert',
   'sync',
   'createVersion',
   'resolveConflict',
@@ -242,6 +243,8 @@ export function createStapeTagmanager(
         ),
       delete: async ({ path: target }: { path: string }) =>
         data(await run(tool, { ...idsOf(target), action: 'remove' })),
+      revert: async ({ path: target, fingerprint }: { path: string; fingerprint?: string }) =>
+        data(await run(tool, { ...idsOf(target), action: 'revert', fingerprint })),
     };
   }
 
@@ -288,6 +291,7 @@ export function createStapeTagmanager(
                 createOrUpdateConfig: configOf(requestBody),
               })
             ),
+          delete: workspaceAction('remove'),
           getStatus: workspaceAction('getStatus'),
           sync: workspaceAction('sync'),
           quick_preview: workspaceAction('quickPreview'),

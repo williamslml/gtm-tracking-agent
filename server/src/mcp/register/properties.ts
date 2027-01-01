@@ -172,22 +172,18 @@ export function registerPropertyTools(tool: Registrar): void {
     access: 'local',
     idempotent: true,
     run: async ({ propertyAlias, ...patch }, context) => {
-      const { ask } = context;
-      if (patch.baseUrl) {
-        await confirmSites(context, [patch.baseUrl]);
-        await assertPublicHttpUrl(patch.baseUrl);
-      }
+      let styles: string | undefined;
       if (patch.taggingStyles) {
         const property = await getProperty(propertyAlias);
         const before = normalizeTaggingStyles(property.taggingStyles);
         const after = normalizeTaggingStyles(patch.taggingStyles);
         if (before.join() !== after.join() && (await getContainerRole(propertyAlias)).confirmed) {
-          await ask({
-            message: `Propiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})\nEstilos de hoy: ${stylesText(before)}\nEstilos nuevos: ${stylesText(after)}`,
-            confirm: 'Cambiar los estilos de esta propiedad',
-          });
+          styles = `¿Cambiar los estilos de esta propiedad?\n\nPropiedad: ${dialogText(propertyAlias, 80)} (${containerLabel(property)})\nEstilos de hoy: ${stylesText(before)}\nEstilos nuevos: ${stylesText(after)}`;
         }
       }
+      // La dirección y los estilos son un solo cambio: se confirman juntos.
+      await confirmSites(context, patch.baseUrl ? [patch.baseUrl] : [], styles);
+      if (patch.baseUrl) await assertPublicHttpUrl(patch.baseUrl);
       await updateProperty(propertyAlias, patch);
       return {
         ...(await describeProperty(propertyAlias)),
@@ -319,7 +315,6 @@ export function registerPropertyTools(tool: Registrar): void {
             : []),
         ].join('\n');
       });
-      const isOne = toConfirm.length === 1;
       await ask({
         message: [
           containers.length > 1 ? '¿Guardar los roles de estos contenedores?' : '¿Guardar el rol de este contenedor?',
@@ -328,10 +323,6 @@ export function registerPropertyTools(tool: Registrar): void {
             ? [`Tu cuenta de Google: ${by}\nLos cambios quedan en el workspace. Nada se publica sin ti.`]
             : []),
         ].join('\n\n'),
-        confirm:
-          toConfirm.length === 0
-            ? 'Los datos son correctos'
-            : `Los datos son correctos y puedes modificar ${isOne ? 'su workspace' : 'sus workspaces'}`,
       });
       // Otra sesión pudo confirmar roles mientras el diálogo estaba abierto: se vuelve a validar antes de guardar.
       await withProcessLock('container-roles', async () => (await planContainerRoles(items)).save(by), { signal });

@@ -2,7 +2,7 @@
  * Clasificación de fallos de QA: qué se puede reintentar (selectores, triggers mal configurados) y qué pasa
  * a 'in_review' de inmediato. Máximo 3 intentos POR ITEM, nunca por workspace completo.
  *
- * El resultado de browser_run_qa_suite solo trae un mensaje de error de Playwright, no una categoría: es
+ * El resultado del QA de navegador solo trae un mensaje de error de Playwright, no una categoría: es
  * una heurística por texto, no infalible. Cuando el mensaje no encaja en ningún patrón o se agotan los
  * intentos, pasa a 'in_review' en vez de reintentar a ciegas.
  */
@@ -45,6 +45,30 @@ const OWN_FAILURES: ReadonlyArray<[RegExp, FailureCategory]> = [
 
 /** Igual, pero el tag todavía puede llegar a disparar. */
 const OWN_NOT_FIRED = /^(No se vio ningún envío a|Timeout: el SDK de la página no registró)/;
+
+/** GTM puede tardar en servir una versión recién creada: hasta aquí, que un tag no dispare no prueba nada. */
+const SERVING_MS = 60_000;
+/** Espera antes del segundo intento y del tercero. */
+const PAGE_WAITS = [2_000, 6_000] as const;
+const NETWORK_WAITS = [30_000, 30_000] as const;
+const TAG_WAITS = [5_000, 15_000] as const;
+
+/**
+ * Cuánto esperar antes de repetir. Un elemento que no apareció depende de la página, no de GTM. Un tag que no disparó
+ * puede no estar servido todavía: el último intento nunca se hace antes de `SERVING_MS`.
+ */
+export function retryDelay(
+  category: FailureCategory | null,
+  attempt: number,
+  versionAgeMs: number,
+  isReceivingBuilder = false
+): number {
+  const index = Math.min(attempt, 2) - 1;
+  if (category === 'page_unreachable') return NETWORK_WAITS[index]!;
+  if (category === 'selector_not_found' && !isReceivingBuilder) return PAGE_WAITS[index]!;
+  const isLast = attempt >= MAX_RETRIES_PER_ITEM - 1;
+  return Math.max(TAG_WAITS[index]!, isLast ? SERVING_MS - versionAgeMs : 0);
+}
 
 export interface FailureClassification {
   action: QaAction;

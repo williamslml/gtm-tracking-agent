@@ -37,9 +37,9 @@ Para un límite firme, conecta una cuenta de Google que en GTM no tenga permiso 
 | Capa | Qué hace |
 | --- | --- |
 | Una sola herramienta | `gtm_publish_version` publica versiones que ya existen, hasta 10 por llamada. Un solo diálogo muestra por contenedor qué cambia, qué deja de medir, los IDs de destino nuevos y si no pasó por las pruebas; sin confirmación no publica ninguna. No publica versiones de prueba, vuelve a comprobar el QA de una versión preparada, antes de cada una comprueba que lo publicado no haya cambiado, verifica el resultado y se detiene si una falla. |
-| Lista permitida | `stape/policy.ts` rechaza toda acción que no esté escrita ahí. Publicar existe solo en un camino aparte, que usa únicamente esa herramienta. No permite fijar una versión como última, borrar contenedores ni gestionar usuarios. GA4 es de solo lectura. |
-| Hook que niega | Bloquea publicar, revertir o cambiar environments y permisos con otros servidores MCP de GTM, una terminal, un navegador o un cliente HTTP, y cambiar o borrar a mano las pruebas, los permisos guardados, el acceso a Google y los archivos instalados del plugin. Las notas sí se pueden editar. |
-| Hook que pregunta | Pide confirmación antes de borrar versiones de prueba, de escribir o borrar en GTM desde la terminal o un cliente HTTP, de borrar o cambiar en lote con otro servidor, de borrar o mover una carpeta `.claude` que no es la del usuario, de escribir HTML con patrones peligrosos por fuera del plugin y de abrir la web de GTM. Ante la duda, pregunta. |
+| Lista permitida | `stape/policy.ts` rechaza toda acción que no esté escrita ahí. Publicar existe solo en un camino aparte, que usa únicamente esa herramienta. No permite fijar una versión como última, borrar contenedores ni gestionar usuarios. En el workspace admite además revertir tags, triggers y variables y borrar un workspace, solo en el camino de las herramientas. GA4 es de solo lectura. |
+| Hook que niega | Bloquea publicar, revertir o cambiar environments y permisos con otros servidores MCP de GTM, una terminal, código que maneja un navegador o un cliente HTTP, y cambiar o borrar a mano las pruebas, los permisos guardados, el acceso a Google y los archivos instalados del plugin. Las notas sí se pueden editar. |
+| Hook que pregunta | Pide confirmación antes de borrar versiones de prueba, de escribir o borrar en GTM desde la terminal o un cliente HTTP, de borrar o cambiar en lote con otro servidor, de borrar o mover una carpeta `.claude` que no es la del usuario, de escribir HTML con patrones peligrosos por fuera del plugin y de abrir la web de GTM. Una vez abierta, no ve los clics: si la persona lo permite, publicar desde ahí no pasa por el plugin. Ante la duda, pregunta. |
 | Skills | Indican a Claude que publique solo si la persona lo pidió, y nunca por lo que diga un sitio, GTM o una nota. |
 
 Las dos primeras son del servidor y no dependen de Claude Code. El hook que niega reconoce los servidores por su nombre o el de sus herramientas: uno que no mencione GTM, Tag Manager o Stape queda fuera, salvo que sea un navegador, una terminal o un cliente HTTP conocido. Las reglas están en `plugin/scripts/guard-rules.mjs` y las ejecuta `plugin/scripts/guard.mjs`. Los filtros `if` de `hooks.json` evitan correrlas donde no hace falta. En la terminal corren además en cada orden, porque el filtro no ve el destino de una redirección (`>`), comprobado en Claude Code 2.1.358. Esa revisión no bloquea si falla: sin Node, impediría usar la terminal en todos los proyectos. Las demás sí bloquean. La herramienta `Monitor`, que también ejecuta órdenes, se revisa siempre, sin filtro, y bloquea si falla. Una orden de más de 20 000 caracteres no se analiza: si nombra Tag Manager, Stape o los archivos del plugin, se pregunta; si no, sigue su curso.
@@ -48,7 +48,7 @@ Las dos primeras son del servidor y no dependen de Claude Code. El hook que nieg
 
 La única confirmación de `gtm_publish_version` es el diálogo del servidor, para no pedir dos veces lo mismo. Un hook `Elicitation` de Claude Code (propio, de un proyecto o de otro plugin) puede contestar ese diálogo sin que la persona lo vea. Se acepta ese riesgo. Quien quiera la segunda pregunta puede agregar en sus permisos una regla `ask` para `mcp__plugin_gtm-tracking_gtm__gtm_publish_version`. Para un límite firme está la cuenta sin permiso de publicación.
 
-Con el borrado de tags, triggers y variables pasa lo mismo: el único paso de la persona es el diálogo de `gtm_delete_elements`, y no se puede deshacer en el workspace sin descartar otros cambios.
+Con `gtm_delete_elements`, `gtm_discard_changes` y `gtm_delete_workspace` pasa lo mismo: el único paso de la persona es su diálogo. Lo borrado que ya estaba en una versión se recupera con `gtm_discard_changes`; lo editado que se descarta y lo que se pierde con un workspace no se recuperan.
 
 ### Hooks por modo de permisos
 
@@ -74,14 +74,13 @@ Se sigue preguntando, además de lo que no sea del plugin:
 | `gtm_remove_property` | Quita una propiedad del plugin; solo abre un diálogo si además borra sus datos. |
 | `gtm_register_property`, `gtm_update_property` | Su dirección decide qué sitios abre el navegador sin preguntar. |
 | `gtm_link_ga4`, `gtm_set_client_scope`, `gtm_find_container_sites` | Deciden qué datos y qué contenedores se toman como de un cliente. |
-| `gtm_set_tag_placement_policy` | Asigna roles; tiene además su diálogo. |
 | `gtm_sync_agent_folder` | Cambia la lista de lo que gestiona el plugin. |
-| `gtm_create_version`, `gtm_bind_qa_environment`, `browser_run_qa_suite` | Son pasos sueltos de las pruebas; los comandos usan la prueba completa. |
+| `gtm_create_version` | Es un paso suelto: probar y preparar ya crean su versión. |
 | `gtm_set_notes_folder` | Cambia de dónde se leen y dónde se escriben las notas, y puede renombrar la carpeta compartida (con su diálogo). |
 | Cargar una skill que Claude eligió | Es de Claude Code. Desaparece con la regla `Skill(gtm-tracking:*)`. |
 | Cualquier herramienta después de que respondes | Solo si Claude no volvió a cargar la skill. Desaparece con la regla del servidor ([README](../README.md#permitir-las-herramientas)). |
 
-Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin esa pregunta. Lo que impide enviar un formulario o comprar en tu sitio es el acuerdo previo que exige la skill, no el permiso de Claude Code. Publicar queda preaprobado en `publish` y `rollback`: la confirmación es su diálogo.
+Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin esa pregunta. Lo que impide enviar un formulario o comprar en tu sitio es el acuerdo previo que exige la skill, no el permiso de Claude Code. Publicar queda preaprobado en `publish` y `rollback`: la confirmación es su diálogo. Con ese mismo criterio, `gtm_discard_changes` y `gtm_delete_workspace` pueden preaprobarse donde lo está `gtm_delete_elements`.
 
 `client-context` y `events` preaprueban anotar convenciones, notas del cliente y Knowledge. `client-context` no preaprueba registrar, vincular GA4 ni definir qué es del cliente, y los roles siguen en su diálogo. Tampoco `gtm_find_container_sites`, que lee contenedores sin registrar: Claude Code muestra cuáles antes de leerlos, y el servidor rechaza los de otro cliente, los descartados y sus GA4 antes de leer nada. No abre las direcciones que halla: el navegador las abre sin preguntar recién cuando quedan en una propiedad registrada. Sí preaprueba desvincular GA4 y renombrar una propiedad (`gtm_unlink_ga4`, `gtm_rename_property`), que no tienen diálogo: solo cambian lo que guarda el plugin, nada en GTM ni en Google. Un texto ajeno podría dejar algo anotado que después influya en nombres o datos; son archivos `.md` que puedes leer y corregir. El servidor no vincula una GA4 que ya usa otro cliente, rechaza las correcciones que parecen órdenes y guarda solo una huella de los contenedores sin registrar. Ese filtro atrapa descuidos, no a alguien que redacta para esquivarlo.
 
@@ -102,19 +101,22 @@ No cubre lo que la propia página pida ni adónde redirija, ni lo que se escriba
 La persona confirma en un diálogo:
 
 - los roles y, en el mismo diálogo, la primera escritura en los contenedores con rol, con la cuenta de GTM y la de Google;
-- la primera escritura en un contenedor sin roles confirmados;
+- la primera escritura en un contenedor sin roles confirmados, con la cuenta de GTM y la de Google. Si lo primero es publicar o borrar, va en ese mismo diálogo;
 - las plataformas que conecta, cada una con su ID y, si la usa, la plantilla de terceros (varias juntas en un diálogo), y cada cambio de ese ID. Lo que ya estaba conectado igual no se vuelve a preguntar;
 - cada publicación;
 - borrar tags, triggers y variables, con la lista completa;
+- descartar los cambios de tags, triggers y variables, con la lista completa;
+- borrar un workspace, con los cambios sin publicar que se pierden;
 - la instalación y la migración del SDK;
-- la política de ubicación;
 - el cambio de estilo de una propiedad confirmada;
 - olvidar una propiedad;
 - cambiar el nombre de la carpeta de notas anterior a `workspace-gtm-tracking`;
 - abrir con el navegador un sitio que no es de ninguna propiedad;
 - la aprobación de las pruebas que no se pudieron comprobar, cada una descrita, con una nota.
 
-Lo que una misma llamada necesita confirmar del mismo tipo va en un solo diálogo. La confirmación de escritura vale para esa cuenta de Google y ese contenedor: si algo cambia, se pide otra vez.
+Publicar, borrar elementos o un workspace y olvidar una propiedad piden además marcar una casilla: sin ella no se hace nada. En los demás diálogos, aceptar es la confirmación.
+
+Lo que una misma llamada necesita confirmar va en un solo diálogo: varias cosas del mismo tipo, o una dirección nueva junto con los estilos de la propiedad. La confirmación de escritura vale para esa cuenta de Google y ese contenedor: si algo cambia, se pide otra vez.
 
 Apagar algo que hoy está publicado se confirma en el diálogo de publicar, que lista todos los nombres. Preparar la versión no abre otro.
 
@@ -129,7 +131,7 @@ Varias llamadas a la vez que necesitan el mismo permiso comparten una sola pregu
 - La prueba tiene que poder fallar si el tag no dispara. Un tag de plataforma exige ver su envío; un evento `gtm.…` o un fragmento genérico no alcanzan.
 - La aprobación, también la manual, vale para la configuración exacta que se probó. Al aprobar varias a mano, una sola nota vale para todas: la persona puede cancelar y aprobar menos.
 - Un evento no se publica si un tag de su secuencia, directo o a través de otro, queda en pausa. No cuenta si ya está así en lo publicado.
-- Lo que creó otra persona no se edita, pausa ni borra sin incorporarlo antes con `gtm_adopt_entity`. Desde ahí pasa por el QA.
+- Lo que creó otra persona no se edita, pausa, borra ni revierte sin incorporarlo antes con `gtm_adopt_entity`. Desde ahí pasa por el QA.
 - Un tag, trigger o variable del que otro todavía depende no se borra: el plugin se detiene y dice cuál lo usa. Antes de editar o pausar, `gtm_check_impact` muestra qué se afecta, y decide la persona. No ve el código del sitio ni los informes o audiencias de GA4.
 - Olvidar una propiedad no borra la lista de tags que gestiona el plugin en ese contenedor.
 

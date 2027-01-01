@@ -83,12 +83,14 @@ jobs:
           fi
 
   repository:
-    name: Formato, dependencias y plugin
+    name: Formato, versión, dependencias y plugin
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # La versión del plugin se compara con la principal: hace falta el historial.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -97,6 +99,10 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ls --all
       - run: npx prettier --check .
+      # Los otros trabajos no traen historial y ahí `npm run check` solo avisa: aquí tiene que comparar.
+      - run: node scripts/check-version.mjs --require
+        env:
+          VERSION_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
       - run: npm install --global @anthropic-ai/claude-code@2.1.358
       - run: claude plugin validate ./plugin --strict
       - run: claude plugin validate . --strict

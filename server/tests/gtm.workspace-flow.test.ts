@@ -24,6 +24,7 @@ import {
   gtm_find_entity_by_name,
   gtm_get_or_create_active_workspace,
   gtm_list_workspace_elements,
+  readWorkspaceElement,
   gtm_pause_tag,
   gtm_register_pending_item,
   gtm_scan_existing_container,
@@ -54,7 +55,16 @@ describe('contenido que ya existía', () => {
 
     expect(await gtm_scan_existing_container(ALIAS)).toEqual({ existingEntityCount: 3 });
     const elements = await gtm_list_workspace_elements(ALIAS, ws);
-    expect([elements.tags, elements.triggers, elements.variables].map((list) => list.length)).toEqual([1, 1, 1]);
+    expect(elements.map(({ type, name, managed }) => [type, name, managed])).toEqual([
+      ['tag', 'De otro equipo', false],
+      ['trigger', 'Clic', false],
+      ['variable', 'Monto', false],
+    ]);
+    const only = (filter: Parameters<typeof gtm_list_workspace_elements>[2]) =>
+      gtm_list_workspace_elements(ALIAS, ws, filter).then((rows) => rows.map((row) => row.name));
+    expect(await only({ type: 'trigger' })).toEqual(['Clic']);
+    expect(await only({ search: 'EQUIPO html' })).toEqual(['De otro equipo']);
+    expect(await readWorkspaceElement(ALIAS, ws, 'tag', elements[0]!.id)).toMatchObject({ name: 'De otro equipo' });
     expect(container.workspace()).toEqual(before);
     expect(fakeGtm.writes()).toEqual([]);
     expect(await listAgentManagedEntities(ALIAS)).toEqual([]);

@@ -21,30 +21,32 @@ Después de un cambio, empaqueta otra vez y ejecuta `/reload-plugins`. Usa una c
 
 | Orden | Qué hace |
 | --- | --- |
-| `npm run check` | Lo generado al día, los `.md`, los tipos, ESLint y las pruebas. |
+| `npm run check` | Lo generado al día, los `.md`, que suba la versión si cambió `plugin/`, el formato, los tipos, ESLint y las pruebas. |
 | `npm run typecheck` | Tipos del servidor, los scripts, el hook y la construcción del SDK. |
 | `npm run lint` | ESLint en todo el repositorio. |
 | `npm run test` | Pruebas ([TESTING](TESTING.md)). |
-| `npm run eval` | Prueba las skills con Claude ([TESTING](TESTING.md#pruebas-de-las-skills)). |
+| `npm run eval` | Prueba las skills con Claude, con `scripts/eval-skills.mjs` ([TESTING](TESTING.md#pruebas-de-las-skills)). |
 | `npm run build` | Escribe las referencias generadas y empaqueta el servidor. |
 | `node scripts/check-server.mjs` | Arranca el servidor empaquetado y lista sus herramientas. |
-| `npm run check:docs` | Revisa enlaces, encabezados, bloques y frontmatter de los `.md`. |
+| `npm run check:docs` | Revisa enlaces, anclas, encabezados, bloques y frontmatter de los `.md`, con `scripts/check-markdown.mjs`. |
 | `node scripts/build-plugin.mjs` | Empaqueta el servidor en `plugin/server/`. Con `--check`, falla si no coincide con el código. |
 | `node scripts/generate-references.mjs` | Escribe las referencias de la skill que salen del código y la de configuración de eventos, que sale de `sdk/CONFIGURATION.md`. Admite `--check`. |
 | `npm run sdk:build` | Construye el SDK y su manifiesto. `node sdk/build.cjs --check` solo compara. Con `--release-file`, escribe los archivos de la versión que se va a publicar. |
+| `node scripts/check-version.mjs` | Falla si cambió `plugin/` (sin contar las evals) y `version` de `plugin.json` no subió respecto de la principal. Usa el git local, sin red; sin la principal o sin historial avisa y sigue, y con `--require` falla. |
 | `node scripts/announce-sdk.mjs` | Muestra el anuncio de la versión publicada del SDK. Con `--publish`, crea el release en GitHub. |
 | `claude plugin validate ./plugin --strict` | Valida el manifiesto, los hooks y las skills. Con `.` en lugar de `./plugin`, el marketplace. |
 
 `plugin/server/` y las referencias generadas se versionan: van en el mismo commit que el código que las cambia.
 
-GitHub Actions corre `npm run check` en cada solicitud de cambios (`.github/workflows/check.yml`) y además revisa el formato (`npx prettier --check .`), las dependencias (`npm ls --all`, `npm audit`) y el plugin (`claude plugin validate`), que `check` no incluye.
+GitHub Actions corre `npm run check` en cada solicitud de cambios (`.github/workflows/check.yml`) y además revisa las dependencias (`npm ls --all`, `npm audit`) y el plugin (`claude plugin validate`), que `check` no incluye. La versión se compara de verdad en el trabajo que trae el historial completo.
 
 ## Agregar una herramienta
 
 1. Escribe la firma en [API.md](API.md).
 2. Pon la lógica en su módulo y regístrala en `server/src/mcp/register/`.
 3. Declara `access`: `read`, `local`, `write` o `delete`. De ahí salen los permisos, el turno y las confirmaciones.
-4. Agrega la prueba y empaqueta.
+4. Nómbrala en la skill que la usa, con cuándo usarla: ninguna herramienta queda sin usar.
+5. Agrega la prueba, empaqueta (`npm run build`) y pasa `npm run check`.
 
 El procedimiento completo está en la skill [`add-mcp-tool`](../.claude/skills/add-mcp-tool/SKILL.md).
 
@@ -72,7 +74,7 @@ La salida estándar lleva solo el protocolo MCP: un `console.log` lo rompe. Todo
 
 ## Publicar una versión del plugin
 
-1. Sube `version` en `plugin/.claude-plugin/plugin.json`. Sin ese cambio, nadie recibe la actualización.
+1. Sube `version` en `plugin/.claude-plugin/plugin.json`. Sin ese cambio, nadie recibe la actualización: `npm run check` falla si cambió `plugin/` y no subió.
 2. Empaqueta: el servidor incluye esa versión.
 3. Pasa `npm run check` y las dos validaciones.
 4. Integra el cambio en `main`, que es de donde instala el marketplace, cuando la persona lo confirme.
