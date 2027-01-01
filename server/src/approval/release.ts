@@ -28,6 +28,7 @@ import {
   withNote,
   type PublishSplit,
 } from './publish-split.js';
+import { notCompiled, type NotCompiled } from './not-compiled.js';
 import { readWorkspace } from './workspace-snapshot.js';
 
 const PREPARED_KEPT = 50;
@@ -37,6 +38,8 @@ export interface ReleaseReview {
   workspaceId: string;
   live: { containerVersionId: string; name: string | null } | null;
   conflicts: ConflictEntity[];
+  /** Tags HTML y variables de JavaScript que ningún tag con trigger usa: GTM no revisó su código. */
+  notCompiled: NotCompiled;
   changes: EntityChange[];
   readyToPublish: Array<{ tagId: string; name: string; evidence: string | null }>;
   onHold: Array<{ tagId: string; name: string; reason: string; isLive: boolean }>;
@@ -97,6 +100,7 @@ export async function reviewRelease(propertyAlias: string, workspaceOverride?: s
     workspaceId,
     live: live ? { containerVersionId: live.containerVersionId!, name: live.name ?? null } : null,
     conflicts,
+    notCompiled: notCompiled(workspace),
     changes: listChanges(
       live,
       { tag: workspace.tags, trigger: workspace.triggers, variable: workspace.variables },
