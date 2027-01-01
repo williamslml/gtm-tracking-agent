@@ -177,9 +177,9 @@ Los eventos no se tocan: la configuración de una versión sigue valiendo en las
 - **`page-view`.** Se dispara en `DOMContentLoaded`, o en `load` si algún parámetro lee el contenido de la página.
 - **SPA.** Con `pageFilter.spa: true` cuentan `pushState`, `replaceState` y `popstate`. Un sitio que usa `replaceState` para sus filtros generará una vista por cada cambio. Escribir de nuevo la misma dirección no cuenta.
 - **Volver con «Atrás».** Si el navegador muestra la página guardada sin recargarla, cuenta como otra vista.
-- **Páginas cargadas por adelantado.** Las vistas, los tiempos y los elementos a la vista esperan a que la persona abra la página. Desde la versión 2.4.1, también la red, el almacenamiento y los mensajes.
+- **Páginas cargadas por adelantado.** Las vistas, los tiempos y los elementos a la vista esperan a que la persona abra la página. La 2.4.1, todavía sin publicar, hará lo mismo con la red, el almacenamiento y los mensajes.
 - **`element-visible`.** Detecta también elementos que aparecen después.
-- **Almacenamiento bloqueado.** El evento se envía igual; los parámetros que salían de ahí quedan vacíos. Desde la versión 2.4.1, `frequency` y `steps` siguen funcionando mientras no se recargue la página.
+- **Almacenamiento bloqueado.** El evento se envía igual; los parámetros que salían de ahí quedan vacíos. Con la 2.4.1, todavía sin publicar, `frequency` y `steps` seguirán funcionando mientras no se recargue la página.
 
 ## Construcción y publicación
 
