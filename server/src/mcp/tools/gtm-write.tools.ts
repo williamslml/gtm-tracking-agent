@@ -60,6 +60,7 @@ import type {
 import { AppError } from '../../lib/errors.js';
 import type { PendingItem } from '../../store/state.js';
 import { childLogger } from '../../lib/logger.js';
+import { toTrackingPlatform } from '../../tracking/types.js';
 import {
   assertCustomHtmlIsSafe,
   assertCustomJavaScriptIsSafe,
@@ -423,7 +424,7 @@ export async function gtm_register_pending_item(
     const template = tag.type?.startsWith('cvt_')
       ? platformOfTemplate(tag.type, await client.listTemplates(property, workspaceId))
       : null;
-    const templatePlatform = template === 'bing' ? 'bing_uet' : template;
+    const templatePlatform = template && toTrackingPlatform(template);
     const onPageLoad = firesOnPageLoad(tag, triggers);
     assertSpecProvesTag(spec, tag, { onPageLoad, templatePlatform });
     registrations.push({ head, spec, isBase: isBaseTag(tag, { onPageLoad, isKnown: templatePlatform !== null }) });

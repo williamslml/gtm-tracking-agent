@@ -12,8 +12,22 @@
  */
 
 /** Plataformas con detección de red implementada. */
-export type TrackingPlatform =
-  'ga4' | 'google_ads' | 'floodlight' | 'meta' | 'tiktok' | 'bing_uet' | 'clarity' | 'linkedin' | 'x_ads';
+export const TRACKING_PLATFORMS = [
+  'ga4',
+  'google_ads',
+  'floodlight',
+  'meta',
+  'tiktok',
+  'bing_uet',
+  'clarity',
+  'linkedin',
+  'x_ads',
+] as const;
+export type TrackingPlatform = (typeof TRACKING_PLATFORMS)[number];
+
+/** La detección por red usa `bing_uet`; el catálogo de destinos, `bing`. Lo demás se llama igual en los dos. */
+export const toTrackingPlatform = <T extends string>(platform: T) => (platform === 'bing' ? 'bing_uet' : platform);
+export const toCatalogPlatform = (platform: string) => (platform === 'bing_uet' ? 'bing' : platform);
 
 export type TrackingCategory = 'analytics' | 'advertising' | 'replay' | 'tag-manager';
 

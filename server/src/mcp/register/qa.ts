@@ -7,6 +7,7 @@ import { resolveWorkspaceId } from '../../gtm/workspace-resolution.js';
 import { containerLabel, dialogText } from '../../lib/dialog.js';
 import { AppError } from '../../lib/errors.js';
 import { assertPublicHttpUrl } from '../../lib/ssrf-guard.js';
+import { QA_STATUS_TEXT } from '../../qa/status-text.js';
 import { approveBlockedItems, describeBlockedItems, qaPartners, runQa } from '../../qa/service.js';
 import { gtm_get_requirement, gtm_open_requirement, onQaApproved } from '../../requirements/index.js';
 import type { PendingItem } from '../../store/state.js';
@@ -20,13 +21,6 @@ import * as gtm from '../tools/gtm.tools.js';
 
 const siteParam = z.string().url().max(2_000);
 
-const STATUS: Record<PendingItem['qaStatus'], string> = {
-  pending: 'Sin probar',
-  approved: 'Aprobado',
-  in_review: 'Con un problema por revisar',
-  manual_required: 'No se pudo comprobar',
-};
-
 const summary = (item: PendingItem) => ({
   id: item.id,
   entityType: item.entityType,
@@ -36,7 +30,7 @@ const summary = (item: PendingItem) => ({
   requirementId: item.requirementId,
   requestedAt: item.requestedAt,
   qaStatus: item.qaStatus,
-  statusText: item.rejectedAt ? 'Rechazado' : STATUS[item.qaStatus],
+  statusText: item.rejectedAt ? 'Rechazado' : QA_STATUS_TEXT[item.qaStatus],
   reviewedAt: item.reviewedAt,
   note: item.rejectedNote ?? item.manualApprovalNote,
 });

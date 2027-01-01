@@ -17,7 +17,7 @@ import { installLiveTrafficGuard } from './live-traffic-guard.js';
 import { assertPublicHttpUrl } from '../lib/ssrf-guard.js';
 import type { Operation } from '../lib/operation.js';
 import { analyzeTrackingRequests } from '../tracking/registry.js';
-import type { TrackingRequest } from '../tracking/types.js';
+import { toCatalogPlatform, type TrackingRequest } from '../tracking/types.js';
 
 export interface ContainerScanPage {
   url: string;
@@ -44,9 +44,6 @@ export function gtmIdFromRequestUrl(raw: string): string | null {
   }
 }
 
-/** El analizador del QA usa `bing_uet`; el catálogo de destinos, `bing`. */
-const DESTINATION_ID: Record<string, string> = { bing_uet: 'bing' };
-
 /** IDs de plataformas de los hits, sin repetir. */
 export function platformIdsFromRequests(
   requests: TrackingRequest[],
@@ -55,7 +52,7 @@ export function platformIdsFromRequests(
   const seen = new Map<string, { platform: string; id: string }>();
   for (const hit of analyzeTrackingRequests(requests, { firstPartyHost }).hits) {
     if (!hit.accountId) continue;
-    const platform = DESTINATION_ID[hit.platform] ?? hit.platform;
+    const platform = toCatalogPlatform(hit.platform);
     seen.set(`${platform}:${hit.accountId}`, { platform, id: hit.accountId });
   }
   return [...seen.values()].sort((a, b) => `${a.platform}${a.id}`.localeCompare(`${b.platform}${b.id}`));

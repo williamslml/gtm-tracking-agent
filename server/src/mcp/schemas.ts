@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import type { GtmParameter } from '../gtm/types.js';
+import { toTrackingPlatform, TRACKING_PLATFORMS } from '../tracking/types.js';
 
 export const interactionSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('goto'), url: z.string() }),
@@ -98,19 +99,8 @@ export const qaSpecSchema = z.strictObject({
     .array(
       z.strictObject({
         platform: z
-          .enum([
-            'ga4',
-            'google_ads',
-            'floodlight',
-            'meta',
-            'tiktok',
-            'bing',
-            'bing_uet',
-            'clarity',
-            'linkedin',
-            'x_ads',
-          ])
-          .transform((platform) => (platform === 'bing' ? 'bing_uet' : platform))
+          .enum(['bing', ...TRACKING_PLATFORMS])
+          .transform(toTrackingPlatform)
           .describe('Plataforma de destino. `bing` y `bing_uet` son la misma.'),
         event: z.string().optional().describe('Nombre del evento esperado en el hit (ej. `button_click_hero`).'),
         accountId: z
