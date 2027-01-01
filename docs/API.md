@@ -98,7 +98,7 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 | `gtm_adopt_entity(propertyAlias, workspaceId, entityType, entityId)` | G | Pone bajo gestión algo que ya existía. Solo si la persona lo pide. |
 | `gtm_validate_custom_html(html)` | L | Revisa la sintaxis, que el JavaScript sea ES5 estricto y los patrones peligrosos. |
 
-`gtm_delete_elements` recibe de 1 a 50 elementos `{ propertyAlias, workspaceId, type, id }`, con `type` `tag`, `trigger` o `variable`, de una o varias propiedades.
+`gtm_delete_elements` recibe de 1 a 50 elementos `{ propertyAlias, workspaceId, type, id }`, con `type` `tag`, `trigger` o `variable`, de una o varias propiedades. Si un elemento está en más de un workspace, se borra solo donde se pide y el plugin lo sigue gestionando en los demás.
 
 - Antes de preguntar comprueba todos: que el plugin los gestione y que nada fuera de la lista dependa de ellos. No se puede borrar un tag del que depende otro tag (va en secuencia, necesita su tag base o el SDK, o escucha un evento que solo él crea, en el SDK o empujándolo a la capa de datos desde su HTML), un trigger que usa un tag (también como excepción), otro trigger que lo agrupa o una zona, ni una variable que lee un tag, un trigger, otra variable o una zona. Los que no pasan se muestran en el diálogo como fuera de la lista. Si hay un trigger o una variable en la lista y no se pudieron leer las zonas del contenedor, el diálogo lo dice.
 - Borra primero los tags, después los triggers y al final las variables. Si uno falla, sigue con los que no dependen de él.
@@ -108,7 +108,7 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 
 - Compara con lo publicado, así que sirve también después de una prueba o de preparar una versión, cuando GTM ya no muestra el cambio como pendiente. La carpeta del elemento se conserva.
 - Recupera lo borrado y deshace lo editado. Lo recuperado no queda como gestionado por el plugin. De cada tag revertido descarta sus pendientes de prueba y su motivo de pausa.
-- Quedan fuera, con su motivo: lo que nunca se publicó (se borra con `gtm_delete_elements`), lo que ya está como lo publicado, lo editado que el plugin no gestiona, lo borrado que una versión posterior ya no tiene y el código que no pasa el validador. Si no queda nada, no abre el diálogo.
+- Quedan fuera, con su motivo: lo que nunca se publicó (se borra con `gtm_delete_elements`), lo que ya está como lo publicado, una variable renombrada que algo fuera de la lista lee con el nombre nuevo, lo editado que el plugin no gestiona, lo borrado que una versión posterior ya no tiene y el código que no pasa el validador. Si no queda nada, no abre el diálogo.
 - Devuelve `discarded`, `excluded` y `failed`. Sin diálogo, o si la persona cancela, no cambia nada. Si es el primer cambio en el contenedor, se confirma en el mismo diálogo.
 
 `gtm_organize_folder`:
@@ -335,7 +335,7 @@ Una propiedad sin eventos propios recibe lo común con `inherited`. `previousRul
 
 | Herramienta | Tipo | Qué hace |
 | --- | --- | --- |
-| `gtm_audit_container(propertyAlias, scope, checkSite?, saveReport?, offset?, limit?)` | L | Audita lo publicado y los cambios del workspace. `scope`: `monitored` (los eventos elegidos en `monitoring.md`) o `all` (todo el contenedor). Con `saveReport` guarda el informe. |
+| `gtm_audit_container(propertyAlias, scope, checkSite?, saveReport?, offset?, limit?)` | P | Audita lo publicado y los cambios del workspace. `scope`: `monitored` (los eventos elegidos en `monitoring.md`) o `all` (todo el contenedor). Con `saveReport` guarda el informe. |
 | `gtm_save_site_audit(propertyAlias, summary, coverage, rows, nextStep)` | P | Guarda la auditoría del sitio en `reports/audit_<propiedad>_<fecha>.md`. No toca `catalog.md`. |
 | `gtm_link_ga4(propertyAlias, ga4PropertyId, measurementId?, additional?)` | P | Vincula la propiedad de GA4 y su zona horaria. Avisa si el contenedor publicado envía a otro ID de medición. Con `additional` suma otra GA4 que solo usa el análisis del cliente. Rechaza una GA4 que ya usa otro cliente y admite hasta 5 además de la principal. |
 | `gtm_unlink_ga4(propertyAlias, ga4PropertyId?)` | P | Sin `ga4PropertyId` quita todos los vínculos; con uno, solo ese. |
