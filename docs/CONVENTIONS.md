@@ -17,6 +17,7 @@ Un término por concepto.
 | **workspace**, **versión** | Entidades de GTM | espacio de trabajo |
 | **capa de datos** | `dataLayer`, que se nombra así solo como código |  |
 | **medir** | Lo que hace un tag | trackear |
+| **seguimiento** | Lo que queda armado para medir algo | tracking |
 | **evento** | Lo que se mide | hit |
 | **plataforma** | A quién se envían los eventos: GA4, Meta, TikTok… | partner |
 | **destino** | El ID concreto dentro de una plataforma |  |
@@ -26,7 +27,8 @@ Un término por concepto.
 | **alcance** | Dominio, subdominio o rutas donde aplica | scope |
 | **estilo de etiquetado** | SDK, nativo o los dos | modo |
 | **Knowledge** | Nombres y descripciones comunes. No se traduce | glosario |
-| **QA**, **validar** | La prueba en el navegador | testear |
+| **QA**, **probar**, **validar** | La prueba en el navegador | testear |
+| **enlace**, **correo** | De la página y de la persona | link, email |
 | **publicar**, **revertir** | Llevar una versión al sitio, o volver a una anterior. Siempre lo confirma la persona | deployar, rollback |
 | **corregir** | Resolver lo que falla en un evento publicado | reparar, arreglar |
 | **conectar**, **desconectar** | Un servicio o una plataforma | vincular, salvo GA4 con una propiedad |
@@ -53,7 +55,7 @@ Los nombres de herramientas y parámetros se escriben como código y no se tradu
 
 Las skills guían la conversación. El detalle está en `tracking/SKILL.md` y los modelos en `references/wording.md`.
 
-- **Sin plan que aprobar.** El pedido autoriza lo que se puede deshacer. Se pregunta solo si cambia el sitio, no se puede deshacer, algo dejaría de medir, una prueba tendría efectos reales o falta un dato; todas las preguntas van en un solo mensaje, después de hacer lo que no depende de las respuestas. Lo opcional se menciona en una línea.
+- **Sin plan que aprobar.** El pedido autoriza lo que se puede deshacer. Se pregunta solo lo que no se deduce, según «Cuándo preguntar»; todas las preguntas van en un solo mensaje, después de hacer lo que no depende de las respuestas. Lo opcional se menciona en una línea. Al medir un sitio sin decir rutas ni qué medir, se preguntan las rutas una vez y se propone antes de crear.
 - **Conversación** igual en todos los comandos: la primera línea dice el resultado, sin IDs ni nombres de herramientas, y si algo se corta o se cancela se cuenta qué quedó. El criterio está en «Cómo seguir».
 - **Bloques** con título de una palabra, en este orden y solo los que tengan algo: Cambios, Pruebas, Hallazgos, Avisos, Riesgos, Pendiente, Siguiente.
 - **Cierre** con una sola recomendación en Siguiente o una sola pregunta, nunca las dos.
