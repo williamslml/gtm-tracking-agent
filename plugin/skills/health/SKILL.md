@@ -1,6 +1,6 @@
 ---
 name: health
-description: Revisa la salud de la medición. Compara en GA4 los eventos que la persona eligió vigilar con el período anterior, explica qué dejó de llegar, qué bajó y desde cuándo, prueba en el sitio los eventos publicados y avisa qué sitios tienen una versión anterior del SDK. Úsala para saber si los eventos funcionan, entender una caída o subida, o ver una tendencia.
+description: Revisa la salud de la medición. Compara en GA4 los eventos que la persona eligió vigilar con el período anterior, explica qué dejó de llegar, qué bajó y desde cuándo, prueba en el sitio los eventos publicados y avisa qué sitios tienen una versión anterior del SDK. Úsala para saber si los eventos funcionan, entender una caída o subida, o ver una tendencia. Para revisar cómo está armado el contenedor o qué falta medir está audit.
 argument-hint: "[propiedad o evento] [días]"
 allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_gtm__gtm_list_properties, mcp__plugin_gtm-tracking_gtm__gtm_monitor_events, mcp__plugin_gtm-tracking_gtm__gtm_get_event_trend, mcp__plugin_gtm-tracking_gtm__gtm_list_publications, mcp__plugin_gtm-tracking_gtm__gtm_query_catalog, mcp__plugin_gtm-tracking_gtm__gtm_set_monitored_events, mcp__plugin_gtm-tracking_gtm__gtm_list_sdk_updates, mcp__plugin_gtm-tracking_gtm__gtm_validate_catalog_events, mcp__plugin_gtm-tracking_gtm__gtm_get_client_context, mcp__plugin_gtm-tracking_gtm__gtm_list_pending_items, mcp__plugin_gtm-tracking_gtm__gtm_review_changes
 ---
@@ -10,6 +10,8 @@ allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/skills/**), mcp__plugin_gtm-tracking_g
 Si todavía no está en la conversación, carga la skill `gtm-tracking:tracking`: trae las reglas comunes. Lee su referencia `health.md` antes de responder, y `testing.md` si vas a probar en el sitio.
 
 Pedido de la persona: $ARGUMENTS
+
+Pide una vez y entrega. Sigue «Cuándo preguntar» de la skill común: lo que dicen el mensaje, GTM, el sitio, GA4 o las notas no se pregunta, y lo que falte va en un solo mensaje con la opción recomendada. Para decidir sin preguntar, mira [`interview-health.md`](../tracking/references/interview-health.md).
 
 El monitoreo revisa solo los eventos de `monitoring.md`, no todo el catálogo. Si no hay ninguno, no preguntes antes de revisar: mira los publicados con `gtm_query_catalog`, pruébalos en el sitio como se indica abajo, sin consultar la tendencia uno por uno, y di que la llegada a GA4 no se revisó porque no hay eventos elegidos. Solo si algo falla, propón en una línea vigilar los pocos que sostienen el negocio. Agrégalos con `gtm_set_monitored_events` solo si la persona lo pide: con todo el catálogo, una caída importante se perdería entre avisos.
 
