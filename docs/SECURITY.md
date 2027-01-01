@@ -70,7 +70,7 @@ Se sigue preguntando, además de lo que no sea del plugin:
 | `gtm_delete_knowledge_event`, `gtm_delete_knowledge_parameter` | Borran notas tuyas, sin diálogo. |
 | `gtm_disconnect`, `gtm_disconnect_platform` | Quitan un acceso o un consentimiento. |
 | `gtm_adopt_entity` | Pone bajo gestión algo de otra persona, y no hay cómo devolverlo. |
-| `gtm_resolve_conflict` | Descarta una de las dos versiones de un cambio, sin diálogo. |
+| `gtm_resolve_conflict` | Descarta una de las dos versiones de un cambio, sin diálogo. También en lo que creó otra persona: sin resolver cada conflicto no se puede crear una versión. |
 | `gtm_remove_property` | Quita una propiedad del plugin; solo abre un diálogo si además borra sus datos. |
 | `gtm_register_property`, `gtm_update_property` | Su dirección decide qué sitios abre el navegador sin preguntar. |
 | `gtm_link_ga4`, `gtm_set_client_scope`, `gtm_find_container_sites` | Deciden qué datos y qué contenedores se toman como de un cliente. |
@@ -80,7 +80,7 @@ Se sigue preguntando, además de lo que no sea del plugin:
 | Cargar una skill que Claude eligió | Es de Claude Code. Desaparece con la regla `Skill(gtm-tracking:*)`. |
 | Cualquier herramienta después de que respondes | Solo si Claude no volvió a cargar la skill. Desaparece con la regla del servidor ([README](../README.md#permitir-las-herramientas)). |
 
-Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin esa pregunta. Lo que impide enviar un formulario o comprar en tu sitio es el acuerdo previo que exige la skill, no el permiso de Claude Code. Publicar queda preaprobado en `publish` y `rollback`: la confirmación es su diálogo. Con ese mismo criterio, `gtm_discard_changes` y `gtm_delete_workspace` pueden preaprobarse donde lo está `gtm_delete_elements`.
+Riesgo aceptado: dentro de un comando, las pruebas que abren tu sitio corren sin esa pregunta. Lo que impide enviar un formulario o comprar en tu sitio es el acuerdo previo que exige la skill, no el permiso de Claude Code. Publicar queda preaprobado en `publish` y `rollback`: la confirmación es su diálogo. Con ese mismo criterio, `gtm_discard_changes` y `gtm_delete_workspace` pueden preaprobarse donde lo está `gtm_delete_elements`, y `gtm_delete_workspace` también en `publish`.
 
 `client-context` y `events` preaprueban anotar convenciones, notas del cliente y Knowledge. `client-context` no preaprueba registrar, vincular GA4 ni definir qué es del cliente, y los roles siguen en su diálogo. Tampoco `gtm_find_container_sites`, que lee contenedores sin registrar: Claude Code muestra cuáles antes de leerlos, y el servidor rechaza los de otro cliente, los descartados y sus GA4 antes de leer nada. No abre las direcciones que halla: el navegador las abre sin preguntar recién cuando quedan en una propiedad registrada. Sí preaprueba desvincular GA4 y renombrar una propiedad (`gtm_unlink_ga4`, `gtm_rename_property`), que no tienen diálogo: solo cambian lo que guarda el plugin, nada en GTM ni en Google. Un texto ajeno podría dejar algo anotado que después influya en nombres o datos; son archivos `.md` que puedes leer y corregir. El servidor no vincula una GA4 que ya usa otro cliente, rechaza las correcciones que parecen órdenes y guarda solo una huella de los contenedores sin registrar. Ese filtro atrapa descuidos, no a alguien que redacta para esquivarlo.
 

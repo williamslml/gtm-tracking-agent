@@ -22,7 +22,7 @@ El tag de la plataforma se activa directo con un trigger de GTM. Aquí no aplica
 | Cambio de página sin recarga | `historyChange` |  |
 | Tiempo en la página | `timer` |  |
 | Vista de una página | `PAGEVIEW`, `DOMREADY` o `WINDOWLOADED` | Condición sobre `{{Page Path}}` o `{{Page URL}}` |
-| Un evento que el sitio ya envía | `CUSTOM_EVENT` | El nombre exacto, comprobado antes con `browser_get_datalayer` |
+| Un evento que el sitio ya envía | `CUSTOM_EVENT` | El nombre exacto, comprobado antes con `browser_observe_page` |
 
 Los campos exactos están en [generated/triggers.md](generated/triggers.md).
 
@@ -34,7 +34,7 @@ Los campos exactos están en [generated/triggers.md](generated/triggers.md).
 
 Si el sitio tiene su propio SDK y envía eventos a la capa de datos, aprovéchalos en vez de medir lo mismo otra vez. `/gtm-tracking:client-context` deja anotados esos eventos y sus parámetros.
 
-1. Haz la acción con `browser_observe_page` e `interactions` y comprueba el nombre exacto del evento y sus datos en la capa de datos (`browser_get_datalayer` solo lee una sesión, no actúa). Si no puedes verlo, pide a la persona un ejemplo de lo que envía.
+1. Haz la acción con `browser_observe_page` e `interactions` y comprueba el nombre exacto del evento en `dataLayerEvents`. Los datos de un evento que sale al cargar se ven con `browser_get_datalayer`, con el `sessionId` que da `browser_find_element` en esa página. Los de uno que sale con una acción no se ven ahí: pide a la persona un ejemplo de lo que envía.
 2. Crea un trigger `CUSTOM_EVENT` con ese nombre y una variable de capa de datos por cada dato que necesites.
 3. Activa con él el tag de la plataforma. En el QA, `expectedEvent` lleva ese nombre.
 

@@ -26,7 +26,7 @@ Sin pedido, resume lo publicado: cuántos eventos hay por propiedad y cuáles ne
 
 ## Documentar
 
-- Completa las descripciones con `gtm_update_catalog_description`. Escribe un texto corto a partir de lo que mide el evento. Los que no se puedan saber quedan sin descripción: lístalos al final.
+- Completa las descripciones de los datos con `gtm_update_catalog_description`, un parámetro por vez: un texto corto sobre lo que significa en ese evento. La de un evento propio va con `gtm_save_knowledge_event`. Los que no se puedan saber quedan sin descripción: lístalos al final.
 - Para guardar el catálogo completo usa `gtm_save_catalog`: deja al día `catalog.md` en la carpeta del cliente. Di dónde quedó y qué propiedades no se pudieron leer.
 - Para guardar solo una parte, usa `gtm_export_catalog` con sus filtros. Cada informe queda en la carpeta de su cliente: si es de todos, hay uno por cliente.
 - En la carpeta de notas todo es `.md`. Si piden Excel o CSV, dilo y ofrece el `.md`.
