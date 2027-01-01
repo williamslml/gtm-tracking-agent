@@ -205,6 +205,8 @@ describe('herramientas nombradas', () => {
   const ASKS = [
     'gtm_adopt_entity',
     'gtm_cleanup_discarded_versions',
+    // Un paso suelto: probar y preparar ya crean su versión.
+    'gtm_create_version',
     'gtm_delete_knowledge_event',
     'gtm_delete_knowledge_parameter',
     'gtm_delete_version',
