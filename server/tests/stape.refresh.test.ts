@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createGateway } from '../src/stape/gateway.js';
 import { StoredOAuthProvider } from '../src/stape/oauth-provider.js';
 import { createRefresher, needsRefresh } from '../src/stape/refresh.js';
 import { readRecord, updateRecord } from '../src/stape/store.js';
@@ -35,6 +36,41 @@ describe('renovación del acceso', () => {
     await Promise.all([app('gtm'), app('gtm'), mcp('gtm'), mcp('gtm')]);
     expect(renew).toHaveBeenCalledTimes(1);
     expect((await readRecord()).gtm?.tokens?.access_token).toBe('acceso-2');
+  });
+
+  it('si se desconecta mientras renueva, el acceso no vuelve', async () => {
+    await expired();
+    const renewing = provider();
+    await renewing.tokens();
+    await updateRecord((record) => void delete record.gtm);
+    await renewing.saveTokens(tokens(2));
+    expect((await readRecord()).gtm?.tokens).toBeUndefined();
+  });
+
+  it.each([
+    ['un corte pasajero no obliga a conectar otra vez', 503, { retryable: true }, false],
+    ['si Google rechaza la llave, pide conectar otra vez', 400, { code: 'GTM_PERMISSION_DENIED' }, true],
+  ])('%s', async (_name, status, expected, needsReconnect) => {
+    await updateRecord((record) => {
+      record.gtm = {
+        tokens: tokens(1),
+        obtainedAt: Date.now(),
+        clientInformation: { client_id: 'cliente', redirect_uris: ['http://127.0.0.1:1/cb'] },
+      };
+    });
+    vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      if (path.includes('.well-known')) return new Response('', { status: 404 });
+      if (path.endsWith('/token'))
+        return Response.json({ error: status === 400 ? 'invalid_grant' : 'temporarily_unavailable' }, { status });
+      return new Response('', { status: init?.method === 'POST' ? 401 : 405 });
+    });
+    try {
+      await expect(createGateway()('agent', 'gtm', 'gtm_tag_read', { action: 'list' })).rejects.toMatchObject(expected);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect((await readRecord()).gtm?.needsReconnect ?? false).toBe(needsReconnect);
   });
 
   it('un intento con la llave vieja no borra el acceso que otro ya renovó', async () => {
