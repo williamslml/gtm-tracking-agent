@@ -508,6 +508,12 @@ describe('estado que junta GA4, la prueba en el sitio y las correcciones', () =>
     expect((await statusNow()).health).not.toBe('ok');
   });
 
+  it('sin ninguna llegada, la prueba en verde no lo da por correcto', async () => {
+    validated('passed');
+    const { events } = await monitor(daily('scroll', 100), ['compra', 'scroll']);
+    expect(events.find((event) => event.eventName === 'compra')).toMatchObject({ count: 0, health: 'no_data' });
+  });
+
   it('una prueba hecha de noche en América cuenta en el día de la propiedad, no en el de Londres', async () => {
     const at = (validatedAt: string) => {
       validated('passed');
