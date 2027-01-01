@@ -290,7 +290,7 @@ El SDK anota cada decisión (`getTrace`) para explicar por qué un evento no sal
 
 | Decisión | Porqué |
 | --- | --- |
-| Al medir por rutas, la propuesta es la única pregunta y el permiso de las pruebas con efectos es su último punto. | Con un solo «sí» se crea y prueba todo. |
+| Al medir por rutas hay una sola propuesta, y el permiso de las pruebas con efectos es su último punto. Antes solo se preguntan las rutas, si el pedido no dice ni rutas ni qué medir. | Con un solo «sí» se crea y prueba todo. |
 | Sin permiso, explorar no cambia datos: durante las acciones de `browser_observe_page` las escrituras no llegan al sitio. | Una instrucción sola no evitó que un modelo agregara un producto al carrito. |
 | `gtm_run_qa` se corre con los `itemIds` del pedido. | Sin ellos prueba todo lo pendiente, también lo de otro pedido y sus formularios. |
 | Cada pedido queda en una carpeta de la carpeta de notas, con sus capturas. Las de página completa no se copian. | Se comparte con el equipo y una página entera puede mostrar datos personales. |
