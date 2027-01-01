@@ -4,7 +4,6 @@ import {
   approveManually,
   getPendingItem,
   registerPendingItem,
-  reopenPendingItem,
   updatePendingItemQaResult,
 } from '../src/gtm/pending-items.js';
 import { readState } from '../src/store/state.js';
@@ -195,7 +194,7 @@ describe('pending items', () => {
     expect(item.manualApprovalNote).toBeNull();
   });
 
-  it('un QA que termina tarde no cambia un pendiente ya aprobado, y reabrirlo borra la aprobación', async () => {
+  it('un intento que se va a repetir no toca lo aprobado; un resultado nuevo lo reemplaza', async () => {
     const { id } = await registerPendingItem(
       'demo',
       'ws-1',
@@ -203,16 +202,16 @@ describe('pending items', () => {
       qaSpec
     );
     await updatePendingItemQaResult(id, 'approved', { passed: true }, 'huella-2');
-    await updatePendingItemQaResult(id, 'in_review', { passed: false });
+    await updatePendingItemQaResult(id, 'pending', { passed: false });
     expect(await getPendingItem(id)).toMatchObject({
       qaStatus: 'approved',
       lastQaResult: { passed: true },
       approvedFingerprint: 'huella-2',
     });
 
-    await reopenPendingItem(id);
+    await updatePendingItemQaResult(id, 'in_review', { passed: false });
     expect(await getPendingItem(id)).toMatchObject({
-      qaStatus: 'pending',
+      qaStatus: 'in_review',
       approvedFingerprint: null,
       reviewedAt: null,
     });

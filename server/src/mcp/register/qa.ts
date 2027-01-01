@@ -174,7 +174,11 @@ export function registerQaTools(tool: Registrar): void {
     ownConfirmation: true,
     run: async ({ propertyAlias, workspaceId, itemIds }, context) => {
       const workspace = await resolveWorkspaceId(propertyAlias, workspaceId);
-      const items = itemIds ?? (await listPendingItemsForWorkspace(propertyAlias, workspace)).map((item) => item.id);
+      const items =
+        itemIds ??
+        (await listPendingItemsForWorkspace(propertyAlias, workspace))
+          .filter((item) => item.rejectedAt === null)
+          .map((item) => item.id);
       await context.allowWrites(propertyAlias, ...(await qaPartners(propertyAlias, items)));
       const report = await runQa(propertyAlias, { workspaceId: workspace, itemIds }, context.operation);
       const approved = report.items.filter((item) => item.status === 'approved').map((item) => item.itemId);
@@ -235,6 +239,7 @@ export function registerQaTools(tool: Registrar): void {
       note: z.string().trim().min(3).max(500),
       workspaceId: workspaceParam.optional(),
       itemIds: z.array(idParam).min(1).max(200).optional(),
+      all: z.literal(true).optional().describe('Rechaza todo lo que está por publicarse.'),
     },
     access: 'local',
     destructive: true,
@@ -244,7 +249,6 @@ export function registerQaTools(tool: Registrar): void {
           'VALIDATION_ERROR',
           'Indica en itemIds los pendientes que la persona descartó, o all si pidió descartar todo lo que está por publicarse.'
         );
-      all: z.literal(true).optional().describe('Rechaza todo lo que está por publicarse.'),
       const workspace = await resolveWorkspaceId(propertyAlias, workspaceId);
       const known = new Set((await listPendingItemsForWorkspace(propertyAlias, workspace)).map((item) => item.id));
       if (itemIds?.some((id) => !known.has(id)))
