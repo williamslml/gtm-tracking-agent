@@ -26,6 +26,8 @@
 
 Es opcional y solo va en propiedades constructoras. `gtm_get_sdk_status` dice qué hay. Las opciones son el que la persona ya tiene (en GTM o en el código de su sitio; recomiéndalo si existe), el del plugin, que se carga desde jsDelivr con un tag de GTM, o ninguno, con tags nativos. Solo se revisa la página de inicio: si tiene uno y no aparece, pregunta dónde se carga. **Pregunta cuál usa solo cuando algo lo necesite y no esté anotado,** como un evento que no sale con tags nativos o el alta (allí va con las preguntas del inicio), con las tres opciones y junto con las demás dudas; si el estilo nativo alcanza, úsalo y dilo. No instales, actualices ni migres sin su respuesta.
 
+La pregunta es cuál usa, no si instalas el del plugin: «¿Qué SDK usas: uno tuyo (en GTM o en el código de tu sitio), el del plugin o ninguno, con tags nativos?». Di en una línea que es opcional y cuál conviene según lo que viste.
+
 Si usa uno propio, no cambies ese SDK ni el código de su sitio:
 
 - **Es el mismo** (`site.state` es `same-sdk`, o `other-origin` en GTM): déjalo y crea los eventos con `sdk`. Tiene que cargar antes que los tags de evento o incluir la cola de arranque.
