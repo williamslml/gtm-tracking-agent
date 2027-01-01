@@ -5,52 +5,31 @@ import { describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '\n');
-const COMMANDS = ['audit', 'client-context', 'events', 'fix', 'health', 'manage', 'publish', 'rollback', 'setup'];
-const COLUMNS = [
-  'Dato',
-  'Para qué',
-  'Dónde buscarlo, en orden',
-  'Cuándo preguntarlo',
-  'Cómo preguntarlo',
-  'Dónde se guarda',
-  'Si no llega',
-];
-
-const reference = read('plugin/skills/tracking/references/interview.md');
+const folder = 'plugin/skills/tracking/references/';
+const COLUMNS = ['Dato', 'Dónde buscarlo antes, en orden', 'Cuándo preguntarlo', 'Cómo', 'Si no llega'];
 const cells = (line: string) =>
   line
     .slice(1, -1)
     .split('|')
     .map((cell) => cell.trim());
-/** Las filas de la tabla de cada comando, sin encabezado ni separador. */
-const tables = new Map(
-  reference
-    .split('\n### ')
-    .slice(1)
-    .map((block) => {
-      const rows = block
-        .split('\n## ')[0]!
-        .split('\n')
-        .filter((line) => line.startsWith('|'));
-      return [block.split('\n')[0]!.trim(), { header: cells(rows[0] ?? '||'), rows: rows.slice(2).map(cells) }];
-    })
-);
 
 describe('entrevista', () => {
-  it('tiene una tabla por comando, con todas las columnas llenas', () => {
-    expect([...tables.keys()].sort()).toEqual(COMMANDS);
-    for (const [command, { header, rows }] of tables) {
-      expect(header, command).toEqual(COLUMNS);
-      expect(rows.length, command).toBeGreaterThan(0);
+  it.each(['client-context', 'fix', 'manage', 'publish', 'rollback', 'setup'])(
+    'cada comando que pregunta tiene su tabla, sin huecos ni filas de lo que no se pregunta: %s',
+    (command) => {
+      const [header, , ...rows] = read(`${folder}interview-${command}.md`)
+        .split('\n')
+        .filter((line) => line.startsWith('|'))
+        .map(cells);
+      expect(header).toEqual(COLUMNS);
+      expect(rows.length).toBeGreaterThan(0);
       for (const row of rows) {
-        expect(row.length, `${command}: ${row[0]}`).toBe(COLUMNS.length);
-        expect(
-          row.filter((cell) => !cell),
-          `${command}: ${row[0]}`
-        ).toEqual([]);
+        expect(row.length, row[0]).toBe(COLUMNS.length);
+        expect(row.every(Boolean), row[0]).toBe(true);
+        expect(row[2], row[0]).not.toMatch(/^No se pregunta/);
       }
     }
-  });
+  );
 
   it('la skill común la enlaza desde donde se decide preguntar', () => {
     const main = read('plugin/skills/tracking/SKILL.md');

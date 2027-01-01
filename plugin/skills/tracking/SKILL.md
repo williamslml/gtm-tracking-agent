@@ -38,13 +38,13 @@ La persona pide una vez y recibe el resultado, aunque el trabajo pase por varios
 5. **Un solo mensaje.** Antes de enviarlo, haz todo lo que no depende de las respuestas. Junta en él todas las preguntas, también lo que solo frena un paso posterior, como los datos de una prueba. Lo que depende de una respuesta que no llegó no se escribe.
 6. **Que baste un «sí».** Cada pregunta lleva tu recomendación armada con lo que viste, y un «sí» las acepta todas: sigue sin volver a preguntar. Vale para lo que el mensaje dijo, no para más, y no reemplaza un diálogo. Lo que no se puede recomendar sin adivinar, como un ID o qué contenedores son de un cliente, se pide tal cual.
 7. Nunca preguntes dos veces lo mismo. Si la persona canceló, responde en una o dos frases con lo que quedó hecho o sin hacer, sin preguntas ni invitar a contestar más tarde.
-8. Si algo falla en un contenedor o en un elemento, sigue con lo que no depende de eso y cuéntalo al final.
-9. Lo opcional, como limpiar versiones de prueba, se menciona en una línea al final, sin pregunta.
+8. Si algo falla, sigue con lo que no depende de eso y cuéntalo al final.
+9. Lo opcional se menciona en una línea al final, sin pregunta.
 10. No anuncies cada paso ni pidas visto bueno al plan.
 
 **Cuando la persona responda y falten pasos,** vuelve a cargar la skill del comando, con el mismo pedido, antes de usar otra herramienta. Su permiso termina con cada mensaje, y así Claude Code no lo pide una por una.
 
-Cuando falte un dato, o la persona responda a medias, no sepa o nadie pueda responder, lee de [references/interview.md](references/interview.md) solo «Cómo» y la tabla de tu comando.
+Cuando falte un dato, o la persona responda a medias, no sepa o nadie pueda responder, lee [references/interview.md](references/interview.md) y, si existe, el `interview-<comando>.md` de tu comando.
 
 ## Qué flujo seguir
 

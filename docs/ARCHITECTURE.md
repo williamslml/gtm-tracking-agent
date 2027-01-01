@@ -197,7 +197,7 @@ Cada cliente etiqueta distinto y cada sitio tiene sus límites. Para no descubri
 
 Las skills leen lo guardado antes de crear, corregir o publicar, y agregan una limitación o una decisión cuando aparece algo que va a repetirse. `gtm_get_client_context` entrega un resumen del código y del mapa, y el detalle por partes, para no gastar contexto.
 
-Cuándo y cómo pedir un dato que falta vive en la skill común (`references/interview.md`), con una tabla por comando que dice dónde buscarlo antes de preguntar, dónde se guarda y qué se hace si no llega. No es un paso: sin datos faltantes no hay preguntas. Está en un solo archivo para que ningún comando pregunte lo que otro ya resuelve.
+Cuándo y cómo pedir un dato que falta vive en la skill común (`references/interview.md`), y lo que puede preguntar cada comando, en `interview-<comando>.md`: dónde buscarlo antes, cuándo y cómo preguntarlo y qué se hace si no llega. No es un paso: sin datos faltantes no hay preguntas. Van separados para que un comando no cargue las tablas de los demás.
 
 Un evento nuevo se nombra con este orden: lo que pide la persona, las convenciones del cliente, Knowledge y la convención por defecto. La convención por defecto (55 eventos y 32 parámetros) vive en el código, en `gtm/default-vocabulary.ts`, y no en las notas: se actualiza con el plugin y nadie la cambia por error. Knowledge empieza vacío y guarda solo lo propio.
 
