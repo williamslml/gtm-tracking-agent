@@ -1,0 +1,5 @@
+---
+type: fixed
+---
+
+{"published":{"state":"missing","tagId":null,"url":null,"version":null},"workspace":{"workspaceId":"7","state":"missing","tagId":null,"url":null,"version":null},"site":{"state":"none","version":null,"url":null,"dataLayerEvents":[]},"siteNotChecked":null,"applies":true,"reason":null,"pluginVersion":"2.4.0","available":true,"lastCheck":null}
