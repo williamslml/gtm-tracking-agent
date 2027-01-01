@@ -1995,21 +1995,27 @@
       _setupElementVisibility: function (config) {
         if (!config.selector) return;
         if (typeof IntersectionObserver === 'undefined') {
-          if (this._debug)
-            console.warn('[Tracker]', config.id, 'IntersectionObserver no disponible: element-visible omitido');
+          if (this._debug) console.warn('[Tracker]', config.id, 'sin IntersectionObserver');
           return;
         }
         var self = this;
         // Se guarda para re-observar los elementos que aparezcan después del registro, y fuera de la
         // configuración, que el sitio puede haber congelado.
-        this._visibility[visibilityKey(config)] = new IntersectionObserver(
+        var observer = new IntersectionObserver(
           function (entries) {
-            for (var i = 0; i < entries.length; i++) {
-              if (entries[i].isIntersecting) self._fire(config, {}, entries[i].target);
-            }
+            // Lo que aparece a la vez llega en un aviso por observador y sin orden fijo: se atiende
+            // como está configurado, para no perder un paso que depende del anterior.
+            Object.keys(self._visibility).forEach(function (key) {
+              var other = self._visibility[key];
+              (other === observer ? entries : other.takeRecords()).forEach(function (entry) {
+                if (entry.isIntersecting) self._fire(other.config, {}, entry.target);
+              });
+            });
           },
           { threshold: VISIBILITY_THRESHOLD }
         );
+        observer.config = config;
+        this._visibility[visibilityKey(config)] = observer;
         this._observeVisibilityTargets(config);
       },
 
@@ -2783,10 +2789,7 @@
       },
 
       _memoryWrite: function (scope, store) {
-        var names = [];
-        for (var name in store) {
-          if (Object.prototype.hasOwnProperty.call(store, name)) names.push(name);
-        }
+        var names = Object.keys(store);
         // Con el tope alcanzado se va lo más viejo.
         names.sort(function (a, b) {
           return (store[a].t || 0) - (store[b].t || 0);
@@ -2862,13 +2865,10 @@
         if (!cleanup) return;
         if (cleanup.forget) this._memoryForget(cleanup.forget);
         if (cleanup.reset) {
-          var ids = [];
+          var ids;
           if (cleanup.reset === 'self') ids = [ownId];
-          else if (cleanup.reset === 'all') {
-            for (var id in this._flows) {
-              if (Object.prototype.hasOwnProperty.call(this._flows, id)) ids.push(id);
-            }
-          } else ids = cleanup.reset;
+          else if (cleanup.reset === 'all') ids = Object.keys(this._flows);
+          else ids = cleanup.reset;
           for (var i = 0; i < ids.length; i++) this._writeRuns(ids[i], []);
         }
         this._deleteStorageItems(cleanup.removeStorage || []);
@@ -2952,7 +2952,7 @@
       _readRuns: function (id) {
         try {
           var runs = JSON.parse(storageGet('localStorage', OWN_KEY_PREFIX + 'flow_' + id) || '[]');
-          return Object.prototype.toString.call(runs) === '[object Array]' ? runs : [];
+          return Array.isArray(runs) ? runs : [];
         } catch (err) {
           return [];
         }
