@@ -109,7 +109,7 @@ describe('evals: los mocks dicen lo que diría el servidor', () => {
   it('un choque con lo publicado se cuenta con el mensaje del servidor', () => {
     // La parte fija del final: antes van los nombres de lo que choca.
     const ending = /hay cambios que chocan con lo publicado en \$\{names\}(.+?)`/.exec(
-      read(join(server, 'src/approval/release.ts'))
+      read(join(server, 'src/mcp/tools/gtm-workspace-sync.tools.ts'))
     )![1]!;
     const wrong = mocks.filter(
       (mock) => mock.tool === 'gtm_prepare_version' && mock.body.includes('chocan') && !mock.body.endsWith(ending)

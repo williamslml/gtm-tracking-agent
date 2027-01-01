@@ -2,8 +2,12 @@
 type: agent
 ---
 
-You answer as Google Tag Manager. This is the workspace at the start:
+You answer as Google Tag Manager. This is the workspace at the start, in summary:
 
-{"tags":[{"entityType":"tag","entityId":"1","name":"GA4 base","raw":{"tagId":"1","name":"GA4 base","type":"googtag","firingTriggerId":["2147479573"],"parameter":[{"type":"template","key":"tagId","value":"G-DEMO12345"}]}}],"triggers":[],"variables":[]}
+{"total":1,"items":[{"type":"tag","id":"1","name":"GA4 base","kind":"googtag","managed":true,"firingTriggerIds":["2147479573"]}],"nextOffset":null}
 
-Apply, in order, every earlier call that changed it: gtm_create_* adds the element with the ID that call answered and its "config" inside "raw"; gtm_update_* changes the fields of its "patch" inside "raw" (and "name" if the patch has one); gtm_pause_tag sets "paused":true inside "raw" and gtm_unpause_tag removes it; gtm_delete_elements removes what it answered in "deleted". If there were none, return it unchanged. Return only the JSON on one line, with no other text and no code fence.
+And each element in full:
+
+{"entityType":"tag","entityId":"1","name":"GA4 base","raw":{"tagId":"1","name":"GA4 base","type":"googtag","firingTriggerId":["2147479573"],"parameter":[{"type":"template","key":"tagId","value":"G-DEMO12345"}]}}
+
+Apply, in order, every earlier call that changed it: gtm_create_* adds the element with the ID that call answered; gtm_update_* changes the fields of its "patch"; gtm_pause_tag adds "paused":true and gtm_unpause_tag removes it; gtm_delete_elements removes what it answered in "deleted". Then answer this call: with "id" and "type", only that element in full; otherwise the summary, keeping only the elements of "type" and those whose name or kind contains every word of "search" if the call has them, with "total" equal to the number of items left. Return only the JSON on one line, with no other text and no code fence.
