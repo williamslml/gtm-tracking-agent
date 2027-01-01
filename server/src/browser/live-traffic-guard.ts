@@ -61,6 +61,15 @@ function hostMatches(hostname: string, host: string): boolean {
   return hostname === host || hostname.endsWith(`.${host}`);
 }
 
+/** La librería de una plataforma: que cargue no prueba que el tag haya enviado algo. */
+export function isPlatformLibrary(url: string, resourceType: string | undefined): boolean {
+  if (!resourceType || !LIBRARY_RESOURCE_TYPES.has(resourceType)) return false;
+  const hostname = hostnameOf(url);
+  return Boolean(
+    hostname && PLATFORM_HOSTS.some((host) => hostMatches(hostname, host)) && !isPlatformHitRequest(url, resourceType)
+  );
+}
+
 /**
  * ¿Es un envío de datos a una plataforma? Incluye los endpoints de GA4 servidos
  * desde otro dominio (`/g/collect`, `/j/collect`, `/mp/collect`).

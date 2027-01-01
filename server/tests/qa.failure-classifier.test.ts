@@ -83,6 +83,24 @@ describe('classifyFailure', () => {
     );
   });
 
+  it('aprobado sin consentimiento de cookies, lo dice', () => {
+    const sent = (platform: string, gcs: string) =>
+      classifyFailure(
+        result({
+          passed: true,
+          expectedEvent: '',
+          tracking: {
+            hits: [{ platform, request: { url: `https://x.test/collect?gcs=${gcs}`, method: 'POST' } }],
+          } as never,
+        }),
+        1
+      ).reason;
+    expect(sent('ga4', 'G100')).toMatch(/sin el consentimiento de cookies/);
+    expect(sent('google_ads', 'G101')).toMatch(/sin el consentimiento/);
+    expect(sent('ga4', 'G101')).not.toMatch(/consentimiento/);
+    expect(sent('ga4', 'G111')).not.toMatch(/consentimiento/);
+  });
+
   it('reintenta un selector no encontrado mientras queden intentos', () => {
     const r = result({ error: 'waiting for selector "#btn-demo" failed: timeout' });
     expect(classifyFailure(r, 1)).toMatchObject({ action: 'retry', category: 'selector_not_found' });

@@ -49,10 +49,10 @@ Para saber rápido si el workspace compila, sin probar nada, usa `gtm_quick_prev
 
 `gtm_run_qa` crea una versión de prueba, la abre en un navegador y repite la acción. Reintenta solo si la prueba no envió nada real al sitio. Los envíos a las plataformas se leen y se detienen, así que no ensucian los informes.
 
-| Resultado         | Qué hacer                                                                                      |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| `approved`        | Está listo para una versión                                                                    |
-| `in_review`       | Falló. Lee el motivo, corrige la causa y vuelve a correr                                       |
+| Resultado | Qué hacer |
+| --- | --- |
+| `approved` | Está listo para una versión. Si el motivo dice que salió sin el consentimiento de cookies, cuéntalo |
+| `in_review` | Falló. Lee el motivo, corrige la causa y vuelve a correr |
 | `manual_required` | No se pudo comprobar: el sitio la bloqueó o no se vio el envío. Sigue [blocked.md](blocked.md) |
 
 - Corrige según el motivo. Repetir sin cambiar nada no lo resuelve.

@@ -116,5 +116,12 @@ describe('evidencia del QA', () => {
     expect(simulated.observedDataLayer).toContainEqual(expect.objectContaining({ ok: 'inventada' }));
     expect(simulated.context!.response).toBe('simulated');
     expect(posts).toBe(before);
+    // Una regla que no coincide no simuló nada: el pedido llegó al servidor.
+    const missed = await qa({
+      expectedEvent: 'alta',
+      interactions: click('#send'),
+      simulate: [{ path: '/api/otra', outcome: 'success' }],
+    });
+    expect(missed.context!.response).toBe('real');
   });
 });
