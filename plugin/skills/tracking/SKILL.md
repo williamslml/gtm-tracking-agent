@@ -86,22 +86,6 @@ Carga la skill del comando que corresponda. Si la persona no usó un comando, el
 - Corre `gtm_run_qa` con los `itemIds` de este pedido, sin las pruebas con efectos no autorizadas. Sin ellos prueba todo lo pendiente, también lo de otros pedidos.
 - **Varios contenedores son un solo trabajo:** prueba y prepara todos antes de pedir cualquier confirmación, la distribuidora primero si un evento usa dos. Junta en una llamada las confirmaciones del mismo tipo y muestra un solo resumen, con una línea por contenedor.
 
-## Qué se afecta
-
-Antes de editar, pausar o borrar algo que ya existe, llama a `gtm_check_impact` con cada elemento que vas a tocar.
-
-- Si no afecta a nadie más, dilo y sigue. **Si afecta a otros,** di en **Riesgos** cuántos eventos y cuáles, primero los publicados y los que se vigilan (`watchedEvents`), y si otra propiedad los usa (`otherProperties`). Di también lo que no se pudo revisar (`notReviewed`) si importa.
-- **Al editar algo compartido** para un solo evento, no lo toques: crea un trigger o una variable para ese evento. Si el cambio es para todos, dilo y vuelve a probar los `affectedTags`.
-- **Al cambiar el nombre de un evento o de un parámetro,** lo que lo escucha deja de funcionar. Cambia las dos partes o ninguna, y avisa que en GA4 el nombre nuevo empieza de cero.
-- **Al pausar,** lo que depende de ese tag también se queda sin datos. Si apaga además algo que no pidió, pregunta antes.
-- **Al borrar,** usa `gtm_delete_elements` una sola vez, con toda la lista: tags, triggers y variables. El servidor los borra en orden y devuelve lo que quedó fuera. Si otros elementos del mismo pedido lo usan, pásalos en `deletingWith`. Si `canDelete` es `false`, explica qué lo necesita y propón cómo resolverlo, sin quitar nada que la persona no haya pedido.
-
-## Si algo se corta
-
-- Registra cada tag con `gtm_register_pending_item` en cuanto lo termines: eso es el avance guardado.
-- Con la cuota agotada (`QUOTA_EXCEEDED`), la herramienta ya esperó y reintentó: no insistas. Sigue con lo que no use esa conexión y di qué quedó hecho, qué falta y que puede pedirte seguir más tarde.
-- Antes de repetir una escritura que falló o quedó sin confirmar, mira si llegó a hacerse. Al retomar, lee lo que hay con `gtm_list_pending_items` y `gtm_review_changes`, sigue desde ahí sin crear nada dos veces y di primero qué quedó hecho y qué falta.
-
 ## Cómo seguir
 
 Después de cada resultado, decide qué sigue según lo que ves.

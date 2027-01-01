@@ -131,15 +131,6 @@ Si el resultado lo decide el servidor, el evento sale cuando su respuesta lo con
 - Un reintento de la misma acción no es otra: cuenta el resultado, no cada pedido.
 - La prueba simulada evita el efecto solo si sabes qué pedidos envía la acción y todos quedan simulados. Si no, necesita el permiso de una prueba con efectos.
 
-## El navegador de la persona
-
-Solo si el del plugin no alcanza, como una página que pide una sesión que la persona ya tiene abierta, y solo en los sitios de las propiedades del cliente. No sirve para saltar un bloqueo ni un CAPTCHA del sitio, ni para correr la prueba.
-
-- Trabaja en segundo plano, en pestañas propias, y ciérralas al terminar.
-- Solo mira. Todo lo que pulse, escriba o envíe pide permiso: junta los permisos en un solo mensaje, con todo lo que haría falta.
-- No escribas contraseñas, no cambies de cuenta y no leas cookies, tokens ni datos personales.
-- No tiene los bloqueos del plugin: lo que hagas llega al sitio y a sus plataformas. No repitas acciones y di qué quedó medido.
-
 ## Selectores que resisten
 
 En este orden:
