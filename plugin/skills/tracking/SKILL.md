@@ -82,7 +82,7 @@ Carga la skill del comando que corresponda. Si la persona no usó un comando, el
 - **Reutiliza antes de modificar, y modifica antes de crear.** Cambia solo lo necesario para el pedido: no renombres, reordenes ni «mejores» lo demás, y respeta los nombres y la estructura del contenedor.
 - Pide el workspace con `gtm_get_or_create_active_workspace` cada vez que vayas a escribir: probar crea una versión y GTM reemplaza el workspace, así que un ID anterior puede no servir.
 - Llama juntas las herramientas que no dependen entre sí. Lo que confirma la que escribe es suficiente: no vuelvas a listar el contenedor para comprobarlo.
-- Con varios eventos, termina uno antes de empezar el siguiente. Al etiquetar por rutas, construye y registra todos y prueba una sola vez.
+- Con varios eventos, construye y registra todos y prueba una sola vez.
 - Corre `gtm_run_qa` con los `itemIds` de este pedido, sin las pruebas con efectos no autorizadas. Sin ellos prueba todo lo pendiente, también lo de otros pedidos.
 - **Varios contenedores son un solo trabajo:** prueba y prepara todos antes de pedir cualquier confirmación, la distribuidora primero si un evento usa dos. Junta en una llamada las confirmaciones del mismo tipo y muestra un solo resumen, con una línea por contenedor.
 
