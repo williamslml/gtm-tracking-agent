@@ -40,7 +40,7 @@ El SDK de tracking del plugin es opcional: puedes usar el tuyo, instalado en GTM
 
 ## Permitir las herramientas
 
-Los comandos ya traen permiso para casi todas sus herramientas, y Claude lo renueva cuando respondes. Claude Code puede pedirte permiso para las demás. Es de Claude Code, no del plugin: el plugin no cambia tus permisos. Si quieres dejar de confirmar cada paso, agrega esta regla en `%USERPROFILE%\.claude\settings.json` (todos tus proyectos) o en `.claude/settings.local.json` (solo uno):
+Los comandos ya traen permiso para casi todas sus herramientas, y Claude lo renueva cuando respondes. Claude Code puede pedirte permiso para las demás. Es de Claude Code, no del plugin: el plugin no cambia tus permisos. Si quieres dejar de confirmar cada paso, agrega estas reglas en `%USERPROFILE%\.claude\settings.json` (todos tus proyectos) o en `.claude/settings.local.json` (solo uno):
 
 ```json
 {
@@ -50,7 +50,7 @@ Los comandos ya traen permiso para casi todas sus herramientas, y Claude lo renu
 }
 ```
 
-Qué implica:
+`Skill(gtm-tracking:*)` solo evita la pregunta al pasar de un comando a otro: puedes agregarla sola. La otra permite todas las herramientas del plugin, y esto implica:
 
 - Claude lee, crea, edita y pausa en el workspace, prueba en tu sitio y prepara versiones sin que Claude Code te pregunte. Las pruebas visitan el sitio de verdad.
 - Los diálogos del plugin siguen apareciendo: publicar, borrar tags, triggers y variables, el primer cambio en un contenedor y los demás. Borrar versiones de prueba también se sigue preguntando.

@@ -364,12 +364,13 @@ describe('contenido', () => {
     expect(setup).toContain('en todos tus proyectos, hasta que la quites');
     expect(setup).toContain('que el navegador abrirá sin avisar');
     expect(setup).toContain('Skill(gtm-tracking:*)');
-    expect(setup).toMatch(/una sola vez\*\*, en una línea antes del paso siguiente y sin preguntar/);
-    expect(setup).toMatch(/no agregues la regla por tu cuenta/);
+    expect(setup).toMatch(/una sola vez\*\*, sin preguntar/);
+    expect(setup).toMatch(/no agregues ninguna regla por tu cuenta/);
   });
 
   it('sin las herramientas del plugin, setup lo reconoce y da un paso', () => {
     const setup = skills.find((skill) => skill.dir === 'setup')!.text;
+    expect(setup.indexOf('Skill(gtm-tracking:*)')).toBeLessThan(setup.indexOf('mcp__plugin_gtm-tracking_gtm__*'));
     const section = setup.split('\n## Sin herramientas\n')[1]!.split('\n## ')[0]!;
     expect(section).toContain('Node.js 22.1');
     expect(section).toContain('`node --version`');

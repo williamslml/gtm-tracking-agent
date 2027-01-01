@@ -15,7 +15,7 @@ Aquí solo va lo de esta computadora: las conexiones y la carpeta de notas. Lo d
 
 ## Pasos
 
-1. **Estado.** Si las herramientas del plugin no aparecen ni al buscarlas, sigue **Sin herramientas**. Llama juntas a `gtm_diagnose`, `gtm_get_connection_status` y `gtm_list_properties`. Resuelve primero lo que impida seguir, con la solución que indique el diagnóstico.
+1. **Estado.** Ofrece la primera regla de **Permitir las herramientas**. Si las herramientas del plugin no aparecen ni al buscarlas, sigue **Sin herramientas**. Llama juntas a `gtm_diagnose`, `gtm_get_connection_status` y `gtm_list_properties`. Resuelve primero lo que impida seguir, con la solución que indique el diagnóstico.
 2. **Conexión.** Di siempre qué cuenta de Google está conectada, o que no hay ninguna. Hay una sola a la vez y el plugin nunca la cambia solo. Son dos conexiones, y las dos pasan por Stape: Tag Manager y Analytics. Llama a `gtm_connect` con `gtm` y después con `ga4`, en este mismo paso. Cada una abre el navegador y la persona autoriza. Avísale que use la misma cuenta de Google en las dos y que esa cuenta necesita acceso al contenedor y a la propiedad de GA4. Si prefiere dejar GA4 para después, dile qué no va a funcionar hasta conectarlo: `/gtm-tracking:health`, la llegada de eventos en la auditoría y los datos de GA4 al corregir.
 3. **Notas.** La carpeta general se llama `workspace-gtm-tracking` y tiene una carpeta por cliente, con sus propiedades, decisiones e informes en archivos de texto. En Google Drive la comparte todo un equipo. Llama a `gtm_set_notes_folder` sin carpeta y decide con lo que devuelva:
    - Una en `found` y ninguna en `previous`: úsala.
@@ -40,9 +40,10 @@ No uses otro servidor MCP de GTM en su lugar.
 
 ## Permitir las herramientas
 
-El plugin no cambia tus permisos y tú tampoco: no agregues la regla por tu cuenta.
+El plugin no cambia tus permisos y tú tampoco: no agregues ninguna regla por tu cuenta. En una configuración completa, ofrécelas **una sola vez**, sin preguntar ni frenar los pasos. No las repitas en la misma conversación ni en un pedido suelto.
 
-Al terminar una configuración completa, ofrécela **una sola vez**, en una línea antes del paso siguiente y sin preguntar, por ejemplo: «Para que Claude Code deje de pedir permiso, agrega `mcp__plugin_gtm-tracking_gtm__*` y `Skill(gtm-tracking:*)` a tus permisos. Vale siempre y en todos tus proyectos, hasta que la quites: no preguntará antes de cambiar el workspace, borrar notas de Knowledge, desconectar Google, incorporar algo ajeno ni registrar o cambiar la dirección de una propiedad, que el navegador abrirá sin avisar; publicar y borrar tags conservan su diálogo.» No la repitas en la misma conversación ni en un pedido suelto, como conectar una plataforma.
+- **Al inicio, la que no cambia qué puede hacer el plugin.** «Para que Claude Code no pregunte al pasar de un comando a otro, agrega `Skill(gtm-tracking:*)` a tus permisos.» Solo permite cargar las instrucciones del plugin.
+- **Al final y aparte, la de todas las herramientas,** con lo que implica. «Si además quieres que no pregunte por ninguna herramienta, agrega `mcp__plugin_gtm-tracking_gtm__*`. Vale en todos tus proyectos, hasta que la quites: no preguntará antes de cambiar el workspace, borrar notas de Knowledge, desconectar Google, incorporar algo ajeno ni registrar o cambiar la dirección de una propiedad, que el navegador abrirá sin avisar; publicar y borrar tags conservan su diálogo.»
 
 Si la persona pregunta cómo hacerlo, se agregan con `/permissions` o en `~/.claude/settings.json`. Para un solo proyecto, en su `.claude/settings.local.json`:
 
@@ -50,7 +51,7 @@ Si la persona pregunta cómo hacerlo, se agregan con `/permissions` o en `~/.cla
 { "permissions": { "allow": ["mcp__plugin_gtm-tracking_gtm__*", "Skill(gtm-tracking:*)"] } }
 ```
 
-Con la regla siguen igual los diálogos del plugin y sus hooks, como el que pregunta antes de borrar versiones de prueba. Para volver atrás, basta con quitar la regla.
+Con las reglas siguen igual los diálogos del plugin y sus hooks, como el que pregunta antes de borrar versiones de prueba. Para volver atrás, basta con quitarlas.
 
 ## Al terminar
 
