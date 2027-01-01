@@ -66,19 +66,18 @@ export async function finalizeQaItem(run: QaItemRun, result: QASuiteResult): Pro
   };
   const expectativasContrato = item.platformExpectations ?? [];
   const fromAction = expectedFromAction(item);
-  /** Lo esperado llegó, pero nada de eso después de la acción. */
+  /** Lo esperado llegó, pero algo de eso solo antes de la acción. */
   const isOnlyBeforeAction = (): boolean => {
     const { actedAt } = run;
     if (actedAt === undefined) return false;
     const after = analizarCon([], actedAt).hits;
     const { expectations, fragments } = fromAction;
     return (
-      (expectations.length > 0 &&
-        expectations.every(
-          // Los envíos de Clarity no llevan su cuenta: se deduce de la carga, que quedó antes.
-          ({ accountId, ...rest }) =>
-            checkPlatformExpectations(after, [rest.platform === 'clarity' ? rest : { ...rest, accountId }]).length > 0
-        )) ||
+      expectations.some(
+        // Los envíos de Clarity no llevan su cuenta: se deduce de la carga, que quedó antes.
+        ({ accountId, ...rest }) =>
+          checkPlatformExpectations(after, [rest.platform === 'clarity' ? rest : { ...rest, accountId }]).length > 0
+      ) ||
       (countHits(networkCalls, fragments) > 0 &&
         countHits(
           networkCalls.filter((call) => call.timestamp >= actedAt),

@@ -22,7 +22,7 @@ export async function registerPendingItem(
   qaSpec: QASpec,
   parameterDescriptions?: Record<string, string>,
   discoveryScreenshot?: DiscoveryScreenshot | null,
-  requirement: Pick<PendingItem, 'requirementId' | 'parameterValues'> = {}
+  extra: Pick<PendingItem, 'requirementId' | 'parameterValues' | 'isBase'> = {}
 ): Promise<{ id: string }> {
   const id = randomUUID();
   updateState((state) => {
@@ -39,8 +39,8 @@ export async function registerPendingItem(
     );
     // Probar de nuevo lo mismo no lo saca de su requerimiento.
     const previous = state.pendingItems.find((item) => replaced.has(item.id) && item.requirementId);
-    const requirementId = requirement.requirementId ?? previous?.requirementId;
-    const parameterValues = requirement.parameterValues ?? previous?.parameterValues;
+    const requirementId = extra.requirementId ?? previous?.requirementId;
+    const parameterValues = extra.parameterValues ?? previous?.parameterValues;
     for (const contract of state.contracts) {
       if (contract.emitterItemId && replaced.has(contract.emitterItemId)) contract.emitterItemId = id;
       if (contract.receiverItemId && replaced.has(contract.receiverItemId)) contract.receiverItemId = id;
@@ -80,6 +80,7 @@ export async function registerPendingItem(
       manualApprovedBy: null,
       manualApprovedAt: null,
       discoveryScreenshot: discoveryScreenshot ?? null,
+      ...(extra.isBase !== undefined ? { isBase: extra.isBase } : {}),
       ...(requirementId ? { requirementId } : {}),
       ...(parameterValues ? { parameterValues } : {}),
     });

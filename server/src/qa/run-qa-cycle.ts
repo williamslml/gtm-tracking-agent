@@ -301,6 +301,7 @@ function suiteItem(item: PendingItem, eventConfig = item.qaSpec!.eventConfig): Q
 
 /** Por qué no pasó: el sitio lo impidió, la prueba no llegó a correr o falló. */
 const NOT_PASSED: Partial<Record<FailureCategory, TestEvidence['status']>> = {
+    isBase: item.isBase,
   external_block: 'blocked',
   unattributable: 'blocked',
   send_not_seen: 'blocked',

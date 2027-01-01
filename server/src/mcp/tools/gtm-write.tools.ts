@@ -15,7 +15,12 @@ import {
 import { registerPendingItem, getMostRecentPendingItemForEntity } from '../../gtm/pending-items.js';
 import { isSdkInstallTag } from '../../gtm/tagging-style.js';
 import { platformOfTemplate } from '../../gtm/platform-suggestions.js';
-import { assertSpecProvesTag, firesOnPageLoad, resolveQaSpecTaggingStyle } from '../../gtm/tagging-style-qa.js';
+import {
+  assertSpecProvesTag,
+  firesOnPageLoad,
+  isBaseTag,
+  resolveQaSpecTaggingStyle,
+} from '../../gtm/tagging-style-qa.js';
 import { plain, sdkEventKeys } from '../../gtm/sdk-action.js';
 import { resolveDiscoveryScreenshot } from '../../gtm/discovery-screenshot.js';
 import { resolveContextHeadIds } from '../../gtm/tag-context.js';
@@ -53,6 +58,7 @@ import {
   assertCustomJavaScriptIsSafe,
   assertEventNameFilters,
   assertNoFixedPersonalData,
+import type { PendingItem } from '../../store/state.js';
   assertTagAllowedForTaggingStyles,
   assertVariableReferencesExist,
   resolveTagTypeForWrite,
@@ -374,7 +380,7 @@ export async function gtm_register_pending_item(
   qaSpec: QASpec,
   parameterDescriptions?: Record<string, string>,
   discoverySessionId?: string,
-  requirement?: Parameters<typeof registerPendingItem>[6]
+  requirement?: Pick<PendingItem, 'requirementId' | 'parameterValues'>
 ): Promise<{ registered: number }> {
   // Valida que la propiedad exista y que la spec corresponda al estilo del
   // evento (un evento nativo se valida por el hit de red, ver tagging-style-qa.ts).
@@ -398,7 +404,7 @@ export async function gtm_register_pending_item(
 
   const client = getGtmClient();
   const triggers = await client.listTriggers(property, workspaceId);
-  const registrations: Array<{ head: EntityRef; spec: QASpec }> = [];
+  const registrations: Array<{ head: EntityRef; spec: QASpec; isBase: boolean }> = [];
   for (const head of heads) {
     // Reutiliza el qaSpec del tag si ya tiene un item previo (mismo spec
     // del evento que el modelo configuró originalmente). Si no tiene
@@ -412,20 +418,16 @@ export async function gtm_register_pending_item(
       ? platformOfTemplate(tag.type, await client.listTemplates(property, workspaceId))
       : null;
     const templatePlatform = template === 'bing' ? 'bing_uet' : template;
-    assertSpecProvesTag(spec, tag, { onPageLoad: firesOnPageLoad(tag, triggers), templatePlatform });
-    registrations.push({ head, spec });
+    const onPageLoad = firesOnPageLoad(tag, triggers);
+    assertSpecProvesTag(spec, tag, { onPageLoad, templatePlatform });
+    registrations.push({ head, spec, isBase: isBaseTag(tag, { onPageLoad, isKnown: templatePlatform !== null }) });
   }
   // Se registran juntos: una prueba que no sirve no deja la lista a medias.
-  for (const { head, spec } of registrations) {
-    await registerPendingItem(
-      propertyAlias,
-      workspaceId,
-      head,
-      spec,
-      parameterDescriptions,
-      discoveryScreenshot,
-      ...(requirement ? [requirement] : [])
-    );
+  for (const { head, spec, isBase } of registrations) {
+    await registerPendingItem(propertyAlias, workspaceId, head, spec, parameterDescriptions, discoveryScreenshot, {
+      ...requirement,
+      isBase,
+    });
   }
   return { registered: heads.length };
 }

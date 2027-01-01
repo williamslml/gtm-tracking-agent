@@ -128,7 +128,7 @@ async function loadSpec(row: CatalogRow): Promise<{ spec: QASpec; item: PendingI
   return { spec: { ...item.qaSpec, interactions: emitter.qaSpec.interactions }, item };
 }
 
-export function toSuiteItem(itemId: string, spec: QASpec): QaSuiteItem & QaItemSetup {
+export function toSuiteItem(itemId: string, spec: QASpec, isBase?: boolean): QaSuiteItem & QaItemSetup {
   return {
     itemId,
     interactions: spec.interactions,
@@ -139,6 +139,7 @@ export function toSuiteItem(itemId: string, spec: QASpec): QaSuiteItem & QaItemS
     expectHits: spec.expectHits,
     validatePayload: spec.validatePayload,
     platformExpectations: spec.platformExpectations,
+    isBase,
     taggingStyle: spec.taggingStyle,
     viewport: spec.viewport,
     // Sin esto se revalida contra la respuesta real y un evento de error o de lista vacía se da por caído.
@@ -307,7 +308,7 @@ export async function runLiveValidation(
   }
   let result: QASuiteResult;
   try {
-    result = await runner({ baseUrl: spec.baseUrl, item: toSuiteItem(item.id, spec) });
+    result = await runner({ baseUrl: spec.baseUrl, item: toSuiteItem(item.id, spec, item.isBase) });
   } catch (error) {
     // El navegador no llegó a correr (no se pudo abrir Chromium, etc.): no
     // dice nada del evento, así que no cambia su estado.
@@ -330,7 +331,7 @@ export async function runLiveValidation(
     // Solo sirve para confirmar: una respuesta inventada que no le basta a la página no demuestra un fallo.
     const answered = await runner({
       baseUrl: spec.baseUrl,
-      item: toSuiteItem(item.id, spec),
+      item: toSuiteItem(item.id, spec, item.isBase),
       answerSiteWrites: true,
     }).catch(() => null);
     if (answered?.passed) {
