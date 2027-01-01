@@ -25,17 +25,17 @@ import { resolveWorkspaceId } from '../gtm/workspace-resolution.js';
 import { dialogText, nameList } from '../lib/dialog.js';
 import { AppError, type AppErrorCode } from '../lib/errors.js';
 import { pause, type Operation } from '../lib/operation.js';
-import { withPropertyLock } from '../lib/process-lock.js';
+import { withPropertyLock, withPropertyLocks } from '../lib/process-lock.js';
 import { readWorkspace } from '../approval/workspace-snapshot.js';
 import { gtm_create_version } from '../mcp/tools/gtm-versions.tools.js';
 import type { PendingItem } from '../store/state.js';
 import type { TestEvidence } from './evidence-types.js';
-import { MAX_RETRIES_PER_ITEM } from './failure-classifier.js';
-import { runQaCycleForItem, type QaCycleInput } from './run-qa-cycle.js';
+import { MAX_RETRIES_PER_ITEM, retryDelay } from './failure-classifier.js';
+import { createQaReads, runQaCycleForItem, type QaCycleInput } from './run-qa-cycle.js';
 
-let retryDelayMs = 30_000;
-export function setRetryDelayForTests(ms: number): void {
-  retryDelayMs = ms;
+let fixedDelayMs: number | null = null;
+export function setRetryDelayForTests(ms: number | null): void {
+  fixedDelayMs = ms;
 }
 
 export interface QaRunItem {
@@ -129,12 +129,6 @@ export async function qaPartners(propertyAlias: string, itemIds: readonly string
   ];
 }
 
-/** Los cerrojos se toman siempre en el mismo orden: dos sesiones no se esperan entre sí. */
-function withPropertyLocks<T>(aliases: string[], run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-  const [first, ...rest] = [...new Set(aliases)].sort();
-  return first ? withPropertyLock(first, () => withPropertyLocks(rest, run, signal), { signal }) : run();
-}
-
 export async function runQa(
   propertyAlias: string,
   options: { workspaceId?: string; itemIds?: string[] } = {},
@@ -187,6 +181,8 @@ export async function runQa(
       // Mientras se esperaba el turno, otra corrida pudo cambiar el workspace: los pendientes lo siguen.
       const { workspaceId: currentWorkspaceId } = await getPendingItem(items[0]!.id);
       const { containerVersionId } = await gtm_create_version(propertyAlias, currentWorkspaceId, stamp);
+      const createdAt = Date.now();
+      const reads = createQaReads();
       const pairedVersions = new Map<string, string>([[propertyAlias, containerVersionId]]);
       const report = new Map<string, QaRunItem>();
       const covered = new Set<string>();
@@ -232,7 +228,11 @@ export async function runQa(
             items.length,
             `Probando ${item.entityName}${attempt > 1 ? ` (intento ${attempt} de ${MAX_RETRIES_PER_ITEM})` : ''}`
           );
-          const { classification, result, partnerAction } = await withCancellableBrowser('qa', operation.signal, () =>
+          const {
+            classification,
+            result,
+            partner: other,
+          } = await withCancellableBrowser('qa', operation.signal, () =>
             runQaCycleForItem({
               propertyAlias,
               pendingItemId: item.id,
@@ -241,13 +241,18 @@ export async function runQa(
               pairedItem,
               source,
               waitingFor,
+              reads,
               signal: operation.signal,
             })
           );
           // Cada intento prueba los dos lados: el resultado de ambos sale siempre de la misma pasada.
-          if (classification.action === 'retry' || partnerAction === 'retry') {
+          const again = [classification, other].filter((side) => side?.action === 'retry');
+          if (again.length > 0) {
             await closeQaSession(result.sessionId);
-            await pause(retryDelayMs, operation.signal);
+            const delays = again.map((side) =>
+              retryDelay(side!.category, attempt, Date.now() - createdAt, Boolean(pairedItem ?? source))
+            );
+            await pause(fixedDelayMs ?? Math.max(...delays), operation.signal);
             continue;
           }
           const partner = pairedItem ? await getPendingItem(pairedItem.pendingItemId) : null;
@@ -304,7 +309,7 @@ export async function runQa(
           : {}),
       };
     },
-    operation.signal
+    { signal: operation.signal }
   );
 }
 
