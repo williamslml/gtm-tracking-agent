@@ -18,13 +18,12 @@
 - `sdk`: los eventos salen del SDK, instalado por el plugin o por la persona. Sirve para acciones complejas, ecommerce y respuestas del servidor.
 - `native`: solo triggers y tags de GTM, sin código propio. Sirve para clics, formularios y vistas simples, y donde no se admite código.
 - Con un solo estilo, úsalo sin preguntar. Con los dos, sigue el que ya usan los eventos parecidos. Si no hay antecedentes, elige `native` cuando baste y `sdk` cuando haga falta más, y dilo al final en una línea.
-- El SDK del plugin es opcional. Si un evento lo necesita y todavía no hay uno cargado, pregunta antes de instalarlo si la persona ya tiene uno propio en GTM o en el código de su sitio, si quiere el del plugin o si prefiere tags nativos. Una vez que hay uno en uso, no vuelvas a preguntar.
 - `gtm_detect_tagging_style` muestra cómo está hecho lo publicado. Cambiar los estilos admitidos lo decide la persona, con `gtm_update_property`.
 - No conviertas eventos de un estilo a otro si no te lo pidieron.
 
 ## SDK
 
-Es opcional y solo va en propiedades constructoras. `gtm_get_sdk_status` dice qué hay. Las opciones son el que la persona ya tiene (en GTM o en el código de su sitio; recomiéndalo si existe), el del plugin, que se carga desde jsDelivr con un tag de GTM, o ninguno, con tags nativos. Solo se revisa la página de inicio: si tiene uno y no aparece, pregunta dónde se carga. Si no está anotado cuál usa, pregúntalo, y no instales, actualices ni migres sin su respuesta. Si falta, es la pregunta con la que termina el mensaje, aunque haya otras cosas por decidir, y nombra las tres opciones en una sola frase, también si la propiedad solo admite tags nativos o nada sugiere que use uno: no la reduzcas a confirmar que no tiene otro ni a permitir el del plugin.
+Es opcional y solo va en propiedades constructoras. `gtm_get_sdk_status` dice qué hay. Las opciones son el que la persona ya tiene (en GTM o en el código de su sitio; recomiéndalo si existe), el del plugin, que se carga desde jsDelivr con un tag de GTM, o ninguno, con tags nativos. Solo se revisa la página de inicio: si tiene uno y no aparece, pregunta dónde se carga. **Pregunta cuál usa solo si el evento lo necesita y no está anotado,** con las tres opciones y junto con las demás dudas; si el estilo nativo alcanza, úsalo y dilo. En el alta va con las preguntas del inicio. No instales, actualices ni migres sin su respuesta.
 
 Si usa uno propio, no cambies ese SDK ni el código de su sitio:
 
