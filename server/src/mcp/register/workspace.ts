@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { checkImpact } from '../../audit/impact.js';
 import { cleanupDeletedManagedEntities, findUnmanagedAgentEntities } from '../../gtm/folder-sync.js';
 import { entityTypeSchema, tagConfigSchema, triggerConfigSchema, variableConfigSchema } from '../schemas.js';
-import { aliasParam, idParam, workspaceParam, type Registrar } from '../tool.js';
+import { AppError } from '../../lib/errors.js';
+import { aliasParam, idParam, pageParams, paginate, workspaceParam, type Registrar } from '../tool.js';
 import * as gtm from '../tools/gtm.tools.js';
 
 const inWorkspace = { propertyAlias: aliasParam, workspaceId: workspaceParam };
@@ -10,10 +11,23 @@ const inWorkspace = { propertyAlias: aliasParam, workspaceId: workspaceParam };
 export function registerWorkspaceTools(tool: Registrar): void {
   tool('gtm_list_workspace_elements', {
     title: 'Ver el workspace',
-    description: 'Lista los tags, triggers y variables del workspace.',
-    input: inWorkspace,
+    description:
+      'Lista los tags, triggers y variables del workspace, en resumen y por páginas. Filtra con type y search (palabras del nombre o del tipo). Con id y type devuelve uno solo, con toda su configuración.',
+    input: {
+      ...inWorkspace,
+      type: entityTypeSchema.optional(),
+      search: z.string().trim().min(1).max(200).optional(),
+      id: idParam.optional(),
+      ...pageParams,
+    },
     access: 'read',
-    run: ({ propertyAlias, workspaceId }) => gtm.gtm_list_workspace_elements(propertyAlias, workspaceId),
+    run: async ({ propertyAlias, workspaceId, type, search, id, ...page }) => {
+      if (id === undefined)
+        return paginate(await gtm.gtm_list_workspace_elements(propertyAlias, workspaceId, { type, search }), page);
+      // GTM repite el mismo número en un tag, un trigger y una variable.
+      if (!type) throw new AppError('VALIDATION_ERROR', 'Con id indica también type: tag, trigger o variable.');
+      return gtm.readWorkspaceElement(propertyAlias, workspaceId, type, id);
+    },
   });
 
   tool('gtm_scan_existing_container', {

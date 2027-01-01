@@ -55,7 +55,7 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 
 | Herramienta | Tipo | Qué hace |
 | --- | --- | --- |
-| `gtm_list_workspace_elements(propertyAlias, workspaceId)` | L | Tags, triggers y variables del workspace. |
+| `gtm_list_workspace_elements(propertyAlias, workspaceId, type?, search?, id?, offset?, limit?)` | L | Resumen por páginas de los tags, triggers y variables. Con `id` y `type`, uno solo con toda su configuración. |
 | `gtm_find_entity_by_name(propertyAlias, workspaceId, type, nameQuery)` | L | Busca una entidad para reutilizarla. Ante varias parecidas no elige. |
 | `gtm_check_impact(propertyAlias, workspaceId, entityType, entityId, deletingWith?)` | L | Qué se afecta al borrar, pausar o editar algo: quién lo usa, los tags y eventos que alcanza, cuáles están publicados o vigilados y qué otra propiedad los usa. `usedBy` incluye las zonas, y `notReviewed` distingue lo que todavía no se publicó de lo que no se pudo leer. `canDelete` no cuenta lo que va en `deletingWith`, porque se borra junto. |
 | `gtm_scan_existing_container(propertyAlias)` | L | Cuenta lo que ya existía. |
