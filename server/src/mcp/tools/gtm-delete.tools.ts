@@ -4,7 +4,7 @@
 import type { tagmanager_v2 } from 'googleapis';
 import { assertUnused, dependentsOf, readWorkspaceContent, usedByText } from '../../audit/impact.js';
 import { readLiveVersion } from '../../catalog/published.js';
-import { getGtmClient, getProperty } from '../../gtm/client.js';
+import { getGtmClient, getProperty, type GtmPropertyRecord } from '../../gtm/client.js';
 import { discardPendingItemsForEntity } from '../../gtm/pending-items.js';
 import {
   assertManaged,
@@ -29,16 +29,23 @@ const log = childLogger('mcp.gtm.tools');
 // Ninguna llama a gtm_register_pending_item: un borrado nunca necesita QA de
 // navegador — va directo a Aprobación (ver Cambio 1).
 
-export async function gtm_delete_tag(propertyAlias: string, workspaceId: string, tagId: string): Promise<void> {
+// `keepRecord`: sigue existiendo en otro workspace, así que el plugin lo sigue gestionando ahí.
+
+export async function gtm_delete_tag(
+  propertyAlias: string,
+  workspaceId: string,
+  tagId: string,
+  keepRecord = false
+): Promise<void> {
   assertManaged(propertyAlias, 'tag', tagId);
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
   await assertUnused(property, workspaceId, 'tag', tagId);
   await client.deleteTag(property, workspaceId, tagId);
-  await deleteAgentEntity(propertyAlias, 'tag', tagId);
+  if (!keepRecord) await deleteAgentEntity(propertyAlias, 'tag', tagId);
   // Un item pendiente apunta a este tag: si el tag ya no existe, el item no se
   // puede probar ni aprobar, así que se descarta con él (ver pending-items.ts).
-  const discarded = await discardPendingItemsForEntity(propertyAlias, tagId);
+  const discarded = await discardPendingItemsForEntity(propertyAlias, tagId, keepRecord ? workspaceId : undefined);
   if (discarded > 0) {
     log.info({ propertyAlias, tagId, discarded }, 'pending items descartados con el tag');
   }
@@ -52,13 +59,18 @@ export async function gtm_delete_tag(propertyAlias: string, workspaceId: string,
  * referencia primero, en este u otro turno — nunca se hace limpieza en
  * cascada de forma automática.
  */
-export async function gtm_delete_trigger(propertyAlias: string, workspaceId: string, triggerId: string): Promise<void> {
+export async function gtm_delete_trigger(
+  propertyAlias: string,
+  workspaceId: string,
+  triggerId: string,
+  keepRecord = false
+): Promise<void> {
   assertManaged(propertyAlias, 'trigger', triggerId);
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
   await assertUnused(property, workspaceId, 'trigger', triggerId);
   await client.deleteTrigger(property, workspaceId, triggerId);
-  await deleteAgentEntity(propertyAlias, 'trigger', triggerId);
+  if (!keepRecord) await deleteAgentEntity(propertyAlias, 'trigger', triggerId);
 }
 
 /**
@@ -68,14 +80,15 @@ export async function gtm_delete_trigger(propertyAlias: string, workspaceId: str
 export async function gtm_delete_variable(
   propertyAlias: string,
   workspaceId: string,
-  variableId: string
+  variableId: string,
+  keepRecord = false
 ): Promise<void> {
   assertManaged(propertyAlias, 'variable', variableId);
   const client = getGtmClient();
   const property = await getProperty(propertyAlias);
   await assertUnused(property, workspaceId, 'variable', variableId);
   await client.deleteVariable(property, workspaceId, variableId);
-  await deleteAgentEntity(propertyAlias, 'variable', variableId);
+  if (!keepRecord) await deleteAgentEntity(propertyAlias, 'variable', variableId);
 }
 
 // --- Borrado de una lista ---
@@ -150,6 +163,36 @@ function planDeletion(content: Content, elements: readonly ElementRef[]) {
   return { order, excluded };
 }
 
+const elementKey = (item: ElementRef) => [item.propertyAlias, item.type, item.id].join('\u0000');
+
+/** En qué otros workspaces están estos elementos. Un workspace que no se pudo leer cuenta como que sí. */
+async function findElsewhere(
+  property: GtmPropertyRecord,
+  workspaces: readonly tagmanager_v2.Schema$Workspace[],
+  elements: readonly ElementRef[]
+): Promise<Map<string, Set<string>>> {
+  const client = getGtmClient();
+  const LIST = {
+    tag: client.listTags.bind(client),
+    trigger: client.listTriggers.bind(client),
+    variable: client.listVariables.bind(client),
+  };
+  const found = new Map<string, Set<string>>();
+  for (const { workspaceId } of workspaces) {
+    if (!workspaceId) continue;
+    for (const type of new Set(elements.map((item) => item.type))) {
+      const wanted = elements.filter((item) => item.type === type);
+      if (wanted.every((item) => item.workspaceId === workspaceId)) continue;
+      const rows = (await LIST[type](property, workspaceId).catch(() => null)) as Entity[] | null;
+      for (const item of wanted) {
+        if (rows && !rows.some((row) => row[ID_KEY[type]] === item.id)) continue;
+        found.set(elementKey(item), (found.get(elementKey(item)) ?? new Set()).add(workspaceId));
+      }
+    }
+  }
+  return found;
+}
+
 /** `undefined`: no se pudo leer. `null`: todavía no hay nada publicado. */
 const published = async (alias: string) => readLiveVersion(alias).catch(() => undefined);
 
@@ -166,9 +209,7 @@ export async function deleteElements(
     operation?: Operation;
   }
 ): Promise<DeleteResult> {
-  const unique = [
-    ...new Map(elements.map((item) => [`${item.propertyAlias}\u0000${item.type}\u0000${item.id}`, item])).values(),
-  ];
+  const unique = [...new Map(elements.map((item) => [`${elementKey(item)}\u0000${item.workspaceId}`, item])).values()];
   // Una propiedad quitada o que no existe queda fuera; las demás siguen.
   const unavailable: ElementProblem[] = [];
   const aliases: string[] = [];
@@ -190,6 +231,7 @@ export async function deleteElements(
       const order: Named[] = [];
       const excluded: ElementProblem[] = [...unavailable];
       const blocks: string[] = [];
+      const elsewhere = new Map<string, Set<string>>();
       for (const alias of aliases) {
         const own = unique.filter((item) => item.propertyAlias === alias);
         const mine: Named[] = [];
@@ -197,9 +239,12 @@ export async function deleteElements(
         let property: Awaited<ReturnType<typeof getProperty>>;
         try {
           property = await getProperty(alias);
-          const resolved: ElementRef[] = [];
-          for (const item of own)
-            resolved.push({ ...item, workspaceId: await resolveWorkspaceId(alias, item.workspaceId) });
+          const byPlace = new Map<string, ElementRef>();
+          for (const item of own) {
+            const workspaceId = await resolveWorkspaceId(alias, item.workspaceId);
+            byPlace.set(`${elementKey(item)}\u0000${workspaceId}`, { ...item, workspaceId });
+          }
+          const resolved = [...byPlace.values()];
           for (const workspaceId of new Set(resolved.map((item) => item.workspaceId))) {
             const content = await readWorkspaceContent(property, workspaceId);
             const plan = planDeletion(
@@ -217,6 +262,10 @@ export async function deleteElements(
         }
         if (mine.length === 0) continue;
         order.push(...mine);
+        const workspaces = await getGtmClient().listWorkspaces(property);
+        for (const [key, places] of await findElsewhere(property, workspaces, mine)) elsewhere.set(key, places);
+        const nameOfWorkspace = (id: string) => workspaces.find((item) => item.workspaceId === id)?.name ?? id;
+        const isSeveral = new Set(mine.map((item) => item.workspaceId)).size > 1;
         const live = await published(alias);
         const isLive = (item: Named) => {
           const found = live && find(live, item);
@@ -226,7 +275,8 @@ export async function deleteElements(
           [
             `${dialogText(alias)} (${containerLabel(property)})`,
             ...mine.map(
-              (item) => `• ${LABEL[item.type]} «${dialogText(item.name, 80)}»${isLive(item) ? ' (publicado)' : ''}`
+              (item) =>
+                `• ${LABEL[item.type]} «${dialogText(item.name, 80)}»${isSeveral ? ` en el workspace «${dialogText(nameOfWorkspace(item.workspaceId), 80)}»` : ''}${isLive(item) ? ' (publicado)' : ''}`
             ),
             ...(live === undefined ? ['No se pudo comprobar qué está publicado.'] : []),
             ...(zonesUnread
@@ -268,7 +318,9 @@ export async function deleteElements(
         operation.progress?.(index, order.length, 'Borrando');
         // Cada borrado vuelve a comprobar que nada lo use, también lo que no se pudo borrar antes.
         try {
-          await DELETE[item.type](item.propertyAlias, item.workspaceId, item.id);
+          const places = elsewhere.get(elementKey(item));
+          places?.delete(item.workspaceId);
+          await DELETE[item.type](item.propertyAlias, item.workspaceId, item.id, Boolean(places?.size));
           deleted.push(item);
         } catch (error) {
           failed.push({ ...item, reason: reasonOf(error) });
