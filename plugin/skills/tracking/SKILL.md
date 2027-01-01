@@ -77,7 +77,7 @@ Carga la skill del comando que corresponda. Si la persona no usó un comando, el
 
 ## Antes de escribir
 
-- **Lo que ya se sabe del cliente.** Antes de crear, corregir o publicar, llama juntas a `gtm_get_client_context` y `gtm_list_sdk_updates`. Respeta sus convenciones, limitaciones y decisiones sin volver a preguntar, y di cuál aplicaste si cambia el resultado. Cómo leerlas y qué anotar está en «Las notas del cliente» de [references/standard.md](references/standard.md); una versión nueva del SDK se avisa como dice [references/containers.md](references/containers.md).
+- **Lo que ya se sabe del cliente.** Antes de crear, corregir o publicar, llama juntas a `gtm_get_client_context` y `gtm_list_sdk_updates`; para volver atrás basta la primera. Respeta sus convenciones, limitaciones y decisiones sin volver a preguntar, y di cuál aplicaste si cambia el resultado. Cómo leerlas y qué anotar está en «Las notas del cliente» de [references/standard.md](references/standard.md); una versión nueva del SDK se avisa como dice [references/containers.md](references/containers.md).
 - **Guarda lo que se va a repetir** con `gtm_record_client_note`: lo que el sitio impide (`limitation`), lo que la persona decide y por qué (`decision`) y cómo corrige lo aprendido (`correction`). Corto y sin datos personales.
 - **Reutiliza antes de modificar, y modifica antes de crear.** Cambia solo lo necesario para el pedido: no renombres, reordenes ni «mejores» lo demás, y respeta los nombres y la estructura del contenedor.
 - Pide el workspace con `gtm_get_or_create_active_workspace` cada vez que vayas a escribir: probar crea una versión y GTM reemplaza el workspace, así que un ID anterior puede no servir.
@@ -94,7 +94,7 @@ Antes de editar, pausar o borrar algo que ya existe, llama a `gtm_check_impact` 
 - **Al editar algo compartido** para un solo evento, no lo toques: crea un trigger o una variable para ese evento. Si el cambio es para todos, dilo y vuelve a probar los `affectedTags`.
 - **Al cambiar el nombre de un evento o de un parámetro,** lo que lo escucha deja de funcionar. Cambia las dos partes o ninguna, y avisa que en GA4 el nombre nuevo empieza de cero.
 - **Al pausar,** lo que depende de ese tag también se queda sin datos. Si apaga además algo que no pidió, pregunta antes.
-- **Al borrar,** usa `gtm_delete_elements` una sola vez, con toda la lista: tags, triggers y variables. El servidor los borra en orden y devuelve lo que quedó fuera. Si `canDelete` es `false`, explica qué lo necesita y propón cómo resolverlo, sin quitar nada que la persona no haya pedido.
+- **Al borrar,** usa `gtm_delete_elements` una sola vez, con toda la lista: tags, triggers y variables. El servidor los borra en orden y devuelve lo que quedó fuera. Si otros elementos del mismo pedido lo usan, pásalos en `deletingWith`. Si `canDelete` es `false`, explica qué lo necesita y propón cómo resolverlo, sin quitar nada que la persona no haya pedido.
 
 ## Si algo se corta
 
