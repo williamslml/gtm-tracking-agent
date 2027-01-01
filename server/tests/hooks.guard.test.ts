@@ -310,19 +310,29 @@ describe('filtros que deciden si el hook corre', () => {
     'mcp__playwright__browser_evaluate',
     'mcp__playwright__browser_run_code_unsafe',
     'mcp__claude-in-chrome__javascript_tool',
-    'mcp__terminal__run_in_terminal',
     'mcp__filesystem__write_file',
     'mcp__api__http_request',
     'mcp__fetch__fetch',
     'mcp__x__open',
     'mcp__chrome-devtools__navigate_page',
     'mcp__browser-use__browser_go_to_url',
+    // Con `action: 'new'` también abre una dirección.
+    'mcp__playwright__browser_tabs',
+    'mcp__terminal__run_in_terminal',
+    'mcp__desktop-commander__start_process',
+    'mcp__ssh__exec',
   ])('corre con %s', (name) => expect(matched(name)).toBe(true));
 
   it.each([
     'mcp__slack__send_message',
     'mcp__github__request_copilot_review',
     'mcp__github__create_pull_request',
+    'mcp__terminal__read_terminal',
+    'mcp__terminal__list_terminal_tabs',
+    'mcp__terminal__stop_terminal_tab',
+    'mcp__claude-in-chrome__tabs_context_mcp',
+    'mcp__claude-in-chrome__tabs_close_mcp',
+    'mcp__lsp__go_to_definition',
     own('browser_find_element'),
   ])('no corre con %s', (name) => expect(matched(name)).toBe(false));
 });
