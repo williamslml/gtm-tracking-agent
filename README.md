@@ -1,8 +1,8 @@
 # GTM Tracking Agent
 
-Plugin de Claude Code para trabajar con Google Tag Manager y GA4. Audita contenedores, crea, edita, pausa y borra tags, triggers y variables, los prueba en el sitio con un navegador, prepara la versión y compara lo publicado con lo que llega a GA4.
+Plugin de Claude Code para trabajar con Google Tag Manager y GA4. Audita contenedores, crea, edita, pausa y borra tags, triggers y variables, descarta cambios sin publicar, ordena en carpetas, los prueba en el sitio con un navegador, prepara la versión y compara lo publicado con lo que llega a GA4.
 
-**Publica y revierte solo con tu confirmación.** Cuando pides publicar o volver a una versión anterior, te muestra en un solo diálogo qué cambia en cada sitio y espera tu respuesta. También puedes publicar tú en [Google Tag Manager](https://tagmanager.google.com).
+**Publica y revierte solo con tu confirmación.** Cuando pides publicar o volver a una versión anterior, te muestra en un solo diálogo qué cambia en cada sitio y espera tu respuesta. Si lo prefieres, publicas tú en [Google Tag Manager](https://tagmanager.google.com).
 
 ## Requisitos
 
@@ -32,11 +32,44 @@ En Claude Code:
 3. Ejecuta `/gtm-tracking:audit` para saber cómo está el contenedor.
 4. Pide un cambio con tus palabras o usa `/gtm-tracking:manage`.
 
-Antes del primer cambio en cada contenedor, confirmas en un diálogo la cuenta y el contenedor.
+Pides algo una vez y el plugin lo hace de corrido: crea, prueba en tu sitio, corrige y vuelve a probar. Nada llega a tu sitio hasta que se publica.
 
-Pides algo una vez y el plugin lo hace de corrido. Solo te pregunta si cambia tu sitio, si no se puede deshacer, si algo dejaría de medir, si una prueba enviaría un formulario o haría una compra, o si le falta un dato.
+## Qué te pregunta y qué no
 
-El SDK de tracking del plugin es opcional: puedes usar el tuyo, instalado en GTM o en el código de tu sitio, o medir solo con tags nativos. El plugin anota cuál usas y solo instala el suyo cuando una medición lo necesita y lo confirmas.
+**No pregunta** antes de leer, probar, crear, editar, pausar en el workspace (el borrador de GTM) ni preparar una versión. Tampoco lo que puede averiguar en tu mensaje, tu sitio, GTM o las notas. Lo que respondes queda anotado.
+
+**Se detiene a preguntar**, con todas las dudas en un solo mensaje y una recomendación para que baste un «sí», cuando:
+
+- no dijiste qué medir, cambiar o quitar;
+- hay caminos con costos distintos y no elegiste;
+- una prueba tendría efectos reales, como enviar un formulario, registrar una cuenta o comprar;
+- algo que hoy mide dejaría de medir y no lo pediste;
+- cambiaría un ID de medición o de plataforma que hoy recibe datos;
+- le falta un dato que no puede deducir, como qué sitio o qué elemento es;
+- la dirección de un sitio salió solo de GTM, de GA4 o de una página.
+
+**Te pide confirmar en un diálogo** antes de:
+
+- publicar o volver a una versión anterior;
+- borrar tags, triggers, variables o un workspace, y descartar cambios sin publicar;
+- el primer cambio en cada contenedor, con la cuenta y el contenedor a la vista;
+- los roles, las plataformas y el cambio de estilo de una propiedad;
+- instalar o migrar el SDK;
+- abrir un sitio que no está registrado;
+- aprobar una prueba que no se pudo comprobar;
+- olvidar una propiedad o renombrar la carpeta de notas.
+
+La lista completa está en [Seguridad](docs/SECURITY.md#confirmaciones).
+
+## El SDK es opcional
+
+El SDK de tracking es un código que va en tu sitio para medir acciones complejas, como compras o formularios que esperan la respuesta del servidor. Puedes usar el tuyo, instalado en GTM o en el código de tu sitio, el del plugin o ninguno y medir con tags nativos. El plugin anota cuál usas y solo instala el suyo cuando una medición lo necesita y lo confirmas.
+
+## Qué se sigue haciendo en la web de GTM
+
+Solo administrar: permisos e invitaciones, crear cuentas y contenedores, y los environments. Lo demás se pide en la conversación.
+
+El plugin no escribe plantillas propias ni trabaja con contenedores de servidor. Si una prueba no se puede comprobar sola, te da los pasos para mirarla en la vista previa de GTM.
 
 ## Permitir las herramientas
 
@@ -53,7 +86,7 @@ Los comandos ya traen permiso para casi todas sus herramientas, y Claude lo renu
 `Skill(gtm-tracking:*)` solo evita la pregunta al pasar de un comando a otro: puedes agregarla sola. La otra permite todas las herramientas del plugin, y esto implica:
 
 - Claude lee, crea, edita y pausa en el workspace, prueba en tu sitio y prepara versiones sin que Claude Code te pregunte. Las pruebas visitan el sitio de verdad.
-- Los diálogos del plugin siguen apareciendo: publicar, borrar tags, triggers y variables, el primer cambio en un contenedor y los demás. Borrar versiones de prueba también se sigue preguntando.
+- Los diálogos del plugin siguen apareciendo: publicar, borrar, el primer cambio en un contenedor y los demás. Borrar versiones de prueba también se sigue preguntando.
 - Registrar una propiedad o cambiar su dirección tampoco pregunta, y el navegador abre esa dirección sin avisar.
 - Publicar y borrar quedan con una sola confirmación, la del diálogo. Si prefieres dos, agrega en `permissions` la regla `"ask": ["mcp__plugin_gtm-tracking_gtm__gtm_publish_version", "mcp__plugin_gtm-tracking_gtm__gtm_delete_elements"]`.
 - Si tienes un hook que contesta diálogos, podría confirmarlos sin que los veas. Lee [Seguridad](docs/SECURITY.md#riesgo-aceptado-publicar-tiene-una-sola-confirmación).
