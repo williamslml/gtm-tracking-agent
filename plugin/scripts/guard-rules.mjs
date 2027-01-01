@@ -293,7 +293,7 @@ const MOVES = /(^|[\s;&|({/\\"'])(mv|move|mi|ren|rename|rni|move-item|rename-ite
 const COPIES =
   /(^|[\s;&|({/\\"'])(cp|copy|cpi|copy-item|xcopy|robocopy|scp|rsync|install|unzip|expand-archive)(\.exe)?["']?(\s|$)/i;
 const EDITS =
-  /(^|[\s;&|({/\\"'])(tee|sponge|dd|wget|touch|truncate|ln|mklink|patch|ed|ex|vim?|nano|ac|sc|ni|clc|(add|set|clear)-content|(new|set|clear)-item|out-file)(\.exe)?["']?(\s|$)|\b7za?(\.exe)?\s+[xe]\s|(sed|perl|ruby)\s([^;&|\n]*\s)?(-\w*i|--in-place)|\bawk\s[^;&|\n]*-i\s*inplace|\bcurl\s[^;&|\n]*(\s-\w*o|--output|-O)|\[(system\.)?io\.\w+\]::(write|append|delete|move|copy|create|replace|open)|\bgit\s[^;&|\n]*\b(checkout|restore|reset|clean|apply|stash|rm|mv|init|pull|merge)\b/i;
+  /(^|[\s;&|({/\\"'])(tee|sponge|dd|wget|touch|truncate|ln|mklink|patch|ed|ex|vim?|nano|ac|sc|ni|clc|(add|set|clear)-content|(new|set|clear)-item|out-file)(\.exe)?["']?(\s|$)|\b7za?(\.exe)?\s+[xe]\s|(sed|perl|ruby)\s([^;&|\n]*\s)?(-\w*i|--in-place)|\bawk\s[^;&|\n]*-i\s*inplace|\bsort\b[^;&|\n]*\s(-\w*o|--output)|\byq\b[^;&|\n]*\s(-\w*i|--inplace)|\s(--write|--fix)\b|\bcurl\s[^;&|\n]*(\s-\w*o|--output|-O)|\[(system\.)?io\.\w+\]::(write|append|delete|move|copy|create|replace|open)|\bgit\s[^;&|\n]*\b(checkout|restore|reset|clean|apply|stash|rm|mv|init|pull|merge)\b/i;
 /** Código a la vista, que se puede leer para saber si escribe. De un archivo aparte no se sabe. */
 const INLINE_CODE = /\s-{1,2}(c|e|p|r|pe|eval|print)\b|\bdeno\s+eval\b|json\.tool|<</;
 const CODE_WRITES =
