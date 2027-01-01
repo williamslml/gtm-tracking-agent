@@ -156,7 +156,7 @@ export function registerQaTools(tool: Registrar): void {
     input: {
       propertyAlias: aliasParam,
       workspaceId: workspaceParam.optional(),
-      itemIds: z.array(idParam).min(1).max(50).optional(),
+      itemIds: z.array(idParam).min(1).max(200).optional(),
     },
     access: 'write',
     ownLock: true,

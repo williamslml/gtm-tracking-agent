@@ -217,7 +217,7 @@ export function registerWorkspaceTools(tool: Registrar): void {
   tool('gtm_delete_elements', {
     title: 'Borrar elementos',
     description:
-      'Borra del workspace tags, triggers y variables. Manda en una sola llamada todo lo que se va a borrar, también de varias propiedades: la persona confirma la lista completa en un diálogo. Lo que todavía se usa fuera de la lista queda sin borrar. El sitio no cambia hasta que se publique una versión.',
+      'Borra del workspace tags, triggers y variables. Manda en una sola llamada todo lo que se va a borrar, también de varias propiedades (hasta 50; si son más, por partes): la persona confirma la lista completa en un diálogo. Lo que todavía se usa fuera de la lista queda sin borrar. El sitio no cambia hasta que se publique una versión.',
     input: {
       elements: z
         .array(
