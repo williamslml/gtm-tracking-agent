@@ -27,6 +27,7 @@ import { AppError, type AppErrorCode } from '../lib/errors.js';
 import { pause, type Operation } from '../lib/operation.js';
 import { withPropertyLock, withPropertyLocks } from '../lib/process-lock.js';
 import { readWorkspace } from '../approval/workspace-snapshot.js';
+import { visitedUrls } from '../mcp/sites.js';
 import { gtm_create_version } from '../mcp/tools/gtm-versions.tools.js';
 import type { PendingItem } from '../store/state.js';
 import type { TestEvidence } from './evidence-types.js';
@@ -114,19 +115,31 @@ async function builderSources(propertyAlias: string, items: PendingItem[]): Prom
   return sources;
 }
 
-/** Las otras propiedades en las que probar estos pendientes crea una versión de prueba. */
-export async function qaPartners(propertyAlias: string, itemIds: readonly string[]): Promise<string[]> {
+const CANCELLED = new AppError('VALIDATION_ERROR', 'Se canceló antes de probarlo.');
+
+/** Las otras propiedades en las que probar estos pendientes crea una versión de prueba, y las direcciones que se abren. */
+export async function qaReach(
+  propertyAlias: string,
+  itemIds: readonly string[]
+): Promise<{ partners: string[]; urls: string[] }> {
   const items = await Promise.all(itemIds.map(getPendingItem));
   const contracts = await Promise.all(itemIds.map(findConfirmedContractForItem));
   const sources = await builderSources(propertyAlias, items);
-  return [
-    ...new Set([
-      ...contracts.flatMap((contract) => (contract ? [contract.emitterProperty, contract.receiverProperty] : [])),
-      ...[...sources.values()]
-        .filter((source) => source.item.qaStatus === 'approved')
-        .map((source) => source.propertyAlias),
-    ]),
-  ];
+  const paired = contracts.flatMap((contract) => [contract?.emitterItemId, contract?.receiverItemId]);
+  const others = await Promise.all(paired.filter((id): id is string => Boolean(id)).map(getPendingItem));
+  return {
+    partners: [
+      ...new Set([
+        ...contracts.flatMap((contract) => (contract ? [contract.emitterProperty, contract.receiverProperty] : [])),
+        ...[...sources.values()]
+          .filter((source) => source.item.qaStatus === 'approved')
+          .map((source) => source.propertyAlias),
+      ]),
+    ],
+    urls: [...items, ...others, ...[...sources.values()].map((source) => source.item)].flatMap(({ qaSpec }) =>
+      qaSpec ? visitedUrls(qaSpec.baseUrl, qaSpec.interactions) : []
+    ),
+  };
 }
 
 export async function runQa(
@@ -273,13 +286,21 @@ export async function runQa(
       let stop: unknown;
       for (const [index, item] of items.entries()) {
         if (covered.has(item.id)) continue;
-        operation.signal?.throwIfAborted();
+        // Al cancelar a mitad se devuelve lo que ya se probó: quien llama lo anota.
+        if (operation.signal?.aborted) {
+          if (report.size === 0) operation.signal.throwIfAborted();
+          stop = CANCELLED;
+        }
         if (stop === undefined) {
           try {
             await testItem(item, index);
             continue;
           } catch (error) {
-            operation.signal?.throwIfAborted();
+            if (operation.signal?.aborted) {
+              if (report.size === 0) throw error;
+              failed.set(item.id, { item, error: CANCELLED });
+              continue;
+            }
             if (error instanceof AppError && STOPS_THE_RUN.has(error.code)) stop = error;
             failed.set(item.id, { item, error });
             continue;

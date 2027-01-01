@@ -8,7 +8,7 @@ import { pause, type Operation } from '../../lib/operation.js';
 import { propertyState, updatePropertyState, type CatalogValidation } from '../../store/state.js';
 import { readPropertyCatalog, type CatalogRow } from '../query.js';
 import { buildCorrectionMessage, loadCorrectionSpec, MAX_EVENTS_PER_CORRECTION } from './correction.js';
-import { runLiveValidation, type LiveCheckRunner } from './live-check.js';
+import { runLiveValidation, urlsOf, type LiveCheckRunner } from './live-check.js';
 import { isCorrectionOpen } from './status.js';
 
 /** Pausa entre eventos para no cargar el sitio de la persona. */
@@ -33,12 +33,14 @@ export async function validateCatalogEvents(
   propertyAlias: string,
   tagIds: readonly string[] | undefined,
   operation: Operation = {},
-  runner?: LiveCheckRunner
+  runner?: LiveCheckRunner,
+  confirm?: (urls: string[]) => Promise<void>
 ): Promise<{ results: ValidatedEvent[]; withoutTest: Array<{ tagId: string; eventName: string }> }> {
   const { rows } = await readPropertyCatalog(await getProperty(propertyAlias));
   const selected = select(rows, tagIds);
   const events = selected.filter((row) => row.qaItemId);
   const withoutTest = selected.filter((row) => !row.qaItemId).map(({ tagId, eventName }) => ({ tagId, eventName }));
+  await confirm?.((await Promise.all(events.map(urlsOf))).flat());
   const results: ValidatedEvent[] = [];
   for (const [index, row] of events.entries()) {
     operation.signal?.throwIfAborted();

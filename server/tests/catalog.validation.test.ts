@@ -237,6 +237,10 @@ describe('qué se puede afirmar', () => {
     ['se esperaban 1 evento(s) y llegaron 2', 'failed', /duplicado/],
     [`Contrato por plataforma: ${SEND_NOT_SEEN} meta`, 'unavailable', /no se vio salir el envío/],
     [PAGE_STOPPED, 'unavailable', /dejó de responder/],
+    ['Se esperaban 1 envío(s) y salieron 2: revisa si el tag dispara de más', 'failed', /salió 2 veces.*duplicado/],
+    ['Contrato por plataforma: se esperaban 1 envío(s) y salieron 2', 'failed', /salió 2 veces/],
+    ['Se esperaban 3 envío(s) y salieron 2', 'failed', /salió 2 veces y se esperaban 3\.$/],
+    ['Contrato por plataforma: se esperaban 1 envío(s) y salieron 0', 'failed', /plataforma no recibió/],
     ['no cumple el contrato por plataforma', 'failed', /plataforma no recibió/],
     ['No se puede confirmar quién envió el evento: al SDK le falta getTrace.', 'unavailable', /quién envió/],
     [

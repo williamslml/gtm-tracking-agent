@@ -1,3 +1,4 @@
+import { confirmSites } from '../sites.js';
 import { z } from 'zod';
 import { getProperty } from '../../gtm/client.js';
 import {
@@ -121,7 +122,8 @@ export function registerCatalogTools(tool: Registrar): void {
       'Prueba en el sitio los eventos que ya están publicados y guarda el resultado. No envía nada a las plataformas. Sin tagIds prueba los que tienen una prueba guardada; withoutTest son los que no se pudieron comprobar. Puede tardar varios minutos.',
     input: { propertyAlias: aliasParam, tagIds: z.array(idParam).min(1).max(50).optional() },
     access: 'local',
-    run: ({ propertyAlias, tagIds }, { operation }) => validateCatalogEvents(propertyAlias, tagIds, operation),
+    run: ({ propertyAlias, tagIds }, context) =>
+      validateCatalogEvents(propertyAlias, tagIds, context.operation, undefined, (urls) => confirmSites(context, urls)),
   });
 
   tool('gtm_start_correction', {
