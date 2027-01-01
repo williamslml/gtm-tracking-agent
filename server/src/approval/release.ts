@@ -23,7 +23,9 @@ import {
   holdReason,
   LINKER_TYPE,
   losesSequence,
+  revertPauses,
   tagsTurnedOff,
+  withNote,
   type PublishSplit,
 } from './publish-split.js';
 import { readWorkspace } from './workspace-snapshot.js';
@@ -185,20 +187,21 @@ export async function prepareRelease(
       assertSplitIsSafe(split, options);
       const turnedOff = tagsTurnedOff(split).map((entry) => entry.entityName);
       const untested = split.untestedLive.map((entry) => entry.entityName);
-      await applyPublishSplit(propertyAlias, workspaceId, split);
+      const paused = await applyPublishSplit(propertyAlias, workspaceId, split);
 
       operation.signal?.throwIfAborted();
       operation.progress?.(2, 4, 'Creando la versión');
       const { containerVersionId } = await gtm_create_version(propertyAlias, workspaceId, name).catch(
-        (error: unknown) => {
-          if (error instanceof AppError && error.code === 'VALIDATION_ERROR') throw error;
+        async (error: unknown) => {
+          const left = await revertPauses(propertyAlias, workspaceId, paused);
+          if (error instanceof AppError && error.code === 'VALIDATION_ERROR') throw withNote(error, left);
           const reason =
             error instanceof AppError
               ? error
               : new AppError('GTM_API_ERROR', 'GTM no terminó de crear la versión.', { cause: error });
           throw new AppError(
             reason.code,
-            `${reason.message} Si en GTM quedó una versión llamada «${name}», no la publiques: no se comprobó.`,
+            `${reason.message} Si en GTM quedó una versión llamada «${name}», no la publiques: no se comprobó.${left}`,
             { retryable: reason.retryable, cause: error }
           );
         }
