@@ -46,8 +46,10 @@ export function registerVersionTools(tool: Registrar): void {
     idempotent: true,
     run: async ({ propertyAlias }) => {
       const { current, previous, changed, waiting } = await syncPublished(propertyAlias);
-      const notes = changed ? await onPublished(propertyAlias) : undefined;
-      return { current, previous, changed, waiting, ...(notes ? { notes } : {}) };
+      // También sin cambios: otra consulta pudo ver antes la publicación y las notas seguirían sin ella.
+      const notes = current ? await onPublished(propertyAlias) : null;
+      const hasNotes = notes && (changed || Object.values(notes).some((list) => list.length > 0));
+      return { current, previous, changed, waiting, ...(hasNotes ? { notes } : {}) };
     },
   });
 
