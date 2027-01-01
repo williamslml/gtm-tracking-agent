@@ -70,6 +70,14 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 | `gtm_get_workspace_status(propertyAlias, workspaceId)` | L | Si está al día con lo publicado. |
 | `gtm_sync_workspace(propertyAlias, workspaceId)` | G | Trae lo publicado al workspace. |
 | `gtm_resolve_conflict(propertyAlias, workspaceId, entityType, entityId, favor)` | G | `favor: 'workspace'` conserva el cambio propio; `'latest'`, el publicado. |
+| `gtm_delete_workspace(propertyAlias, workspaceId)` | B D | Borra un workspace y sus cambios sin publicar, con un diálogo que los lista y una casilla. Nunca el predeterminado de GTM ni el único. |
+
+`gtm_delete_workspace`:
+
+- GTM no marca cuál es el predeterminado: se reconoce por el nombre «Default Workspace». Si ninguno se llama así, no borra ninguno.
+- El diálogo nombra el contenedor, el workspace y hasta 15 cambios sin publicar; del resto dice cuántos son. Si no se puede leer qué se pierde, no borra.
+- Después olvida lo local: el workspace de trabajo si era ese, sus pendientes de prueba y lo gestionado que ya no existe en ningún workspace.
+- Devuelve `workspaceId`, `name`, `lostChanges` y `warnings`.
 
 ## Crear y editar
 
@@ -85,6 +93,7 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 | `gtm_pause_tag(propertyAlias, workspaceId, tagId, reason)` | G | Pausa un tag y guarda el motivo. |
 | `gtm_unpause_tag(propertyAlias, workspaceId, tagId)` | G | Reactiva un tag. |
 | `gtm_delete_elements(elements)` | B D | Borra del workspace tags, triggers y variables. La persona confirma en un solo diálogo la lista completa, con sus nombres. |
+| `gtm_discard_changes(propertyAlias, workspaceId, elements)` | B D | Deja tags, triggers y variables como en la última versión. La persona confirma en un solo diálogo, sin casilla. |
 | `gtm_adopt_entity(propertyAlias, workspaceId, entityType, entityId)` | G | Pone bajo gestión algo que ya existía. Solo si la persona lo pide. |
 | `gtm_validate_custom_html(html)` | L | Revisa la sintaxis, que el JavaScript sea ES5 estricto y los patrones peligrosos. |
 
@@ -93,6 +102,13 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 - Antes de preguntar comprueba todos: que el plugin los gestione y que nada fuera de la lista dependa de ellos. No se puede borrar un tag del que depende otro tag (va en secuencia, necesita su tag base o el SDK, o escucha un evento que solo él crea, en el SDK o empujándolo a la capa de datos desde su HTML), un trigger que usa un tag (también como excepción), otro trigger que lo agrupa o una zona, ni una variable que lee un tag, un trigger, otra variable o una zona. Los que no pasan se muestran en el diálogo como fuera de la lista. Si hay un trigger o una variable en la lista y no se pudieron leer las zonas del contenedor, el diálogo lo dice.
 - Borra primero los tags, después los triggers y al final las variables. Si uno falla, sigue con los que no dependen de él.
 - Devuelve `deleted` y, con su motivo, `excluded` y `failed`. Sin diálogo, o si la persona cancela, no borra nada.
+
+`gtm_discard_changes` recibe de 1 a 50 elementos `{ type, id }` de un workspace.
+
+- «Como en la última versión» es la publicada, salvo que haya una preparada sin publicar: lo que ya entró en una versión deja de ser un cambio pendiente.
+- Recupera lo borrado y deshace lo editado. Lo recuperado no queda como gestionado por el plugin. De cada tag revertido descarta sus pendientes de prueba y su motivo de pausa.
+- Quedan fuera, con su motivo: lo nuevo que nunca estuvo en una versión (se borra con `gtm_delete_elements`), lo que no tiene cambios y lo editado que el plugin no gestiona. Si no queda nada, no abre el diálogo.
+- Devuelve `discarded`, `excluded` y `failed`. Sin diálogo, o si la persona cancela, no cambia nada. Si es el primer cambio en el contenedor, se confirma en el mismo diálogo.
 
 ### Triggers
 
@@ -234,7 +250,7 @@ En `gtm_prepare_version` y `gtm_explain_rollback`, `steps` empieza por pedirlo a
 
 `gtm_prepare_version` se niega a apagar algo que hoy está publicado, por pausarlo o por borrarlo. Con `allowPausingLive` lo acepta y avisa en `warnings` qué se apaga: no abre diálogo, porque nada llega al sitio hasta publicar, y el diálogo de publicar lo lista. Se usa si la persona pidió apagarlo o publicar; si solo pidió preparar, se le pregunta antes. Si cancela la publicación, el sitio sigue igual; los tags que el plugin dejó en pausa en el workspace se reactivan solos al preparar una versión que los incluya ya aprobados. Si cambia un tag publicado que el plugin no gestiona, aunque el cambio venga de su trigger o de una variable, lo dice en `warnings` y el diálogo de publicar lo muestra como sin probar. «Vinculación de conversiones» no envía datos, así que sale sin prueba propia y con un aviso.
 
-Editar, pausar o borrar un tag, un trigger o una variable exige que el plugin lo gestione: lo creó o se incorporó con `gtm_adopt_entity`.
+Editar, pausar, borrar o descartar lo editado de un tag, un trigger o una variable exige que el plugin lo gestione: lo creó o se incorporó con `gtm_adopt_entity`.
 
 ## Catálogo y Knowledge
 

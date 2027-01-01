@@ -248,7 +248,7 @@ export async function deleteElements(
       const permission = await firstWrites(...new Set(order.map((item) => item.propertyAlias)));
       await ask({
         message: [
-          `¿Borrar ${order.length === 1 ? 'este elemento' : `estos ${order.length} elementos`}? No se puede deshacer desde el plugin.`,
+          `¿Borrar ${order.length === 1 ? 'este elemento' : `estos ${order.length} elementos`}? Solo lo que ya estaba en una versión se puede recuperar después, mientras no crees otra.`,
           ...blocks,
           ...(excluded.length > 0 ? [['No se borran:', ...excluded.map(line)].join('\n')] : []),
           ...(permission ? [permission.text] : []),

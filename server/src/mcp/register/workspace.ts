@@ -251,6 +251,42 @@ export function registerWorkspaceTools(tool: Registrar): void {
       }),
   });
 
+  tool('gtm_discard_changes', {
+    title: 'Descartar cambios',
+    description:
+      'Deja tags, triggers y variables del workspace como en la última versión (la publicada, si no hay una preparada sin publicar): deshace lo editado y recupera lo borrado. Manda toda la lista en una llamada (hasta 50): la persona la confirma en un diálogo. Lo nuevo que nunca se publicó no entra: se borra con gtm_delete_elements. Lo editado que el plugin no gestiona tampoco. El sitio no cambia.',
+    input: {
+      ...inWorkspace,
+      elements: z
+        .array(z.strictObject({ type: entityTypeSchema, id: idParam }))
+        .min(1)
+        .max(50),
+    },
+    access: 'delete',
+    ownConfirmation: true,
+    run: ({ propertyAlias, workspaceId, elements }, context) =>
+      gtm.discardChanges(propertyAlias, workspaceId, elements, {
+        ask: (question) => context.ask(question),
+        firstWrites: context.firstWrites,
+        operation: context.operation,
+      }),
+  });
+
+  tool('gtm_delete_workspace', {
+    title: 'Borrar un workspace',
+    description:
+      'Borra un workspace con sus cambios sin publicar, que se pierden. La persona lo confirma en un diálogo que los lista. Nunca borra el predeterminado de GTM ni el único que hay. El sitio no cambia.',
+    input: inWorkspace,
+    access: 'delete',
+    ownConfirmation: true,
+    run: ({ propertyAlias, workspaceId }, context) =>
+      gtm.deleteWorkspace(propertyAlias, workspaceId, {
+        ask: (question) => context.ask(question),
+        firstWrites: context.firstWrites,
+        signal: context.signal,
+      }),
+  });
+
   tool('gtm_adopt_entity', {
     title: 'Poner bajo gestión',
     description:

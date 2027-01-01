@@ -5,6 +5,7 @@ import type { tagmanager_v2 } from 'googleapis';
 import type { TaggingStyle } from './tagging-style.js';
 import {
   createWorkspace,
+  deleteWorkspace,
   getOrCreateDefaultWorkspace,
   getWorkspaceStatus,
   listWorkspaces,
@@ -18,6 +19,7 @@ import {
   deleteTag,
   deleteTrigger,
   deleteVariable,
+  revertEntity,
   getTag,
   getTrigger,
   getVariable,
@@ -83,6 +85,10 @@ export class GtmClient {
    */
   async createWorkspace(property: GtmPropertyRecord, name: string): Promise<string> {
     return createWorkspace(this.api, property, name);
+  }
+
+  async deleteWorkspace(property: GtmPropertyRecord, workspaceId: string): Promise<void> {
+    return deleteWorkspace(this.api, property, workspaceId);
   }
 
   // --- Concurrencia entre workspaces ---
@@ -195,6 +201,17 @@ export class GtmClient {
     requestBody: tagmanager_v2.Schema$Variable
   ): Promise<tagmanager_v2.Schema$Variable> {
     return updateVariable(this.api, property, workspaceId, variableId, requestBody);
+  }
+
+  /** Deja un tag, trigger o variable como en la última versión. */
+  async revertEntity(
+    property: GtmPropertyRecord,
+    workspaceId: string,
+    type: 'tag' | 'trigger' | 'variable',
+    id: string,
+    fingerprint: string | undefined
+  ): Promise<void> {
+    return revertEntity(this.api, property, workspaceId, type, id, fingerprint);
   }
 
   /**
