@@ -43,13 +43,17 @@ Describe los parámetros nuevos en `parameterDescriptions`, con una frase cada u
 
 ## Correr
 
+Para saber rápido si el workspace compila, sin probar nada, usa `gtm_quick_preview_check`. Para ver qué salió en una sesión del navegador, `browser_get_network_calls`.
+
+`gtm_run_qa` admite 200 por llamada. Si son más, parte en lotes; nunca omitas `itemIds` para esquivar un tope.
+
 `gtm_run_qa` crea una versión de prueba, la abre en un navegador y repite la acción. Reintenta solo si la prueba no envió nada real al sitio. Los envíos a las plataformas se leen y se detienen, así que no ensucian los informes.
 
-| Resultado         | Qué hacer                                                                   |
-| ----------------- | --------------------------------------------------------------------------- |
-| `approved`        | Está listo para una versión                                                 |
-| `in_review`       | Falló. Lee el motivo, corrige la causa y vuelve a correr                    |
-| `manual_required` | No se pudo comprobar: el sitio la bloqueó o no se vio el envío. Sigue abajo |
+| Resultado         | Qué hacer                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| `approved`        | Está listo para una versión                                                                    |
+| `in_review`       | Falló. Lee el motivo, corrige la causa y vuelve a correr                                       |
+| `manual_required` | No se pudo comprobar: el sitio la bloqueó o no se vio el envío. Sigue [blocked.md](blocked.md) |
 
 - Corrige según el motivo. Repetir sin cambiar nada no lo resuelve.
 - Si el selector ya no aparece, búscalo otra vez en el sitio. Si falta un dato, revisa su fuente. Si el evento llega y la plataforma no lo recibe, revisa el trigger, las variables y la base.

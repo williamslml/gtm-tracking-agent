@@ -8,6 +8,7 @@
 | Distribuidor (`tracking`) | Envía los eventos a las plataformas | Los tags de GA4, Ads, Meta y demás |
 
 - Una propiedad puede tener los dos, uno o ninguno. Con ninguno, solo se consulta.
+- `gtm_get_container_roles` muestra los roles ya confirmados y sus conflictos.
 - La persona confirma los roles en un diálogo, el de todos los contenedores en una sola llamada a `gtm_confirm_container_roles`. `gtm_detect_container_roles` los sugiere, no los asigna.
 - El alcance limita dónde manda cada propiedad: dominio, subdominio o rutas. Si dos coinciden, gana la más específica.
 - Si una propiedad no tiene el rol que pide la tarea, busca la que sí lo tiene en ese sitio. Si no hay, explica qué falta y sugiere `/gtm-tracking:client-context`.
@@ -23,7 +24,7 @@
 
 ## SDK
 
-Es opcional y solo va en propiedades constructoras. `gtm_get_sdk_status` dice qué hay. Las opciones son el que la persona ya tiene (en GTM o en el código de su sitio; recomiéndalo si existe), el del plugin, que se carga desde jsDelivr con un tag de GTM, o ninguno, con tags nativos. Solo se revisa la página de inicio: si tiene uno y no aparece, pregunta dónde se carga. **Pregunta cuál usa solo si el evento lo necesita y no está anotado,** con las tres opciones y junto con las demás dudas; si el estilo nativo alcanza, úsalo y dilo. En el alta va con las preguntas del inicio. No instales, actualices ni migres sin su respuesta.
+Es opcional y solo va en propiedades constructoras. `gtm_get_sdk_status` dice qué hay. Las opciones son el que la persona ya tiene (en GTM o en el código de su sitio; recomiéndalo si existe), el del plugin, que se carga desde jsDelivr con un tag de GTM, o ninguno, con tags nativos. Solo se revisa la página de inicio: si tiene uno y no aparece, pregunta dónde se carga. **Pregunta cuál usa solo cuando algo lo necesite y no esté anotado,** como un evento que no sale con tags nativos o el alta (allí va con las preguntas del inicio), con las tres opciones y junto con las demás dudas; si el estilo nativo alcanza, úsalo y dilo. No instales, actualices ni migres sin su respuesta.
 
 Si usa uno propio, no cambies ese SDK ni el código de su sitio:
 
@@ -57,6 +58,8 @@ El sitio se queda con la versión que tiene hasta que alguien la cambia. `gtm_li
 
 ## Un evento entre dos propiedades
 
+Varios contenedores son un solo trabajo: prueba y prepara todos antes de pedir cualquier confirmación, la distribuidora primero, y muestra un solo resumen, con una línea por contenedor.
+
 Cuando la constructora y la distribuidora son distintas:
 
 1. Crea el evento en la constructora y el tag de la plataforma en la distribuidora.
@@ -72,11 +75,13 @@ Antes de cambiar un evento compartido, revisa `gtm_list_event_contracts`: el otr
 
 - Trabaja en el workspace que devuelve `gtm_get_or_create_active_workspace`. Los cambios se acumulan ahí.
 - Usa `gtm_create_isolated_workspace` solo si la persona pide separar un trabajo.
+- Si alguien publicó por fuera, `gtm_get_workspace_status` dice si está al día y `gtm_sync_workspace` trae lo publicado.
 - Si hay conflictos con lo publicado, muestra las dos versiones de cada uno en palabras y pregunta, todos juntos, cuál conservar. Resuélvelo con `gtm_resolve_conflict`. No elijas tú.
 
 ## Lo que ya existía
 
 - `gtm_list_workspace_elements` muestra lo que hay y `gtm_scan_existing_container` lo cuenta. Leer y reutilizar no necesita permiso.
+- Si alguien movió elementos a la carpeta del agente o los borró en GTM, `gtm_sync_agent_folder` actualiza lo que el plugin gestiona.
 - Modificar, pausar o borrar algo ajeno exige adoptarlo antes con `gtm_adopt_entity`, y solo con un pedido claro de la persona.
 - Antes de tocar un trigger o una variable, comprueba quién más lo usa.
 - Para dejar de medir algo, pausa con `gtm_pause_tag` en vez de borrar. Borra solo si la persona lo pide, con `gtm_delete_elements`, y di antes qué se pierde.

@@ -4,7 +4,8 @@ Aquí está solo lo que puede hacer falta preguntar. Lo demás se averigua o se 
 
 | Dato | Dónde buscarlo antes, en orden | Cuándo preguntarlo | Cómo | Si no llega |
 | --- | --- | --- | --- | --- |
-| Qué medir, cambiar o quitar, y dónde | El pedido, la conversación y, para medir un sitio o unas rutas, su inventario | Si no hay pedido. Con un sitio, una sección o unas rutas no se pregunta antes: se revisa y se propone | «¿Qué quieres medir y en qué sitio?»; con un alcance, la propuesta por ruta con lo recomendado marcado | No se escribe nada |
+| Qué medir, cambiar o quitar, y dónde | El pedido, la conversación y, para medir un sitio o unas rutas, su inventario | Si no hay pedido | «¿Qué quieres medir y en qué sitio?»; con un alcance, la propuesta por ruta con lo recomendado marcado | No se escribe nada |
+| En qué rutas medir | El pedido | Si pide medir un sitio sin decir rutas ni qué medir; si se deducen, como «mide /planes» o «descubre tú», no | «¿En qué rutas lo mido? Pásame las que te interesan, por ejemplo /planes y /contacto, o responde «descubre tú»» | No se recorre |
 | Propiedad | El pedido, la dirección, las propiedades | Si el sitio o el nombre no la definen | Por nombre y dominio | No se escribe |
 | Ruta de una página que nombró | El pedido, los enlaces del sitio, el catálogo | Si no aparece en el sitio o hay dos posibles | Las que encontraste, o la dirección o la ruta con un ejemplo | No se crea esa parte |
 | Alcance de un componente repetido | El pedido, el sitio | Si no hay pistas de si es una instancia, una página o todas | Las tres opciones con lo que medirían | Solo la instancia que describió, y se dice |
@@ -22,3 +23,9 @@ Aquí está solo lo que puede hacer falta preguntar. Lo demás se averigua o se 
 | Conservar otra dirección del SDK o migrar | Las decisiones del cliente | Si carga desde otra dirección | Conservarla (recomendado) o pasar a jsDelivr | Se conserva como está |
 | Cuál copia del SDK queda | Lo publicado: cuál dispara | Si hay más de una y no se deduce | Las copias por nombre, primero la recomendada | No se pausa ninguna y se avisa |
 | Plataformas en uso que no se reconocen | Las sugerencias, los tags publicados | Si un ID sale de una variable y puede faltar alguna | Las reconocidas, y si usa otra | Se sigue con las reconocidas y se dice |
+
+## No se pregunta
+
+- Los nombres del evento y sus datos: pedido, convenciones y correcciones, Knowledge y la convención por defecto, que se dice si se usa. Solo se pregunta un conflicto de nombres heredado que afecte a lo que se va a crear.
+- Las plataformas del evento: GA4 si está conectado, y se dice al final.
+- El permiso para abrir una dirección del archivo: el navegador abre su diálogo. Si no se abre, la fila se resuelve sin ella o queda pendiente.

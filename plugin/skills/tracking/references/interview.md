@@ -1,6 +1,6 @@
 # Entrevista
 
-Amplía «Cuándo preguntar» y «Cómo decidir» de la skill, con las mismas condiciones. No es un paso: si no falta nada, no hay entrevista. Qué puede preguntar cada comando está en `interview-<comando>.md`; `audit`, `events` y `health` no tienen preguntas propias.
+Amplía «Cuándo preguntar» y «Cómo decidir» de la skill, con las mismas condiciones. No es un paso: si no falta nada, no hay entrevista. Qué puede preguntar cada comando está en `interview-<comando>.md`.
 
 ## Cuándo
 
@@ -20,7 +20,14 @@ Las preguntas que las reglas ya exigen siguen igual: cuál SDK usar si el evento
 - Repregunta solo si la respuesta abre una duda nueva que cumple las tres condiciones.
 - **Respuesta a medias:** usa lo que sirve y pide una sola vez lo que todavía bloquea.
 - **Respuesta que no sirve o sin acceso:** di qué no sirvió y cómo resolverlo, con un ejemplo. No la corrijas por tu cuenta ni la guardes.
-- **Respuesta que contradice lo leído** en GTM, GA4 o el sitio: muestra las dos cosas en una frase. Si no tiene efecto, sigue; si lo tiene, pregunta cuál vale. Cambiar un ID de medición o de plataforma que hoy recibe datos tiene efecto, aunque lo haya pedido: antes de escribir, di en una sola frase el ID que envía hoy y el que dio, y que el de hoy dejará de recibir, y cierra preguntando cuál de los dos es el correcto, por ejemplo «Hoy envía a G-AAA y me diste G-BBB, así que G-AAA dejaría de recibir datos. ¿Cuál es el correcto?». Aquí los ID sí se muestran.
+- **Respuesta que contradice lo leído** en GTM, GA4 o el sitio: muestra las dos cosas en una frase. Si no tiene efecto, sigue; si lo tiene, pregunta cuál vale. Cambiar un valor en uso que hoy recibe datos, como un ID de medición o de plataforma, tiene efecto aunque lo haya pedido: antes de escribir, di en una sola frase el que está hoy y el que dio, y que el de hoy dejará de recibir, y cierra preguntando cuál de los dos es el correcto, por ejemplo «Hoy envía a G-AAA y me diste G-BBB, así que G-AAA dejaría de recibir datos. ¿Cuál es el correcto?». Aquí los ID sí se muestran.
 - **Si no sabe o no quiere responder,** sigue con lo que no dependa de eso y deja el hueco en **Pendiente**. Si va a volver a pesar, anótalo como limitación del cliente.
 - **Si nadie puede responder, o no hay diálogo disponible,** haz solo lo que se puede deshacer y no depende del dato, y deja lo demás como pendiente, con la pregunta escrita para después. Nunca inventes la respuesta.
 - **Guarda lo respondido** en las notas del cliente si va a repetirse y no lo vuelvas a preguntar, salvo que lo que leas ahora lo desmienta.
+
+## No se pregunta
+
+Se decide y, si cambia el resultado, se dice:
+
+- Si algo es una limitación o una decisión: lo que el sitio impide es `limitation`; lo que alguien eligió, `decision`.
+- El motivo de una decisión: se guarda sin él y se menciona que puede agregarlo.

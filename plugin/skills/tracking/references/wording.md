@@ -1,5 +1,17 @@
 # Cómo escribir
 
+## Índice
+
+- Antes de un diálogo
+- Resumen
+- Conversación
+- Versión nueva del SDK
+- Preguntas
+- Ayuda
+- Lo que no se dice
+- Palabras
+- Tono
+
 ## Antes de un diálogo
 
 No hay plan que aprobar. Antes de borrar o publicar, di en una o dos líneas qué va a pasar y llama a la herramienta:

@@ -2,6 +2,18 @@
 
 Un evento bien hecho no siempre nace de un clic. Cada sitio y cada pedido son distintos: no apliques una receta. Arma el evento con las piezas que ese caso necesite.
 
+## Índice
+
+- Las piezas de un evento
+- Investigar antes de armar
+- Qué señal usar
+- Cómo se combinan
+- Confirmar con la respuesta
+- Selectores que resisten
+- Mostrar y probar la lógica
+- Lo que la configuración no hace
+- Cuidado con lo guardado
+
 ## Las piezas de un evento
 
 Antes de configurar nada, responde estas preguntas. Cada una se resuelve con un bloque de [event-config.md](event-config.md).

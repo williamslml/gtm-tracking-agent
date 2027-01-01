@@ -20,6 +20,8 @@ Puede haber varias conexiones de la misma plataforma, cada una con su alias. Si 
 | `publication-unknown`     | No se pudo leer lo publicado. Dilo así y vuelve a consultar; no crees otra base     |
 | `installed`               | Lista                                                                               |
 
+`gtm_disconnect_platform` quita una conexión, sin borrar tags, solo si la persona lo pide.
+
 ## Tag base
 
 - Casi todas necesitan uno para que sus eventos funcionen. Si falta, créalo junto con el evento.
@@ -33,7 +35,7 @@ Puede haber varias conexiones de la misma plataforma, cada una con su alias. Si 
 1. Usa el evento nativo de la plataforma si representa la acción, con sus mayúsculas exactas. Si no hay, usa uno propio con el formato de esa plataforma.
 2. Nómbralo `<Prefijo> - <evento>`, por ejemplo `Meta - Purchase`. No agregues marcas como `[Agent]`: lo que crea o adopta el plugin se reconoce por su carpeta y su registro.
 3. En las de galería usa `type: 'gallery'` con su `platform`. En TikTok y X agrega `tagRole`, porque la base y los eventos usan plantillas distintas. Nunca escribas un tipo `cvt_...`.
-4. Antes de crear el primer tag de una plantilla, lee sus campos con `gtm_get_template`. No adivines sus claves.
+4. `gtm_list_templates` muestra las plantillas ya instaladas. Antes de crear el primer tag de una, lee sus campos con `gtm_get_template`. No adivines sus claves.
 5. Agrega un campo de calidad solo si el evento ya trae ese dato. Si falta, dilo como mejora posible, sin bloquear.
 6. Con el SDK, el trigger escucha `custom.track` o `ecommerce.track` más el nombre del evento. En nativo usa el trigger de la acción.
 

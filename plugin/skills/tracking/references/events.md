@@ -1,5 +1,16 @@
 # Eventos y parámetros
 
+## Índice
+
+- Elegir el evento
+- Qué vale la pena medir
+- Elegir los parámetros
+- Ecommerce
+- Recorrido de un evento con el SDK
+- Cómo llega a GA4
+- Si el evento ya existe
+- Duplicados
+
 ## Elegir el evento
 
 1. Busca el nombre en este orden y usa el primero que represente la acción:
