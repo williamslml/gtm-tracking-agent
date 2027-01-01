@@ -57,7 +57,7 @@ Antes de pedir la primera escritura se comprueba que el `GTM-…` anotado en `co
 | --- | --- | --- |
 | `gtm_list_workspace_elements(propertyAlias, workspaceId)` | L | Tags, triggers y variables del workspace. |
 | `gtm_find_entity_by_name(propertyAlias, workspaceId, type, nameQuery)` | L | Busca una entidad para reutilizarla. Ante varias parecidas no elige. |
-| `gtm_check_impact(propertyAlias, workspaceId, entityType, entityId)` | L | Qué se afecta al borrar, pausar o editar algo: quién lo usa, los tags y eventos que alcanza, cuáles están publicados o vigilados y qué otra propiedad los usa. `usedBy` incluye las zonas, y `notReviewed` distingue lo que todavía no se publicó de lo que no se pudo leer. |
+| `gtm_check_impact(propertyAlias, workspaceId, entityType, entityId, deletingWith?)` | L | Qué se afecta al borrar, pausar o editar algo: quién lo usa, los tags y eventos que alcanza, cuáles están publicados o vigilados y qué otra propiedad los usa. `usedBy` incluye las zonas, y `notReviewed` distingue lo que todavía no se publicó de lo que no se pudo leer. `canDelete` no cuenta lo que va en `deletingWith`, porque se borra junto. |
 | `gtm_scan_existing_container(propertyAlias)` | L | Cuenta lo que ya existía. |
 | `gtm_detect_tagging_style(propertyAlias)` | L | Cómo está etiquetado lo publicado y qué estilos admite la propiedad. |
 | `gtm_sync_agent_folder(propertyAlias, workspaceId)` | P | Encuentra lo que alguien movió a la carpeta del agente y olvida lo que se borró en GTM. |

@@ -60,10 +60,19 @@ export function registerWorkspaceTools(tool: Registrar): void {
     title: 'Ver qué se afecta',
     description:
       'Dice qué se afecta al borrar, pausar o editar un tag, un trigger o una variable: qué lo usa, qué tags y eventos alcanza, cuáles están publicados, cuáles se vigilan y qué otra propiedad los usa. Llámala antes de mostrar el plan. No cambia nada.',
-    input: { ...inWorkspace, entityType: entityTypeSchema, entityId: idParam },
+    input: {
+      ...inWorkspace,
+      entityType: entityTypeSchema,
+      entityId: idParam,
+      deletingWith: z
+        .array(z.strictObject({ entityType: entityTypeSchema, entityId: idParam }))
+        .max(200)
+        .optional()
+        .describe('Lo demás que se borra en el mismo pedido: no cuenta como algo que todavía lo usa.'),
+    },
     access: 'read',
-    run: ({ propertyAlias, workspaceId, entityType, entityId }) =>
-      checkImpact(propertyAlias, workspaceId, entityType, entityId),
+    run: ({ propertyAlias, workspaceId, entityType, entityId, deletingWith }) =>
+      checkImpact(propertyAlias, workspaceId, entityType, entityId, deletingWith),
   });
 
   tool('gtm_get_or_create_active_workspace', {
